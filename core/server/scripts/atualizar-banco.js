@@ -108,6 +108,11 @@ const ARQUIVOS = [
   /* os pedidos da supervisora de 18/11, uma parte por assunto (roda de novo
      sem problema quando uma parte nova entra) */
   'db/atualizacao-59.sql.txt',
+  /* as notificacoes do site (o sino e o pop-up do primeiro login do dia)
+     e os varios pontos de encontro na mesma data (o grupo) */
+  'db/atualizacao-60.sql.txt',
+  /* a refeicao automatica do turno na obra (despesa_envio.automatica) */
+  'db/atualizacao-61.sql.txt',
 ]
 
 /**
@@ -323,6 +328,10 @@ const CONFERENCIA = [
   ['agenda_evento.tipo (tipo do evento)', col('agenda_evento', 'tipo')],
   ['turno.teams_id (turnos do Teams)', col('turno', 'teams_id')],
   ['cronograma.teams_grupo_id (turnos do Teams)', col('cronograma', 'teams_grupo_id')],
+  ['notificacao (sino do site)', "SELECT to_regclass('public.notificacao') IS NOT NULL AS ok"],
+  ['usuario.notificacoes_vistas_em', col('usuario', 'notificacoes_vistas_em')],
+  ['obra_horario.grupo (varios pontos no dia)', col('obra_horario', 'grupo')],
+  ['despesa_envio.automatica (refeicao do turno)', col('despesa_envio', 'automatica')],
 ]
 
 function col(tabela, coluna) {

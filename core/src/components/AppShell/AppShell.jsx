@@ -11,11 +11,13 @@ import Confirma from '@/components/Confirma/Confirma'
 import Estrelas from '@/components/Estrelas/Estrelas'
 import ModalAvisoGeral from '@/components/AvisoGeral/ModalAvisoGeral'
 import AvisoEntrada from '@/components/AvisoEntrada/AvisoEntrada'
+import NotificacoesPopup from '@/components/NotificacoesPopup/NotificacoesPopup'
 import { ModalEvento } from '@/pages/Home/ModalAgenda'
 import ModalSolicitarOS from '@/pages/Obras/ModalSolicitarOS'
 import { ehAplicativo } from '@/utils/dispositivo'
 import useNaoLidasChat from '@/hooks/useNaoLidasChat'
 import { useNotificacoesAutomaticas } from '@/hooks/useNotificacoesCelular'
+import * as notifApi from '@/services/notificacoesService'
 import { primeiroNome, saudacao } from '@/utils/pessoa'
 import { dataHora } from '@/utils/formato'
 import { painelPorChave } from '@/domain/permissoes'
@@ -844,6 +846,7 @@ function MenuUsuario({ naBarra = false }) {
  */
 function Notificacoes() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const {
     minhasNotificacoes,
     naoLidas,
@@ -853,6 +856,25 @@ function Notificacoes() {
     cargoPorChave,
     rotuloEtapa,
   } = useDados()
+
+  /* as notificacoes do site (atualizacao 60): pedidos de insumo,
+     pontos de encontro — as que pedem atencao ate se resolver. O
+     selo conta as pendentes; abrir o painel nao as dispensa. */
+  const [novidades, setNovidades] = useState({ total: 0, notificacoes: [] })
+  useEffect(() => {
+    let vivo = true
+    const ler = () =>
+      notifApi
+        .carregarNotificacoes()
+        .then((r) => vivo && setNovidades(r))
+        .catch(() => {})
+    ler()
+    const intervalo = setInterval(ler, 60000)
+    return () => {
+      vivo = false
+      clearInterval(intervalo)
+    }
+  }, [pathname])
 
   const [aberto, setAberto] = useState(false)
   const caixa = useRef(null)
@@ -883,8 +905,10 @@ function Notificacoes() {
 
   const lista = minhasNotificacoes.slice(0, 20)
   const pedidos = minhasSolicitacoes ?? []
-  /* o selo conta o que nao foi lido e o que espera resposta */
-  const selo = naoLidas + pedidos.length
+  const avisos = novidades.notificacoes ?? []
+  /* o selo conta o que nao foi lido, o que espera resposta e o que
+     pede atencao ate se resolver */
+  const selo = naoLidas + pedidos.length + novidades.total
 
   return (
     <div className="sininho" ref={caixa}>
@@ -899,6 +923,7 @@ function Notificacoes() {
             ? `Notificações — ${[
                 naoLidas > 0 && `${naoLidas} não lidas`,
                 pedidos.length > 0 && `${pedidos.length} ${pedidos.length === 1 ? 'solicitação' : 'solicitações'}`,
+                novidades.total > 0 && `${novidades.total} ${novidades.total === 1 ? 'aviso' : 'avisos'}`,
               ]
                 .filter(Boolean)
                 .join(', ')}`
@@ -918,7 +943,7 @@ function Notificacoes() {
         <div className="sininho__painel" role="menu">
           <header className="sininho__topo">
             <h2>Notificações</h2>
-            <span>{minhasNotificacoes.length + pedidos.length}</span>
+            <span>{minhasNotificacoes.length + pedidos.length + avisos.length}</span>
           </header>
 
           {/* as inclusoes em obra que esperam resposta: no alto */}
@@ -949,8 +974,42 @@ function Notificacoes() {
             </ul>
           )}
 
+          {/* os avisos do site (insumo esperando decisao, ponto de
+              encontro): ficam ate a situacao se resolver */}
+          {avisos.length > 0 && (
+            <ul className="sininho__lista sininho__avisos" aria-label="Avisos">
+              {avisos.map((aviso) => (
+                <li key={aviso.id}>
+                  <button
+                    type="button"
+                    className={`sininho__item ${aviso.lida ? '' : 'is-nova'}`.trim()}
+                    onClick={() => {
+                      setAberto(false)
+                      notifApi.marcarLida(aviso.id).catch(() => {})
+                      setNovidades((atual) => ({
+                        ...atual,
+                        notificacoes: atual.notificacoes.map((n) => (n.id === aviso.id ? { ...n, lida: true } : n)),
+                      }))
+                      if (aviso.url) navigate(aviso.url)
+                    }}
+                  >
+                    <span className="sininho__corpo">
+                      <strong>{aviso.titulo}</strong>
+                      {aviso.corpo && <span className="sininho__texto">{aviso.corpo}</span>}
+                      <span className="sininho__meta">
+                        <em>{dataHora(aviso.criadaEm)}</em>
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
           {lista.length === 0 ? (
-            pedidos.length === 0 && <p className="sininho__vazio">Nenhuma notificação pendente.</p>
+            pedidos.length === 0 && avisos.length === 0 && (
+              <p className="sininho__vazio">Nenhuma notificação pendente.</p>
+            )
           ) : (
             <ul className="sininho__lista">
               {lista.map((aviso) => {
@@ -2030,6 +2089,9 @@ export default function AppShell({
 
       {/* senha padrao e cadastro incompleto: uma vez a cada entrada no site */}
       <AvisoEntrada />
+
+      {/* as notificacoes novas: uma vez por dia, no primeiro acesso */}
+      <NotificacoesPopup />
 
       {/* ---------------- a senha ainda e a padrao ----------------
 

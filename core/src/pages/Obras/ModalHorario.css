@@ -149,10 +149,26 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* o horario e a data usam os campos do site (CampoHora / CampoData),
-   e nao os do navegador */
-.horario__hora {
-  min-width: 0;
+/* o horario e o "+ Pessoas" sao BOTOES compactos de ferramenta (a
+   mesma pill do "Acrescentar data"), nao campos largos do navegador:
+   cada um abre o seu painel de escolha ao clicar */
+.horario__hora .campo {
+  display: inline-flex;
+  width: fit-content;
+}
+
+.horario__hora .datahora__botao {
+  width: auto;
+  min-height: 34px;
+  padding: 6px 13px;
+  font-size: 0.8rem;
+}
+
+.horario__adicionar .sel__botao {
+  width: auto;
+  min-height: 34px;
+  padding: 6px 13px;
+  font-size: 0.8rem;
 }
 
 .horario__horatexto {
@@ -203,7 +219,7 @@
 }
 
 .horario__adicionar {
-  min-width: 110px;
+  min-width: 0;
 }
 
 .horario__ninguem {
@@ -229,6 +245,31 @@
 .horario__tirar:hover {
   background: var(--danger-bg);
   color: var(--danger);
+}
+
+/* a fileira do "+ outro ponto de encontro": tracejada, sem campos —
+   e so um convite para abrir mais um grupo naquele dia */
+.horario__linha--outro {
+  display: block;
+  padding: 4px 10px;
+  border-style: dashed;
+  background: transparent;
+}
+
+.horario__outro {
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.horario__outro:hover {
+  text-decoration: underline;
 }
 
 .horario__nova {
@@ -265,12 +306,6 @@
   }
 
   .horario__adicionar {
-    flex: 1 1 100%;
-    min-width: 0;
-  }
-
-  .horario__adicionar > .sel {
-    display: flex;
-    width: 100%;
+    flex: 0 0 auto;
   }
 }

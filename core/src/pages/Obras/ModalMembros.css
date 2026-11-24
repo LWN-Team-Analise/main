@@ -162,3 +162,20 @@
     flex-wrap: wrap;
   }
 }
+
+/* o "Ver mais N obras" de quem esta em muita obra: pequeno, na cor do
+   sistema, embaixo da lista */
+.membros__mais {
+  margin-top: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.membros__mais:hover {
+  text-decoration: underline;
+}

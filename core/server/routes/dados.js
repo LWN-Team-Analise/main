@@ -18,7 +18,10 @@ import { apagarNegocioDaObra } from '../negocioDaObra.js'
 import { depoisDeMarcar, incluirNaObra } from '../membrosObra.js'
 import { bytesDoDataUrl, guardarAnexoDaObra, sharepointConfigurado } from '../sharepoint.js'
 import { notificar, pessoasDosSetores, todosAtivos } from '../push.js'
+import { mandarNoTeams, linkDoSite } from '../teams.js'
+import { avisar, concluir } from '../notificacoes.js'
 import { IMAGEM_INVALIDA, imagemValida } from '../utils/imagem.js'
+import { primeiroNome } from '../../src/utils/pessoa.js'
 import { proximaProposta } from '../../src/domain/proposta.js'
 import { MOTIVOS_CANCELAMENTO, motivoDoCancelamento } from '../../src/domain/cancelamento.js'
 import {
@@ -26,6 +29,7 @@ import {
   UNIDADES_MAXIMO,
   UNIDADE_MAXIMA,
   chaveDaUnidade,
+  enderecoCompleto,
   enderecoNasUnidades,
   localDoEndereco,
   nomeCurtoDaUnidade,
@@ -553,10 +557,12 @@ export async function lerTudo(usuarioId, { imagens = true } = {}) {
        obra com o ponto de encontro e quem vai. Sem as tabelas, nenhum. O
        local (atualizacao 56) vem pelo to_jsonb: sem a coluna, fica a obra */
     query(`SELECT obra_id, check_id, to_char(dia, 'YYYY-MM-DD') AS dia, to_char(hora, 'HH24:MI') AS hora,
-                  (to_jsonb(h) ->> 'local') AS local, (to_jsonb(h) ->> 'endereco') AS endereco
-             FROM obra_horario h ORDER BY dia`).catch(semTabelaVazia),
-    query(`SELECT obra_id, check_id, to_char(dia, 'YYYY-MM-DD') AS dia, usuario_id
-             FROM obra_horario_membro`).catch(semTabelaVazia),
+                  (to_jsonb(h) ->> 'local') AS local, (to_jsonb(h) ->> 'endereco') AS endereco,
+                  COALESCE((to_jsonb(h) ->> 'grupo')::int, 0) AS grupo
+             FROM obra_horario h ORDER BY dia, grupo`).catch(semTabelaVazia),
+    query(`SELECT obra_id, check_id, to_char(dia, 'YYYY-MM-DD') AS dia,
+                  COALESCE((to_jsonb(m) ->> 'grupo')::int, 0) AS grupo, usuario_id
+             FROM obra_horario_membro m`).catch(semTabelaVazia),
     /* quantas mensagens o chat de cada obra tem (as apagadas para todos
        nao contam): a bolinha do botao "Abrir chat" */
     query(`SELECT obra_id, count(*)::int AS n FROM obra_chat
@@ -663,10 +669,11 @@ export async function lerTudo(usuarioId, { imagens = true } = {}) {
     const lista = (membrosDaObra[l.obra_id] ??= [])
     if (!lista.includes(String(l.usuario_id))) lista.push(String(l.usuario_id))
   })
-  /* obra -> check -> [{ dia, hora, membros }] */
+  /* obra -> check -> [{ dia, hora, membros }] — uma entrada por GRUPO:
+     o mesmo dia pode ter mais de um ponto de encontro (atualizacao 60) */
   const quemVai = {}
   horarioMembros.rows.forEach((l) => {
-    const chave = `${l.obra_id}|${l.check_id}|${l.dia}`
+    const chave = `${l.obra_id}|${l.check_id}|${l.dia}|${l.grupo}`
     ;(quemVai[chave] ??= []).push(String(l.usuario_id))
   })
   const horariosDaObra = {}
@@ -675,9 +682,10 @@ export async function lerTudo(usuarioId, { imagens = true } = {}) {
     ;(daObra[String(l.check_id)] ??= []).push({
       dia: l.dia,
       hora: l.hora,
+      grupo: Number(l.grupo ?? 0),
       local: LOCAIS_DO_ENCONTRO.includes(l.local) ? l.local : 'obra',
       endereco: l.local === 'outro' ? (l.endereco ?? '') : '',
-      membros: quemVai[`${l.obra_id}|${l.check_id}|${l.dia}`] ?? [],
+      membros: quemVai[`${l.obra_id}|${l.check_id}|${l.dia}|${l.grupo}`] ?? [],
     })
   })
 
@@ -6058,6 +6066,34 @@ router.delete('/obras/:id/parciais/:usuarioId', exigeSessao, exige('ver_obras'),
 
 const DIAS_MAXIMOS = 120
 const ENDERECO_MAXIMO = 300
+const GRUPO_MAXIMO = 50
+
+/* "hoje", "amanhã" ou "na sexta-feira, 28/11" — o dia do encontro por
+   extenso, o mesmo para o sino e para o Teams */
+const SEMANA_POR_EXTENSO = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado']
+function diaPorExtenso(iso) {
+  const agora = new Date()
+  const amanha = new Date(agora)
+  amanha.setDate(agora.getDate() + 1)
+  const fmt = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  if (iso === fmt(agora)) return 'hoje'
+  if (iso === fmt(amanha)) return 'amanhã'
+  const d = new Date(`${iso}T12:00:00`)
+  return `na ${SEMANA_POR_EXTENSO[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
+/* onde o encontro acontece, em palavras: "no escritório", "na obra
+   (endereço)", "em <endereço escrito>" */
+function ondeDoEncontro(d, enderecoCliente) {
+  if (d.local === 'empresa') return 'no escritório'
+  if (d.local === 'outro') return `em ${d.endereco}`
+  return enderecoCliente ? `na obra (${enderecoCliente})` : 'na obra'
+}
+
+/* a chave da notificacao de um ponto de encontro: a mesma para todo
+   mundo daquele ponto — concluir tira o aviso de todos de uma vez */
+const chaveDoEncontro = (obraId, checkId, dia, grupo) => `encontro:${obraId}:${checkId}:${dia}:${grupo}`
 
 /* o banco ja tem o local do encontro (atualizacao 56)? Lembrado depois do
    primeiro sim: a coluna nao some */
@@ -6070,6 +6106,19 @@ async function bancoTemLocalDoEncontro(db = { query }) {
   )
   temLocalDoEncontro = rows[0]?.ok === true
   return temLocalDoEncontro
+}
+
+/* o banco ja tem o grupo do ponto de encontro (atualizacao 60 — mais de
+   um ponto na mesma data)? Mesma lembranca do local. */
+let temGrupoDoEncontro = false
+async function bancoTemGrupoDoEncontro(db = { query }) {
+  if (temGrupoDoEncontro) return true
+  const { rows } = await db.query(
+    `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'obra_horario' AND column_name = 'grupo') AS ok`,
+  )
+  temGrupoDoEncontro = rows[0]?.ok === true
+  return temGrupoDoEncontro
 }
 
 router.put('/obras/:id/horarios/:checkId', exigeSessao, obraAberta, async (req, res) => {
@@ -6087,7 +6136,14 @@ router.put('/obras/:id/horarios/:checkId', exigeSessao, obraAberta, async (req, 
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(hora)) {
       return res.status(400).json({ erro: `Informe o horário de ${dia.split('-').reverse().join('/')}.` })
     }
-    if (dias.some((d) => d.dia === dia)) return res.status(400).json({ erro: 'Há uma data repetida.' })
+    const grupoBruto = Number(item?.grupo ?? req.body?.grupo ?? 0)
+    const grupo = Number.isInteger(grupoBruto) && grupoBruto >= 0 && grupoBruto <= GRUPO_MAXIMO ? grupoBruto : -1
+    if (grupo < 0) return res.status(400).json({ erro: 'O ponto de encontro é inválido.' })
+    /* o mesmo dia pode ter mais de um ponto (o grupo separa); o par
+       dia+grupo e que nao pode repetir */
+    if (dias.some((d) => d.dia === dia && d.grupo === grupo)) {
+      return res.status(400).json({ erro: 'Há um ponto de encontro repetido nessa data.' })
+    }
     const membros = [...new Set((Array.isArray(item?.membros) ? item.membros : []).map(String))]
     if (membros.some((m) => !idValido(m))) return res.status(400).json({ erro: 'Uma das pessoas é inválida.' })
     /* o local: o da data, ou o do pedido inteiro, ou a obra */
@@ -6100,7 +6156,7 @@ router.put('/obras/:id/horarios/:checkId', exigeSessao, obraAberta, async (req, 
     if (endereco.length > ENDERECO_MAXIMO) {
       return res.status(400).json({ erro: `O endereço tem no máximo ${ENDERECO_MAXIMO} caracteres.` })
     }
-    dias.push({ dia, hora, membros, local, endereco: endereco || null })
+    dias.push({ dia, grupo, hora, membros, local, endereco: endereco || null })
   }
   const marcar = typeof req.body?.marcar === 'boolean' ? req.body.marcar : undefined
 
@@ -6117,6 +6173,19 @@ router.put('/obras/:id/horarios/:checkId', exigeSessao, obraAberta, async (req, 
       const { rows: ativos } = await query('SELECT id FROM usuario WHERE id = ANY($1::bigint[]) AND ativo', [todos])
       if (ativos.length !== todos.length) {
         return res.status(400).json({ erro: 'Uma das pessoas escolhidas não está mais na equipe.' })
+      }
+      /* quem vai precisa estar NA OBRA: membro, ou incluido como
+         parcial e ja aceito — o ponto de encontro so escala quem a
+         obra conhece */
+      const { rows: daObra } = await query(
+        `SELECT usuario_id FROM obra_membro WHERE obra_id = $1
+         UNION
+         SELECT usuario_id FROM obra_membro_parcial WHERE obra_id = $1 AND status = 'aceito'`,
+        [obraId],
+      )
+      const naObra = new Set(daObra.map((l) => String(l.usuario_id)))
+      if (todos.some((m) => !naObra.has(m))) {
+        return res.status(400).json({ erro: 'Só dá para escolher quem está na obra.' })
       }
     }
 
@@ -6141,42 +6210,62 @@ router.put('/obras/:id/horarios/:checkId', exigeSessao, obraAberta, async (req, 
       }
     }
 
-    /* sem a atualizacao 56 o local nao e gravado (fica a obra) */
+    /* sem a atualizacao 56 o local nao e gravado (fica a obra); sem a
+       60, so ha um ponto por data (o grupo fica de fora) */
     const comLocal = await bancoTemLocalDoEncontro()
+    const comGrupo = await bancoTemGrupoDoEncontro()
+    if (!comGrupo && dias.some((d) => d.grupo > 0)) {
+      return res.status(503).json({ erro: 'O banco ainda não tem os vários pontos de encontro no dia (atualização 60). Rode npm run db:atualizar.' })
+    }
+
+    /* como estava antes de salvar: o diff no fim sabe quais pontos
+       sao novos ou mudaram (avisam quem vai) e quais sairam (o aviso
+       deles e concluido). O to_jsonb le o grupo existindo ou nao. */
+    const { rows: antesRows } = await query(
+      `SELECT to_char(h.dia, 'YYYY-MM-DD') AS dia,
+              COALESCE((to_jsonb(h) ->> 'grupo')::int, 0) AS grupo,
+              to_char(h.hora, 'HH24:MI') AS hora,
+              COALESCE((to_jsonb(h) ->> 'local'), 'obra') AS local,
+              (to_jsonb(h) ->> 'endereco') AS endereco,
+              (SELECT array_agg(m.usuario_id::text ORDER BY m.usuario_id)
+                 FROM obra_horario_membro m
+                WHERE m.obra_id = h.obra_id AND m.check_id = h.check_id AND m.dia = h.dia
+                  AND COALESCE((to_jsonb(m) ->> 'grupo')::int, 0)
+                    = COALESCE((to_jsonb(h) ->> 'grupo')::int, 0)) AS membros
+         FROM obra_horario h
+        WHERE h.obra_id = $1 AND h.check_id = $2`,
+      [obraId, checkId],
+    ).catch((erro) => {
+      if (erro.code === '42P01') return { rows: [] }
+      throw erro
+    })
+
     const marcouAgora = await emTransacao(async (db) => {
-      await db.query(
-        'DELETE FROM obra_horario WHERE obra_id = $1 AND check_id = $2 AND NOT (dia = ANY($3::date[]))',
-        [obraId, checkId, dias.map((d) => d.dia)],
-      )
+      /* a lista inteira de novo: o que saiu da tela sai do banco (os
+         membros caem pelo cascade), e cada ponto e uma linha — o grupo
+         separa os pontos da mesma data */
+      await db.query('DELETE FROM obra_horario WHERE obra_id = $1 AND check_id = $2', [obraId, checkId])
       for (const d of dias) {
+        const colunas = ['obra_id', 'check_id', 'dia', 'hora', 'atualizado_por']
+        const valores = [obraId, checkId, d.dia, d.hora, req.dono.sub]
         if (comLocal) {
-          await db.query(
-            `INSERT INTO obra_horario (obra_id, check_id, dia, hora, local, endereco, atualizado_por)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)
-             ON CONFLICT (obra_id, check_id, dia) DO UPDATE
-                SET hora = EXCLUDED.hora, local = EXCLUDED.local, endereco = EXCLUDED.endereco,
-                    atualizado_por = EXCLUDED.atualizado_por, atualizado_em = now()`,
-            [obraId, checkId, d.dia, d.hora, d.local, d.endereco, req.dono.sub],
-          )
-        } else {
-          await db.query(
-            `INSERT INTO obra_horario (obra_id, check_id, dia, hora, atualizado_por)
-             VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (obra_id, check_id, dia) DO UPDATE
-                SET hora = EXCLUDED.hora, atualizado_por = EXCLUDED.atualizado_por, atualizado_em = now()`,
-            [obraId, checkId, d.dia, d.hora, req.dono.sub],
-          )
+          colunas.push('local', 'endereco')
+          valores.push(d.local, d.endereco)
         }
-        await db.query('DELETE FROM obra_horario_membro WHERE obra_id = $1 AND check_id = $2 AND dia = $3', [
-          obraId,
-          checkId,
-          d.dia,
-        ])
+        if (comGrupo) {
+          colunas.push('grupo')
+          valores.push(d.grupo)
+        }
+        await db.query(
+          `INSERT INTO obra_horario (${colunas.join(', ')})
+           VALUES (${valores.map((_, i) => `$${i + 1}`).join(', ')})`,
+          valores,
+        )
         if (d.membros.length) {
           await db.query(
-            `INSERT INTO obra_horario_membro (obra_id, check_id, dia, usuario_id)
-             SELECT $1, $2, $3, unnest($4::bigint[])`,
-            [obraId, checkId, d.dia, d.membros],
+            `INSERT INTO obra_horario_membro (obra_id, check_id, dia${comGrupo ? ', grupo' : ''}, usuario_id)
+             SELECT $1, $2, $3${comGrupo ? ', $5' : ''}, unnest($4::bigint[])`,
+            comGrupo ? [obraId, checkId, d.dia, d.membros, d.grupo] : [obraId, checkId, d.dia, d.membros],
           )
         }
       }
@@ -6202,6 +6291,77 @@ router.put('/obras/:id/horarios/:checkId', exigeSessao, obraAberta, async (req, 
       await pedirInclusao(req, obraId, usuarioId).catch((erro) => {
         if (erro.code !== '42P01') throw erro
       })
+    }
+
+    /* ---------------- os pontos de encontro que mudaram ----------------
+       O que e novo ou diferente avisa quem vai — no sino e no Teams,
+       no formato "Equipe <cliente>. Nos encontramos <dia> as <hora>,
+       <onde>. <colaboradores>." — e o que saiu da tela tem o aviso
+       concluido. O ponto que nao mudou nao avisa de novo. */
+    const assinatura = (d) =>
+      [d.hora, d.local ?? 'obra', d.endereco ?? '', [...(d.membros ?? [])].map(String).sort().join(',')].join('|')
+    const antes = new Map(
+      antesRows.map((a) => [`${a.dia}|${a.grupo}`, { ...a, membros: a.membros ?? [] }]),
+    )
+    const agora = new Map(dias.map((d) => [`${d.dia}|${d.grupo}`, d]))
+    const mudados = [...agora.entries()].filter(([chave, d]) => {
+      const velho = antes.get(chave)
+      return !velho || assinatura(velho) !== assinatura(d)
+    })
+    const saidos = [...antes.keys()].filter((chave) => !agora.has(chave))
+
+    if (mudados.length || saidos.length) {
+      const [{ rows: infoObra }, { rows: nomes }] = await Promise.all([
+        query(
+          `SELECT cl.nome AS cliente, cl.endereco, cl.bairro, cl.cidade, cl.estado, cl.cep, cl.pais
+             FROM obra o LEFT JOIN cliente cl ON cl.id = o.cliente_id
+            WHERE o.id = $1`,
+          [obraId],
+        ),
+        todos.length
+          ? query('SELECT id, name FROM usuario WHERE id = ANY($1::bigint[])', [todos])
+          : Promise.resolve({ rows: [] }),
+      ])
+      const clienteNome = infoObra[0]?.cliente ?? 'a obra'
+      const enderecoCliente = enderecoCompleto(infoObra[0] ?? {})
+      const nomeDe = Object.fromEntries(nomes.map((n) => [String(n.id), n.name]))
+
+      for (const chave of saidos) {
+        const [dia, grupo] = chave.split('|')
+        await concluir(chaveDoEncontro(obraId, checkId, dia, Number(grupo)))
+      }
+      for (const [chave, d] of mudados) {
+        const [dia, grupo] = chave.split('|')
+        const numeroGrupo = Number(grupo)
+        const chaveNotif = chaveDoEncontro(obraId, checkId, dia, numeroGrupo)
+        /* ponto remarcado: o aviso velho morre e o novo nasce */
+        await concluir(chaveNotif)
+        if (!d.membros.length) continue
+        const frase = `Nos encontramos ${diaPorExtenso(dia)} às ${d.hora}, ${ondeDoEncontro(d, enderecoCliente)}.`
+        await avisar(
+          d.membros,
+          {
+            tipo: 'ponto_encontro',
+            chave: chaveNotif,
+            titulo: `Ponto de encontro · ${clienteNome}`,
+            corpo: `Equipe ${clienteNome}. ${frase}`,
+            url: '/app/encontros',
+            detalhes: { dia, obraId: String(obraId), checkId: String(checkId), grupo: numeroGrupo },
+          },
+          { exceto: req.dono.sub },
+        )
+        const colaboradores = d.membros.map((id) => primeiroNome(nomeDe[id] ?? '')).filter(Boolean).join(', ')
+        await mandarNoTeams(
+          d.membros,
+          {
+            titulo: `Ponto de encontro · ${clienteNome}`,
+            linhas: [`Equipe ${clienteNome}. ${frase} ${colaboradores}.`],
+            link: linkDoSite(`/app/obras/${obraId}`),
+            rotuloLink: 'Abrir a obra',
+          },
+          { exceto: req.dono.sub },
+        )
+      }
     }
 
     const curta = (iso) => iso.split('-').reverse().slice(0, 2).join('/')

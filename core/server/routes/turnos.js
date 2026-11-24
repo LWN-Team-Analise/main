@@ -220,17 +220,21 @@ router.get('/', exigeSessao, exige(VER), async (req, res) => {
           ORDER BY t.data_inicio, t.hora_inicio NULLS FIRST, t.id`,
         [de, ate, edita],
       ),
-      /* o check com horario das obras: cada pessoa de cada data */
+      /* o check com horario das obras: cada pessoa de cada data — e de
+         cada ponto de encontro da data (o grupo, atualizacao 60) */
       query(
         `SELECT h.obra_id, h.check_id, to_char(h.dia, 'YYYY-MM-DD') AS dia, to_char(h.hora, 'HH24:MI') AS hora,
+                COALESCE((to_jsonb(h) ->> 'grupo')::int, 0) AS grupo,
                 m.usuario_id, o.proposta, cl.nome AS cliente, ck.titulo AS check_titulo
            FROM obra_horario h
-           JOIN obra_horario_membro m ON m.obra_id = h.obra_id AND m.check_id = h.check_id AND m.dia = h.dia
+           JOIN obra_horario_membro m
+             ON m.obra_id = h.obra_id AND m.check_id = h.check_id AND m.dia = h.dia
+            AND COALESCE((to_jsonb(m) ->> 'grupo')::int, 0) = COALESCE((to_jsonb(h) ->> 'grupo')::int, 0)
            JOIN obra o                ON o.id = h.obra_id
            LEFT JOIN cliente cl       ON cl.id = o.cliente_id
            JOIN etapa_check ck        ON ck.id = h.check_id
           WHERE h.dia BETWEEN $1 AND $2
-          ORDER BY h.dia, h.hora`,
+          ORDER BY h.dia, h.hora, grupo`,
         [de, ate],
       ),
       query(
@@ -336,7 +340,7 @@ router.get('/', exigeSessao, exige(VER), async (req, res) => {
       turnos: [
         ...turnos.rows.map(paraTurno),
         ...daObra.rows.map((l) => ({
-          id: `obra-${l.obra_id}-${l.check_id}-${l.dia}-${l.usuario_id}`,
+          id: `obra-${l.obra_id}-${l.check_id}-${l.dia}-${l.grupo}-${l.usuario_id}`,
           origem: 'obra',
           /* sem cronograma: aparece na linha da pessoa em todo cronograma dela */
           cronogramaId: null,

@@ -279,6 +279,9 @@ export default function CardSetor({
              quem nao marca: la ele ve os horarios e quem vai */
           const comHorario = Boolean(check.horario)
           const horarios = comHorario && !modelo ? (obra.horarios?.[check.id] ?? []) : []
+          /* o mesmo dia pode ter mais de um ponto (o grupo, atualizacao
+             60): o selo conta as DATAS, e avisa quando ha pontos a mais */
+          const diasMarcados = new Set(horarios.map((h) => h.dia)).size
           const abreSemPermissao = (doSistema || proposta || doCarro || (comHorario && !modelo)) && !travado
           /* "Material de gases": obrigatorio so com ensaio de GASES na obra.
              O porque vai na dica, antes das informacoes do check. */
@@ -459,7 +462,9 @@ export default function CardSetor({
                         ? 'definir horário'
                         : horarios.length === 1
                           ? horarios[0].hora
-                          : `${horarios.length} datas`}
+                          : diasMarcados === 1
+                            ? `${horarios.length} pontos no dia`
+                            : `${diasMarcados} datas`}
                   </span>
                 )}
                 {/* o focal point escolhido, do lado do check */}
