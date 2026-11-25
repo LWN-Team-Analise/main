@@ -423,6 +423,130 @@
   justify-content: flex-end;
 }
 
+/* ---- o desenho livre (atualizacao 62): faixas por setor, cartoes
+   arrastaveis e os fios que descem do trilho ate cada um ---- */
+
+.orgmapa--livre {
+  display: block;
+}
+
+.orgmapa__logo--canto {
+  position: absolute;
+  top: 14px;
+  right: 22px;
+  height: 46px;
+  opacity: 0.9;
+}
+
+/* a coluna do setor: o mesmo corpo arredondado do time antigo,
+   agora do tamanho inteiro da folha */
+.orgcol {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--cor) 26%, transparent);
+  border-radius: 34px;
+  background: color-mix(in srgb, var(--cor) 9%, var(--surface));
+  transition: background 120ms ease, box-shadow 120ms ease;
+}
+
+.orgcol[data-forte='sim'] {
+  background: color-mix(in srgb, var(--cor) 16%, var(--surface));
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--cor) 55%, transparent);
+}
+
+.orgcol__vazio {
+  margin: 60px 0 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.orgcol__rodape {
+  position: absolute;
+  bottom: 20px;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+}
+
+.orgcol__nome {
+  color: var(--cor);
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.orgcol__editar {
+  padding: 3px 12px;
+  border: 1px solid color-mix(in srgb, var(--cor) 40%, transparent);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-strong);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.orgcol__editar:hover {
+  background: var(--control-bg-hover);
+}
+
+.orgfios {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.orgfios__trilho {
+  stroke: #9aa3b2;
+  stroke-width: 2;
+}
+
+.orgfios__pino {
+  stroke: #9aa3b2;
+  stroke-width: 1.6;
+}
+
+/* o cartao arrastavel: o .orgp de sempre, solto no mapa */
+.orgpc {
+  position: absolute;
+  width: 110px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.orgpc[data-arrastando='sim'] {
+  cursor: grabbing;
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.28));
+}
+
+.orgpc__cargo {
+  cursor: default;
+}
+
+.orgpc__cargo--edita {
+  cursor: pointer;
+  text-decoration: underline dotted transparent;
+  text-underline-offset: 3px;
+}
+
+.orgpc__cargo--edita:hover {
+  color: var(--primary, #2563c9);
+  text-decoration-color: currentColor;
+}
+
 /* impresso: so a folha */
 @media print {
   .organograma__topo {

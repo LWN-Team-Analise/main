@@ -1,0 +1,29 @@
+-- ============================================================
+--  ATUALIZACAO 62 — a POSICAO de cada pessoa no ORGANOGRAMA
+--
+--  O organograma virou um desenho livre: quem tem
+--  `editar_organograma` arrasta cada colaborador para onde quiser
+--  na folha e solta em cima do setor dele — arrastar de um setor
+--  para outro ja muda o setor da pessoa nas configuracoes.
+--
+--  org_x / org_y guardam o canto do cartao da pessoa na area de
+--  desenho (pixels logicos da folha). NULL = a pessoa ainda nao
+--  foi posicionada e o desenho a coloca sozinho, em grade, dentro
+--  do setor dela — o organograma antigo continua de pe ate alguem
+--  arrastar a primeira pessoa.
+--
+--  So acrescenta colunas: nenhuma linha se perde.
+-- ============================================================
+
+BEGIN;
+
+ALTER TABLE public.usuario
+    ADD COLUMN IF NOT EXISTS org_x numeric,
+    ADD COLUMN IF NOT EXISTS org_y numeric;
+
+COMMENT ON COLUMN public.usuario.org_x IS
+    'Posicao horizontal do cartao da pessoa no organograma (pixels logicos). NULL = posicao automatica.';
+COMMENT ON COLUMN public.usuario.org_y IS
+    'Posicao vertical do cartao da pessoa no organograma (pixels logicos). NULL = posicao automatica.';
+
+COMMIT;

@@ -49,6 +49,9 @@ const reais = (valor) => REAIS.format(Number(valor) || 0)
      GET    /painel               os totais por dia, categoria e tipo, sem
                                   ninguem — os graficos do Dashboard
      GET    /anexos/:id           o comprovante (o arquivo em si)
+     GET    /refeicao/clientes     os clientes da refeicao (regra da alimentacao)
+     GET    /refeicao/cron         o cron diario: a refeicao automatica dos
+                                   turnos do dia anterior (CRON_SECRET)
      GET    /valores              os valores pre-definidos e o periodo de
                                   cada categoria
      PUT    /valores              grava os dois (definir_valores_reembolso)
@@ -1207,23 +1210,23 @@ router.get('/anexos/:id', exigeSessao, exige(PERMISSAO_VER), async (req, res) =>
 /* ============================================================
    A REFEICAO AUTOMATICA DO TURNO NA OBRA (atualizacao 61)
 
-   Todo dia o cron da Vercel chama GET /refeicao/cron e o sistema
-   lanca, EM NOME DO PROPRIO COLABORADOR, a refeicao dos turnos do
-   dia — so para obra de cliente marcado com "Oferece alimentacao?:
-   nao" (a mesma regra do envio manual: so o `false` conta, o
-   "sem resposta" nao recebe):
+   O cron da Vercel chama GET /refeicao/cron TODO DIA, depois que o
+   dia fecha, e o sistema lanca EM NOME DO PROPRIO COLABORADOR a
+   refeicao dos turnos — so para obra de cliente marcado com
+   "Oferece alimentacao?: nao" (a mesma regra do envio manual: so o
+   `false` conta, o "sim" e o sem resposta nao recebem):
 
-     dia util         turno de manha/tarde        -> almoco
-                      ficou ate as 20h ou de noite -> janta
-     sab/dom/feriado  de manha                   -> almoco
-                      de noite                   -> janta
+     almoco   o dia teve turno de manha/tarde — qualquer dia da
+              semana, feriado ou nao
+     janta    SO quando o periodo do dia passou de 13 horas: do
+              primeiro inicio ao ultimo fim de TODOS os turnos da
+              pessoa naquele dia (os turnos de obra entram pelo
+              horario do encontro; os manuais, por hora_inicio/fim)
 
-   O "feriado" e o marcado a mao na agenda da pagina inicial
-   (agenda_evento.tipo feriado_nacional/estadual/municipal). O
-   periodo de cada turno vem dos turnos: o ponto de encontro da
-   obra (a hora do encontro — antes das 17h e diurno, das 17h em
-   diante e noite) e o turno manual com obra (hora_inicio/fim —
-   ate as 20h ou virando o dia e "ficou ate a noite").
+   Por que so depois do dia: os turnos vao sendo ajustados no
+   expediente — a janta so pode ser atribuida quando o dia fechou.
+   O cron roda uma vez por dia para o dia ANTERIOR (e ?de=&ate=
+   refaz uma janela de ate 31 dias para recuperar esquecidos).
 
    Nao cobra duas vezes a mesma refeicao: se ja existe um envio de
    refeicao do mesmo tipo para a mesma pessoa, obra e dia — automatico
@@ -1231,35 +1234,22 @@ router.get('/anexos/:id', exigeSessao, exige(PERMISSAO_VER), async (req, res) =>
    (a tabela de "Valores pre-definidos"), como no envio manual.
    ============================================================ */
 
-const FERIADOS = ['feriado_nacional', 'feriado_estadual', 'feriado_municipal']
+/* o encontro da obra so tem a hora de comeco: antes das 17h e
+   turno de manha/tarde (almoco); das 17h em diante e noite, que nao
+   da almoco */
+const diurnoDoEncontro = (hora) => hora < '17:00'
 
-/* o encontro da obra so tem a hora de comeco: antes das 17h e turno
-   diurno (almoco); das 17h em diante e noite — e noite ja conta como
-   "ficou ate a noite" para a janta do dia util tambem */
-const periodoDoEncontro = (hora) =>
-  hora >= '17:00'
-    ? { diurno: false, noite: true, ate20: true }
-    : { diurno: true, noite: false, ate20: false }
+/* o turno manual: dia inteiro ou comeco antes das 17h = diurno;
+   comeco das 17h em diante = so noite (sem almoco) */
+const diurnoDoTurno = (hi) => !hi || hi < '17:00'
 
-/* o turno manual tem inicio e fim: virou o dia (fim antes do inicio)
-   ou fim as 20h ou mais = ficou ate a noite; inicio das 17h em
-   diante = turno de noite; o resto e diurno (sem hora nenhuma, o
-   dia inteiro, tambem e diurno) */
-function periodoDoTurnoManual(hi, hf) {
-  const p = { diurno: false, noite: false, ate20: false }
-  if (!hi) {
-    p.diurno = true
-    return p
-  }
-  if ((hf && hf < hi) || (hf && hf >= '20:00')) {
-    p.noite = true
-    p.ate20 = true
-  }
-  if (hi >= '17:00') p.noite = true
-  if (hi < '17:00') p.diurno = true
-  if (!p.diurno && !p.noite) p.diurno = true
-  return p
+const minutosDe = (hhmm) => {
+  const [h, m] = String(hhmm ?? '0:0').split(':').map(Number)
+  return h * 60 + (m || 0)
 }
+
+/* HH:MM -> minutos; a janta pede MAIS de 13 horas de periodo */
+const JANTA_MINUTOS = 13 * 60
 
 const OBSERVACAO_AUTO = 'Refeição automática — turno na obra'
 
@@ -1275,11 +1265,11 @@ async function colunaAutomatica() {
   return temAutomatica
 }
 
-/** Os turnos que viram refeicao no periodo, já com o cliente e a regra da alimentacao. */
+/** Os turnos de OBRA do periodo (ponto de encontro e turno manual com obra), com o cliente e a regra da alimentacao. */
 async function turnosParaRefeicao(de, ate) {
   const oferta = `coalesce((to_jsonb(c)->>'oferece_alimentacao')::boolean,
                           (to_jsonb(ma)->>'oferece_alimentacao')::boolean)`
-  const [daObra, manuais, feriados] = await Promise.all([
+  const [daObra, manuais] = await Promise.all([
     /* o ponto de encontro: cada pessoa de cada data (e de cada ponto — o grupo) */
     query(
       `SELECT h.obra_id, m.usuario_id, to_char(h.dia, 'YYYY-MM-DD') AS dia,
@@ -1311,17 +1301,77 @@ async function turnosParaRefeicao(de, ate) {
           AND t.data_inicio <= $2 AND t.data_fim >= $1`,
       [de, ate],
     ),
-    /* os feriados marcados a mao na agenda da pagina inicial */
-    query(
-      `SELECT to_char(dia, 'YYYY-MM-DD') AS dia FROM agenda_evento
-        WHERE tipo = ANY($1::text[]) AND dia BETWEEN $2 AND $3`,
-      [FERIADOS, de, ate],
-    ).catch((erro) => {
-      if (erro.code === '42P01' || erro.code === '42703') return { rows: [] }
-      throw erro
-    }),
   ])
-  return { daObra: daObra.rows, manuais: manuais.rows, feriados: new Set(feriados.rows.map((l) => l.dia)) }
+  return { daObra: daObra.rows, manuais: manuais.rows }
+}
+
+/* O periodo do dia de cada pessoa, em minutos: do primeiro inicio ao
+   ultimo fim de TODOS os turnos (os de obra contam pelo horario do
+   encontro — so o comeco; os manuais, por inicio e fim). Devolve o
+   conjunto "usuario|dia" de quem passou de 13 horas — os unicos que
+   tem direito a janta. */
+async function quemTeveJanta(de, ate) {
+  const [todos, encontros] = await Promise.all([
+    query(
+      `SELECT t.usuario_id, to_char(d::date, 'YYYY-MM-DD') AS dia,
+              to_char(t.hora_inicio, 'HH24:MI') AS hi, to_char(t.hora_fim, 'HH24:MI') AS hf,
+              (d::date = t.data_inicio) AS primeiro, (d::date = t.data_fim) AS ultimo
+         FROM turno t
+         JOIN generate_series(t.data_inicio, t.data_fim, interval '1 day') AS d ON true
+        WHERE t.usuario_id IS NOT NULL
+          AND t.compartilhado
+          AND coalesce(to_jsonb(t) ->> 'tipo', 'turno') = 'turno'
+          AND t.data_inicio <= $2 AND t.data_fim >= $1`,
+      [de, ate],
+    ),
+    /* o encontro da obra: so a hora de comeco entra no periodo */
+    query(
+      `SELECT m.usuario_id, to_char(h.dia, 'YYYY-MM-DD') AS dia, to_char(h.hora, 'HH24:MI') AS hi
+         FROM obra_horario h
+         JOIN obra_horario_membro m
+           ON m.obra_id = h.obra_id AND m.check_id = h.check_id AND m.dia = h.dia
+          AND COALESCE((to_jsonb(m) ->> 'grupo')::int, 0) = COALESCE((to_jsonb(h) ->> 'grupo')::int, 0)
+        WHERE h.dia BETWEEN $1 AND $2`,
+      [de, ate],
+    ),
+  ])
+
+  /* o [inicio, fim] daquele dia, em minutos. Turno que virou o dia
+     (fim antes do inicio) estica o fim; o dia do meio de um turno
+     longo conta o dia inteiro; sem horario nao mede nada */
+  const intervalo = (l) => {
+    const hi = l.hi ? minutosDe(l.hi) : null
+    const hf = l.hf ? minutosDe(l.hf) : null
+    if (hi === null && hf === null) return null
+    if (hf === null || hf === hi) return hi === null ? null : [hi, hi]
+    if (hf > hi) return [hi, hf]
+    if (l.primeiro && l.ultimo) return [hi, hf + 1440]
+    if (l.primeiro) return [hi, 1440]
+    if (l.ultimo) return [0, hf]
+    return [0, 1440]
+  }
+
+  const periodo = new Map() // "usuario|dia" -> { ini, fim } em minutos
+  const anota = (usuarioId, dia, ini, fim) => {
+    const chave = `${usuarioId}|${dia}`
+    const p = periodo.get(chave) ?? { ini: null, fim: null }
+    if (ini !== null && (p.ini === null || ini < p.ini)) p.ini = ini
+    if (fim !== null && (p.fim === null || fim > p.fim)) p.fim = fim
+    periodo.set(chave, p)
+  }
+  for (const l of todos.rows) {
+    const iv = intervalo(l)
+    if (iv) anota(l.usuario_id, l.dia, iv[0], iv[1])
+  }
+  for (const l of encontros.rows) {
+    if (l.hi) anota(l.usuario_id, l.dia, minutosDe(l.hi), null)
+  }
+
+  const janta = new Set()
+  for (const [chave, p] of periodo) {
+    if (p.ini !== null && p.fim !== null && p.fim - p.ini > JANTA_MINUTOS) janta.add(chave)
+  }
+  return janta
 }
 
 /**
@@ -1331,12 +1381,15 @@ async function turnosParaRefeicao(de, ate) {
  */
 async function gerarRefeicoesAutomaticas(de, ate) {
   const tabela = await tabelaDeValores()
-  const { daObra, manuais, feriados } = await turnosParaRefeicao(de, ate)
+  const [{ daObra, manuais }, jantaDe] = await Promise.all([
+    turnosParaRefeicao(de, ate),
+    quemTeveJanta(de, ate),
+  ])
 
-  /* junta por pessoa + obra + dia: os periodos de todos os turnos do
-     dia se somam (manha e noite no mesmo dia dao as duas refeicoes) */
+  /* junta por pessoa + obra + dia: o dia teve turno de manha/tarde
+     em qualquer ponto da obra ja basta para o almoco */
   const porChave = new Map()
-  const junta = (l, periodo) => {
+  const junta = (l, diurno) => {
     const chave = `${l.usuario_id}|${l.obra_id}|${l.dia}`
     const item =
       porChave.get(chave) ??
@@ -1347,16 +1400,12 @@ async function gerarRefeicoesAutomaticas(de, ate) {
         dia: l.dia,
         oferece: l.oferece,
         diurno: false,
-        noite: false,
-        ate20: false,
       })
-    item.diurno ||= periodo.diurno
-    item.noite ||= periodo.noite
-    item.ate20 ||= periodo.ate20
+    item.diurno ||= diurno
     porChave.set(chave, item)
   }
-  for (const l of daObra) junta(l, periodoDoEncontro(l.hora))
-  for (const l of manuais) junta(l, periodoDoTurnoManual(l.hi, l.hf))
+  for (const l of daObra) junta(l, diurnoDoEncontro(l.hora))
+  for (const l of manuais) junta(l, diurnoDoTurno(l.hi))
 
   const linhas = []
   let semAlimentacao = 0
@@ -1366,13 +1415,11 @@ async function gerarRefeicoesAutomaticas(de, ate) {
       semAlimentacao += 1
       continue
     }
-    /* sabado/domingo pelo calendario; feriado pelo que marcaram na agenda */
-    const diaSemana = new Date(`${item.dia}T12:00:00Z`).getUTCDay()
-    const folga = diaSemana === 0 || diaSemana === 6 || feriados.has(item.dia)
     const tipos = []
     if (item.diurno) tipos.push('almoco')
-    /* no dia util a janta pede ter ficado ate as 20h ou mais */
-    if (folga ? item.noite : item.ate20) tipos.push('janta')
+    /* a janta e do DIA inteiro da pessoa, nao do ponto da obra: quem
+       passou de 13 horas recebe em cada obra em que esteve */
+    if (jantaDe.has(`${item.usuarioId}|${item.dia}`)) tipos.push('janta')
     for (const tipo of tipos) {
       const valor = tabela?.[tipo] ?? VALORES_FIXOS[tipo]
       if (typeof valor !== 'number' || valor <= 0) continue
@@ -1430,8 +1477,9 @@ async function gerarRefeicoesAutomaticas(de, ate) {
 }
 
 /* o cron da Vercel (CRON_SECRET, o mesmo dos Turnos): por padrao o
-   dia de hoje em Brasil; ?de=&ate= refaz uma janela de ate 31 dias,
-   nunca alem de hoje — refeicao de dia que ainda nao chegou nao existe */
+   dia ANTERIOR em Brasil — a janta so fecha depois que o dia acaba e
+   os turnos atualizam; ?de=&ate= refaz uma janela de ate 31 dias,
+   nunca alem de ontem */
 function cronConfere(cabecalho) {
   const segredo = process.env.CRON_SECRET
   if (!segredo) return false
@@ -1440,13 +1488,19 @@ function cronConfere(cabecalho) {
   return crypto.timingSafeEqual(a, b)
 }
 
+const diaAnterior = (iso) => {
+  const d = new Date(`${iso}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - 1)
+  return d.toISOString().slice(0, 10)
+}
+
 router.get('/refeicao/cron', async (req, res) => {
   if (!cronConfere(req.headers.authorization)) return res.status(401).json({ erro: 'Sem permissão.' })
-  const hoje = hojeNoBrasil()
-  let de = texto(req.query.de) || hoje
+  const ontem = diaAnterior(hojeNoBrasil())
+  let de = texto(req.query.de) || ontem
   let ate = texto(req.query.ate) || de
   if (!dataValida(de) || !dataValida(ate)) return res.status(400).json({ erro: 'Período inválido.' })
-  if (ate > hoje) ate = hoje
+  if (ate > ontem) ate = ontem
   if (ate < de) [de, ate] = [ate, de]
   const dias = Math.round((Date.parse(`${ate}T12:00:00Z`) - Date.parse(`${de}T12:00:00Z`)) / 86400000)
   if (dias > 30) return res.status(400).json({ erro: 'Período longo demais (máximo de 31 dias).' })
