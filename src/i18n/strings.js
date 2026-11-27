@@ -13,6 +13,21 @@ const pt = {
     pauseVideo: 'Pausar o vídeo',
     playVideo: 'Reproduzir o vídeo',
   },
+  ruler: {
+    label: 'Seções da página',
+    compromisso: 'Compromisso',
+    lideres: 'Liderança',
+    encontrar: 'Onde encontrar',
+    avaliacoes: 'Avaliações',
+    selos: 'Selos',
+    curtos: {
+      certificacao: 'Certificação',
+      ensaios: 'Ensaios Técnicos',
+      consultoria: 'Projetos HVAC',
+      gases: 'Qualificação de Gases',
+      smoke: 'Smoke Test',
+    },
+  },
   header: {
     home: 'LWN Engenharia — página inicial',
     mainNav: 'Navegação principal',
@@ -205,6 +220,21 @@ const en = {
     playCarousel: 'Resume the carousel',
     pauseVideo: 'Pause the video',
     playVideo: 'Play the video',
+  },
+  ruler: {
+    label: 'Page sections',
+    compromisso: 'Commitment',
+    lideres: 'Leadership',
+    encontrar: 'Our locations',
+    avaliacoes: 'Reviews',
+    selos: 'Seals',
+    curtos: {
+      certificacao: 'Certification',
+      ensaios: 'Technical Testing',
+      consultoria: 'HVAC Projects',
+      gases: 'Gas Qualification',
+      smoke: 'Smoke Test',
+    },
   },
   header: {
     home: 'LWN Engenharia — home page',

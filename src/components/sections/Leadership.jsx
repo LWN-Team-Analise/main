@@ -9,7 +9,7 @@ export default function Leadership() {
   const { leaders } = useSite();
   const t = useStrings();
   return (
-    <section className="leaders" data-theme="light" aria-labelledby="lideres-title">
+    <section id="lideres" className="leaders" data-theme="light" aria-labelledby="lideres-title">
       <div className="container">
         <ul className="leaders__grid">
           <li className="leaders__intro">

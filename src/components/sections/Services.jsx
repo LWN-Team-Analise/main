@@ -46,7 +46,7 @@ function ServiceGroup({ group, index }) {
 
         <ol className="service__items">
           {group.items.map((item, i) => (
-            <Reveal as="li" key={i} className="service__item" delay={0.04 * i}>
+            <Reveal as="li" key={i} id={`servico-${group.id}-${i + 1}`} className="service__item" delay={0.04 * i}>
               <span className="service__item-index">
                 {String(index + 1).padStart(2, '0')}.{i + 1}
               </span>

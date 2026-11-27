@@ -124,6 +124,42 @@ const SERVICE_GROUPS = {
     ],
     link: { label: 'Gas certification and qualification', route: '/gases' },
   },
+  smoke: {
+    title: 'Smoke Test — Airflow Visualization Test',
+    summary:
+      'LWN Engenharia performs airflow visualization tests using smoke, known as Smoke Test or Smoke Study, in cleanrooms, aseptic process areas and clean-air equipment. We assess how air moves through critical regions and record evidence for the qualification of rooms and equipment.',
+    norms: ['ISO 14644-3'],
+    items: [
+      {
+        title: 'Direction and flow pattern',
+        text: 'We identify turbulence, reflux, recirculation and stagnation zones that could compromise the protection of critical regions.',
+      },
+      {
+        title: 'Influence of operations',
+        text: 'We observe the effect of operator movement, material supply and line interventions on the air trajectory.',
+      },
+      {
+        title: 'First Air',
+        text: 'In unidirectional flow zones, we check whether filtered air reaches the product exposure points and critical surfaces directly.',
+      },
+      {
+        title: 'Static and dynamic condition',
+        text: 'At rest, we observe the airflow with the area prepared and unoccupied, with the air conditioning and equipment in the test configuration; in operation, we record air behavior during representative routines and interventions. After adjustments, the final configuration is assessed in the "As Certified" condition.',
+      },
+      {
+        title: 'Where we apply it',
+        text: 'Cleanrooms, manipulation and filtration areas, aseptic filling lines, unidirectional flow modules, biological safety cabinets and isolators — pharmaceutical, biotechnology, laboratory and hospital facilities with controlled environments.',
+      },
+      {
+        title: 'Records and deliverables',
+        text: 'Raw recordings, edited videos identifying scenarios and interventions, executed protocols and a technical report with evidence, observations and conclusions — supporting qualifications, investigations and audits.',
+      },
+      {
+        title: 'Preliminary study and adjustments',
+        text: 'To investigate deviations or assess adjustments, the scope may include a Pre-Smoke in the "As Found" condition, with polycarbonate sheets and temporary physical barriers (mockups); LWN can design, supply and install the final enclosure, such as polycarbonate, based on the approved mockup.',
+      },
+    ],
+  },
 };
 
 export const services = {
