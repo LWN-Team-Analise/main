@@ -33,10 +33,14 @@ export async function editarOrganograma(id, campos) {
   return cargo
 }
 
-/** A posicao da pessoa na folha: { x, y, cargo?, cargoTitulo? } (atualizacao 62). */
-export async function salvarOrganograma(id, campos) {
-  await put(`/equipe/usuarios/${id}/organograma`, campos)
-}
+/**
+ * O lugar das pessoas dentro do time no organograma:
+ * [{ id, linha?, ordem? }] (as colunas da atualizacao 62).
+ */
+export const ordenarOrganograma = (pessoas) => put('/equipe/organograma', { pessoas })
+
+/** O cargo da pessoa trocado na folha: { cargoTituloId } ou { cargoTitulo } (nome). */
+export const cargoNoOrganograma = (id, campos) => put(`/equipe/usuarios/${id}/organograma`, campos)
 
 export const apagarCargo = (id) => del(`/equipe/cargos/${id}`)
 

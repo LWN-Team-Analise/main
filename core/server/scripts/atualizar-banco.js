@@ -113,7 +113,7 @@ const ARQUIVOS = [
   'db/atualizacao-60.sql.txt',
   /* a refeicao automatica do turno na obra (despesa_envio.automatica) */
   'db/atualizacao-61.sql.txt',
-  /* a posicao livre de cada pessoa no organograma (usuario.org_x/org_y) */
+  /* a linha e a ordem de cada pessoa no organograma (usuario.org_y/org_x) */
   'db/atualizacao-62.sql.txt',
 ]
 
@@ -334,8 +334,8 @@ const CONFERENCIA = [
   ['usuario.notificacoes_vistas_em', col('usuario', 'notificacoes_vistas_em')],
   ['obra_horario.grupo (varios pontos no dia)', col('obra_horario', 'grupo')],
   ['despesa_envio.automatica (refeicao do turno)', col('despesa_envio', 'automatica')],
-  ['usuario.org_x (organograma livre)', col('usuario', 'org_x')],
-  ['usuario.org_y (organograma livre)', col('usuario', 'org_y')],
+  ['usuario.org_x (ordem no organograma)', col('usuario', 'org_x')],
+  ['usuario.org_y (linha no organograma)', col('usuario', 'org_y')],
 ]
 
 function col(tabela, coluna) {

@@ -169,6 +169,32 @@ Depois confira a view `obra_conclusao`: se o banco de origem tiver rodado o
 a que cobra da obra ate os checks criados depois dela. A definicao certa esta
 no `db/atualizacao.sql.txt`.
 
+### Do Neon para o banco do NAS da empresa
+
+Desde dezembro de 2026 o banco tambem existe no NAS da empresa: um Postgres 18
+no Container Station (`192.168.68.52:5432`, banco `lwn_atmosfera`, usuario
+`lwnadmin` — o mesmo do pgAdmin "LWN PostgreSQL NAS"). O `.env` aponta para ele
+pelos campos `DB_HOST/...` (a senha vai como e; numa `DATABASE_URL`, o `@` da
+senha vira `%40`). Endereco de rede interna conecta sem TLS (`server/db.js`).
+
+A copia do Neon para la e um comando, com o `.env` ja apontando o NAS:
+
+```bash
+npm run db:copiar-neon
+```
+
+Ele pede o endereco do Neon (Connect > Show password > Copy snippet; o texto
+colado nao aparece), recusa destino que ja tenha tabelas, faz o `pg_dump` do
+Neon (so leitura) para `backups/neon-AAAA-MM-DD-HHMM.dump` (fora do git),
+restaura numa transacao so e confere a contagem de linhas de cada tabela nos
+dois bancos. Para repetir a copia por cima (antes da virada, por exemplo):
+`npm run db:copiar-neon -- --substituir`.
+
+O NAS esta na rede interna: a Vercel, que roda fora dela, nao alcanca
+`192.168.68.52`. Enquanto o site estiver na Vercel, a `DATABASE_URL` de la
+continua sendo a do Neon — ou passa a ser um endereco publico do NAS (porta
+liberada no roteador, com TLS e senha forte) quando ele existir.
+
 ## A esfera de clientes (tela de login)
 
 O lado esquerdo do login e uma **esfera de fotos** que gira sozinha, obedece ao

@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import bcrypt from 'bcryptjs'
-import { query } from '../db.js'
+import { emTransacao, query } from '../db.js'
 import { cargoPode, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import {
   CHAVES_PAINEL,
@@ -207,6 +207,13 @@ router.put('/cargos/:id/organograma', exigeSessao, exige('editar_organograma'), 
     }
     const { rows } = await query('UPDATE cargo SET lider_id = $2 WHERE id = $1 RETURNING *', [id, liderId])
     if (!rows[0]) return res.status(404).json({ erro: 'Setor não encontrado.' })
+    /* o topo escolhido aqui vale mais que uma linha arrastada antes: sem
+       a linha guardada, a pessoa sobe para o topo do time */
+    if (liderId) {
+      await query('UPDATE usuario SET org_y = NULL WHERE id = $1', [liderId]).catch((erro) => {
+        if (erro.code !== '42703') throw erro
+      })
+    }
     await registrarAtividade(req, {
       acao: 'setor.organograma',
       categoria: 'equipe',
@@ -223,125 +230,151 @@ router.put('/cargos/:id/organograma', exigeSessao, exige('editar_organograma'), 
   }
 })
 
+/* ------------------------------------------------------------
+   O LUGAR de cada pessoa dentro do time no organograma
+
+   Usa as duas colunas da atualizacao 62 (sem atualizacao nova):
+
+     usuario.org_y  a LINHA da pessoa no time, na mesma escala do nivel
+                    do cargo (src/domain/organograma.js: gestor 10,
+                    supervisor 20, tecnico 4 = 36...). NULL = o cargo
+                    decide. Arrastar para uma linha que ja existe grava
+                    o numero dela; para o meio de duas, um numero entre
+                    as duas — e quem entra depois, sem linha guardada,
+                    cai no lugar certo pelo cargo.
+     usuario.org_x  a ORDEM da pessoa dentro da linha (0, 1, 2...).
+                    NULL = pelo nome, depois de quem tem ordem.
+
+   O organograma livre de antes guardava pixels nelas (y de 173 para
+   cima): linha fora de -150..150 e ignorada na leitura.
+
+   So muda o desenho: o setor da pessoa nao muda por aqui (arrastar
+   para outro time nao vale, nem na tela).
+   ------------------------------------------------------------ */
+const LINHA_MAXIMA = 140
+
 /**
- * PUT /api/equipe/usuarios/:id/organograma — a posicao da pessoa na
- * folha (atualizacao 62): { x, y, cargo?, cargoTitulo? }.
- *
- * Arrastar a pessoa para outro setor ja muda o setor dela (o campo
- * `cargo` e a chave do setor, como no PATCH /usuarios/:id — inclusive
- * as travas de acesso total). O cargo dela ("Analista de Qualidade")
- * tambem se edita aqui: nome que nao existe no cadastro vira cargo
- * novo — e, havendo um cargo com o nome de antes, ele e renomeado,
- * nao duplicado.
- *
- * Quem mexe e `editar_organograma`.
+ * PUT /api/equipe/organograma — { pessoas: [{ id, linha?, ordem? }] }.
+ * So os campos que vierem mudam; null devolve a decisao ao cargo (linha)
+ * ou ao nome (ordem). Tudo numa transacao. Quem mexe e `editar_organograma`.
  */
-router.put('/usuarios/:id/organograma', exigeSessao, exige('editar_organograma'), async (req, res) => {
-  const id = String(req.params.id)
-  if (!/^\d{1,15}$/.test(id)) return res.status(404).json({ erro: 'Pessoa não encontrada.' })
+router.put('/organograma', exigeSessao, exige('editar_organograma'), async (req, res) => {
+  const lista = Array.isArray(req.body?.pessoas) ? req.body.pessoas : []
+  if (lista.length === 0 || lista.length > 300) return res.status(400).json({ erro: 'Nada para alterar.' })
 
-  try {
-    const { rows: alvo } = await query('SELECT id, name, cargo_id, cargo_titulo_id FROM usuario WHERE id = $1', [id])
-    if (!alvo[0]) return res.status(404).json({ erro: 'Pessoa não encontrada.' })
-
-    const campos = []
-    const valores = []
-    const por = (coluna, valor) => {
-      valores.push(valor)
-      campos.push(`${coluna} = $${valores.length}`)
-    }
-
-    if (req.body?.x !== undefined || req.body?.y !== undefined) {
-      const x = Number(req.body.x)
-      const y = Number(req.body.y)
-      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+  const porId = new Map()
+  for (const item of lista) {
+    const id = String(item?.id ?? '')
+    if (!/^\d{1,15}$/.test(id)) return res.status(400).json({ erro: 'Pessoa inválida.' })
+    const entrada = porId.get(id) ?? { id }
+    if (item && 'linha' in item) {
+      const linha = item.linha === null ? null : Number(item.linha)
+      if (linha !== null && (!Number.isFinite(linha) || Math.abs(linha) > LINHA_MAXIMA)) {
         return res.status(400).json({ erro: 'Posição inválida.' })
       }
-      por('org_x', Math.min(Math.max(x, 0), 20000))
-      por('org_y', Math.min(Math.max(y, 0), 20000))
+      entrada.linha = linha
     }
-
-    /* o SETOR: a chave do cargo, como no PATCH /usuarios/:id */
-    if (req.body?.cargo !== undefined) {
-      const chave = texto(req.body.cargo)
-      if (chave) {
-        const { rows: setor } = await query('SELECT id, nome, acesso_total FROM cargo WHERE chave = $1', [chave])
-        if (!setor[0]) return res.status(400).json({ erro: 'Setor não encontrado.' })
-        if (setor[0].acesso_total && !req.cargo?.acessoTotal) return res.status(403).json({ erro: SO_ACESSO_TOTAL })
-        if (String(alvo[0].cargo_id) !== String(setor[0].id)) {
-          por('cargo_id', setor[0].id)
-          por('cargo', setor[0].nome)
-        }
+    if (item && 'ordem' in item) {
+      const ordem = item.ordem === null ? null : Number(item.ordem)
+      if (ordem !== null && (!Number.isInteger(ordem) || ordem < 0 || ordem > 999)) {
+        return res.status(400).json({ erro: 'Posição inválida.' })
       }
+      entrada.ordem = ordem
     }
+    if ('linha' in entrada || 'ordem' in entrada) porId.set(id, entrada)
+  }
+  const itens = [...porId.values()]
+  if (itens.length === 0) return res.status(400).json({ erro: 'Nada para alterar.' })
 
-    /* o CARGO dela: nome novo que nao existe no cadastro vira cargo
-       novo; havendo um cargo com o nome de antes, ele e renomeado —
-       a tela de Usuarios continua mostrando o titulo certo para todo
-       mundo que o tem. */
-    if (req.body?.cargoTitulo !== undefined) {
-      const nome = texto(req.body.cargoTitulo).slice(0, 80)
-      if (!nome) {
-        por('cargo_titulo_id', null)
-        por('cargo_titulo', null)
-      } else {
-        let titulo = (
-          await query('SELECT id, nome FROM cargo_titulo WHERE lower(nome) = lower($1)', [nome])
-        ).rows[0]
-        if (!titulo && alvo[0].cargo_titulo_id) {
-          try {
-            const { rows } = await query(
-              'UPDATE cargo_titulo SET nome = $1 WHERE id = $2 RETURNING id, nome',
-              [nome, alvo[0].cargo_titulo_id],
-            )
-            if (rows[0]) {
-              await query('UPDATE usuario SET cargo_titulo = $1 WHERE cargo_titulo_id = $2', [
-                nome,
-                rows[0].id,
-              ])
-              titulo = rows[0]
-            }
-          } catch (erro) {
-            if (erro.code === '23505') {
-              return res.status(409).json({ erro: 'Já existe um cargo com esse nome.' })
-            }
-            throw erro
-          }
+  try {
+    const { rows } = await query('SELECT id FROM usuario WHERE id = ANY($1::bigint[])', [itens.map((i) => i.id)])
+    if (rows.length !== itens.length) {
+      return res.status(404).json({ erro: 'Alguém da lista não está mais na equipe. Recarregue a página.' })
+    }
+    await emTransacao(async (db) => {
+      for (const item of itens) {
+        const campos = []
+        const valores = []
+        if ('linha' in item) {
+          valores.push(item.linha)
+          campos.push(`org_y = $${valores.length}`)
         }
-        if (!titulo) {
-          try {
-            titulo = (
-              await query('INSERT INTO cargo_titulo (nome) VALUES ($1) RETURNING id, nome', [nome])
-            ).rows[0]
-          } catch (erro) {
-            if (erro.code === '23505') {
-              return res.status(409).json({ erro: 'Já existe um cargo com esse nome.' })
-            }
-            throw erro
-          }
+        if ('ordem' in item) {
+          valores.push(item.ordem)
+          campos.push(`org_x = $${valores.length}`)
         }
-        por('cargo_titulo_id', titulo.id)
-        por('cargo_titulo', titulo.nome)
+        valores.push(item.id)
+        await db.query(`UPDATE usuario SET ${campos.join(', ')} WHERE id = $${valores.length}`, valores)
       }
-    }
-
-    if (campos.length === 0) return res.status(400).json({ erro: 'Nada para alterar.' })
-
-    valores.push(id)
-    await query(`UPDATE usuario SET ${campos.join(', ')} WHERE id = $${valores.length}`, valores)
+    })
     await registrarAtividade(req, {
-      acao: 'usuario.organograma',
+      acao: 'organograma.ordem',
       categoria: 'equipe',
-      entidade: ['usuario', id],
-      descricao: 'Organograma atualizado',
-      detalhes: { pessoa: alvo[0].name },
+      entidade: ['usuario', itens[0].id],
+      descricao: 'Ordem do organograma atualizada',
+      detalhes: { pessoas: itens.length },
     })
     return res.json({ ok: true })
   } catch (erro) {
     if (erro.code === '42703') {
       return res.status(503).json({ erro: 'O banco ainda não tem as posições do organograma (atualização 62 em core/db).' })
     }
-    return tratar(erro, res, 'equipe/organograma-pessoa')
+    return tratar(erro, res, 'equipe/organograma-ordem')
+  }
+})
+
+/**
+ * PUT /api/equipe/usuarios/:id/organograma — o CARGO da pessoa, trocado
+ * na propria folha: { cargoTituloId } (um do cadastro) ou { cargoTitulo }
+ * (o nome: o que ja existe e usado, o que nao existe vira cargo novo).
+ * Os dois vazios tiram o cargo. Os outros que tem o cargo de antes nao
+ * mudam. Quem mexe e `editar_organograma`.
+ */
+router.put('/usuarios/:id/organograma', exigeSessao, exige('editar_organograma'), async (req, res) => {
+  const id = String(req.params.id)
+  if (!/^\d{1,15}$/.test(id)) return res.status(404).json({ erro: 'Pessoa não encontrada.' })
+
+  try {
+    const { rows: alvo } = await query('SELECT id, name FROM usuario WHERE id = $1', [id])
+    if (!alvo[0]) return res.status(404).json({ erro: 'Pessoa não encontrada.' })
+
+    let titulo = null
+    const tituloId = texto(req.body?.cargoTituloId)
+    const nome = texto(req.body?.cargoTitulo).slice(0, 80)
+    if (tituloId) {
+      titulo = await acharTitulo(tituloId)
+      if (!titulo) return res.status(400).json({ erro: 'Esse cargo não existe mais. Recarregue a página.' })
+    } else if (nome) {
+      titulo = await acharTitulo(null, nome)
+      if (!titulo) {
+        try {
+          titulo = (await query('INSERT INTO cargo_titulo (nome) VALUES ($1) RETURNING id, nome', [nome])).rows[0]
+        } catch (erro) {
+          /* alguem criou o mesmo nome no meio do caminho: usa o dele */
+          if (erro.code !== '23505') throw erro
+          titulo = await acharTitulo(null, nome)
+        }
+      }
+    }
+
+    await query('UPDATE usuario SET cargo_titulo_id = $1, cargo_titulo = $2 WHERE id = $3', [
+      titulo?.id ?? null,
+      titulo?.nome ?? null,
+      id,
+    ])
+    await registrarAtividade(req, {
+      acao: 'usuario.cargo',
+      categoria: 'equipe',
+      entidade: ['usuario', id],
+      descricao: 'Cargo alterado no organograma',
+      detalhes: { pessoa: alvo[0].name, cargo: titulo?.nome ?? 'sem cargo' },
+    })
+    return res.json({ ok: true })
+  } catch (erro) {
+    if (erro.code === '42P01' || erro.code === '42703') {
+      return res.status(503).json({ erro: 'O banco ainda não tem o cadastro de cargos (atualização 4 em core/db).' })
+    }
+    return tratar(erro, res, 'equipe/organograma-cargo')
   }
 })
 
@@ -799,16 +832,25 @@ const comPessoais = (pessoais) => (u) => ({
   permissoesPessoais: pessoais ? pessoais.get(String(u.id)) ?? [] : null,
 })
 
-/* A POSICAO de cada um no organograma (atualizacao 62): lida a parte,
-   como as pessoais — a consulta de cima continua a mesma em banco sem
-   as colunas. null = banco antigo; o mapa vazio = ninguem posicionado. */
+/* O LUGAR de cada um no organograma (org_y = linha, org_x = ordem; ver
+   PUT /organograma): lido a parte, como as pessoais — a consulta de cima
+   continua a mesma em banco sem as colunas. null = banco antigo. A linha
+   fora de -150..150 e pixel do organograma livre de antes: ignorada. */
 async function posicoesDoOrg() {
   try {
     const { rows } = await query('SELECT id, org_x, org_y FROM usuario WHERE org_x IS NOT NULL OR org_y IS NOT NULL')
     return new Map(
-      rows
-        .filter((l) => l.org_x !== null && l.org_y !== null)
-        .map((l) => [String(l.id), { x: Number(l.org_x), y: Number(l.org_y) }]),
+      rows.map((l) => {
+        const linha = l.org_y === null ? null : Number(l.org_y)
+        const ordem = l.org_x === null ? null : Number(l.org_x)
+        return [
+          String(l.id),
+          {
+            linha: Number.isFinite(linha) && Math.abs(linha) < 150 ? linha : null,
+            ordem: Number.isInteger(ordem) && ordem >= 0 && ordem < 1000 ? ordem : null,
+          },
+        ]
+      }),
     )
   } catch (erro) {
     if (erro.code === '42703') return null
@@ -818,7 +860,7 @@ async function posicoesDoOrg() {
 
 const comPosicoes = (posicoes) => (u) => {
   const pos = posicoes?.get(String(u.id))
-  return { ...u, orgX: pos?.x ?? null, orgY: pos?.y ?? null }
+  return { ...u, orgLinha: pos?.linha ?? null, orgOrdem: pos?.ordem ?? null }
 }
 
 const paraUsuario = (l) => ({

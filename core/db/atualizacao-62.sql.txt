@@ -1,18 +1,25 @@
 -- ============================================================
---  ATUALIZACAO 62 — a POSICAO de cada pessoa no ORGANOGRAMA
+--  ATUALIZACAO 62 — o LUGAR de cada pessoa no ORGANOGRAMA
 --
---  O organograma virou um desenho livre: quem tem
---  `editar_organograma` arrasta cada colaborador para onde quiser
---  na folha e solta em cima do setor dele — arrastar de um setor
---  para outro ja muda o setor da pessoa nas configuracoes.
+--  No organograma (a arvore da folha da diretoria), quem tem
+--  `editar_organograma` arrasta cada pessoa para cima ou para baixo
+--  DENTRO do proprio time — para outra linha, para uma linha nova
+--  entre duas, ou para o lado na mesma linha. Arrastar para outro
+--  time nao vale: o setor continua o de Usuarios.
 --
---  org_x / org_y guardam o canto do cartao da pessoa na area de
---  desenho (pixels logicos da folha). NULL = a pessoa ainda nao
---  foi posicionada e o desenho a coloca sozinho, em grade, dentro
---  do setor dela — o organograma antigo continua de pe ate alguem
---  arrastar a primeira pessoa.
+--  org_y = a LINHA da pessoa no time, na mesma escala do nivel do
+--          cargo (src/domain/organograma.js: gestor 10, supervisor
+--          20, tecnico 4 = 36...), de -140 a 140. NULL = o cargo
+--          decide — e quem entra depois, sem linha guardada, cai no
+--          lugar certo entre as linhas arrastadas.
+--  org_x = a ORDEM da pessoa dentro da linha (0, 1, 2...). NULL =
+--          pelo nome, depois de quem tem ordem.
 --
---  So acrescenta colunas: nenhuma linha se perde.
+--  (A primeira versao, um desenho livre, guardava pixels aqui. A
+--  linha fora de -150..150 e ignorada na leitura.)
+--
+--  So acrescenta colunas: nenhuma linha se perde. Rodar de novo
+--  so atualiza os comentarios.
 -- ============================================================
 
 BEGIN;
@@ -22,8 +29,8 @@ ALTER TABLE public.usuario
     ADD COLUMN IF NOT EXISTS org_y numeric;
 
 COMMENT ON COLUMN public.usuario.org_x IS
-    'Posicao horizontal do cartao da pessoa no organograma (pixels logicos). NULL = posicao automatica.';
+    'Ordem da pessoa dentro da linha do time no organograma (0, 1, 2...). NULL = pelo nome.';
 COMMENT ON COLUMN public.usuario.org_y IS
-    'Posicao vertical do cartao da pessoa no organograma (pixels logicos). NULL = posicao automatica.';
+    'Linha da pessoa no time do organograma, na escala do nivel do cargo (-140 a 140). NULL = o cargo decide.';
 
 COMMIT;

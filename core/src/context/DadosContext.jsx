@@ -244,7 +244,19 @@ export function DadosProvider({ children }) {
     [gravar],
   )
 
-  const removerCargo = useCallback((id) => gravar(() => equipeApi.apagarCargo(id)), [gravar])
+  /** A linha e a ordem das pessoas dentro do time: [{ id, linha?, ordem? }]. */
+  const ordenarOrganograma = useCallback(
+    (pessoas) => gravar(() => equipeApi.ordenarOrganograma(pessoas)),
+    [gravar],
+  )
+
+  /** O cargo da pessoa trocado no organograma: { cargoTituloId } ou { cargoTitulo }. */
+  const trocarCargoNoOrganograma = useCallback(
+    (id, campos) => gravar(() => equipeApi.cargoNoOrganograma(id, campos)),
+    [gravar],
+  )
+
+  const removerCargo =useCallback((id) => gravar(() => equipeApi.apagarCargo(id)), [gravar])
 
   const cargoPorChave = useCallback(
     (chave) => estado.cargos.find((c) => c.chave === chave) ?? null,
@@ -1306,6 +1318,8 @@ export function DadosProvider({ children }) {
       adicionarCargo,
       atualizarCargo,
       atualizarOrganograma,
+      ordenarOrganograma,
+      trocarCargoNoOrganograma,
       removerCargo,
       cargoPorChave,
       corDoCargo,
@@ -1443,6 +1457,8 @@ export function DadosProvider({ children }) {
       adicionarCargo,
       atualizarCargo,
       atualizarOrganograma,
+      ordenarOrganograma,
+      trocarCargoNoOrganograma,
       removerCargo,
       cargoPorChave,
       corDoCargo,

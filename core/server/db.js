@@ -17,10 +17,11 @@ types.setTypeParser(20, (valor) => Number(valor))
    Duas formas, e a primeira ganha quando existe:
 
      DATABASE_URL   uma linha so, do jeito que o Neon entrega e que a
-                    Vercel guarda. E o que vale em producao.
-     DB_HOST/...    os campos separados, do Postgres instalado na
-                    maquina. Continua valendo para quem roda local,
-                    sem precisar mudar nada no .env de ninguem.
+                    Vercel guarda. Senha com @ (ou : / #) vai escrita
+                    com %40 (%3A %2F %23) dentro do endereco.
+     DB_HOST/...    os campos separados: o Postgres do NAS da empresa
+                    (192.168.68.52, banco lwn_atmosfera) ou o instalado
+                    na maquina. A senha vai como e, sem trocar nada.
 
    O tamanho do pool muda conforme onde o codigo esta rodando. Num
    processo comum, um pool de dez conexoes e reaproveitado por todo
@@ -38,16 +39,34 @@ types.setTypeParser(20, (valor) => Number(valor))
 const url = process.env.DATABASE_URL?.trim()
 const naVercel = Boolean(process.env.VERCEL)
 
-/* Banco na nuvem exige TLS; o da maquina nao fala TLS nenhum. Decidir
-   pelo endereco evita mais uma variavel de ambiente so para conseguir
-   rodar local. */
-const ehLocal = (endereco) => /@(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(endereco)
+/* Banco na nuvem exige TLS; o da maquina e o do NAS da empresa (o
+   Postgres do Container Station, na rede interna: 192.168...) nao falam
+   TLS nenhum. Decidir pelo endereco evita mais uma variavel de ambiente
+   so para conseguir rodar. `sslmode=disable` no endereco tambem desliga. */
+export function semTls(endereco) {
+  if (/[?&]sslmode=disable(&|$)/i.test(endereco)) return true
+  let servidor
+  try {
+    servidor = new URL(endereco).hostname.replace(/^\[|\]$/g, '').toLowerCase()
+  } catch {
+    return false
+  }
+  return (
+    servidor === 'localhost' ||
+    servidor === '::1' ||
+    /^127\./.test(servidor) ||
+    /^10\./.test(servidor) ||
+    /^192\.168\./.test(servidor) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(servidor) ||
+    servidor.endsWith('.local')
+  )
+}
 
 export const pool = new Pool(
   url
     ? {
         connectionString: url,
-        ssl: ehLocal(url) ? false : { rejectUnauthorized: true },
+        ssl: semTls(url) ? false : { rejectUnauthorized: true },
         max: naVercel ? 4 : 10,
         idleTimeoutMillis: 30_000,
         /* o compute do Neon dorme quando ninguem usa e leva alguns
