@@ -329,13 +329,39 @@ router.get('/', exigeSessao, exige(VER), async (req, res) => {
     const pessoasDo = {}
     membros.rows.forEach((l) => (pessoasDo[l.cronograma_id] ??= []).push(String(l.usuario_id)))
 
+    /* Quem SAIU da equipe (excluido) continua na grade so com os turnos que
+       ja tinha no periodo: e o historico. Vem no fim do cronograma, por
+       nome; a tela mostra a linha sem deixar lancar turno novo. */
+    const saiuDo = {}
+    const semLinha = [
+      ...new Set(
+        turnos.rows
+          .filter((t) => t.usuario_id !== null && !(pessoasDo[t.cronograma_id] ?? []).includes(String(t.usuario_id)))
+          .map((t) => String(t.usuario_id)),
+      ),
+    ]
+    if (semLinha.length > 0) {
+      const { rows: sairam } = await query(
+        'SELECT id, name FROM usuario WHERE id = ANY($1::bigint[]) AND NOT coalesce(ativo, true) ORDER BY lower(name)',
+        [semLinha],
+      )
+      const ordemDoNome = new Map(sairam.map((l, i) => [String(l.id), i]))
+      turnos.rows.forEach((t) => {
+        const quem = String(t.usuario_id)
+        if (!ordemDoNome.has(quem)) return
+        const lista = (saiuDo[t.cronograma_id] ??= [])
+        if (!lista.includes(quem)) lista.push(quem)
+      })
+      Object.values(saiuDo).forEach((lista) => lista.sort((a, b) => ordemDoNome.get(a) - ordemDoNome.get(b)))
+    }
+
     return res.json({
       teams,
       cronogramas: cronogramas.rows.map((c) => ({
         id: String(c.id),
         nome: c.nome,
         ordem: c.ordem,
-        membros: naOrdem(pessoasDo[c.id] ?? [], ordens[String(c.id)]),
+        membros: [...naOrdem(pessoasDo[c.id] ?? [], ordens[String(c.id)]), ...(saiuDo[c.id] ?? [])],
       })),
       turnos: [
         ...turnos.rows.map(paraTurno),
@@ -792,9 +818,13 @@ router.put('/cronogramas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
             [req.params.id, pessoas],
           )
         }
-        /* quem saiu do cronograma leva junto os turnos que tinha nele */
+        /* quem saiu do cronograma leva junto os turnos que tinha nele — menos
+           quem foi excluido do sistema: os turnos que sobraram dele sao
+           historico e ficam */
         await db.query(
-          'DELETE FROM turno WHERE cronograma_id = $1 AND usuario_id IS NOT NULL AND NOT (usuario_id = ANY($2::bigint[]))',
+          `DELETE FROM turno
+            WHERE cronograma_id = $1 AND usuario_id IS NOT NULL AND NOT (usuario_id = ANY($2::bigint[]))
+              AND usuario_id IN (SELECT id FROM usuario WHERE coalesce(ativo, true))`,
           [req.params.id, pessoas],
         )
       }

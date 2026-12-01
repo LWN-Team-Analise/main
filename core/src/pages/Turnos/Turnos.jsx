@@ -1480,6 +1480,8 @@ export default function Turnos() {
                         )}
                         {pessoas.map((p, i) => {
                           const pessoa = pessoaPorId(p.id)
+                          /* excluida do sistema: a linha so mostra os turnos que ja tinha */
+                          const saiu = Boolean(pessoa?.excluido)
                           const nesteGrupo = arrasto?.grupo === g.id
                           const marca = !nesteGrupo
                             ? ''
@@ -1498,7 +1500,7 @@ export default function Turnos() {
                               atributos={arrastaPessoas ? { 'data-arrasto-grupo': g.id, 'data-arrasto-id': p.id } : undefined}
                               quem={
                                 <span className="turnos__quem">
-                                  {arrastaPessoas && pessoas.length > 1 && (
+                                  {arrastaPessoas && pessoas.length > 1 && !saiu && (
                                     <button
                                       type="button"
                                       className="turnos__alca"
@@ -1518,14 +1520,14 @@ export default function Turnos() {
                                   <Avatar nome={pessoa?.nome} foto={pessoa?.foto} tamanho={34} titulo={pessoa?.nome} />
                                   <span className="turnos__nome">
                                     <strong title={pessoa?.nome}>{pessoa?.nome ?? 'Pessoa'}</strong>
-                                    <em>{emHoras(p.minutos)}</em>
+                                    <em>{saiu ? `excluído · ${emHoras(p.minutos)}` : emHoras(p.minutos)}</em>
                                   </span>
                                 </span>
                               }
                               linha={`${g.id}|${p.id}`}
                               turnos={p.turnos}
                               parados={g.parados}
-                              aoCelula={edita ? (dia) => clicarCelula(g.id, p.id, dia) : undefined}
+                              aoCelula={edita && !saiu ? (dia) => clicarCelula(g.id, p.id, dia) : undefined}
                             />
                           )
                         })}

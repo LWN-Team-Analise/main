@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import crypto from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { emTransacao, query } from '../db.js'
 import { cargoPode, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
@@ -941,12 +942,20 @@ function recortarPessoal(usuario, meu, meuId) {
   }
 }
 
+/* Quem SAIU da equipe (excluido ou desativado): so o id, o nome e o cargo,
+   para o historico (checks, mensagens, turnos que passaram...) continuar
+   dizendo quem foi. Nenhum outro dado. */
+async function lerAntigos() {
+  const { rows } = await query('SELECT id, name, cargo_titulo FROM usuario WHERE NOT coalesce(ativo, true) ORDER BY name')
+  return rows.map((l) => ({ id: String(l.id), nome: l.name, cargoTitulo: l.cargo_titulo ?? '' }))
+}
+
 /**
  * Os cargos, os titulos e a equipe de uma vez — o pedaco "equipe" da
  * carga (server/carga.js). `imagens: false` deixa as fotos de fora.
  */
 export async function lerEquipe(usuarioId, { imagens = true } = {}) {
-  const [cargos, titulos, usuarios, meu, pessoais, posicoes] = await Promise.all([
+  const [cargos, titulos, usuarios, meu, pessoais, posicoes, antigos] = await Promise.all([
     query('SELECT * FROM cargo ORDER BY ordem, nome'),
     query('SELECT * FROM cargo_titulo ORDER BY ordem, nome').catch((erro) => {
       if (erro.code === '42P01') return { rows: [] }
@@ -956,6 +965,7 @@ export async function lerEquipe(usuarioId, { imagens = true } = {}) {
     meuCargo(usuarioId),
     pessoaisDaEquipe(),
     posicoesDoOrg(),
+    lerAntigos(),
   ])
   return {
     cargos: cargos.rows.map(paraCargo),
@@ -965,6 +975,7 @@ export async function lerEquipe(usuarioId, { imagens = true } = {}) {
       .map(comPessoais(pessoais))
       .map(comPosicoes(posicoes))
       .map((u) => recortarPessoal(u, meu, usuarioId)),
+    antigos,
   }
 }
 
@@ -1402,35 +1413,144 @@ router.post('/usuarios/:id/senha-provisoria', exigeSessao, exige('editar_usuario
   }
 })
 
+/* ------------------------------------------------------------
+   EXCLUIR um colaborador — de vez
+
+   Some tudo o que e da pessoa: e-mail, CPF, telefone, nascimento, foto,
+   senha, a conta do Outlook, as permissoes, as notificacoes, os aparelhos
+   do celular, os cronogramas, os turnos de amanha em diante, o lugar no
+   organograma e nas obras em andamento. Ela sai de todas as listas, nao
+   entra mais (a sessao aberta cai na hora: sessao.js recusa conta
+   inativa) e nao tem como voltar — cadastrar de novo e uma pessoa nova.
+
+   Fica so o HISTORICO, com o NOME dela: os checks que marcou, as
+   mensagens, as despesas, o ponto, os turnos que ja passaram, o
+   historico de atividade, as obras concluidas. Por isso a linha do
+   usuario continua no banco so com o nome (as dezenas de tabelas do
+   historico apontam para ela), sem nada que identifique ou de acesso.
+   Na tela, o nome de quem saiu vem em `antigos` (lerEquipe).
+   ------------------------------------------------------------ */
+
+/* o que e apagado da linha do usuario; coluna que o banco ainda nao tem
+   fica de fora (lida do information_schema na hora) */
+const APAGAR_DO_USUARIO = {
+  email: null,
+  cpf: null,
+  telefone: null,
+  data_nascimento: null,
+  foto: null,
+  foto_original: null,
+  recorte_foto: null,
+  senha_temporaria: false,
+  outlook: false,
+  outlook_email: null,
+  outlook_id: null,
+  outlook_em: null,
+  permissoes: [],
+  permissoes_pessoais: [],
+  avisos_email: false,
+  org_x: null,
+  org_y: null,
+}
+
+/* o que e so da pessoa e nao e historico: sai junto */
+const APAGAR_DAS_TABELAS = [
+  ['push_inscricao', 'usuario_id = $1'],
+  ['senha_codigo', 'usuario_id = $1'],
+  ['notificacao', 'usuario_id = $1'],
+  ['presenca', 'usuario_id = $1'],
+  ['aviso_leitura', 'usuario_id = $1'],
+  ['chat_site_leitura', 'usuario_id = $1'],
+  ['chat_site_mencao', 'usuario_id = $1'],
+  ['chat_site_oculta', 'usuario_id = $1'],
+  ['obra_chat_mencao', 'usuario_id = $1'],
+  ['obra_chat_oculta', 'usuario_id = $1'],
+  ['cronograma_membro', 'usuario_id = $1'],
+  /* os turnos de AMANHA em diante; os de hoje para tras sao historico */
+  ['turno', 'usuario_id = $1 AND data_inicio > $2'],
+  /* o check com horario dos proximos dias */
+  ['obra_horario_membro', 'usuario_id = $1 AND dia > $2'],
+  /* a equipe das obras em andamento; nas concluidas ela continua */
+  ['obra_membro', 'usuario_id = $1 AND obra_id IN (SELECT id FROM obra WHERE concluida_em IS NULL)'],
+  ['obra_membro_parcial', 'usuario_id = $1 AND obra_id IN (SELECT id FROM obra WHERE concluida_em IS NULL)'],
+]
+
+/** 'AAAA-MM-DD' de hoje em Brasilia. */
+const hojeEmBrasilia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
+
+/* Dentro da transacao, um comando que pode falhar so por o banco ainda nao
+   ter a tabela/coluna (banco antigo) nao derruba o resto. */
+async function seExistir(db, sql, valores) {
+  await db.query('SAVEPOINT talvez')
+  try {
+    await db.query(sql, valores)
+    await db.query('RELEASE SAVEPOINT talvez')
+  } catch (erro) {
+    await db.query('ROLLBACK TO SAVEPOINT talvez')
+    if (erro.code !== '42P01' && erro.code !== '42703') throw erro
+  }
+}
+
+/** Apaga a pessoa `id` deixando so o nome dela (ver o comentario acima). */
+export async function excluirDeVez(id) {
+  const senhaInutil = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)
+  const hoje = hojeEmBrasilia()
+  await emTransacao(async (db) => {
+    for (const [tabela, onde] of APAGAR_DAS_TABELAS) {
+      const valores = onde.includes('$2') ? [id, hoje] : [id]
+      await seExistir(db, `DELETE FROM ${tabela} WHERE ${onde}`, valores)
+    }
+    await seExistir(db, 'UPDATE cargo SET lider_id = NULL WHERE lider_id = $1', [id])
+
+    const { rows: colunas } = await db.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'usuario'",
+    )
+    const existe = new Set(colunas.map((c) => c.column_name))
+    const campos = ['ativo = false', 'senha_hash = $2']
+    const valores = [id, senhaInutil]
+    for (const [coluna, valor] of Object.entries(APAGAR_DO_USUARIO)) {
+      if (!existe.has(coluna)) continue
+      valores.push(valor)
+      campos.push(`${coluna} = $${valores.length}`)
+    }
+    await db.query(`UPDATE usuario SET ${campos.join(', ')} WHERE id = $1`, valores)
+  })
+}
+
 /**
- * DELETE /api/equipe/usuarios/:id — tira o colaborador da equipe.
- *
- * Desativa em vez de apagar: as obras em que a pessoa participou
- * continuam com o historico dela (quem marcou o que, e quando).
+ * DELETE /api/equipe/usuarios/:id — exclui o colaborador de vez, deixando
+ * so o historico (ver excluirDeVez). Pede `editar_usuario`, menos para o
+ * proprio cadastro; quem tem acesso total so sai por quem tambem tem.
  */
 router.delete('/usuarios/:id', exigeSessao, async (req, res) => {
+  const id = String(req.params.id)
+  if (!/^\d{1,15}$/.test(id)) return res.status(404).json({ erro: 'Usuário não encontrado.' })
   try {
     const meu = await meuCargo(req.dono.sub)
-    const souEu = String(req.dono.sub) === String(req.params.id)
+    const souEu = String(req.dono.sub) === id
     if (!cargoPode(meu, 'editar_usuario') && !souEu) {
       return res.status(403).json({ erro: 'Seu setor não pode excluir colaboradores.' })
     }
-    if (!souEu && !meu.acessoTotal && (await temAcessoTotal(req.params.id))) {
+    if (!souEu && !meu.acessoTotal && (await temAcessoTotal(id))) {
       return res.status(403).json({ erro: SO_ACESSO_TOTAL_MEXE })
     }
 
-    const { rows } = await query(
-      'UPDATE usuario SET ativo = false WHERE id = $1 RETURNING id, name',
-      [req.params.id],
-    )
+    const { rows } = await query('SELECT id, name, protegido FROM usuario WHERE id = $1 AND ativo', [id])
     if (!rows[0]) return res.status(404).json({ erro: 'Usuário não encontrado.' })
-    await registrarAtividade(req, {
-      acao: 'usuario.desativado',
-      categoria: 'equipe',
-      entidade: ['usuario', req.params.id],
-      descricao: 'Colaborador removido da equipe',
-      detalhes: { pessoa: rows[0].name },
-    })
+    if (rows[0].protegido) {
+      return res.status(409).json({ erro: 'Este usuário está protegido no banco e não pode ser excluído pela tela.' })
+    }
+
+    const anotar = () =>
+      registrarAtividade(req, {
+        acao: 'usuario.excluido',
+        categoria: 'equipe',
+        entidade: ['usuario', id],
+        descricao: 'Colaborador excluído do sistema',
+        detalhes: { pessoa: rows[0].name },
+      })
+    await excluirDeVez(id)
+    await anotar()
     return res.status(204).end()
   } catch (erro) {
     if (erro.message?.includes('protegido')) {

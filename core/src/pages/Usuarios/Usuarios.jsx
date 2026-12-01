@@ -509,7 +509,7 @@ export default function Usuarios() {
       <Confirma
         aberto={Boolean(apagando)}
         titulo={`Excluir ${apagando?.nome ?? 'colaborador'}?`}
-        mensagem="O acesso é desativado e a pessoa sai da lista. As obras em que ela participou continuam como estão."
+        mensagem="A pessoa é excluída de vez: o acesso, os dados pessoais (e-mail, CPF, telefone, foto), os cronogramas e os turnos de amanhã em diante somem, e não dá para desfazer. Fica só o histórico com o nome dela: os checks, as mensagens, as despesas e os turnos que já passaram."
         aviso={
           apagando?.souEu
             ? 'Este é o seu próprio usuário — você perde o acesso ao sistema.'

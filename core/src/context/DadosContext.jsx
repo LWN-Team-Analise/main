@@ -54,6 +54,8 @@ const doServidor = (c, clientes, usuarios) => ({
   cargos: c.equipe?.cargos ?? [],
   titulos: c.equipe?.titulos ?? [],
   equipe: usuarios,
+  /* quem saiu da equipe: so o nome, para o historico (ver lerEquipe) */
+  antigos: c.equipe?.antigos ?? [],
   roteiro: c.roteiro ?? [],
 })
 
@@ -67,6 +69,7 @@ const INICIAL = {
   cargos: [],
   titulos: [],
   equipe: [],
+  antigos: [],
   roteiro: [],
   termos: TERMOS_PADRAO,
 }
@@ -1234,9 +1237,17 @@ export function DadosProvider({ children }) {
     [estado.clientes],
   )
 
+  /* quem saiu da equipe (excluido) nao esta mais na lista `equipe`, mas o
+     historico ainda fala dele: os checks que marcou, os turnos que fez...
+     Ai vem so o nome, com ativo: false e excluido: true */
+  const antigosPorId = useMemo(
+    () => new Map(estado.antigos.map((p) => [String(p.id), { ...p, foto: null, ativo: false, excluido: true }])),
+    [estado.antigos],
+  )
+
   const pessoaPorId = useCallback(
-    (id) => equipe.find((p) => String(p.id) === String(id)) ?? null,
-    [equipe],
+    (id) => equipe.find((p) => String(p.id) === String(id)) ?? antigosPorId.get(String(id)) ?? null,
+    [equipe, antigosPorId],
   )
 
   const obraPorId = useCallback(
