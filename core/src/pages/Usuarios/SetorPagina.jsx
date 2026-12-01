@@ -374,7 +374,7 @@ export default function SetorPagina() {
                 disabled={!souTotal}
               />
               <span>
-                <strong>Tela da TV</strong>: só a página inicial, trocando entre Grade e Quadro sozinha, e entra
+                <strong>Tela da TV</strong>: uma tela só (avisos, aniversariantes, agenda, destaques e as tarefas), sem menu, e entra
                 sem o Outlook
               </span>
             </label>

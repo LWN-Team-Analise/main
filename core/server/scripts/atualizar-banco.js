@@ -116,6 +116,9 @@ const ARQUIVOS = [
   'db/atualizacao-61.sql.txt',
   /* a linha e a ordem de cada pessoa no organograma (usuario.org_y/org_x) */
   'db/atualizacao-62.sql.txt',
+  /* "Incluir usuarios na obra" (incluir_membro_obra) e as permissoes
+     especificas de um cargo ou de uma pessoa (permissoes_extras) */
+  'db/atualizacao-63.sql.txt',
 ]
 
 /**
@@ -337,6 +340,9 @@ const CONFERENCIA = [
   ['despesa_envio.automatica (refeicao do turno)', col('despesa_envio', 'automatica')],
   ['usuario.org_x (ordem no organograma)', col('usuario', 'org_x')],
   ['usuario.org_y (linha no organograma)', col('usuario', 'org_y')],
+  ['incluir_membro_obra no acesso total', permissaoNoAcessoTotal('incluir_membro_obra')],
+  ['usuario.permissoes_extras (permissoes especificas)', col('usuario', 'permissoes_extras')],
+  ['cargo_titulo.permissoes_extras (permissoes especificas)', col('cargo_titulo', 'permissoes_extras')],
 ]
 
 function col(tabela, coluna) {

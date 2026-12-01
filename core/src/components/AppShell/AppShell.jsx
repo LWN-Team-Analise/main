@@ -1799,6 +1799,28 @@ export default function AppShell({
     return () => observador.disconnect()
   }, [mostrado, linhas, noAtalho])
 
+  /* A TV da empresa (setor "Painel TV") so ve a pagina inicial: sem o
+     menu do lado, a logo, a barra de cima (a saudacao e a busca), o sino,
+     a foto, o botao + e os avisos de entrada — a tela inteira e dos cards
+     (pages/Home/PainelTv.jsx). */
+  if (user?.painelTv) {
+    return (
+      <div className="shell shell--tv">
+        <div className="shell__coluna">
+          {erro && (
+            <p className="shell__erro" role="alert">
+              {erro}
+              <button type="button" onClick={limparErro} aria-label="Fechar aviso">
+                ×
+              </button>
+            </p>
+          )}
+          <main className="shell__conteudo">{children}</main>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div
       className={`shell ${avisoDeSenha ? 'tem-ilha' : ''} ${gaveta ? 'tem-gaveta' : ''} ${largo ? 'tem-menu-largo' : ''}`

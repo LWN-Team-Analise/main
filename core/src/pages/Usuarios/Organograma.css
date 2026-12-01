@@ -136,7 +136,8 @@
   z-index: 1;
   margin: 0;
   color: #1b3f8b;
-  font-size: calc(var(--w) * 0.034);
+  /* menor que antes (0,034): o titulo disputava o olhar com o desenho */
+  font-size: calc(var(--w) * 0.024);
   font-weight: 900;
   letter-spacing: 0.02em;
   line-height: 1;
@@ -270,7 +271,7 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  width: 98px;
+  width: 104px;
   text-align: center;
 }
 
@@ -303,7 +304,7 @@
 
 .orgp__cargo {
   color: var(--text-strong);
-  font-size: 0.66rem;
+  font-size: 0.74rem;
   font-weight: 800;
   line-height: 1.2;
   overflow-wrap: anywhere;
@@ -311,26 +312,26 @@
 
 .orgp__nome {
   color: var(--text-muted);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   line-height: 1.25;
 }
 
 .orgp[data-destaque='sim'] {
-  width: 140px;
+  width: 148px;
 }
 
 .orgp[data-destaque='sim'] .orgp__cargo {
-  font-size: 0.74rem;
+  font-size: 0.82rem;
 }
 
 .orgp[data-destaque='sim'] .orgp__nome {
-  font-size: 0.8rem;
+  font-size: 0.88rem;
 }
 
 /* o lugar do diretor que ainda nao foi definido */
 .orgp--vago .orgp__foto {
-  width: 60px;
-  height: 60px;
+  width: 68px;
+  height: 68px;
   border: 2px dashed var(--fio);
   color: var(--text-muted);
   font-size: 1.3rem;

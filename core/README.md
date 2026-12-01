@@ -322,6 +322,7 @@ O schema esta em **quatro arquivos, nesta ordem**:
 | `db/atualizacao-56.sql.txt` | o **local** do Ponto de encontro: `obra_horario.local` (`obra`, `empresa` ou `outro`) e `obra_horario.endereco` (o endereco escrito do `outro`); as datas que ja existiam ficam na obra |
 | `db/atualizacao-57.sql.txt` | os **pedidos de insumos** do menu por area: a tabela `insumo_pedido` (item, quantidade, observacao, situacao `pendente`/`atendido`/`recusado`, resposta e quem respondeu) e as permissoes `ver_insumos` (todo setor menos a TV) e `gerenciar_insumos` (acesso total e quem tem `revisar_despesa_geral`), dadas uma vez |
 | `db/atualizacao-58.sql.txt` | o **Faturar** espera o Administrativo (os checks `liberado_faturamento` e `faturar`, e o "Faturar após liberação do administrativo" vira so "Faturar"), `turno.tipo` (turno, ferias, atestado, folga, nao_operacional) e a **Area da qualidade**: `qualidade_documento`, `qualidade_documento_evento` e `correio_solicitacao`, com as permissoes `ver_documentos`/`editar_documentos` (Qualidade e acesso total), `ver_correio` (Qualidade, quem atende e acesso total) e `gerenciar_correio` (acesso total e quem tem `revisar_despesa_geral`), dadas uma vez |
+| `db/atualizacao-63.sql.txt` | a permissao **Incluir usuarios na obra** (`incluir_membro_obra`, dada uma vez a todo setor que ve Obras) e as **permissoes especificas** de um cargo ou de uma pessoa (`cargo_titulo.permissoes_extras`, `usuario.permissoes_extras`); a view `almox.usuarios` passa a somar as especificas |
 | `db/atualizacao-51.sql.txt` | a aba Ponto: `ponto_dia` (o Calculo Diario importado) e `ponto_assinatura` (a conferencia assinada). Tambem aposenta a 48 (a obra criada em Obras nao vira mais negocio) |
 | `db/ensaios-lwn.sql.txt`    | o catalogo de ensaios da LWN (HVAC e Gases); roda de novo sem duplicar |
 
@@ -1866,37 +1867,37 @@ pulado. O campo continua editavel (`src/domain/proposta.js`).
 O setor marcado como **Tela da TV** (`cargo.painel_tv`, so o acesso total
 liga) e a televisao da empresa. Quem esta nele:
 
-- so ve a **pagina inicial**, sem Dashboard, sem Historico e sem chat;
+- so ve a **pagina inicial**, e ela e **uma tela so** (`src/pages/Home/PainelTv.jsx`):
+  sem abas (a Grade e o Quadro sairam), sem o menu do lado, sem a barra de
+  cima ("Ótima tarde..." e a busca), sem o sino, a foto e o botao +, e sem
+  Historico (o `AppShell` tira tudo isso para a conta da TV);
 - e o **unico login sem Outlook** (o portao do Outlook nao barra), e a sessao
   dura 30 dias;
-- ve "Ótima tarde, **Time**!", "**Para equipe**" e "Possuímos N tarefas para
-  fazer agora.", com as tarefas de TODOS os setores (o filtro **Todas**);
-- a pagina se troca sozinha (`src/pages/Home/useModoTv.js`): Grade e Quadro
-  se revezando, com um esmaecer suave na troca. A pagina tem a altura da
-  tela: a faixa do dia e as abas ficam paradas, e so a lista de tarefas
-  desce, em loop — desce ate o fim, para um instante, volta ao inicio e
-  desce de novo;
-- as caixas andam em grupos, cada grupo no seu laco:
-  - **Grade**: a tabela (com o cabecalho parado), a 25 px/s — mais ou menos
-    uma linha a cada 2 s;
-  - **"Em andamento" e "Não iniciado"**: juntas, cada uma na mesma fracao do
-    caminho (chegam ao fim ao mesmo tempo), a 40 px/s na mais comprida;
-  - **"Concluída"**: sozinha, a 25 px/s, e nao conta para a troca — e
-    historico, e costuma ser bem maior que as outras;
-- cada tela fica 1 minuto exato. Quando a Grade (ou o par do Quadro) ja
-  mostrou o fim, a tela troca no minuto; se nao, ela segue ate 10 s a mais e
-  troca — e, na proxima vez, continua de onde parou. A cada troca os dados
-  sao lidos de novo;
-- a lista desliza com `transform` (Web Animations), e nao mexendo no
-  scrollTop: anda em fracao de pixel e e a placa de video que move, sem
-  redesenhar a lista. No modo TV saem tambem a textura animada do fundo, o
-  desfoque do vidro e as sombras dos cards — era isso que travava a TV;
-- a medida nao e feita uma vez so: a cada 0,7 s cada grupo confere o tamanho
-  da lista (os dados relidos chegam depois que a tela troca) e segue do
-  ponto em que esta. As caixas ganham a altura da tela em pixels, e o quanto
-  falta descer e medido contra a borda da TELA — o ultimo card nunca fica
-  cortado no rodape. A tabela da Grade usa bordas por celula na TV, para as
-  linhas subirem junto com as tarefas.
+- ve a faixa do dia ("**Para equipe**", "Possuímos N tarefas para fazer
+  agora.") e, embaixo, duas linhas de tres cards na altura da tela:
+
+  | | | |
+  |---|---|---|
+  | Avisos e comunicados | Aniversariantes do mês | Tarefas em andamento |
+  | Agenda da empresa | Destaques e conquistas | Tarefas não iniciadas |
+
+- as tarefas sao as de TODOS os setores, um card por obra (o mesmo do
+  Quadro, `src/pages/Home/TarefasObra.jsx`);
+- o card que tem mais do que cabe **desce sozinho**, em laco
+  (`src/pages/Home/Rolante.jsx`): para 4 s no topo, desce a 24 px/s ate o
+  ultimo item aparecer inteiro, para 3 s, volta ao comeco e desce de novo. O
+  tamanho e medido de novo a cada 0,6 s: os dados relidos seguem do ponto em
+  que o card esta. Anda com `transform` (a placa de video move, sem
+  redesenhar a lista); no modo TV saem tambem a textura animada do fundo e o
+  desfoque do vidro — era isso que travava a TV;
+- a **agenda** mostra so os proximos **15 dias**: o evento mais longe aparece
+  quando faltarem 15 dias para ele;
+- quando alguem **conclui um check**, aparece no canto o aviso verde
+  "**Fulano concluiu uma tarefa**" (com o check e a obra) por **30 s**. A TV
+  pergunta a cada 15 s (`GET /api/atividades/checks-recentes`, que le o
+  historico `check.marcado`), e os dados sao lidos de novo na hora;
+- as obras e as tarefas sao lidas de novo a cada minuto; os avisos e a agenda,
+  a cada 5 minutos.
 
 A conta da TV e criada pelo script (com a senha que voce escolher):
 
@@ -1907,6 +1908,29 @@ npm run db:painel -- lwnteamanalise@lwnengenharia.com.br "SenhaDaTV"
 Para criar no Neon, rode com o `DATABASE_URL` dele no ambiente. Rodar de
 novo com o mesmo e-mail troca a senha. Na TV: `/core/login`, com o e-mail e a
 senha.
+
+## Permissoes especificas (atualizacao 63)
+
+Uma permissao a mais para **um cargo** (`cargo_titulo.permissoes_extras`) ou
+para **uma pessoa** (`usuario.permissoes_extras`), sem mexer no setor — o resto
+do setor continua como esta. O que a pessoa pode passa a ser a soma: o do
+setor + o do cargo dela + o dela, com a regra de sempre (a alteracao so vale
+com a aba; `juntarPermissoes` e `normalizarEspecificas` em
+`src/domain/permissoes.js`). O servidor soma em `meuCargo` (`server/sessao.js`),
+a tela em `/api/auth` (`cargoPermissoes`), e os avisos por permissao (frota,
+prazo da obra, avaliacao, insumos) somam quem tem a chave como especifica.
+
+Fica em **Usuarios > Permissoes especificas** (o botao mostra quantos tem; o
+atalho tambem esta no pe da lista de Setores): a lista de cada pessoa e cada
+cargo com as permissoes que ganhou, o **Incluir** (escolhe a pessoa ou o cargo
+e marca no mesmo quadro de abas do setor; na pessoa, o que ja vem do setor
+aparece marcado e travado), o **Alterar** e o **Excluir**. Quem mexe e quem
+tem `editar_cargo`; as suas e as do seu cargo, so quem tem acesso total.
+
+A 63 tambem cria a permissao **Incluir usuarios na obra**
+(`incluir_membro_obra`, embaixo de Obras): o "Incluir membro" da tela de
+Membros da obra, que antes era de qualquer um que via Obras. Todo setor que ja
+via Obras ganhou a chave uma vez.
 
 ## Usuarios: os cards
 

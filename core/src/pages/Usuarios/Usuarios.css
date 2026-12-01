@@ -36,6 +36,21 @@
   flex-wrap: wrap;
 }
 
+/* quantos tem permissao especifica, no botao (atualizacao 63) */
+.usuarios__conta {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 2px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
 /* Busca por nome a esquerda, cargos a direita. Os dois filtros se
    somam, e da para marcar mais de um cargo ao mesmo tempo. */
 .usuarios__filtro {

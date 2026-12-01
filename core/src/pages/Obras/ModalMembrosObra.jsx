@@ -26,9 +26,9 @@ const SITUACAO = {
  * na obra. A lista "Pelo check" (quem entrou marcando check) saiu da
  * tela: essas pessoas continuam nos rostos do botao Membros.
  *
- * Embaixo, o "Incluir membro": escolhe a pessoa e ela recebe a
- * solicitacao (sino e celular) para aceitar ou recusar. Quem inclui a
- * si mesmo entra ja aceito.
+ * Embaixo, o "Incluir membro" (so com `incluir_membro_obra`, atualizacao
+ * 63): escolhe a pessoa e ela recebe a solicitacao (sino e celular) para
+ * aceitar ou recusar. Quem inclui a si mesmo entra ja aceito.
  *
  * Tirar um incluido e de quem tem `excluir_membro_parcial`. Sem ela, so
  * quem incluiu pode desfazer — e so enquanto a pessoa nao respondeu.
@@ -55,6 +55,8 @@ export default function ModalMembrosObra({ aberto, aoFechar, obra, titulo }) {
   const eu = String(user?.id ?? '')
   const parciais = obra?.parciais ?? []
   const podeTirar = pode('excluir_membro_parcial')
+  /* o "Incluir membro" e permissao do setor (atualizacao 63) */
+  const podeIncluir = pode('incluir_membro_obra')
 
   /* quem ainda pode ser incluido: ativo, fora da obra, e nao a conta da
      TV. Quem recusou volta a aparecer — incluir de novo pergunta de novo */
@@ -181,38 +183,46 @@ export default function ModalMembrosObra({ aberto, aoFechar, obra, titulo }) {
           )}
         </section>
 
-        <section className="mobra__incluir" aria-labelledby="mobra-incluir">
-          <h3 className="mobra__titulo" id="mobra-incluir">
-            Incluir membro
-          </h3>
-          <div className="mobra__form">
-            <CampoSelecao
-              aria-label="Pessoa a incluir"
-              value={escolhido}
-              onChange={(e) => {
-                setEscolhido(e.target.value)
-                setErro('')
-                setRecado('')
-              }}
-              vazio={opcoes.length ? 'Escolha a pessoa...' : 'Todos já estão na obra'}
-              opcoes={opcoes}
-              disabled={opcoes.length === 0}
-            />
-            <Button type="button" onClick={incluir} loading={incluindo} disabled={opcoes.length === 0}>
-              Incluir
-            </Button>
-          </div>
-          {erro && (
-            <p className="mobra__erro" role="alert">
-              {erro}
-            </p>
-          )}
-          {recado && (
-            <p className="mobra__ok" role="status">
-              {recado}
-            </p>
-          )}
-        </section>
+        {!podeIncluir && erro && (
+          <p className="mobra__erro" role="alert">
+            {erro}
+          </p>
+        )}
+
+        {podeIncluir && (
+          <section className="mobra__incluir" aria-labelledby="mobra-incluir">
+            <h3 className="mobra__titulo" id="mobra-incluir">
+              Incluir membro
+            </h3>
+            <div className="mobra__form">
+              <CampoSelecao
+                aria-label="Pessoa a incluir"
+                value={escolhido}
+                onChange={(e) => {
+                  setEscolhido(e.target.value)
+                  setErro('')
+                  setRecado('')
+                }}
+                vazio={opcoes.length ? 'Escolha a pessoa...' : 'Todos já estão na obra'}
+                opcoes={opcoes}
+                disabled={opcoes.length === 0}
+              />
+              <Button type="button" onClick={incluir} loading={incluindo} disabled={opcoes.length === 0}>
+                Incluir
+              </Button>
+            </div>
+            {erro && (
+              <p className="mobra__erro" role="alert">
+                {erro}
+              </p>
+            )}
+            {recado && (
+              <p className="mobra__ok" role="status">
+                {recado}
+              </p>
+            )}
+          </section>
+        )}
       </div>
 
       <Confirma

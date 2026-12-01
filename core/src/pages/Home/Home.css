@@ -1574,10 +1574,10 @@
 }
 
 /* ---------------- A TV (setor "Painel TV") ----------------
-   A pagina inteira tem a altura da tela e nao rola: a faixa do dia e
-   as abas ficam paradas em cima, e o PALCO (Grade ou Quadro) fica com
-   o resto. Quem desce e so a lista de tarefas, por dentro do palco
-   (useModoTv). O `modo-tv` vai no <html> enquanto a conta e a da TV. */
+   A pagina inteira tem a altura da tela e nao rola: a faixa do dia fica
+   parada em cima e o Panorama da TV (PainelTv.css) fica com o resto —
+   quem desce e o conteudo de cada card, por dentro dele. O `modo-tv` vai
+   no <html> enquanto a conta e a da TV. */
 
 html.modo-tv .shell {
   height: 100vh;
@@ -1593,93 +1593,27 @@ html.modo-tv .shell__conteudo {
 
 .inicio--tv {
   flex: 1;
+  gap: 12px;
   min-height: 0;
 }
 
-/* entra subindo de leve e acendendo; sai apagando (o .is-saindo vem
-   do useModoTv, 450 ms antes da troca) */
-.tv-palco {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
-  animation: tv-entra 650ms var(--ease-out) both;
-  transition: opacity 450ms ease, transform 450ms ease;
+/* a faixa do dia mais baixa: o espaco e dos cards */
+.inicio--tv .dia {
+  padding-top: 10px;
+  padding-bottom: 10px;
 }
 
-.tv-palco.is-saindo {
-  opacity: 0;
-  transform: translateY(-8px) scale(0.995);
-}
-
-@keyframes tv-entra {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
+/* tela estreita (nao e a TV de verdade): a pagina volta a rolar */
+@media (max-width: 900px) {
+  html.modo-tv .shell {
+    height: auto;
+    overflow: visible;
   }
 }
 
-/* Grade: a tabela rola dentro do cartao, com o cabecalho preso no alto */
-.tv-palco .grade {
-  flex: 0 1 auto;
-  min-height: 0;
-  /* sem o respiro de cima: com ele, a linha que passa por baixo do
-     cabecalho preso aparecia numa fresta acima dele */
-  padding-top: 0;
-  overflow: hidden;
-}
-
-/* o cabecalho fica parado e por cima: quem desliza por baixo dele e o
-   corpo da tabela (useModoTv) */
-.tv-palco .grade__tabela thead th {
-  position: relative;
-  z-index: 1;
-  background: var(--surface);
-  box-shadow: 0 1px 0 var(--line);
-}
-
-/* bordas de cada CELULA, e nao da tabela: com `collapse`, navegador de
-   TV mais antigo desenha as linhas pela tabela inteira, e elas ficavam
-   paradas enquanto as obras e as tarefas subiam */
-.tv-palco .grade__tabela {
-  border-collapse: separate;
-  border-spacing: 0;
-}
-
-.tv-palco .grade__tabela tbody,
-.tv-palco .colunat__trilho {
-  will-change: transform;
-}
-
-/* Quadro: as tres colunas lado a lado, com a altura toda; o trilho de
-   cada uma desliza por dentro. Flexbox, e nao a grade: navegador de TV
-   nem sempre passa a altura da pagina para a linha da grade, e a coluna
-   crescia com a lista ate passar da tela (sem nada para deslizar). A
-   altura da pilha ainda e conferida pelo useModoTv. */
-.tv-palco .quadrot {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: stretch;
-  min-height: 0;
-}
-
-.tv-palco .colunat {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 0;
-}
-
-.tv-palco .colunat__pilha {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  max-height: none;
-  overflow: hidden;
-}
-
 /* ---- a TV mais leve ----
-   Televisao tem processador e placa de video fracos, e a descida dos
-   cards travava. O que pesava, em ordem:
+   Televisao tem processador e placa de video fracos, e os cards que
+   descem travavam. O que pesava, em ordem:
 
      1. a textura do fundo (body::after, o efeito VHS) andando sem
         parar: a tela inteira redesenhada a cada quadro;
@@ -1699,19 +1633,6 @@ html.modo-tv *::after {
 html.modo-tv *::before,
 html.modo-tv *::after {
   animation: none !important;
-}
-
-.tv-palco .tcard,
-.tv-palco .cardfeito {
-  box-shadow: none;
-  transition: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tv-palco {
-    animation: none;
-    transition: none;
-  }
 }
 
 /* ---------------- O filtro "Gráficos" do Painel ---------------- */

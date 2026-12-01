@@ -745,3 +745,36 @@
     justify-content: flex-end;
   }
 }
+
+/* o atalho para as permissoes especificas (atualizacao 63), no pe da lista */
+.setores__especificas {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px dashed var(--control-border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.setores__especificas:hover {
+  background: var(--control-bg-hover);
+}
+
+.setores__especificas > span:first-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.setores__especificas strong {
+  color: var(--text-strong);
+  font-size: 0.88rem;
+}

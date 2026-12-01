@@ -9,7 +9,7 @@ import { logger } from './logger.js'
 /* a lista de permissoes e a MESMA da tela: um arquivo so, sem React
    dentro, importado pelos dois lados. Assim nao existe a chance de o
    servidor aceitar uma chave que a tela nao conhece (ou o contrario). */
-import { normalizar, normalizarPessoais } from '../src/domain/permissoes.js'
+import { juntarPermissoes, normalizarPessoais } from '../src/domain/permissoes.js'
 
 export const SEGREDO = process.env.JWT_SECRET
 if (!SEGREDO) {
@@ -207,29 +207,58 @@ export function tratar(erro, res, onde) {
  * continua de pe (so o acesso_total decide).
  */
 export async function meuCargo(usuarioId) {
+  /* do mais novo ao mais antigo: com as permissoes especificas do cargo e
+     da pessoa (atualizacao 63), so as do setor, e sem a coluna nenhuma */
+  const CONSULTAS = [
+    `SELECT c.chave, c.nome, c.acesso_total, c.permissoes,
+            u.permissoes_extras AS extras_pessoa, t.permissoes_extras AS extras_cargo
+       FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id
+       LEFT JOIN cargo_titulo t ON t.id = u.cargo_titulo_id
+      WHERE u.id = $1`,
+    `SELECT c.chave, c.nome, c.acesso_total, c.permissoes
+       FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id
+      WHERE u.id = $1`,
+    `SELECT c.chave, c.nome, c.acesso_total
+       FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id
+      WHERE u.id = $1`,
+  ]
   let rows
-  try {
-    ;({ rows } = await query(
-      `SELECT c.chave, c.nome, c.acesso_total, c.permissoes
-         FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id
-        WHERE u.id = $1`,
-      [usuarioId],
-    ))
-  } catch (erro) {
-    if (erro.code !== '42703' && erro.code !== '42P01') throw erro
-    ;({ rows } = await query(
-      `SELECT c.chave, c.nome, c.acesso_total
-         FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id
-        WHERE u.id = $1`,
-      [usuarioId],
-    ))
+  for (let i = 0; i < CONSULTAS.length; i += 1) {
+    try {
+      ;({ rows } = await query(CONSULTAS[i], [usuarioId]))
+      break
+    } catch (erro) {
+      if ((erro.code !== '42703' && erro.code !== '42P01') || i === CONSULTAS.length - 1) throw erro
+    }
   }
 
   return {
     chave: rows[0]?.chave ?? null,
     nome: rows[0]?.nome ?? null,
     acessoTotal: rows[0]?.acesso_total ?? false,
-    permissoes: normalizar(rows[0]?.permissoes ?? []),
+    permissoes: juntarPermissoes(rows[0]?.permissoes ?? [], rows[0]?.extras_cargo, rows[0]?.extras_pessoa),
+  }
+}
+
+/**
+ * Os ids de quem tem a chave como permissao ESPECIFICA (atualizacao 63):
+ * marcada no cargo da pessoa ou nela mesma. Quem manda aviso por
+ * permissao ("quem esta num setor com a chave") soma estes. Banco sem a
+ * atualizacao 63: ninguem.
+ */
+export async function idsComPermissaoEspecifica(chave) {
+  try {
+    const { rows } = await query(
+      `SELECT u.id FROM usuario u LEFT JOIN cargo_titulo t ON t.id = u.cargo_titulo_id
+        WHERE coalesce(u.ativo, true)
+          AND ($1 = ANY (coalesce(u.permissoes_extras, '{}'::text[]))
+               OR $1 = ANY (coalesce(t.permissoes_extras, '{}'::text[])))`,
+      [chave],
+    )
+    return rows.map((l) => String(l.id))
+  } catch (erro) {
+    if (erro.code === '42703' || erro.code === '42P01') return []
+    throw erro
   }
 }
 

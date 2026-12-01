@@ -5,9 +5,11 @@ import { emTransacao, query } from '../db.js'
 import { cargoPode, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import {
   CHAVES_PAINEL,
+  TODAS,
   VISUALIZACAO,
   limparGuardadas,
   normalizar,
+  normalizarEspecificas,
   normalizarPessoais,
   painelPorChave,
 } from '../../src/domain/permissoes.js'
@@ -613,16 +615,26 @@ router.delete('/cargos/:id', exigeSessao, exige('editar_cargo'), async (req, res
     }
     /* daqui para baixo "cargo" e a TABELA: na tela ela se chama Setor */
 
-    const emUso = await query('SELECT count(*)::int AS n FROM usuario WHERE cargo_id = $1', [
-      req.params.id,
-    ])
+    /* So quem esta na equipe conta. O colaborador EXCLUIDO continua no
+       banco (o historico aponta para ele) com o setor que tinha: contar
+       ele travava o setor que a tela mostra vazio ("Há 1 usuário(s)" no
+       Admin, sem ninguem nele). Os excluidos ficam sem setor e o setor sai. */
+    const emUso = await query(
+      'SELECT count(*)::int AS n FROM usuario WHERE cargo_id = $1 AND coalesce(ativo, true)',
+      [req.params.id],
+    )
     if (emUso.rows[0].n > 0) {
       return res
         .status(409)
         .json({ erro: `Há ${emUso.rows[0].n} usuário(s) nesse setor. Troque o setor deles antes.` })
     }
 
-    await query('DELETE FROM cargo WHERE id = $1', [req.params.id])
+    await emTransacao(async (db) => {
+      await db.query('UPDATE usuario SET cargo_id = NULL WHERE cargo_id = $1 AND NOT coalesce(ativo, true)', [
+        req.params.id,
+      ])
+      await db.query('DELETE FROM cargo WHERE id = $1', [req.params.id])
+    })
     await registrarAtividade(req, {
       acao: 'setor.excluido',
       categoria: 'equipe',
@@ -633,7 +645,7 @@ router.delete('/cargos/:id', exigeSessao, exige('editar_cargo'), async (req, res
     return res.status(204).end()
   } catch (erro) {
     if (erro.code === '23503') {
-      return res.status(409).json({ erro: 'Esse cargo está em uso e não pode ser apagado.' })
+      return res.status(409).json({ erro: 'Esse setor ainda está em uso nas tarefas antigas das obras e não pode ser apagado.' })
     }
     return tratar(erro, res, 'equipe/cargos-apagar')
   }
@@ -753,8 +765,10 @@ router.patch('/titulos/:id', exigeSessao, exige('editar_cargo_titulo'), async (r
 
 router.delete('/titulos/:id', exigeSessao, exige('editar_cargo_titulo'), async (req, res) => {
   try {
+    /* so quem esta na equipe conta: o colaborador excluido fica sem o
+       cargo sozinho (cargo_titulo_id e ON DELETE SET NULL) */
     const emUso = await query(
-      'SELECT count(*)::int AS n FROM usuario WHERE cargo_titulo_id = $1',
+      'SELECT count(*)::int AS n FROM usuario WHERE cargo_titulo_id = $1 AND coalesce(ativo, true)',
       [req.params.id],
     )
     if (emUso.rows[0].n > 0) {
@@ -779,6 +793,107 @@ router.delete('/titulos/:id', exigeSessao, exige('editar_cargo_titulo'), async (
     return tratar(erro, res, 'equipe/titulos-apagar')
   }
 })
+
+/* ------------------------------------------------------------
+   PERMISSOES ESPECIFICAS (atualizacao 63) — Usuarios > Permissoes
+   especificas
+
+     GET /permissoes-especificas              quem tem: { usuarios, cargos },
+                                              cada um { id, permissoes }
+     PUT /permissoes-especificas/usuarios/:id { permissoes } de UMA pessoa
+     PUT /permissoes-especificas/cargos/:id   { permissoes } de UM cargo
+
+   Uma permissao a mais para a pessoa (ou para quem tem o cargo), sem
+   mexer no setor — o resto do setor continua como esta. Vale a soma
+   setor + cargo + pessoa (meuCargo, em sessao.js). Lista vazia tira tudo.
+
+   Quem cuida e quem edita setor (`editar_cargo`), com a mesma trava da
+   tela do setor: as SUAS permissoes (e as do seu cargo) so mudam por quem
+   tem acesso total — senao "editar setor" virava "me dar o que eu quiser".
+   ------------------------------------------------------------ */
+
+const SEM_ESPECIFICAS =
+  'O banco ainda não tem as permissões específicas (atualização 63). Rode npm run db:atualizar.'
+
+const ROTULO_DA_PERMISSAO = Object.fromEntries(TODAS.map((p) => [p.chave, p.rotulo]))
+
+router.get('/permissoes-especificas', exigeSessao, exige('ver_usuarios'), async (_req, res) => {
+  try {
+    const [usuarios, cargos] = await Promise.all([
+      query("SELECT id, permissoes_extras FROM usuario WHERE coalesce(ativo, true) AND permissoes_extras <> '{}'"),
+      query("SELECT id, permissoes_extras FROM cargo_titulo WHERE permissoes_extras <> '{}'"),
+    ])
+    const limpa = (l) => ({ id: String(l.id), permissoes: normalizarEspecificas(l.permissoes_extras) })
+    return res.json({
+      disponivel: true,
+      usuarios: usuarios.rows.map(limpa).filter((l) => l.permissoes.length),
+      cargos: cargos.rows.map(limpa).filter((l) => l.permissoes.length),
+    })
+  } catch (erro) {
+    /* banco sem a atualizacao 63: a tela abre com o recado */
+    if (erro.code === '42703') return res.json({ disponivel: false, usuarios: [], cargos: [] })
+    return tratar(erro, res, 'equipe/especificas')
+  }
+})
+
+async function gravarEspecificas(req, res, tipo) {
+  const id = String(req.params.id ?? '')
+  const daPessoa = tipo === 'usuario'
+  if (!/^d{1,15}$/.test(id)) {
+    return res.status(404).json({ erro: daPessoa ? 'Usuário não encontrado.' : 'Cargo não encontrado.' })
+  }
+  if (!Array.isArray(req.body?.permissoes)) return res.status(400).json({ erro: 'Envie a lista de permissões.' })
+  const lista = normalizarEspecificas(req.body.permissoes)
+
+  try {
+    const alvo = await query(
+      daPessoa
+        ? 'SELECT name AS nome, permissoes_extras FROM usuario WHERE id = $1 AND coalesce(ativo, true)'
+        : 'SELECT nome, permissoes_extras FROM cargo_titulo WHERE id = $1',
+      [id],
+    )
+    if (!alvo.rows[0]) {
+      return res.status(404).json({ erro: daPessoa ? 'Usuário não encontrado.' : 'Cargo não encontrado.' })
+    }
+    const antes = normalizarEspecificas(alvo.rows[0].permissoes_extras)
+    if (antes.join('|') === lista.join('|')) return res.json({ id, permissoes: lista })
+
+    if (!req.cargo?.acessoTotal) {
+      const { rows: eu } = await query('SELECT cargo_titulo_id FROM usuario WHERE id = $1', [req.dono.sub])
+      const minha = daPessoa ? id === String(req.dono.sub) : id === String(eu[0]?.cargo_titulo_id ?? '')
+      if (minha) {
+        return res.status(403).json({
+          erro: daPessoa
+            ? 'Você não pode mudar as suas próprias permissões específicas.'
+            : 'Você não pode mudar as permissões específicas do seu próprio cargo.',
+        })
+      }
+    }
+
+    await query(`UPDATE ${daPessoa ? 'usuario' : 'cargo_titulo'} SET permissoes_extras = $1 WHERE id = $2`, [lista, id])
+    await registrarAtividade(req, {
+      acao: 'permissoes.especificas',
+      categoria: 'equipe',
+      entidade: [daPessoa ? 'usuario' : 'cargo_titulo', id],
+      descricao: lista.length ? 'Permissões específicas alteradas' : 'Permissões específicas retiradas',
+      detalhes: {
+        [daPessoa ? 'pessoa' : 'cargo']: alvo.rows[0].nome,
+        permissoes: lista.length ? lista.map((c) => ROTULO_DA_PERMISSAO[c] ?? c).join(', ') : 'nenhuma',
+      },
+    })
+    return res.json({ id, permissoes: lista })
+  } catch (erro) {
+    if (erro.code === '42703') return res.status(503).json({ erro: SEM_ESPECIFICAS })
+    return tratar(erro, res, 'equipe/especificas-gravar')
+  }
+}
+
+router.put('/permissoes-especificas/usuarios/:id', exigeSessao, exige('editar_cargo'), (req, res) =>
+  gravarEspecificas(req, res, 'usuario'),
+)
+router.put('/permissoes-especificas/cargos/:id', exigeSessao, exige('editar_cargo'), (req, res) =>
+  gravarEspecificas(req, res, 'cargo'),
+)
 
 /* ------------------------------------------------------------
    Usuarios — com o cargo e a media das obras avaliadas
@@ -1448,6 +1563,7 @@ const APAGAR_DO_USUARIO = {
   outlook_em: null,
   permissoes: [],
   permissoes_pessoais: [],
+  permissoes_extras: [],
   avisos_email: false,
   org_x: null,
   org_y: null,

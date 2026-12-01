@@ -30,6 +30,20 @@
    buraco do cartao aberto o dia inteiro seria pior.
    ------------------------------------------------------------ */
 
+/* a TV da empresa (setor "Painel TV"): sem a bolha do menu, sem a
+   barra de cima — so o conteudo, de ponta a ponta */
+.shell.shell--tv {
+  padding-left: 0;
+}
+
+.shell--tv .shell__coluna {
+  padding: 14px 16px 16px;
+}
+
+.shell--tv .shell__conteudo {
+  margin-top: 0;
+}
+
 .shell.tem-ilha .shell__coluna {
   padding-top: 62px;
 }

@@ -10,6 +10,7 @@ import ModalAvisoGeral, { ModalHistoricoAvisos, ModalLerAviso } from '@/componen
 import * as agendaApi from '@/services/agendaService'
 import * as avisosApi from '@/services/avisosService'
 import { Evento, ModalAgenda, ModalEvento } from './ModalAgenda'
+import Rolante from './Rolante'
 import './Panorama.css'
 
 /* ============================================================
@@ -131,7 +132,7 @@ export default function Panorama() {
  * e o link do canto. `marca` e o desenho grande e apagado do fundo (o
  * calendario da agenda, o trofeu dos destaques).
  */
-function Cartao({ tom, Icone, titulo, acao, marca, children }) {
+export function Cartao({ tom, Icone, titulo, acao, marca, children }) {
   const id = useId()
   return (
     <section className="pcard vidro" data-tom={tom} aria-labelledby={id}>
@@ -205,7 +206,9 @@ function Vazio({ Icone, titulo, texto, children }) {
 
 const AVISOS_NO_CARD = 3
 
-function CardAvisos() {
+/* `tv` (a tela da TV, PainelTv): a lista inteira descendo sozinha, sem o
+   "Ver todos", o historico e o clique — na TV ninguem clica */
+export function CardAvisos({ tv = false }) {
   const { minhasNotificacoes, clientePorId, rotuloEtapa, pode } = useDados()
   const navigate = useNavigate()
   const podeAvisar = pode('publicar_avisos')
@@ -248,8 +251,80 @@ function CardAvisos() {
     [gerais, minhasNotificacoes],
   )
 
-  const lista = todos ? avisos : avisos.slice(0, AVISOS_NO_CARD)
+  const lista = todos || tv ? avisos : avisos.slice(0, AVISOS_NO_CARD)
   const sobra = avisos.length > AVISOS_NO_CARD
+  /* na TV o aviso nao abre nada */
+  const clique = (acao) => (tv ? undefined : acao)
+
+  const itens = (
+    <ul className={`pavisos ${todos && !tv ? 'is-todos' : ''}`.trim()}>
+      {lista.map((aviso) =>
+        aviso.geral ? (
+          <li key={aviso.chave}>
+            <button
+              type="button"
+              className="paviso"
+              data-importante={aviso.importante ? 'sim' : undefined}
+              onClick={clique(() => setLendo(aviso))}
+              tabIndex={tv ? -1 : undefined}
+              title={tv ? undefined : 'Ler o aviso inteiro'}
+            >
+              <span className="paviso__ponto" aria-hidden="true" />
+              <span className="paviso__texto">
+                <strong>{aviso.titulo}</strong>
+                <span>
+                  {aviso.mensagem || (aviso.enviadoPorNome ? `Enviado por ${aviso.enviadoPorNome}.` : 'Aviso para toda a empresa.')}
+                </span>
+              </span>
+              <time className="paviso__data" dateTime={aviso.enviadoEm}>
+                {diaMes(aviso.enviadoEm)}
+              </time>
+            </button>
+          </li>
+        ) : (
+          <li key={aviso.chave}>
+            <button
+              type="button"
+              className="paviso"
+              data-tipo={aviso.obraTipo}
+              data-novo={aviso.lido ? undefined : 'sim'}
+              onClick={clique(() => navigate(`/app/obras/${aviso.obraId}`))}
+              tabIndex={tv ? -1 : undefined}
+              title={tv ? undefined : 'Abrir a obra deste aviso'}
+            >
+              <span className="paviso__ponto" aria-hidden="true" />
+              <span className="paviso__texto">
+                <strong>
+                  {tituloDaObra({ proposta: aviso.proposta }, clientePorId(aviso.clienteId))}
+                  {!aviso.lido && <span className="paviso__novo">Novo</span>}
+                </strong>
+                <span>{aviso.mensagem || `Pendência na ${rotuloEtapa(aviso.etapa)}.`}</span>
+              </span>
+              <time className="paviso__data" dateTime={aviso.enviadoEm}>
+                {diaMes(aviso.enviadoEm)}
+              </time>
+            </button>
+          </li>
+        ),
+      )}
+    </ul>
+  )
+
+  if (tv) {
+    return (
+      <Cartao tom="azul" Icone={Glifo.megafone} titulo="Avisos e Comunicados">
+        {avisos.length === 0 ? (
+          <Vazio
+            Icone={Glifo.megafone}
+            titulo="Nenhum aviso por aqui"
+            texto="Quando um aviso for enviado para a empresa, ele aparece neste card."
+          />
+        ) : (
+          <Rolante>{itens}</Rolante>
+        )}
+      </Cartao>
+    )
+  }
 
   return (
     <Cartao
@@ -278,55 +353,7 @@ function CardAvisos() {
           )}
         </Vazio>
       ) : (
-        <ul className={`pavisos ${todos ? 'is-todos' : ''}`.trim()}>
-          {lista.map((aviso) =>
-            aviso.geral ? (
-              <li key={aviso.chave}>
-                <button
-                  type="button"
-                  className="paviso"
-                  data-importante={aviso.importante ? 'sim' : undefined}
-                  onClick={() => setLendo(aviso)}
-                  title="Ler o aviso inteiro"
-                >
-                  <span className="paviso__ponto" aria-hidden="true" />
-                  <span className="paviso__texto">
-                    <strong>{aviso.titulo}</strong>
-                    <span>
-                      {aviso.mensagem || (aviso.enviadoPorNome ? `Enviado por ${aviso.enviadoPorNome}.` : 'Aviso para toda a empresa.')}
-                    </span>
-                  </span>
-                  <time className="paviso__data" dateTime={aviso.enviadoEm}>
-                    {diaMes(aviso.enviadoEm)}
-                  </time>
-                </button>
-              </li>
-            ) : (
-              <li key={aviso.chave}>
-                <button
-                  type="button"
-                  className="paviso"
-                  data-tipo={aviso.obraTipo}
-                  data-novo={aviso.lido ? undefined : 'sim'}
-                  onClick={() => navigate(`/app/obras/${aviso.obraId}`)}
-                  title="Abrir a obra deste aviso"
-                >
-                  <span className="paviso__ponto" aria-hidden="true" />
-                  <span className="paviso__texto">
-                    <strong>
-                      {tituloDaObra({ proposta: aviso.proposta }, clientePorId(aviso.clienteId))}
-                      {!aviso.lido && <span className="paviso__novo">Novo</span>}
-                    </strong>
-                    <span>{aviso.mensagem || `Pendência na ${rotuloEtapa(aviso.etapa)}.`}</span>
-                  </span>
-                  <time className="paviso__data" dateTime={aviso.enviadoEm}>
-                    {diaMes(aviso.enviadoEm)}
-                  </time>
-                </button>
-              </li>
-            ),
-          )}
-        </ul>
+        itens
       )}
 
       <button type="button" className="pavisos__historico" onClick={() => setHistorico(true)}>
@@ -353,9 +380,11 @@ function CardAvisos() {
 
 const NA_FILEIRA = 4
 
-function CardAniversarios() {
+/* `tv`: todos do mes, quebrando em linhas e descendo sozinhos */
+export function CardAniversarios({ tv = false }) {
   const { equipe, nomeDoCargo, corDoCargo } = useDados()
-  const [todos, setTodos] = useState(false)
+  const [todosEscolhido, setTodos] = useState(false)
+  const todos = tv || todosEscolhido
   const fileira = useRef(null)
 
   const agora = new Date()
@@ -386,11 +415,13 @@ function CardAniversarios() {
       Icone={Glifo.bolo}
       titulo="Aniversariantes do Mês"
       acao={
-        <Link
-          rotulo={todos ? 'Ver menos' : 'Ver todos'}
-          aoClicar={doMes.length > NA_FILEIRA ? () => setTodos((t) => !t) : null}
-          expandido={todos}
-        />
+        tv ? null : (
+          <Link
+            rotulo={todos ? 'Ver menos' : 'Ver todos'}
+            aoClicar={doMes.length > NA_FILEIRA ? () => setTodos((t) => !t) : null}
+            expandido={todos}
+          />
+        )
       }
     >
       {doMes.length === 0 ? (
@@ -400,44 +431,51 @@ function CardAniversarios() {
           texto="As datas vêm do cadastro de cada colaborador."
         />
       ) : (
-        <ul ref={fileira} className={`panivs ${todos ? 'is-todos' : ''}`.trim()}>
-          {doMes.map((p) => {
-            const ehHoje = p.aniversario === hoje
-            const setor = p.cargo ? nomeDoCargo(p.cargo) : p.cargoNome
-            return (
-              <li
-                key={p.id}
-                className="paniv"
-                data-hoje={ehHoje ? 'sim' : undefined}
-                data-passou={p.aniversario < hoje ? 'sim' : undefined}
-                title={ehHoje ? `${p.nome} faz aniversário hoje!` : p.nome}
-              >
-                <span className="paniv__foto">
-                  {ehHoje && (
-                    <span className="paniv__confete" aria-hidden="true">
-                      {Array.from({ length: 8 }, (_, i) => (
-                        <i key={i} />
-                      ))}
+        <ComRolante tv={tv}>
+          <ul ref={fileira} className={`panivs ${todos ? 'is-todos' : ''}`.trim()}>
+            {doMes.map((p) => {
+              const ehHoje = p.aniversario === hoje
+              const setor = p.cargo ? nomeDoCargo(p.cargo) : p.cargoNome
+              return (
+                <li
+                  key={p.id}
+                  className="paniv"
+                  data-hoje={ehHoje ? 'sim' : undefined}
+                  data-passou={p.aniversario < hoje ? 'sim' : undefined}
+                  title={ehHoje ? `${p.nome} faz aniversário hoje!` : p.nome}
+                >
+                  <span className="paniv__foto">
+                    {ehHoje && (
+                      <span className="paniv__confete" aria-hidden="true">
+                        {Array.from({ length: 8 }, (_, i) => (
+                          <i key={i} />
+                        ))}
+                      </span>
+                    )}
+                    <Avatar nome={p.nome} foto={p.foto} tamanho={64} />
+                  </span>
+                  <strong className="paniv__nome">{nomeCurto(p.nome)}</strong>
+                  <span className="paniv__dia">
+                    {ehHoje ? 'Hoje!' : `${p.aniversario.slice(3, 5)}/${p.aniversario.slice(0, 2)}`}
+                  </span>
+                  {setor && (
+                    <span className="paniv__setor" style={{ '--setor-cor': corDoCargo(p.cargo) }}>
+                      {setor}
                     </span>
                   )}
-                  <Avatar nome={p.nome} foto={p.foto} tamanho={64} />
-                </span>
-                <strong className="paniv__nome">{nomeCurto(p.nome)}</strong>
-                <span className="paniv__dia">
-                  {ehHoje ? 'Hoje!' : `${p.aniversario.slice(3, 5)}/${p.aniversario.slice(0, 2)}`}
-                </span>
-                {setor && (
-                  <span className="paniv__setor" style={{ '--setor-cor': corDoCargo(p.cargo) }}>
-                    {setor}
-                  </span>
-                )}
-              </li>
-            )
-          })}
-        </ul>
+                </li>
+              )
+            })}
+          </ul>
+        </ComRolante>
       )}
     </Cartao>
   )
+}
+
+/* na TV, o conteudo do card desce sozinho (Rolante); fora dela, nada muda */
+function ComRolante({ tv, children }) {
+  return tv ? <Rolante>{children}</Rolante> : children
 }
 
 /* ============================================================
@@ -450,8 +488,12 @@ function CardAniversarios() {
    ============================================================ */
 
 const EVENTOS_NO_CARD = 3
+/* na TV, so o que acontece nos proximos 15 dias: o evento mais longe que
+   isso aparece quando faltarem 15 dias para ele */
+const DIAS_NA_TV = 15
 
-function CardAgenda() {
+/* `tv`: os eventos dos proximos 15 dias, todos, descendo sozinhos */
+export function CardAgenda({ tv = false }) {
   const { pode } = useDados()
   const podeEditar = pode('publicar_agenda')
   /* null = ainda carregando */
@@ -492,7 +534,13 @@ function CardAgenda() {
     const marcadas = new Set(eventos.map(chave))
     return [...eventos, ...comemorativas.filter((c) => !marcadas.has(chave(c)))].sort((a, b) => a.dia.localeCompare(b.dia))
   }, [eventos, comemorativas])
-  const proximos = (todos ?? []).slice(0, EVENTOS_NO_CARD)
+  /* a conta e refeita a cada desenho: a TV fica ligada dias seguidos */
+  const fimTv = new Date()
+  fimTv.setDate(fimTv.getDate() + DIAS_NA_TV)
+  const limiteTv = `${fimTv.getFullYear()}-${String(fimTv.getMonth() + 1).padStart(2, '0')}-${String(fimTv.getDate()).padStart(2, '0')}`
+  const proximos = tv
+    ? (todos ?? []).filter((e) => e.dia <= limiteTv)
+    : (todos ?? []).slice(0, EVENTOS_NO_CARD)
 
   return (
     <Cartao
@@ -501,7 +549,9 @@ function CardAgenda() {
       titulo="Agenda da Empresa"
       marca={<Glifo.calendario tamanho={150} traco={1.1} />}
       acao={
-        <Link rotulo="Ver calendário" aoClicar={todos && (todos.length > 0 || podeEditar) ? () => setLista(true) : null} />
+        tv ? null : (
+          <Link rotulo="Ver calendário" aoClicar={todos && (todos.length > 0 || podeEditar) ? () => setLista(true) : null} />
+        )
       }
     >
       {todos === null ? (
@@ -513,10 +563,17 @@ function CardAgenda() {
       ) : proximos.length === 0 ? (
         <Vazio
           Icone={Glifo.calendario}
-          titulo={erro ? 'Não foi possível ler a agenda' : 'Nenhum evento marcado'}
-          texto={erro || (podeEditar ? 'Marque a próxima reunião, treinamento ou confraternização.' : 'Quando um evento for marcado, ele aparece aqui.')}
+          titulo={erro ? 'Não foi possível ler a agenda' : tv ? 'Nada nos próximos 15 dias' : 'Nenhum evento marcado'}
+          texto={
+            erro ||
+            (tv
+              ? 'Os eventos aparecem aqui 15 dias antes de acontecer.'
+              : podeEditar
+                ? 'Marque a próxima reunião, treinamento ou confraternização.'
+                : 'Quando um evento for marcado, ele aparece aqui.')
+          }
         >
-          {podeEditar && !erro && (
+          {podeEditar && !erro && !tv && (
             <button type="button" className="pvazio__acao" onClick={() => setEditando({})}>
               <Glifo.mais />
               Adicionar evento
@@ -524,20 +581,26 @@ function CardAgenda() {
           )}
         </Vazio>
       ) : (
-        <ul className="pagenda">
-          {proximos.map((evento) => (
-            <Evento key={evento.id} evento={evento} />
-          ))}
-        </ul>
+        <ComRolante tv={tv}>
+          <ul className="pagenda">
+            {proximos.map((evento) => (
+              <Evento key={evento.id} evento={evento} />
+            ))}
+          </ul>
+        </ComRolante>
       )}
 
-      <ModalAgenda
-        aberto={lista}
-        eventos={todos ?? []}
-        podeEditar={podeEditar}
-        aoFechar={() => setLista(false)}
-      />
-      <ModalEvento evento={editando} aoFechar={() => setEditando(null)} />
+      {!tv && (
+        <>
+          <ModalAgenda
+            aberto={lista}
+            eventos={todos ?? []}
+            podeEditar={podeEditar}
+            aoFechar={() => setLista(false)}
+          />
+          <ModalEvento evento={editando} aoFechar={() => setEditando(null)} />
+        </>
+      )}
     </Cartao>
   )
 }
@@ -556,7 +619,8 @@ const OBRAS_EM_DESTAQUE = 5
 const PESSOAS_EM_DESTAQUE = 3
 const TROCA_MS = 7000
 
-function CardDestaques() {
+/* `tv`: sem o "Ver mais" (o carrossel ja anda sozinho) */
+export function CardDestaques({ tv = false }) {
   const { obras, equipe, pode } = useDados()
   const navigate = useNavigate()
 
@@ -591,7 +655,7 @@ function CardDestaques() {
       acao={
         <Link
           rotulo="Ver mais"
-          aoClicar={pode('ver_avaliacoes') ? () => navigate('/app/avaliacoes') : null}
+          aoClicar={!tv && pode('ver_avaliacoes') ? () => navigate('/app/avaliacoes') : null}
         />
       }
     >

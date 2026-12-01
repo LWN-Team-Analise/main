@@ -5849,7 +5849,8 @@ router.delete('/obras/:id/chat/:mensagemId', exigeSessao, verObra, obraAberta, a
                                                      recusa { motivo }
      DELETE /obras/:id/parciais/:usuarioId           tira da obra
 
-   Incluir: qualquer um que ve Obras — quem decide e a pessoa incluida,
+   Incluir: quem tem `incluir_membro_obra` (atualizacao 63; antes era
+   qualquer um que via Obras) — quem decide e a pessoa incluida,
    que recebe a solicitacao (no sino e no celular). Quem se inclui
    entra ja aceito: nao ha a quem perguntar.
 
@@ -5937,7 +5938,7 @@ async function pedirInclusao(req, obraId, usuarioId) {
   return { status: rows[0].status }
 }
 
-router.post('/obras/:id/parciais', exigeSessao, exige('ver_obras'), async (req, res) => {
+router.post('/obras/:id/parciais', exigeSessao, exige('incluir_membro_obra'), async (req, res) => {
   const usuarioId = texto(req.body?.usuarioId)
   if (!idValido(req.params.id)) return res.status(400).json({ erro: 'Obra inválida.' })
   if (!idValido(usuarioId)) return res.status(400).json({ erro: 'Escolha a pessoa.' })

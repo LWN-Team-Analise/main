@@ -124,3 +124,10 @@ export async function carregarFotoOriginal(id) {
 /* ---------------- Senha ---------------- */
 
 export const trocarSenha = (atual, nova) => post('/auth/senha', { atual, nova })
+
+/* ---------------- Permissoes especificas (atualizacao 63) ----------------
+   Uma permissao a mais para UMA pessoa ou para UM cargo, sem mexer no
+   setor. Lista vazia tira tudo. */
+export const carregarPermissoesEspecificas = () => get('/equipe/permissoes-especificas')
+export const gravarPermissoesEspecificas = (tipo, id, permissoes) =>
+  put(`/equipe/permissoes-especificas/${tipo === 'usuario' ? 'usuarios' : 'cargos'}/${id}`, { permissoes })

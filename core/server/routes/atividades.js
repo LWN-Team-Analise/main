@@ -42,6 +42,54 @@ const paraAtividade = (l) => ({
   criadoEm: l.criado_em,
 })
 
+/* ------------------------------------------------------------
+   GET /checks-recentes?depois=<id> — o AVISO VERDE da tela da TV
+
+   Os checks concluidos por QUALQUER pessoa (check.marcado) depois da
+   atividade `depois`: a TV pergunta de tempos em tempos e mostra
+   "Fulano concluiu uma tarefa" por 30 segundos. Sem `depois`, devolve
+   so onde a lista esta agora (`ultimo`), para a TV comecar dali e nao
+   anunciar o que ja tinha acontecido. Os de mais de 10 minutos nao vem
+   (a TV que ficou desligada nao despeja tudo de uma vez).
+
+   Quem marcou o que ja aparece no Quadro (a coluna Concluida, com o
+   nome), por isso basta ver a pagina inicial.
+   ------------------------------------------------------------ */
+router.get('/checks-recentes', exigeSessao, exige('ver_inicio'), async (req, res) => {
+  const depois = String(req.query.depois ?? '').trim()
+  if (depois && !/^d{1,15}$/.test(depois)) return res.status(400).json({ erro: 'Ponto de partida inválido.' })
+  try {
+    if (!depois) {
+      const { rows } = await query('SELECT coalesce(max(id), 0) AS ultimo FROM atividade')
+      return res.json({ ultimo: String(rows[0].ultimo), checks: [] })
+    }
+    const { rows } = await query(
+      `SELECT a.id, a.detalhes, a.criado_em, u.name AS quem
+         FROM atividade a LEFT JOIN usuario u ON u.id = a.usuario_id
+        WHERE a.id > $1
+          AND a.acao = 'check.marcado'
+          AND a.criado_em >= now() - interval '10 minutes'
+        ORDER BY a.id
+        LIMIT 20`,
+      [depois],
+    )
+    return res.json({
+      ultimo: rows.length ? String(rows[rows.length - 1].id) : depois,
+      checks: rows.map((l) => ({
+        id: String(l.id),
+        quem: l.quem ?? 'Alguém',
+        check: l.detalhes?.check ?? null,
+        obra: l.detalhes?.obra ?? null,
+        cliente: l.detalhes?.cliente ?? null,
+        criadoEm: l.criado_em,
+      })),
+    })
+  } catch (erro) {
+    if (erro.code === '42P01') return res.json({ ultimo: depois || '0', checks: [] })
+    return tratar(erro, res, 'atividades/checks-recentes')
+  }
+})
+
 /* o Historico e da pagina inicial, mas nem toda tela inicial o mostra:
    a da TV nao tem (ver_historico, atualizacao 27) */
 router.get('/', exigeSessao, exige('ver_historico'), async (req, res) => {

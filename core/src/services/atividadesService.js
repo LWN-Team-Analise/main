@@ -16,3 +16,13 @@ export function carregarAtividades({ antes, limite = 20, tipo } = {}) {
   if (tipo && tipo !== 'todos') partes.push(`tipo=${encodeURIComponent(tipo)}`)
   return get(`/atividades?${partes.join('&')}`)
 }
+
+/**
+ * Os checks concluidos por QUALQUER pessoa depois de `depois` (o id da
+ * ultima atividade vista) — o aviso verde da tela da TV. Sem `depois`, so
+ * devolve onde a lista esta agora ({ ultimo }), para a TV comecar dali.
+ * { ultimo, checks: [{ id, quem, check, obra, cliente, criadoEm }] }
+ */
+export function carregarChecksRecentes(depois) {
+  return get(`/atividades/checks-recentes${depois ? `?depois=${encodeURIComponent(depois)}` : ''}`)
+}

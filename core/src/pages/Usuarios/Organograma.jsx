@@ -317,7 +317,7 @@ function Pessoa({ pessoa, nivel, destaque = false, grupo, arrasto, aoPegar, aoEd
       onDragStart={(evento) => evento.preventDefault()}
     >
       <span className="orgp__foto">
-        <Avatar nome={pessoa.nome} foto={pessoa.foto} tamanho={destaque ? 56 : 44} />
+        <Avatar nome={pessoa.nome} foto={pessoa.foto} tamanho={destaque ? 64 : 52} />
       </span>
       {aoEditarCargo ? (
         <button

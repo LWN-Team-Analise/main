@@ -190,8 +190,11 @@ export const ALTERACAO = [
   /* o catalogo de ensaios de onde o Planejamento de ensaios escolhe */
   { chave: 'gerenciar_ensaios', rotulo: 'Adicionar / editar ensaios', dependeDe: 'ver_obras' },
   /* membro parcial: quem foi a obra sem marcar check e foi incluido a
-     mao (atualizacao 30). Incluir qualquer um pode — a pessoa aceita
-     ou recusa; TIRAR da obra depois e so com esta */
+     mao (atualizacao 30). INCLUIR (o "Incluir membro" da tela de Membros)
+     e a primeira — antes qualquer um que via Obras incluia; a atualizacao
+     63 deu a todo setor que ve Obras. A pessoa incluida aceita ou recusa;
+     TIRAR da obra depois e a segunda */
+  { chave: 'incluir_membro_obra', rotulo: 'Incluir usuários na obra', dependeDe: 'ver_obras' },
   { chave: 'excluir_membro_parcial', rotulo: 'Excluir membro parcial da obra', dependeDe: 'ver_obras' },
   /* o aviso de pendencia dentro da obra (o sininho dos setores). O quadro
      de avisos e a agenda da pagina inicial sao da PESSOA (PESSOAIS) */
@@ -450,6 +453,39 @@ export const CHAVES_PESSOAIS = PESSOAIS.map((p) => p.chave)
 /** So as chaves pessoais que existem, na ordem. */
 export const normalizarPessoais = (lista) =>
   CHAVES_PESSOAIS.filter((c) => (Array.isArray(lista) ? lista : []).includes(c))
+
+/* ------------------------------------------------------------
+   As permissoes ESPECIFICAS (atualizacao 63)
+
+   Uma permissao a mais para UM cargo (cargo_titulo.permissoes_extras)
+   ou para UMA pessoa (usuario.permissoes_extras), sem mexer no setor.
+   O que a pessoa pode e a soma — setor + cargo + pessoa —, com a mesma
+   regra de sempre: a alteracao so vale com a aba (`normalizar`). Quem
+   cuida e quem edita setor (Usuarios > Permissoes especificas).
+   ------------------------------------------------------------ */
+
+/** O que vale para a pessoa: o setor somado as especificas do cargo e dela. */
+export function juntarPermissoes(setor, ...especificas) {
+  return normalizar([...(setor ?? []), ...especificas.flatMap((l) => (Array.isArray(l) ? l : []))])
+}
+
+/**
+ * A lista especifica limpa: so chave que existe, na ordem de CHAVES (e
+ * assim que o servidor grava). Com `base` (o que a pessoa ja tem pelo
+ * setor — a tela passa), cada alteracao leva a aba junto quando a aba nao
+ * esta na base: senao a alteracao marcada nao valeria.
+ */
+export function normalizarEspecificas(lista, base = null) {
+  const marcadas = new Set((Array.isArray(lista) ? lista : []).filter((c) => CHAVES.includes(c)))
+  if (Array.isArray(base)) {
+    const tem = new Set(base)
+    ;[...marcadas].forEach((c) => {
+      const aba = DEPENDENCIA[c]
+      if (aba && !tem.has(aba)) marcadas.add(aba)
+    })
+  }
+  return CHAVES.filter((c) => marcadas.has(c))
+}
 
 /* ------------------------------------------------------------
    Leitura no resto do sistema

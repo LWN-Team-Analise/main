@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { emTransacao, query } from '../db.js'
-import { exige, exigeSessao, tratar } from '../sessao.js'
+import { exige, exigeSessao, idsComPermissaoEspecifica, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { depoisDeMarcar } from '../membrosObra.js'
 import { informacaoChegou } from '../semInformacao.js'
@@ -579,10 +579,12 @@ async function avisarCombustivel({ condutor, veiculo, nivel, quemRegistrou }) {
       `SELECT u.id FROM usuario u JOIN cargo c ON c.id = u.cargo_id
         WHERE coalesce(u.ativo, true) AND 'alerta_combustivel_frota' = ANY (c.permissoes)`,
     )
-    if (!rows.length) return
+    /* o setor com a chave e quem a tem como permissao especifica (atualizacao 63) */
+    const ids = [...new Set([...rows.map((r) => String(r.id)), ...(await idsComPermissaoEspecifica('alerta_combustivel_frota'))])]
+    if (!ids.length) return
     const tanque = nivel === 0 ? 'na reserva' : `${rotuloDoCombustivel(nivel)} do tanque`
     await mandarNoTeams(
-      rows.map((r) => r.id),
+      ids,
       {
         titulo: 'Devolução com menos de 50% de combustível',
         linhas: [

@@ -1,0 +1,172 @@
+/* ============================================================
+   Permissoes especificas (PermissoesEspecificas.jsx): a lista de quem
+   tem e o editor, no mesmo desenho da tela do setor.
+   ============================================================ */
+
+.especificas__incluir {
+  margin-left: auto;
+}
+
+.especificas__incluir .btn {
+  width: auto;
+}
+
+.especificas__recado {
+  margin: 0;
+}
+
+.especificas__lista {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.especificas__linha {
+  display: grid;
+  grid-template-columns: minmax(200px, 280px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 14px 4px;
+  border-top: 1px solid var(--line);
+}
+
+.especificas__linha:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+
+.especificas__quem {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+/* o cargo nao tem foto: uma maleta no lugar */
+.especificas__selo {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.especificas__nome {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.especificas__nome strong {
+  color: var(--text-strong);
+  font-size: 0.92rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.especificas__info {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+.especificas__setor {
+  color: var(--cargo-cor, var(--text-base));
+  font-weight: 700;
+}
+
+.especificas__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.especificas__chips li {
+  padding: 4px 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--text-strong);
+  font-size: 0.74rem;
+  line-height: 1.3;
+}
+
+.especificas__acoes {
+  display: flex;
+  gap: 6px;
+}
+
+/* ---- o editor ---- */
+
+.especificas__escolha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.especificas__tipo {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+}
+
+.especificas__tipo button {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.especificas__tipo button.is-atual {
+  background: var(--accent);
+  color: #fff;
+}
+
+.especificas__quemsel {
+  flex: 1 1 280px;
+  max-width: 460px;
+}
+
+/* o que ja vem do setor: marcado, travado, sem cara de "apagado" demais */
+.perm__chip.especificas__dosetor {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+.especificas__vem {
+  color: var(--text-faint);
+  font-size: 0.7rem;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.especificas__rodape {
+  bottom: 12px;
+}
+
+@media (max-width: 760px) {
+  .especificas__linha {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .especificas__acoes {
+    justify-content: flex-end;
+  }
+}

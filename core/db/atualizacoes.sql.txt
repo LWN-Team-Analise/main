@@ -7093,3 +7093,114 @@ COMMENT ON COLUMN public.usuario.org_y IS
     'Linha da pessoa no time do organograma, na escala do nivel do cargo (-140 a 140). NULL = o cargo decide.';
 
 COMMIT;
+
+
+-- @@@ db/atualizacao-63.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 63 — INCLUIR USUARIOS NA OBRA e as PERMISSOES
+--  ESPECIFICAS de um cargo ou de uma pessoa
+--
+--  1. A permissao nova `incluir_membro_obra` (Obras > "Incluir
+--     usuarios na obra"): o "Incluir membro" da tela de Membros da
+--     obra. Antes qualquer um que via Obras incluia; agora e uma
+--     caixa do setor, como o "Excluir membro parcial da obra". Para
+--     nada mudar no dia da troca, todo setor que ve Obras (e o acesso
+--     total) ganha a chave UMA vez (marca 'marco_atualizacao_63'):
+--     tirar depois, na tela do setor, nao volta ao rodar de novo.
+--
+--  2. As permissoes ESPECIFICAS: uma permissao a mais para UM cargo
+--     (cargo_titulo.permissoes_extras) ou para UMA pessoa
+--     (usuario.permissoes_extras), sem mexer no setor — o resto do
+--     setor continua como esta. O que a pessoa pode passa a ser:
+--
+--        o do setor  +  o do cargo dela  +  o dela
+--
+--     com a mesma regra de sempre (a alteracao so vale com a aba).
+--     Quem cuida e quem edita setor (`editar_cargo`), na tela
+--     Usuarios > Permissoes especificas.
+--
+--  3. A view almox.usuarios (o Almoxarife) passa a somar as
+--     especificas tambem: a aba do Almoxarife dada a uma pessoa vale
+--     la dentro como vale no resto do site.
+--
+--  So acrescenta colunas e troca a view (as mesmas colunas, na mesma
+--  ordem): nenhuma linha se perde. Rodar de novo nao muda nada.
+-- ============================================================
+
+BEGIN;
+
+-- ---- 1. incluir usuarios na obra, uma vez so ----
+UPDATE public.cargo
+   SET permissoes = permissoes || ARRAY['incluir_membro_obra']
+ WHERE (acesso_total OR 'ver_obras' = ANY (permissoes))
+   AND NOT ('incluir_membro_obra' = ANY (permissoes))
+   AND NOT EXISTS (SELECT 1 FROM public.configuracao WHERE chave = 'marco_atualizacao_63');
+
+INSERT INTO public.configuracao (chave, valor)
+VALUES ('marco_atualizacao_63', 'permissao incluir_membro_obra distribuida')
+ON CONFLICT (chave) DO NOTHING;
+
+-- ---- 2. as permissoes especificas ----
+ALTER TABLE public.usuario
+    ADD COLUMN IF NOT EXISTS permissoes_extras text[] NOT NULL DEFAULT '{}';
+ALTER TABLE public.cargo_titulo
+    ADD COLUMN IF NOT EXISTS permissoes_extras text[] NOT NULL DEFAULT '{}';
+
+COMMENT ON COLUMN public.usuario.permissoes_extras IS
+    'Permissoes a mais SO desta pessoa, alem das do setor e do cargo (Usuarios > Permissoes especificas).';
+COMMENT ON COLUMN public.cargo_titulo.permissoes_extras IS
+    'Permissoes a mais para quem tem este cargo, em qualquer setor (Usuarios > Permissoes especificas).';
+
+-- ---- 3. o Almoxarife soma as especificas ----
+CREATE OR REPLACE VIEW almox.usuarios AS
+SELECT u.id,
+       u.name AS nome,
+       u.cpf,
+       u.email,
+       u.telefone,
+       coalesce(nullif(btrim(t.nome), ''), nullif(btrim(u.cargo_titulo), ''), c.nome, u.cargo) AS cargo,
+       c.nome AS setor,
+       coalesce(u.ativo, true) AS ativo,
+       u.foto,
+       u.criado_em,
+       u.atualizado_em,
+       to_jsonb(CASE WHEN coalesce(c.acesso_total, false)
+                     THEN ARRAY['dashboard', 'solicitacoes', 'gerenciar_os', 'aprovar_todas_os', 'conferencia',
+                                'separar_tags', 'devolutiva', 'conferir_devolucao', 'prorrogar_os',
+                                'aceitar_prorrogacao', 'aprovar_remanejamento', 'concluidos', 'certificados',
+                                'baias', 'instrumentos', 'remanejamento', 'calibracao', 'relatorios',
+                                'manutencao', 'logs', 'responsavel_obra']
+                     ELSE ARRAY(SELECT DISTINCT substr(p, 7)
+                                  FROM unnest(coalesce(c.permissoes, '{}'::text[])
+                                              || coalesce(t.permissoes_extras, '{}'::text[])
+                                              || coalesce(u.permissoes_extras, '{}'::text[])) AS p
+                                 WHERE p LIKE 'almox\_%')
+                END) AS permissoes,
+       (coalesce(c.acesso_total, false)
+        OR 'almox_responsavel_obra' = ANY (coalesce(c.permissoes, '{}'::text[])
+                                           || coalesce(t.permissoes_extras, '{}'::text[])
+                                           || coalesce(u.permissoes_extras, '{}'::text[])))
+           AS responsavel_obra
+  FROM public.usuario u
+  LEFT JOIN public.cargo c        ON c.id = u.cargo_id
+  LEFT JOIN public.cargo_titulo t ON t.id = u.cargo_titulo_id
+ WHERE NOT coalesce(c.painel_tv, false);
+
+COMMENT ON VIEW almox.usuarios IS
+    'Os colaboradores do main no formato do Almoxarife. permissoes = as chaves almox_* do setor, do cargo e da pessoa (permissoes especificas), sem o prefixo (acesso total: todas, menos manutencao_somente_leitura).';
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'incluir_membro_obra no acesso total' AS item,
+       NOT EXISTS (SELECT 1 FROM public.cargo WHERE acesso_total AND NOT ('incluir_membro_obra' = ANY (permissoes))) AS ok
+UNION ALL SELECT 'usuario.permissoes_extras',
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_name = 'usuario' AND column_name = 'permissoes_extras')
+UNION ALL SELECT 'cargo_titulo.permissoes_extras',
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_name = 'cargo_titulo' AND column_name = 'permissoes_extras');
