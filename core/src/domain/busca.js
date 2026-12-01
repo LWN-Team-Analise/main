@@ -114,11 +114,11 @@ const ATALHOS = [
   {
     id: 'tela-equipamentos',
     grupo: 'Telas',
-    titulo: 'Notebooks e PCs',
+    titulo: 'Inventário',
     detalhe: 'Os equipamentos de informática da empresa e com quem está cada um (Área da excelência)',
     rota: '/app/equipamentos',
     permissao: 'ver_equipamentos',
-    termos: 'notebook notebooks pc pcs computador computadores desktop monitor equipamento patrimonio informatica ti',
+    termos: 'inventario inventário notebook notebooks pc pcs computador computadores desktop monitor equipamento patrimonio informatica ti',
   },
   {
     id: 'tela-insumos-pedidos',

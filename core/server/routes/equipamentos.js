@@ -49,7 +49,7 @@ const COLUNA = {
 
 function falhou(erro, res, onde) {
   if (erro.code === '42P01' || erro.code === '42703') {
-    return res.status(503).json({ erro: 'O banco ainda não tem os notebooks e PCs (atualização 59 em core/db).' })
+    return res.status(503).json({ erro: 'O banco ainda não tem o inventário (atualização 59 em core/db).' })
   }
   if (erro.code === '23505') {
     return res.status(409).json({ erro: 'Já existe um equipamento com este patrimônio.', campo: 'patrimonio' })

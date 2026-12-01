@@ -116,7 +116,7 @@ export default function Equipamentos() {
       <section className="equip">
         <header className="equip__topo">
           <div>
-            <h1 className="tela__titulo">Notebooks e PCs</h1>
+            <h1 className="tela__titulo">Inventário</h1>
             <p className="tela__lead">Os equipamentos de informática da empresa: com quem está cada um, onde e em que situação.</p>
           </div>
           {edita && (
@@ -184,7 +184,7 @@ export default function Equipamentos() {
             <span>
               {lista.length === 0
                 ? edita
-                  ? 'Use "Novo equipamento" para mapear os notebooks e PCs da empresa.'
+                  ? 'Use "Novo equipamento" para montar o inventário da empresa.'
                   : 'Quando alguém cadastrar os equipamentos, eles aparecem aqui.'
                 : 'Mude o tipo, a situação ou a busca.'}
             </span>
@@ -322,7 +322,7 @@ function ModalEquipamento({ alvo, aoFechar, aoSalvo }) {
       aberto={Boolean(alvo)}
       aoFechar={aoFechar}
       titulo={novo ? 'Novo equipamento' : 'Editar equipamento'}
-      subtitulo="Notebooks e PCs"
+      subtitulo="Inventário"
       largura={620}
     >
       <form className="equipform" onSubmit={enviar} noValidate>
