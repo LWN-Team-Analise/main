@@ -45,3 +45,6 @@ almoxarife-clientes.csv
 
 # os backups do banco (npm run db:copiar-neon): dados de cliente e da equipe, fora do git
 backups/
+
+# videos brutos e rascunhos de edicao (centenas de MB): fora do git
+tmp_smoke/

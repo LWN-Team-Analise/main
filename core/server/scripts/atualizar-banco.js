@@ -1,5 +1,6 @@
 /**
- * Aplica no banco os arquivos de ATUALIZACAO de db/, na ordem.
+ * Aplica no banco as ATUALIZACOES de db/atualizacoes.sql.txt (todas num
+ * arquivo so, cada uma com o nome de quando era um arquivo), na ordem.
  *
  *   npm run db:atualizar
  *
@@ -354,6 +355,24 @@ function nulavel(tabela, coluna) {
             WHERE table_schema='public' AND table_name='${tabela}' AND column_name='${coluna}'), false) AS ok`
 }
 
+/* Todas as atualizacoes moram num arquivo so, db/atualizacoes.sql.txt, uma
+   depois da outra; cada uma comeca na linha "-- @@@ db/atualizacao-N.sql.txt @@@"
+   (o nome que ela tinha quando era um arquivo separado — e o nome usado em
+   ARQUIVOS). Um arquivo separado com esse nome, se existir, tambem vale: e o
+   que acontece se alguem criar a proxima do jeito antigo. */
+const TODAS = naPasta('db/atualizacoes.sql.txt')
+const PARTES = new Map()
+if (fs.existsSync(TODAS)) {
+  const texto = fs.readFileSync(TODAS, 'utf8')
+  const marcas = [...texto.matchAll(/^-- @@@ (\S+) @@@[ \t]*\r?$/gm)]
+  marcas.forEach((marca, i) => {
+    const fim = i + 1 < marcas.length ? marcas[i + 1].index : texto.length
+    PARTES.set(marca[1], texto.slice(marca.index + marca[0].length, fim))
+  })
+}
+const sqlDe = (arquivo) =>
+  PARTES.get(arquivo) ?? (fs.existsSync(naPasta(arquivo)) ? fs.readFileSync(naPasta(arquivo), 'utf8') : null)
+
 /* os numeros pedidos na linha de comando (nenhum = todos) */
 const PEDIDOS = process.argv.slice(2).filter((a) => /^\d+$/.test(a))
 const numeroDe = (arquivo) => (arquivo.match(/atualizacao-(\d+)\.sql\.txt$/) || [])[1]
@@ -371,12 +390,13 @@ try {
   console.log(`\nBanco: ${rows[0].banco}\n`)
 
   for (const arquivo of AQUI) {
-    if (!fs.existsSync(naPasta(arquivo))) {
-      console.log(`  pulado  ${arquivo} (arquivo nao encontrado)`)
+    const sql = sqlDe(arquivo)
+    if (sql === null) {
+      console.log(`  pulado  ${arquivo} (nao esta em db/atualizacoes.sql.txt nem em arquivo separado)`)
       continue
     }
     try {
-      await query(fs.readFileSync(naPasta(arquivo), 'utf8'))
+      await query(sql)
       console.log(`  ok      ${arquivo}`)
     } catch (erro) {
       falhou = true

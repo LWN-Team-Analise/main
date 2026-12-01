@@ -227,17 +227,16 @@ claro atras da frase "Trajetoria de Clientes".
 
 ## Banco de dados
 
+> **As atualizacoes moram num arquivo so: `db/atualizacoes.sql.txt`.** Cada uma
+> comeca na linha `-- @@@ db/atualizacao-N.sql.txt @@@` — o nome de quando
+> era um arquivo separado, que e como o resto deste README e o codigo falam
+> delas ("rode a atualizacao 24" = a parte `atualizacao-24` desse arquivo).
+> Atualizacao nova vai no fim dele, com a linha @@@, e no fim da lista
+> `ARQUIVOS` de `server/scripts/atualizar-banco.js`.
+>
 > **Instalacao NOVA — rodar nesta ordem:** `db/usuario.sql.txt`,
-> `db/sistema.sql.txt`, `db/quadro.sql.txt`, `db/atualizacao.sql.txt`,
-> `db/setores-e-chat.sql.txt`, `db/atualizacao-2.sql.txt`,
-> `db/atualizacao-3.sql.txt`, `db/atualizacao-4.sql.txt`,
-> `db/atualizacao-5.sql.txt`, `db/atualizacao-6.sql.txt`,
-> `db/atualizacao-7.sql.txt`, `db/atualizacao-8.sql.txt`,
-> `db/atualizacao-9.sql.txt`, `db/atualizacao-10.sql.txt`,
-> `db/atualizacao-11.sql.txt`, `db/atualizacao-12.sql.txt`,
-> `db/atualizacao-13.sql.txt`, `db/atualizacao-14.sql.txt`,
-> `db/atualizacao-15.sql.txt`, `db/atualizacao-16.sql.txt` e, por ultimo,
-> `db/atualizacao-17.sql.txt`, `db/atualizacao-18.sql.txt`, `db/atualizacao-19.sql.txt`, `db/atualizacao-20.sql.txt`, `db/atualizacao-21.sql.txt` e `db/atualizacao-22.sql.txt`.
+> `db/sistema.sql.txt`, `db/quadro.sql.txt` e depois `npm run db:atualizar`
+> (todas as atualizacoes, na ordem certa).
 >
 > **Banco que JA roda — um comando so:**
 >
