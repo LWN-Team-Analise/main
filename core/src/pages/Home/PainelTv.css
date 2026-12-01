@@ -33,16 +33,16 @@
   overflow: hidden;
 }
 
-/* os tons dos dois cards de tarefas */
+/* os tons dos cards de tarefas (a "atenção" usa o ambar do Panorama) */
 .pcard[data-tom='ciano'] {
   --tom: #13b7c7;
   --tom-2: #0b7f8c;
 }
 
-.pcard[data-tom='grafite'] {
-  --tom: #64748b;
-  --tom-2: #334155;
-  --tom-claro: #94a3b8;
+.pcard[data-tom='vermelho'] {
+  --tom: #ef4444;
+  --tom-2: #b91c1c;
+  --tom-claro: #f87171;
 }
 
 /* ---- o que desce ---- */

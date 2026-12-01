@@ -3,7 +3,8 @@ import { useDados } from '@/context/DadosContext'
 import * as agendaApi from '@/services/agendaService'
 import { carregarChecksRecentes } from '@/services/atividadesService'
 import * as avisosApi from '@/services/avisosService'
-import { CardAgenda, CardAniversarios, CardAvisos, CardDestaques, Cartao } from './Panorama'
+import { AVISO_ANTES_DIAS, somarDias } from '@/domain/obras'
+import { CardAgenda, CardAniversarios, CardAvisos, Cartao } from './Panorama'
 import Rolante from './Rolante'
 import { CartaoObra, agruparPorObra } from './TarefasObra'
 import './Panorama.css'
@@ -16,8 +17,8 @@ import './PainelTv.css'
    Panorama da empresa e as tarefas, em duas linhas de tres cards, na
    altura da televisao:
 
-     Avisos e comunicados | Aniversariantes do mes | Tarefas em andamento
-     Agenda da empresa    | Destaques e conquistas | Tarefas nao iniciadas
+     Tarefas em Atencao   | Tarefas em Atraso | Tarefas em andamento
+     Avisos e comunicados | Agenda da empresa | Aniversariantes do mes
 
    O card que tem mais do que cabe DESCE sozinho, em laco (Rolante): ate
    o fim, uma pausa, volta ao comeco. A agenda mostra so os proximos 15
@@ -46,10 +47,10 @@ const Glifo = {
       <path d="M12 7.5V12l3 1.8" />
     </svg>
   ),
-  cadeado: () => (
+  alerta: () => (
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="5" y="10.5" width="14" height="9.5" rx="2" />
-      <path d="M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7" />
+      <path d="M12 4 2.8 19.5h18.4L12 4Z" />
+      <path d="M12 10v4.2M12 17h.01" />
     </svg>
   ),
   ok: () => (
@@ -119,14 +120,20 @@ function useChecksConcluidos(aoChegar) {
   return lista
 }
 
-/** "Tarefas em andamento" ou "Tarefas não iniciadas": um card por obra, descendo. */
-function CardTarefas({ coluna, obras, hoje, nomeDoCargo, corDoCargo }) {
-  const andamento = coluna === 'andamento'
+const TIPOS = {
+  atencao: { tom: 'ambar', Icone: Glifo.alerta, titulo: 'Tarefas em Atenção', vazio: 'Nenhum prazo nos próximos dias.' },
+  atraso: { tom: 'vermelho', Icone: Glifo.alerta, titulo: 'Tarefas em Atraso', vazio: 'Nada atrasado.' },
+  andamento: { tom: 'ciano', Icone: Glifo.relogio, titulo: 'Tarefas em andamento', vazio: 'Nada em andamento.' },
+}
+
+/** "Em Atenção", "Em Atraso" ou "Em andamento": um card por obra, descendo. */
+function CardTarefas({ tipo, obras, hoje, nomeDoCargo, corDoCargo }) {
+  const { tom, Icone, titulo, vazio } = TIPOS[tipo]
   return (
     <Cartao
-      tom={andamento ? 'ciano' : 'grafite'}
-      Icone={andamento ? Glifo.relogio : Glifo.cadeado}
-      titulo={andamento ? 'Tarefas em andamento' : 'Tarefas não iniciadas'}
+      tom={tom}
+      Icone={Icone}
+      titulo={titulo}
       acao={
         <span className="paineltv__conta" title={`${obras.length} obra${obras.length === 1 ? '' : 's'}`}>
           {obras.length}
@@ -134,7 +141,7 @@ function CardTarefas({ coluna, obras, hoje, nomeDoCargo, corDoCargo }) {
       }
     >
       {obras.length === 0 ? (
-        <p className="paineltv__vazio">{andamento ? 'Nada em andamento.' : 'Nada esperando etapa anterior.'}</p>
+        <p className="paineltv__vazio">{vazio}</p>
       ) : (
         <Rolante>
           <div className="paineltv__obras">
@@ -142,7 +149,7 @@ function CardTarefas({ coluna, obras, hoje, nomeDoCargo, corDoCargo }) {
               <CartaoObra
                 key={g.obra.id}
                 g={g}
-                coluna={coluna}
+                coluna="andamento"
                 hoje={hoje}
                 nomeDoCargo={nomeDoCargo}
                 corDoCargo={corDoCargo}
@@ -183,20 +190,27 @@ export default function PainelTv({ tarefas, hoje }) {
   const concluidos = useChecksConcluidos(recarregar)
 
   /* na TV todo card vale como "pode": sem o cadeado de outro setor */
+  /* atraso: o prazo ja passou; atencao: vence em ate AVISO_ANTES_DIAS;
+     andamento: o resto do que esta em andamento (sem repetir os outros) */
   const obras = useMemo(() => {
-    const de = (estado) => agruparPorObra(tarefas.filter((t) => t.status === estado).map((t) => ({ ...t, posso: true })))
-    return { andamento: de('andamento'), espera: de('espera') }
-  }, [tarefas])
+    const limite = somarDias(hoje, AVISO_ANTES_DIAS)
+    const abertas = tarefas.filter((t) => t.status === 'andamento' || t.status === 'espera').map((t) => ({ ...t, posso: true }))
+    const atraso = abertas.filter((t) => t.prazo && t.prazo < hoje)
+    const atencao = abertas.filter((t) => t.prazo && t.prazo >= hoje && t.prazo <= limite)
+    const andamento = abertas.filter((t) => t.status === 'andamento' && !(t.prazo && t.prazo <= limite))
+    return { atraso: agruparPorObra(atraso), atencao: agruparPorObra(atencao), andamento: agruparPorObra(andamento) }
+  }, [tarefas, hoje])
 
+  const props = { hoje, nomeDoCargo, corDoCargo }
   return (
     <div className="paineltv">
       <div className="paineltv__grade">
+        <CardTarefas tipo="atencao" obras={obras.atencao} {...props} />
+        <CardTarefas tipo="atraso" obras={obras.atraso} {...props} />
+        <CardTarefas tipo="andamento" obras={obras.andamento} {...props} />
         <CardAvisos tv />
-        <CardAniversarios tv />
-        <CardTarefas coluna="andamento" obras={obras.andamento} hoje={hoje} nomeDoCargo={nomeDoCargo} corDoCargo={corDoCargo} />
         <CardAgenda tv />
-        <CardDestaques tv />
-        <CardTarefas coluna="espera" obras={obras.espera} hoje={hoje} nomeDoCargo={nomeDoCargo} corDoCargo={corDoCargo} />
+        <CardAniversarios tv />
       </div>
 
       {/* o aviso verde: quem acabou de concluir uma tarefa */}
