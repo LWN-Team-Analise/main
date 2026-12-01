@@ -11,6 +11,7 @@
     "dev:all": "concurrently -n api,web -c blue,green -k \"npm:api:dev\" \"npm:dev\"",
     "build": "vite build",
     "preview": "vite preview",
+    "start": "node core/server/servidor.js",
     "api": "node core/server/index.js",
     "api:dev": "node --watch core/server/index.js",
     "db:senha": "node core/server/scripts/gerar-hash.js",
