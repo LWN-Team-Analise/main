@@ -36,8 +36,8 @@ services:
     volumes:
       - codigo:/srv/codigo
     ports:
-      # para abrir de dentro da rede da empresa: http://192.168.68.52:8095/core
-      # (a 8080 do NAS e a tela de administracao da QNAP)
+      # para conferir de dentro da rede da empresa: http://192.168.68.52:8095/api/health
+      # (o Atmosfera em si so pelo https do tunel; a 8080 do NAS e a tela da QNAP)
       - "8095:8080"
     command:
       - sh
