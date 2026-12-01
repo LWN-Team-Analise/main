@@ -23,7 +23,7 @@
 /* ---------- Hero: smoke.mp4 scrubbed by scroll ---------- */
 
 .gases-hero {
-  --track: 260vh;
+  --track: 200vh;
   position: relative;
   height: var(--track);
   background: var(--c-bg);
@@ -356,7 +356,7 @@
   --slides: 9;
   position: relative;
   /* One viewport for the pinned stage + a slice of scroll per slide. */
-  height: calc(100vh + var(--slides) * 42vh);
+  height: calc(100vh + var(--slides) * 30vh);
   background: var(--c-bg);
 }
 

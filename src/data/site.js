@@ -171,38 +171,15 @@ export const services = {
       id: 'smoke',
       title: 'Smoke Test — Ensaio de Visualização do Fluxo de Ar',
       summary:
-        'A LWN Engenharia realiza ensaios de visualização do fluxo de ar com fumaça, conhecidos como Smoke Test ou Smoke Study, em salas limpas, áreas de processo asséptico e equipamentos de ar limpo. Avaliamos como o ar se desloca nas regiões críticas e registramos evidências para a qualificação de áreas e equipamentos.',
+        'Ensaios de visualização do fluxo de ar com fumaça (Smoke Test ou Smoke Study) em salas limpas, áreas de processo asséptico e equipamentos de ar limpo, com o registro em vídeo do comportamento do ar nas regiões críticas.',
       norms: ['ISO 14644-3'],
       items: [
-        {
-          title: 'Direção e padrão de escoamento',
-          text: 'Identificamos turbulências, refluxos, recirculações e zonas de estagnação que possam comprometer a proteção das regiões críticas.',
-        },
-        {
-          title: 'Influência da operação',
-          text: 'Observamos o efeito da movimentação dos operadores, do abastecimento de materiais e das intervenções na linha sobre a trajetória do ar.',
-        },
-        {
-          title: 'Primeiro Ar (First Air)',
-          text: 'Em zonas com fluxo unidirecional, verificamos se o ar filtrado chega diretamente aos pontos de exposição do produto e às superfícies críticas.',
-        },
-        {
-          title: 'Condição estática e dinâmica',
-          text: 'Em repouso, observamos o escoamento com a área preparada e desocupada, com climatização e equipamentos na configuração do ensaio; em operação, registramos o comportamento do ar durante rotinas e intervenções representativas. Após adequações, a configuração final é avaliada na condição "Como Certificado".',
-        },
-        {
-          title: 'Onde aplicamos',
-          text: 'Salas limpas, áreas de manipulação e filtração, linhas de envase asséptico, módulos de fluxo unidirecional, cabines de segurança biológica e isoladores — indústria farmacêutica, biotecnologia, laboratórios e instalações hospitalares com ambientes controlados.',
-        },
-        {
-          title: 'Registros e entregáveis',
-          text: 'Gravações brutas, vídeos editados com identificação dos cenários e das intervenções, protocolos executados e relatório técnico com evidências, observações e conclusões — suporte a qualificações, investigações e auditorias.',
-        },
-        {
-          title: 'Estudo preliminar e ajustes',
-          text: 'Para investigar desvios ou avaliar ajustes, o escopo pode incluir um Pré-Smoke na condição "Como Encontrado (As Found)", com placas de polionda e barreiras físicas provisórias (mockups); a LWN pode projetar, fornecer e instalar o fechamento definitivo, como o de policarbonato.',
-        },
+        { title: 'Visualizar a direção e o padrão do fluxo de ar' },
+        { title: 'Comprovar o Primeiro Ar (First Air) nas zonas críticas' },
+        { title: 'Avaliar o efeito da operação e das intervenções' },
+        { title: 'Gerar evidências para qualificações e auditorias' },
       ],
+      link: { label: 'Ensaio de Visualização do Fluxo de Ar', route: '/smoke-test' },
     },
   ],
 };

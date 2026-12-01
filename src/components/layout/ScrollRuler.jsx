@@ -19,6 +19,7 @@ export default function ScrollRuler() {
   const [active, setActive] = useState(null);
   const [progress, setProgress] = useState(0);
   const [escuro, setEscuro] = useState(false);
+  const [mostrar, setMostrar] = useState(false);
   const fillRef = useRef(null);
   const navRef = useRef(null);
   const itensRef = useRef(null);
@@ -58,6 +59,7 @@ export default function ScrollRuler() {
     let frame = 0;
     const medir = () => {
       frame = 0;
+      setMostrar(window.scrollY > 80);
       const limite = window.innerHeight * 0.4;
       let idx = 0;
       entries.forEach((entrada, i) => {
@@ -110,7 +112,7 @@ export default function ScrollRuler() {
     if (fillRef.current) fillRef.current.style.transform = `scaleY(${progress})`;
   }, [progress]);
 
-  if (!visivel || !entries.length) return null;
+  if (!visivel || !entries.length || !mostrar) return null;
 
   const ir = (id) => {
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });

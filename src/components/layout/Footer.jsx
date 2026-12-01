@@ -76,6 +76,9 @@ export default function Footer() {
                 <Link to="/gases">{t.footer.gases}</Link>
               </li>
               <li>
+                <Link to="/smoke-test">{t.footer.smoke}</Link>
+              </li>
+              <li>
                 <a href={company.googleReview} target="_blank" rel="noopener noreferrer" className="footer__review">
                   <Star size={14} aria-hidden="true" />
                   {t.footer.review}
