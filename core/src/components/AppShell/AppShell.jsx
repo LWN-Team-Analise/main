@@ -863,16 +863,23 @@ function Notificacoes() {
   const [novidades, setNovidades] = useState({ total: 0, notificacoes: [] })
   useEffect(() => {
     let vivo = true
-    const ler = () =>
+    /* aba escondida (outra aba na frente, celular bloqueado) nao le:
+       ninguem esta vendo o selo, e cada aba esquecida aberta lia o banco
+       a cada minuto o dia inteiro. Ao voltar a aparecer, le na hora */
+    const ler = () => {
+      if (document.visibilityState !== 'visible') return
       notifApi
         .carregarNotificacoes()
         .then((r) => vivo && setNovidades(r))
         .catch(() => {})
+    }
     ler()
     const intervalo = setInterval(ler, 60000)
+    document.addEventListener('visibilitychange', ler)
     return () => {
       vivo = false
       clearInterval(intervalo)
+      document.removeEventListener('visibilitychange', ler)
     }
   }, [pathname])
 

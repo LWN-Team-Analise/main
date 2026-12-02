@@ -666,15 +666,17 @@ export default function Turnos() {
   }, [recarregar])
 
   /* OS TURNOS DO TEAMS (atualizacao 59): com a integracao ligada, a aba le
-     de novo a cada minuto enquanto esta na tela — e a leitura que traz o
-     que mudou no Teams. "Atualizar" forca na hora */
+     de novo a cada 3 minutos enquanto esta na tela — e a leitura que traz o
+     que mudou no Teams. O servidor so sincroniza com o Teams a cada 3 min,
+     entao ler mais vezes so trazia o mesmo periodo de novo do banco.
+     "Atualizar" forca na hora */
   const teamsLigado = Boolean(dados?.teams?.configurada)
   const [sincronizando, setSincronizando] = useState(false)
   useEffect(() => {
     if (!teamsLigado) return undefined
     const relogio = setInterval(() => {
       if (document.visibilityState === 'visible') recarregar({ silencioso: true })
-    }, 60000)
+    }, 180000)
     return () => clearInterval(relogio)
   }, [teamsLigado, recarregar])
 

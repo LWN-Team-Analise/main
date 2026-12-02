@@ -1060,6 +1060,10 @@ router.get('/vitrine', async (_req, res) => {
          LIMIT $1`,
       [LIMITE_VITRINE],
     )
+    /* ~400 KB de logos a cada visita a tela de login. Sao publicas (a
+       rota nem pede sessao), entao o navegador guarda por 1 hora e a
+       CDN da Vercel serve a mesma resposta sem ir ao banco */
+    res.set('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400')
     return res.json({ fotos: rows.map((l) => l.logo) })
   } catch (erro) {
     /* a esfera tem foto de reserva; um banco fora do ar nao pode

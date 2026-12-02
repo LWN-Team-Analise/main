@@ -30,10 +30,13 @@ import './PainelTv.css'
    tarefas ja sair sem ela.
 
    A tela fica ligada o dia inteiro: as obras e as tarefas sao lidas de
-   novo a cada minuto, e os avisos e a agenda a cada 5 minutos.
+   novo a cada 10 minutos (o check concluido ja rele na hora, pelo aviso
+   verde), e os avisos e a agenda a cada 5 minutos. Era a cada minuto, e
+   a carga inteira 1.440 vezes por dia era o maior gasto de transferencia
+   do banco.
    ============================================================ */
 
-const RECARREGAR = 60_000
+const RECARREGAR = 10 * 60_000
 const AVISOS_E_AGENDA = 5 * 60_000
 const CONFERIR_CHECKS = 15_000
 const AVISO_MS = 30_000
@@ -171,7 +174,7 @@ export default function PainelTv({ tarefas, hoje }) {
     return () => document.documentElement.classList.remove('modo-tv')
   }, [])
 
-  /* as obras e as tarefas, de novo a cada minuto */
+  /* as obras e as tarefas, de novo a cada 10 minutos */
   useEffect(() => {
     const volta = setInterval(() => recarregar(), RECARREGAR)
     return () => clearInterval(volta)
