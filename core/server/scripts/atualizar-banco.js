@@ -122,6 +122,9 @@ const ARQUIVOS = [
   /* quem ve as pastas das obras no SharePoint: o que o sistema deu de
      acesso (sharepoint_item, sharepoint_acesso) */
   'db/atualizacao-64.sql.txt',
+  /* a planta do escritorio (planta_sala, o posto de cada item, os tipos
+     novos do inventario e ver_planta / editar_planta) */
+  'db/atualizacao-65.sql.txt',
 ]
 
 /**
@@ -348,6 +351,10 @@ const CONFERENCIA = [
   ['cargo_titulo.permissoes_extras (permissoes especificas)', col('cargo_titulo', 'permissoes_extras')],
   ['sharepoint_item (pastas das obras no SharePoint)', "SELECT to_regclass('public.sharepoint_item') IS NOT NULL AS ok"],
   ['sharepoint_acesso (acesso dado no SharePoint)', "SELECT to_regclass('public.sharepoint_acesso') IS NOT NULL AS ok"],
+  ['planta_sala (planta do escritorio)', "SELECT to_regclass('public.planta_sala') IS NOT NULL AS ok"],
+  ['equipamento_ti.planta_posto (posto do item)', col('equipamento_ti', 'planta_posto')],
+  ['ver_planta no acesso total', permissaoNoAcessoTotal('ver_planta')],
+  ['editar_planta no acesso total', permissaoNoAcessoTotal('editar_planta')],
 ]
 
 function col(tabela, coluna) {

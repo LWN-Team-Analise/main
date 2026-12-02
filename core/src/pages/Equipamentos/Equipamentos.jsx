@@ -1,38 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
 import Avatar from '@/components/Avatar/Avatar'
-import Modal from '@/components/Modal/Modal'
 import Button from '@/components/Button/Button'
 import Confirma from '@/components/Confirma/Confirma'
-import { CampoArea, CampoSelecao, CampoTexto } from '@/components/Campo/Campo'
+import { CampoSelecao } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
 import {
   SITUACOES_EQUIPAMENTO,
+  TIPOS_DE_SEMPRE,
   TIPOS_EQUIPAMENTO,
   rotuloDaSituacao,
   rotuloDoTipo,
 } from '@/domain/equipamentos'
-import { apagarEquipamento, carregarEquipamentos, salvarEquipamento } from '@/services/equipamentosService'
+import { apagarEquipamento, carregarEquipamentos } from '@/services/equipamentosService'
 import { dataBR, hojeISO } from '@/utils/formato'
+import ModalEquipamento from './ModalEquipamento'
+import Planta from './Planta'
 import './Equipamentos.css'
-
-const VAZIO = {
-  tipo: 'notebook',
-  situacao: 'em_uso',
-  marca: '',
-  modelo: '',
-  patrimonio: '',
-  numeroSerie: '',
-  processador: '',
-  memoria: '',
-  armazenamento: '',
-  sistema: '',
-  responsavelId: '',
-  local: '',
-  aquisicao: '',
-  garantiaAte: '',
-  observacao: '',
-}
 
 const semAcento = (t) =>
   String(t ?? '')
@@ -47,10 +32,17 @@ const semAcento = (t) =>
  * marca, modelo, patrimonio, configuracao), com quem esta, onde e em que
  * situacao. Filtra por tipo e situacao e procura por patrimonio, modelo ou
  * pessoa. Cadastrar, editar e apagar e de quem tem `editar_equipamentos`.
+ *
+ * A PLANTA do escritorio (atualizacao 65, `ver_planta`) e a outra vista da
+ * mesma tela (?ver=planta): as salas, os postos e os itens de cada um
+ * (Planta.jsx). A lista de equipamentos e uma so, carregada aqui.
  */
 export default function Equipamentos() {
   const { pode, equipe } = useDados()
   const edita = pode('editar_equipamentos')
+  const vePlanta = pode('ver_planta') || pode('editar_planta')
+  const [parametros, setParametros] = useSearchParams()
+  const naPlanta = vePlanta && parametros.get('ver') === 'planta'
   const [lista, setLista] = useState(null)
   const [erro, setErro] = useState('')
   const [tipo, setTipo] = useState('todos')
@@ -113,17 +105,42 @@ export default function Equipamentos() {
 
   return (
     <AppShell>
-      <section className="equip">
+      <section className={`equip ${naPlanta ? 'equip--planta' : ''}`.trim()}>
         <header className="equip__topo">
           <div>
             <h1 className="tela__titulo">Inventário</h1>
-            <p className="tela__lead">Os equipamentos de informática da empresa: com quem está cada um, onde e em que situação.</p>
+            <p className="tela__lead">
+              {naPlanta
+                ? 'A planta do escritório: cada posto, quem senta ali e os itens que estão nele.'
+                : 'Os equipamentos de informática da empresa: com quem está cada um, onde e em que situação.'}
+            </p>
           </div>
-          {edita && (
-            <Button type="button" onClick={() => setEditando({})}>
-              Novo equipamento
-            </Button>
-          )}
+          <div className="equip__acoestopo">
+            {vePlanta && (
+              <div className="equip__vistas" role="tablist" aria-label="Vista">
+                {[
+                  ['lista', 'Lista'],
+                  ['planta', 'Planta'],
+                ].map(([id, rotulo]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={(id === 'planta') === naPlanta}
+                    className={(id === 'planta') === naPlanta ? 'is-atual' : ''}
+                    onClick={() => setParametros(id === 'planta' ? { ver: 'planta' } : {}, { replace: true })}
+                  >
+                    {rotulo}
+                  </button>
+                ))}
+              </div>
+            )}
+            {edita && !naPlanta && (
+              <Button type="button" onClick={() => setEditando({})}>
+                Novo equipamento
+              </Button>
+            )}
+          </div>
         </header>
 
         {recado && (
@@ -135,6 +152,10 @@ export default function Equipamentos() {
           </p>
         )}
 
+        {naPlanta ? (
+          <Planta equipamentos={lista} aoMudarEquipamentos={setLista} />
+        ) : (
+        <>
         <div className="equip__filtros">
           <label className="procura">
             <input
@@ -145,7 +166,11 @@ export default function Equipamentos() {
             />
           </label>
           <div className="equip__chips" role="group" aria-label="Tipo">
-            {[{ id: 'todos', rotulo: 'Todos' }, ...TIPOS_EQUIPAMENTO].map((t) => (
+            {/* os tipos de sempre e os que tem algum cadastrado (sao doze) */}
+            {[
+              { id: 'todos', rotulo: 'Todos' },
+              ...TIPOS_EQUIPAMENTO.filter((t) => TIPOS_DE_SEMPRE.includes(t.id) || contagem[t.id] || tipo === t.id),
+            ].map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -247,6 +272,8 @@ export default function Equipamentos() {
             })}
           </ul>
         )}
+        </>
+        )}
       </section>
 
       <ModalEquipamento
@@ -271,115 +298,5 @@ export default function Equipamentos() {
         aoFechar={() => setApagando(null)}
       />
     </AppShell>
-  )
-}
-
-/** O cadastro: tipo, identificacao, configuracao, com quem esta e as datas. */
-function ModalEquipamento({ alvo, aoFechar, aoSalvo }) {
-  const { equipe } = useDados()
-  const [form, setForm] = useState(VAZIO)
-  const [erros, setErros] = useState({})
-  const [salvando, setSalvando] = useState(false)
-  const novo = !alvo?.id
-
-  useEffect(() => {
-    if (!alvo) return
-    setForm({ ...VAZIO, ...Object.fromEntries(Object.entries(alvo).map(([k, v]) => [k, v ?? ''])) })
-    setErros({})
-  }, [alvo])
-
-  const pessoas = useMemo(
-    () =>
-      equipe
-        .filter((p) => p.ativo !== false || String(p.id) === String(form.responsavelId))
-        .map((p) => ({ valor: String(p.id), rotulo: p.nome }))
-        .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR')),
-    [equipe, form.responsavelId],
-  )
-
-  const mudar = (campo) => (e) => {
-    setForm((atual) => ({ ...atual, [campo]: e.target.value }))
-    setErros({})
-  }
-
-  const enviar = async (e) => {
-    e.preventDefault()
-    if (!form.marca.trim() && !form.modelo.trim()) return setErros({ marca: 'Informe ao menos a marca ou o modelo.' })
-    setSalvando(true)
-    try {
-      const salvo = await salvarEquipamento(alvo.id ?? null, { ...form, responsavelId: form.responsavelId || null })
-      aoSalvo(salvo, novo)
-      aoFechar()
-    } catch (falha) {
-      setErros({ [falha.campo ?? 'geral']: falha.message })
-    } finally {
-      setSalvando(false)
-    }
-  }
-
-  return (
-    <Modal
-      aberto={Boolean(alvo)}
-      aoFechar={aoFechar}
-      titulo={novo ? 'Novo equipamento' : 'Editar equipamento'}
-      subtitulo="Inventário"
-      largura={620}
-    >
-      <form className="equipform" onSubmit={enviar} noValidate>
-        <CampoSelecao
-          rotulo="Tipo"
-          opcoes={TIPOS_EQUIPAMENTO.map((t) => ({ valor: t.id, rotulo: t.rotulo }))}
-          value={form.tipo}
-          onChange={mudar('tipo')}
-          erro={erros.tipo}
-        />
-        <CampoSelecao
-          rotulo="Situação"
-          opcoes={SITUACOES_EQUIPAMENTO.map((s) => ({ valor: s.id, rotulo: s.rotulo }))}
-          value={form.situacao}
-          onChange={mudar('situacao')}
-          erro={erros.situacao}
-        />
-        <CampoTexto rotulo="Marca" maxLength={60} placeholder="Ex.: Dell" value={form.marca} onChange={mudar('marca')} erro={erros.marca} />
-        <CampoTexto rotulo="Modelo" maxLength={80} placeholder="Ex.: Latitude 5440" value={form.modelo} onChange={mudar('modelo')} erro={erros.modelo} />
-        <CampoTexto rotulo="Patrimônio" maxLength={40} placeholder="Ex.: LWN-0142" value={form.patrimonio} onChange={mudar('patrimonio')} erro={erros.patrimonio} />
-        <CampoTexto rotulo="Número de série" maxLength={80} placeholder="Ex.: 7HX2K93" value={form.numeroSerie} onChange={mudar('numeroSerie')} erro={erros.numeroSerie} />
-        <CampoTexto rotulo="Processador" maxLength={80} placeholder="Ex.: Intel Core i5-1335U" value={form.processador} onChange={mudar('processador')} erro={erros.processador} />
-        <CampoTexto rotulo="Memória" maxLength={40} placeholder="Ex.: 16 GB" value={form.memoria} onChange={mudar('memoria')} erro={erros.memoria} />
-        <CampoTexto rotulo="Armazenamento" maxLength={60} placeholder="Ex.: 512 GB SSD" value={form.armazenamento} onChange={mudar('armazenamento')} erro={erros.armazenamento} />
-        <CampoTexto rotulo="Sistema" maxLength={60} placeholder="Ex.: Windows 11 Pro" value={form.sistema} onChange={mudar('sistema')} erro={erros.sistema} />
-        <CampoSelecao
-          rotulo="Com quem está"
-          vazio="Sem responsável"
-          opcoes={[{ valor: '', rotulo: 'Sem responsável' }, ...pessoas]}
-          value={form.responsavelId}
-          onChange={mudar('responsavelId')}
-          erro={erros.responsavelId}
-        />
-        <CampoTexto rotulo="Local" maxLength={80} placeholder="Ex.: Escritório SP, home office" value={form.local} onChange={mudar('local')} erro={erros.local} />
-        <CampoTexto rotulo="Data da compra" type="date" value={form.aquisicao} onChange={mudar('aquisicao')} />
-        <CampoTexto rotulo="Garantia até" type="date" value={form.garantiaAte} onChange={mudar('garantiaAte')} />
-        <CampoArea
-          rotulo="Observação"
-          largo
-          linhas={2}
-          maxLength={500}
-          placeholder="Ex.: tela com risco, carregador reserva com a TI"
-          value={form.observacao}
-          onChange={mudar('observacao')}
-          erro={erros.observacao}
-        />
-        {erros.geral && (
-          <p className="equip__erro" role="alert">
-            {erros.geral}
-          </p>
-        )}
-        <footer className="equipform__rodape">
-          <Button type="submit" loading={salvando}>
-            {novo ? 'Cadastrar' : 'Salvar'}
-          </Button>
-        </footer>
-      </form>
-    </Modal>
   )
 }

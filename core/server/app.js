@@ -11,6 +11,7 @@ import despesasRouter from './routes/despesas.js'
 import frotasRouter from './routes/frotas.js'
 import frotaManutencaoRouter from './routes/frotaManutencao.js'
 import equipamentosRouter from './routes/equipamentos.js'
+import plantaRouter from './routes/planta.js'
 import atividadesRouter from './routes/atividades.js'
 import pushRouter from './routes/push.js'
 import comercialRouter from './routes/comercial.js'
@@ -151,6 +152,8 @@ app.use('/api/frotas', frotasRouter)
 app.use('/api/frotas', frotaManutencaoRouter)
 /* os notebooks e PCs da empresa (atualizacao 59) */
 app.use('/api/equipamentos', equipamentosRouter)
+/* a planta do escritorio, dentro do Inventario (atualizacao 65) */
+app.use('/api/planta', plantaRouter)
 app.use('/api/atividades', atividadesRouter)
 app.use('/api/push', pushRouter)
 app.use('/api/comercial', comercialRouter)

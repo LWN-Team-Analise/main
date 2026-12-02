@@ -1,0 +1,1111 @@
+/* ============================================================
+   A PLANTA DO ESCRITORIO (Planta.jsx, PlantaDesenho.jsx e
+   PostoPainel.jsx) — atualizacao 65
+
+   O desenho e um papel (claro no tema claro, grafite no escuro) com
+   traço fino que nao engrossa no zoom (vector-effect). As mesas tem as
+   cores do PDF nos dois temas; o nome dentro delas e sempre escuro.
+   ============================================================ */
+
+.planta {
+  --pl-papel: #ffffff;
+  --pl-traco: #1d232c;
+  --pl-texto: #1d232c;
+  --pl-fraco: #6b7380;
+  --pl-grade: rgba(30, 41, 59, 0.08);
+  --pl-ponto: #111418;
+
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+:root[data-theme='dark'] .planta {
+  --pl-papel: #161c26;
+  --pl-traco: #d7dde6;
+  --pl-texto: #e8ecf2;
+  --pl-fraco: #9aa4b2;
+  --pl-grade: rgba(226, 232, 240, 0.07);
+  --pl-ponto: #f1f4f8;
+}
+
+/* ---------------- as barras de cima ---------------- */
+
+.planta__barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+.planta__barra .btn {
+  width: auto;
+}
+
+.planta__barra--edicao {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.planta__salas {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.planta__select {
+  min-width: 200px;
+}
+
+.planta__seta,
+.planta__zoom button,
+.planta__icone {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--control-bg);
+  color: var(--text-strong);
+  cursor: pointer;
+}
+
+.planta__seta:hover:not(:disabled),
+.planta__zoom button:hover:not(:disabled),
+.planta__icone:hover {
+  background: var(--control-bg-hover);
+}
+
+.planta__seta:disabled,
+.planta__zoom button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.planta__icone.is-atual {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.planta__info {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.planta__espaco {
+  flex: 1;
+}
+
+.planta__zoom {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.planta__zoom .planta__zoomvalor {
+  width: auto;
+  min-width: 56px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.planta__campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.planta__campo > span {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.planta__campo input {
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--control-bg);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.84rem;
+}
+
+.planta__campo input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.planta__campo--num input {
+  width: 96px;
+}
+
+.planta__incluir {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.planta__incluir button {
+  padding: 6px 11px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.planta__incluir button:hover {
+  background: var(--control-bg-hover);
+}
+
+.planta__perigo {
+  color: var(--danger) !important;
+}
+
+.planta__aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--pri-media);
+  border-radius: var(--radius-sm);
+  background: var(--pri-media-suave);
+  color: var(--text-base);
+  font-size: 0.8rem;
+}
+
+.planta__aviso--pequeno {
+  padding: 6px 9px;
+  font-size: 0.72rem;
+}
+
+.planta__recado {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.planta__dica {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
+
+/* ---------------- o desenho e o inspetor ---------------- */
+
+.planta__corpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.planta__corpo.is-editando {
+  grid-template-columns: minmax(0, 1fr) 280px;
+}
+
+.pl {
+  position: relative;
+  max-height: min(78vh, 900px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--pl-papel) 70%, var(--control-bg));
+  overscroll-behavior: contain;
+}
+
+.pl__svg {
+  display: block;
+  margin: 0 auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* editando, o toque arrasta o elemento (e nao rola a tela) */
+.pl.is-editando .pl__svg {
+  touch-action: none;
+}
+
+.pl__papel {
+  fill: var(--pl-papel);
+  stroke: var(--pl-fraco);
+  stroke-width: 1;
+  stroke-dasharray: 6 5;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__grade {
+  fill: none;
+  stroke: var(--pl-grade);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__ret,
+.pl__assento,
+.pl__encosto {
+  stroke: var(--pl-traco);
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__ret {
+  stroke-width: 2;
+}
+
+.pl__ret--bloco {
+  fill: var(--pl-papel);
+}
+
+.pl__assento,
+.pl__encosto {
+  fill: var(--pl-papel);
+  stroke-width: 1;
+}
+
+.pl__parede {
+  fill: var(--pl-traco);
+}
+
+.pl__vao {
+  fill: transparent;
+}
+
+.pl__arco {
+  fill: none;
+  stroke: var(--pl-traco);
+  stroke-width: 1;
+  stroke-dasharray: 5 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__folha {
+  stroke: var(--pl-traco);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__texto,
+.pl__rotulo,
+.pl__nome,
+.pl__conta {
+  text-anchor: middle;
+  dominant-baseline: central;
+  font-family: inherit;
+  pointer-events: none;
+}
+
+.pl__texto {
+  fill: var(--pl-texto);
+  font-weight: 700;
+}
+
+/* o nome dentro da mesa: escuro sobre as cores do PDF, nos dois temas */
+.pl__rotulo {
+  fill: #1d232c;
+  font-weight: 700;
+}
+
+:root[data-theme='dark'] .pl__el--bloco .pl__rotulo {
+  fill: var(--pl-texto);
+}
+
+.pl__nome {
+  fill: var(--pl-texto);
+  font-weight: 700;
+}
+
+.pl__nome.is-fraco {
+  fill: var(--pl-fraco);
+  font-weight: 600;
+}
+
+.pl.is-editando .pl__el > *,
+.pl.is-editando .pl__el text {
+  cursor: move;
+}
+
+.pl.is-editando .pl__texto {
+  pointer-events: auto;
+}
+
+/* o posto: o ponto preto do PDF, com quantos itens tem dentro */
+.pl__toque {
+  fill: transparent;
+}
+
+.pl__ponto {
+  fill: var(--pl-ponto);
+  stroke: var(--pl-papel);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  transition: fill var(--dur-fast) var(--ease-out);
+}
+
+.pl__conta {
+  fill: var(--pl-papel);
+  font-weight: 800;
+}
+
+.pl__posto.is-clicavel {
+  cursor: pointer;
+}
+
+.pl__posto.is-clicavel:hover .pl__ponto,
+.pl__posto.is-aceso .pl__ponto {
+  fill: var(--accent);
+}
+
+.pl__posto:focus,
+.pl__posto:focus-visible {
+  outline: none;
+}
+
+.pl__posto:focus-visible .pl__ponto {
+  stroke: var(--accent);
+  stroke-width: 4;
+}
+
+.pl.is-editando .pl__posto {
+  cursor: move;
+}
+
+/* a selecao na edicao */
+.pl__selecao {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.pl__alca {
+  fill: #ffffff;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  cursor: nwse-resize;
+}
+
+.pl__alca--girar {
+  cursor: grab;
+}
+
+/* a previa do posto (passar o mouse) */
+.planta__previa {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 170px;
+  max-width: 260px;
+  padding: 10px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: var(--vidro-menu, var(--control-bg));
+  box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: var(--vidro-filtro);
+  backdrop-filter: var(--vidro-filtro);
+  color: var(--text-base);
+  font-size: 0.76rem;
+  transform: translate(-50%, calc(-100% - 10px));
+  pointer-events: none;
+}
+
+.planta__previa strong {
+  color: var(--text-strong);
+  font-size: 0.82rem;
+}
+
+.planta__previa ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.planta__previa li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.planta__previa svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.planta__previavazia,
+.planta__previamais {
+  color: var(--text-faint);
+}
+
+/* o inspetor (o elemento escolhido) */
+.planta__inspetor {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+}
+
+.planta__insptopo strong {
+  color: var(--text-strong);
+  font-size: 0.9rem;
+}
+
+.planta__inspetor .planta__campo input {
+  width: 100%;
+}
+
+.planta__par {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.planta__par .planta__campo--num input {
+  width: 100%;
+}
+
+.planta__par > .planta__campo {
+  flex: 1 1 90px;
+}
+
+.planta__par--giro > .planta__campo {
+  flex: 1 1 70px;
+}
+
+.planta__cores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.planta__cores button {
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.planta__cores button.is-atual {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.planta__check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-base);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.planta__check input {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  accent-color: var(--accent);
+}
+
+.planta__botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.planta__botoes .acao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.planta__novasala {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (max-width: 960px) {
+  .planta__corpo.is-editando {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .planta__inspetor {
+    position: static;
+  }
+}
+
+@media (max-width: 560px) {
+  .planta__select {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .planta__salas {
+    flex: 1 1 100%;
+  }
+
+  .planta__info {
+    flex: 1 1 100%;
+  }
+}
+
+/* ============================================================
+   O POSTO aberto (PostoPainel.jsx), como o Buscar do iPhone
+
+   No computador, um painel de vidro a direita; no celular, a folha
+   que sobe de baixo, com o puxador. Fica num portal (document.body).
+   ============================================================ */
+
+.postoveu {
+  display: none;
+}
+
+.posto {
+  --posto-fundo: rgba(244, 246, 249, 0.95);
+
+  position: fixed;
+  z-index: 60;
+  top: 88px;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  width: min(380px, calc(100vw - 40px));
+  border: 1px solid var(--glass-border);
+  border-radius: 22px;
+  /* quase solido: a planta atras nao pode atrapalhar a leitura */
+  background: var(--posto-fundo);
+  box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.5), var(--vidro-aro, none);
+  -webkit-backdrop-filter: var(--vidro-filtro);
+  backdrop-filter: var(--vidro-filtro);
+  overflow: hidden;
+  animation: posto-entra 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+:root[data-theme='dark'] .posto {
+  --posto-fundo: rgba(22, 27, 36, 0.95);
+}
+
+@keyframes posto-entra {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+.posto__puxador {
+  display: none;
+}
+
+.posto__topo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.posto__selo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.posto__voltar {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  padding: 6px 8px 6px 2px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.posto__titulos {
+  flex: 1;
+  min-width: 0;
+}
+
+.posto__titulos h2 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: 1.02rem;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.posto__titulos p {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+.posto__fechar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--control-bg-hover);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.posto__erro {
+  margin: 10px 16px 0;
+  color: var(--danger);
+  font-size: 0.78rem;
+}
+
+.posto__corpo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* os cartoes brancos (a lista, a ficha) sobre o vidro */
+.posto__cartao {
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.66);
+}
+
+:root[data-theme='dark'] .posto__cartao {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.posto__quem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+}
+
+.posto__quemtexto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.posto__rotulo {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.posto__quemtexto strong {
+  color: var(--text-strong);
+}
+
+.posto__secao {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.posto__secao h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 2px;
+  color: var(--text-strong);
+  font-size: 0.86rem;
+  font-weight: 750;
+}
+
+.posto__secao h3 span {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--control-bg-hover);
+  color: var(--text-muted);
+  font-size: 0.7rem;
+}
+
+.posto__lista {
+  margin: 0;
+  padding: 0 0 0 12px;
+  list-style: none;
+  overflow: hidden;
+}
+
+.posto__lista > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.posto__linha {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px 8px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.posto__linha:active {
+  opacity: 0.6;
+}
+
+.posto__linha:disabled {
+  cursor: progress;
+}
+
+/* o icone redondo do item, colorido pelo tipo */
+.posto__icone {
+  --tom: #3b82f6;
+
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tom) 16%, transparent);
+  color: var(--tom);
+}
+
+.posto__icone[data-tipo='notebook'],
+.posto__icone[data-tipo='desktop'] {
+  --tom: #2563eb;
+}
+
+.posto__icone[data-tipo='monitor'],
+.posto__icone[data-tipo='webcam'] {
+  --tom: #7c3aed;
+}
+
+.posto__icone[data-tipo='mouse'],
+.posto__icone[data-tipo='teclado'],
+.posto__icone[data-tipo='headset'] {
+  --tom: #0d9488;
+}
+
+.posto__icone[data-tipo='roteador'],
+.posto__icone[data-tipo='dock'] {
+  --tom: #ea580c;
+}
+
+.posto__icone[data-tipo='impressora'],
+.posto__icone[data-tipo='telefone'],
+.posto__icone[data-tipo='outro'] {
+  --tom: #64748b;
+}
+
+.posto__icone--grande {
+  width: 64px;
+  height: 64px;
+}
+
+.posto__textos {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.posto__textos strong {
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.posto__textos small {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.posto__textos em {
+  font-style: normal;
+}
+
+.posto__livre {
+  color: var(--success, #16a34a);
+}
+
+.posto__ocupado {
+  color: var(--pri-media);
+}
+
+.posto__seta {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.posto__vazio {
+  margin: 0;
+  padding: 14px 4px;
+  color: var(--text-faint);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.posto__mais {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 50%, transparent);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.posto__mais:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+/* a ficha do item */
+.posto__ficha {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 14px;
+  text-align: center;
+}
+
+.posto__ficha strong {
+  color: var(--text-strong);
+  font-size: 1.02rem;
+}
+
+.posto__situacao {
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--control-bg-hover);
+  color: var(--text-base);
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.posto__situacao[data-situacao='em_uso'] {
+  background: color-mix(in srgb, #16a34a 16%, transparent);
+  color: #15803d;
+}
+
+.posto__situacao[data-situacao='manutencao'] {
+  background: var(--pri-media-suave);
+  color: var(--pri-media);
+}
+
+.posto__situacao[data-situacao='baixado'] {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.posto__dados {
+  margin: 0;
+  padding: 0 0 0 12px;
+}
+
+.posto__dado {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px 10px 0;
+}
+
+.posto__dado + .posto__dado {
+  border-top: 1px solid var(--line);
+}
+
+.posto__dado dt {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.posto__dado dd {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 0.82rem;
+  font-weight: 550;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.posto__acoes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.posto__acoes button {
+  padding: 11px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.66);
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+:root[data-theme='dark'] .posto__acoes button {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.posto__acoes button.is-perigo {
+  color: var(--danger);
+}
+
+.posto__acoes button:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.posto__busca {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 12px;
+  background: var(--control-bg);
+  color: var(--text-faint);
+}
+
+.posto__busca input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.86rem;
+}
+
+.posto__busca input:focus {
+  outline: none;
+}
+
+/* no celular: a folha que sobe de baixo, com o veu atras */
+@media (max-width: 860px) {
+  .postoveu {
+    position: fixed;
+    z-index: 59;
+    inset: 0;
+    display: block;
+    padding: 0;
+    border: 0;
+    background: var(--modal-veu, rgba(0, 0, 0, 0.35));
+    animation: postoveu-entra 0.25s ease-out;
+  }
+
+  @keyframes postoveu-entra {
+    from {
+      opacity: 0;
+    }
+  }
+
+  .posto {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-height: 82vh;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-bottom: 0;
+    border-radius: 22px 22px 0 0;
+    animation-name: posto-sobe;
+  }
+
+  @keyframes posto-sobe {
+    from {
+      transform: translateY(100%);
+    }
+  }
+
+  .posto__puxador {
+    display: block;
+    width: 38px;
+    height: 5px;
+    margin: 8px auto 0;
+    border-radius: 3px;
+    background: var(--control-border);
+  }
+
+  .posto__topo {
+    padding-top: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .posto,
+  .postoveu {
+    animation: none;
+  }
+}

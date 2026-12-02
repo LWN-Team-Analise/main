@@ -55,6 +55,10 @@ function falhou(erro, res, onde) {
     return res.status(409).json({ erro: 'Já existe um equipamento com este patrimônio.', campo: 'patrimonio' })
   }
   if (erro.code === '23503') return res.status(400).json({ erro: 'O responsável escolhido não existe mais.', campo: 'responsavelId' })
+  /* tipo novo (mouse, teclado...) num banco sem a atualizacao 65 */
+  if (erro.code === '23514' && String(erro.constraint ?? '').includes('tipo')) {
+    return res.status(503).json({ erro: 'Este tipo ainda não existe no banco (falta rodar a atualização 65).', campo: 'tipo' })
+  }
   return tratar(erro, res, onde)
 }
 
@@ -65,6 +69,9 @@ const paraEquipamento = (l) => ({
   ...Object.fromEntries(Object.entries(COLUNA).map(([campo, coluna]) => [campo, l[coluna] ?? ''])),
   responsavelId: l.responsavel_id ? String(l.responsavel_id) : null,
   responsavelNome: l.responsavel_nome ?? null,
+  /* o posto da planta do escritorio onde o item esta (atualizacao 65) */
+  plantaSalaId: l.planta_sala_id ? String(l.planta_sala_id) : null,
+  plantaPosto: l.planta_sala_id ? l.planta_posto ?? null : null,
   aquisicao: l.aquisicao_iso ?? null,
   garantiaAte: l.garantia_iso ?? null,
   atualizadoEm: l.atualizado_em,

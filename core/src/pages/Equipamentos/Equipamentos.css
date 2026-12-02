@@ -29,6 +29,49 @@
   width: auto;
 }
 
+/* a planta pede a largura toda */
+.equip--planta {
+  max-width: 1560px;
+}
+
+.equip__acoestopo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Lista | Planta */
+.equip__vistas {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+}
+
+.equip__vistas button {
+  padding: 6px 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.equip__vistas button:hover {
+  color: var(--text-strong);
+}
+
+.equip__vistas button.is-atual {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text-strong);
+}
+
 .equip__filtros {
   display: flex;
   flex-wrap: wrap;

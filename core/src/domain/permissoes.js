@@ -144,6 +144,16 @@ export const ALTERACAO = [
   { chave: 'gerenciar_ponto', rotulo: 'Ver a folha de ponto de todos e importar', dependeDe: 'ver_ponto' },
   { chave: 'editar_avaliacoes', rotulo: 'Adicionar / editar avaliações', dependeDe: 'ver_avaliacoes' },
   { chave: 'editar_equipamentos', rotulo: 'Adicionar / editar o inventário', dependeDe: 'ver_equipamentos' },
+  /* a PLANTA do escritorio, dentro do Inventario (atualizacao 65): as salas,
+     as mesas e cadeiras, os postos, quem senta em cada um e os itens que
+     estao la. A 65 deu a primeira a quem ve o inventario e a segunda a quem
+     edita */
+  { chave: 'ver_planta', rotulo: 'Ver a planta do escritório', dependeDe: 'ver_equipamentos' },
+  {
+    chave: 'editar_planta',
+    rotulo: 'Editar a planta (salas, mesas, cadeiras, postos e os itens deles)',
+    dependeDe: 'ver_equipamentos',
+  },
   { chave: 'editar_clientes', rotulo: 'Adicionar / editar clientes', dependeDe: 'ver_clientes' },
   /* a planilha do Excel com o cadastro inteiro (Clientes > Exportar) */
   { chave: 'exportar_clientes', rotulo: 'Exportar clientes (Excel)', dependeDe: 'ver_clientes' },
@@ -418,7 +428,13 @@ const AREAS_DO_MENU = [
     telas: [
       { id: 'avaliacoes', rotulo: 'Avaliações', chave: 'ver_avaliacoes', alteracoes: dentroDe('ver_avaliacoes') },
       { id: 'usuarios', rotulo: 'Usuários', chave: 'ver_usuarios', alteracoes: dentroDe('ver_usuarios', 'editar_organograma') },
-      { id: 'inventario', rotulo: 'Inventário', chave: 'ver_equipamentos', alteracoes: dentroDe('ver_equipamentos') },
+      {
+        id: 'inventario',
+        rotulo: 'Inventário',
+        chave: 'ver_equipamentos',
+        alteracoes: dentroDe('ver_equipamentos', 'ver_planta', 'editar_planta'),
+      },
+      { id: 'planta', rotulo: 'Planta do escritório', chave: 'ver_planta', alteracoes: ['editar_planta'] },
     ],
   },
   {

@@ -324,6 +324,7 @@ O schema esta em **quatro arquivos, nesta ordem**:
 | `db/atualizacao-58.sql.txt` | o **Faturar** espera o Administrativo (os checks `liberado_faturamento` e `faturar`, e o "Faturar após liberação do administrativo" vira so "Faturar"), `turno.tipo` (turno, ferias, atestado, folga, nao_operacional) e a **Area da qualidade**: `qualidade_documento`, `qualidade_documento_evento` e `correio_solicitacao`, com as permissoes `ver_documentos`/`editar_documentos` (Qualidade e acesso total), `ver_correio` (Qualidade, quem atende e acesso total) e `gerenciar_correio` (acesso total e quem tem `revisar_despesa_geral`), dadas uma vez |
 | `db/atualizacao-63.sql.txt` | a permissao **Incluir usuarios na obra** (`incluir_membro_obra`, dada uma vez a todo setor que ve Obras) e as **permissoes especificas** de um cargo ou de uma pessoa (`cargo_titulo.permissoes_extras`, `usuario.permissoes_extras`); a view `almox.usuarios` passa a somar as especificas |
 | `db/atualizacao-64.sql.txt` | quem ve as pastas das obras no SharePoint: `sharepoint_item` (a pasta de cada obra e as propostas tecnicas dela) e `sharepoint_acesso` (o acesso de leitura que o sistema deu, o unico que ele tira) |
+| `db/atualizacao-65.sql.txt` | a **planta do escritorio**: `planta_sala` (as salas e os elementos desenhados), o posto de cada item (`equipamento_ti.planta_sala_id`, `planta_posto`), os tipos novos do inventario e as permissoes `ver_planta` / `editar_planta` |
 | `db/atualizacao-51.sql.txt` | a aba Ponto: `ponto_dia` (o Calculo Diario importado) e `ponto_assinatura` (a conferencia assinada). Tambem aposenta a 48 (a obra criada em Obras nao vira mais negocio) |
 | `db/ensaios-lwn.sql.txt`    | o catalogo de ensaios da LWN (HVAC e Gases); roda de novo sem duplicar |
 
@@ -1951,6 +1952,44 @@ A 63 tambem cria a permissao **Incluir usuarios na obra**
 (`incluir_membro_obra`, embaixo de Obras): o "Incluir membro" da tela de
 Membros da obra, que antes era de qualquer um que via Obras. Todo setor que ja
 via Obras ganhou a chave uma vez.
+
+O quadro de permissoes (do setor e das especificas) segue o menu: uma aba por
+area (Atmosfera, Seu espaco, Admin, Almoxarife, Comercial, Qualidade, Tecnica,
+Excelencia, Diretoria) e, dentro dela, uma sub-aba por tela, com a caixa que
+abre a tela e as de dentro (`AREAS_PERMISSAO` em `src/domain/permissoes.js`,
+`pages/Usuarios/QuadroPermissoes.jsx`). Chave sem tela cai em "Outras".
+
+## Planta do escritorio (atualizacao 65)
+
+A vista **Planta** do Inventario (`/app/equipamentos?ver=planta`,
+`pages/Equipamentos/Planta.jsx`). Uma sala por vez, escolhida no seletor ou nas
+setas; as tres do PDF "Sala do Willian" (Principal, Comercial e Sala de
+reuniao) nascem na primeira vez que alguem abre (`SALAS_INICIAIS` em
+`src/domain/planta.js`, gravadas por `GET /api/planta`, marca
+`marco_planta_inicial`).
+
+- Cada sala (`planta_sala`) tem o tamanho em cm e os **elementos** num jsonb:
+  mesa, bloco, parede, porta, texto, cadeira e posto avulso, cada um com o
+  centro, o giro e o espelho (`limparElementos` limpa igual na tela e na API).
+- O **posto** e a cadeira com o ponto preto (`cadeira.posto`: o nome do PDF
+  ate escolherem a pessoa, e `usuarioId`) ou o **posto avulso** (o DECO, o
+  roteador ao lado da porta do Comercial). O ponto mostra quantos itens tem;
+  o mouse por cima mostra a previa; o clique abre o posto como o Buscar do
+  iPhone (`PostoPainel.jsx`): quem senta ali (a lista da equipe) e os itens,
+  cada um com a ficha e **Trocar**, **Alterar** (o cadastro do inventario) e
+  **Retirar do posto**.
+- O item fica no posto pelo proprio item: `equipamento_ti.planta_sala_id` +
+  `planta_posto` (`PUT /api/planta/itens/:id`, com `trocaCom` para a troca
+  num gesto so). O posto que sai do desenho, e a sala que e excluida, deixam
+  os itens sem posto.
+- **Editar planta**: nome e tamanho da sala; incluir, mover, redimensionar
+  (cantos), girar (a bolinha de cima, de 15 em 15 graus), espelhar, duplicar e
+  excluir. Grade de 5 cm (Alt solta). So o Salvar grava; se outra pessoa salvou
+  a sala no meio (`atualizadoEm`), a tela pergunta se recarrega ou salva por cima.
+
+A 65 tambem amplia os tipos do inventario (mouse, teclado, headset, webcam,
+dock, roteador, impressora e telefone) e cria `ver_planta` e `editar_planta`
+(embaixo do Inventario; uma vez, a quem ve e a quem edita o inventario).
 
 ## Usuarios: os cards
 

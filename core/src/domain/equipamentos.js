@@ -5,12 +5,29 @@
    conferem as mesmas listas e os mesmos limites.
    ============================================================ */
 
+/* do mouse ao roteador (atualizacao 65): o que fica num posto da planta
+   do escritorio. O banco confere a mesma lista (equipamento_ti_tipo_ok) */
 export const TIPOS_EQUIPAMENTO = [
   { id: 'notebook', rotulo: 'Notebook' },
   { id: 'desktop', rotulo: 'PC (desktop)' },
   { id: 'monitor', rotulo: 'Monitor' },
+  { id: 'mouse', rotulo: 'Mouse' },
+  { id: 'teclado', rotulo: 'Teclado' },
+  { id: 'headset', rotulo: 'Headset' },
+  { id: 'webcam', rotulo: 'Webcam' },
+  { id: 'dock', rotulo: 'Dock / hub' },
+  { id: 'roteador', rotulo: 'Roteador / rede' },
+  { id: 'impressora', rotulo: 'Impressora' },
+  { id: 'telefone', rotulo: 'Telefone' },
   { id: 'outro', rotulo: 'Outro' },
 ]
+
+/* os tipos de antes da 65: o filtro da lista mostra sempre estes; os
+   outros so quando ha algum cadastrado */
+export const TIPOS_DE_SEMPRE = ['notebook', 'desktop', 'monitor', 'outro']
+
+/** "Dell Latitude 5440", ou o tipo quando nao ha marca nem modelo. */
+export const nomeDoEquipamento = (e) => [e?.marca, e?.modelo].filter(Boolean).join(' ') || rotuloDoTipo(e?.tipo)
 
 export const SITUACOES_EQUIPAMENTO = [
   { id: 'em_uso', rotulo: 'Em uso' },

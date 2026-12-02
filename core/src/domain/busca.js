@@ -118,7 +118,17 @@ const ATALHOS = [
     detalhe: 'Os equipamentos de informática da empresa e com quem está cada um (Área da excelência)',
     rota: '/app/equipamentos',
     permissao: 'ver_equipamentos',
-    termos: 'inventario inventário notebook notebooks pc pcs computador computadores desktop monitor equipamento patrimonio informatica ti',
+    termos: 'inventario inventário notebook notebooks pc pcs computador computadores desktop monitor equipamento patrimonio informatica ti mouse teclado headset roteador',
+  },
+  /* a planta do escritorio, dentro do Inventario (atualizacao 65) */
+  {
+    id: 'tela-planta',
+    grupo: 'Telas',
+    titulo: 'Planta do escritório',
+    detalhe: 'As salas, os postos, quem senta em cada um e os itens que estão lá (Inventário)',
+    rota: '/app/equipamentos?ver=planta',
+    permissao: 'ver_planta',
+    termos: 'planta escritorio escritório sala salas mesa mesas cadeira posto postos lugar onde senta deco roteador mapa layout',
   },
   {
     id: 'tela-insumos-pedidos',
