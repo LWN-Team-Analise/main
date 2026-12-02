@@ -207,7 +207,7 @@ const ATALHOS = [
   {
     id: 'tela-despesas',
     grupo: 'Telas',
-    titulo: 'Meus reembolsos',
+    titulo: 'Reembolsos',
     detalhe: 'Enviar despesa, refeição ou bônus (Seu espaço)',
     rota: '/app/despesas',
     permissao: 'ver_despesas',

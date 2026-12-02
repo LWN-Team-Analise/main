@@ -65,8 +65,10 @@ const reais = (valor) => REAIS.format(Number(valor) || 0)
    protege nada):
 
      ver_despesas          qualquer rota daqui; sem ela, 403 em todas.
-                           Com ela, a pessoa ve os PROPRIOS envios.
-     alterar_despesas      enviar (POST /envios).
+                           Com ela, a pessoa ENVIA (POST /envios) e ve os
+                           PROPRIOS envios. Ate 02/12 enviar era a
+                           `alterar_despesas`, a parte: o setor que so
+                           tinha a aba via os envios e nao enviava.
      revisar_despesa_geral ver os envios dos outros. `?usuarios=` com
                            o id de outra pessoa, sem ela, volta 403. E o
                            comprovante de outra pessoa volta 404, como se
@@ -102,7 +104,8 @@ const router = Router()
 
 const texto = (valor) => String(valor ?? '').trim()
 const PERMISSAO_VER = 'ver_despesas'
-const PERMISSAO_ENVIAR = 'alterar_despesas'
+/* enviar as proprias despesas e de quem ve o Reembolsos (ver acima) */
+const PERMISSAO_ENVIAR = PERMISSAO_VER
 const PERMISSAO_REVISAR = 'revisar_despesa_geral'
 const PERMISSAO_EXCLUIR = 'excluir_despesas'
 const PERMISSAO_DASHBOARD = 'ver_dashboard'

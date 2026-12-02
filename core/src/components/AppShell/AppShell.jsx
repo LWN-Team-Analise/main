@@ -328,7 +328,7 @@ const MENU = [
    quarto item, porque nada indica que ha um quarto item.
 
    Entao ficam as tres do dia a dia — Pagina inicial, Obras e o
-   Reembolso (Meus reembolsos, um ATALHO: no computador ele mora no
+   Reembolso (o Reembolsos do Seu espaco, um ATALHO: no computador ele mora no
    Seu espaco) — e, na ponta direita, o Menu (o hamburguer), que abre
    o MENU LATERAL pela direita com o resto, area por area.
    ------------------------------------------------------------ */
@@ -459,7 +459,7 @@ const AREAS = [
       {
         id: 'meus-reembolsos',
         icone: 'despesas',
-        rotulo: 'Meus reembolsos',
+        rotulo: 'Reembolsos',
         rota: '/app/despesas',
         exato: true,
         permissao: 'ver_despesas',

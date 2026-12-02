@@ -209,12 +209,12 @@ export const ALTERACAO = [
   /* o aviso de pendencia dentro da obra (o sininho dos setores). O quadro
      de avisos e a agenda da pagina inicial sao da PESSOA (PESSOAIS) */
   { chave: 'enviar_avisos', rotulo: 'Enviar avisos de pendência nas obras', dependeDe: 'ver_avisos' },
-  /* Despesas: ver a aba (e os proprios envios) e `ver_despesas`;
-     ENVIAR despesa, refeicao ou bonus e `alterar_despesas`; abrir os
-     envios dos OUTROS (Administrativo > Reembolso) e `revisar_despesa_geral`;
-     EXCLUIR um lancamento e a ultima — os proprios, ou os de qualquer um
-     quando o setor tambem revisa. */
-  { chave: 'alterar_despesas', rotulo: 'Alterar despesas', dependeDe: 'ver_despesas' },
+  /* Despesas: ver a aba Reembolsos (`ver_despesas`) ja e ENVIAR as proprias
+     despesas, refeicoes e bonus e ver os proprios envios, como o Meu ponto.
+     A `alterar_despesas` (enviar) saiu em 02/12: setor que so tinha a aba
+     via os envios e nao conseguia enviar. Abrir os envios dos OUTROS e
+     `revisar_despesa_geral`; EXCLUIR um lancamento e a ultima — os proprios,
+     ou os de qualquer um quando o setor tambem revisa. */
   { chave: 'revisar_despesa_geral', rotulo: 'Revisar despesa geral', dependeDe: 'ver_despesas' },
   { chave: 'excluir_despesas', rotulo: 'Excluir lançamento de despesa', dependeDe: 'ver_despesas' },
   /* os valores pre-definidos do reembolso (almoco, janta, bonus
@@ -358,7 +358,7 @@ const AREAS_DO_MENU = [
       { id: 'meu-ponto', rotulo: 'Meu ponto', chave: 'ver_ponto', alteracoes: dentroDe('ver_ponto', 'gerenciar_ponto') },
       {
         id: 'meus-reembolsos',
-        rotulo: 'Meus reembolsos',
+        rotulo: 'Reembolsos',
         chave: 'ver_despesas',
         alteracoes: dentroDe('ver_despesas', 'revisar_despesa_geral'),
       },

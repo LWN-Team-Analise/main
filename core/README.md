@@ -643,7 +643,7 @@ esconde o botao e a API recusa a chamada usando exatamente as mesmas chaves.
 | Grupo        | Chaves                                                              |
 | ------------ | ------------------------------------------------------------------- |
 | Visualizacao | `ver_inicio`, `ver_obras`, `ver_clientes`, `ver_concluidas`, `ver_despesas`, `ver_frotas`, `ver_comercial`, `ver_turnos`, `ver_avaliacoes`, `ver_usuarios`, `ver_avisos` |
-| Alteracao    | `ver_dashboard`, `ver_historico`, `editar_usuario`, `editar_cargo`, `editar_cargo_titulo`, `editar_cpf`, `ver_senha_padrao`, `gerenciar_ponto`, `editar_avaliacoes`, `editar_clientes`, `exportar_clientes`, `criar_obras`, `editar_obras`, `excluir_concluidas`, `check_todas_etapas`, `check_todas_obras`, `check_sem_informacao`, `editar_etapa`, `editar_cards`, `editar_cargos_card`, `editar_checks`, `definir_prazos`, `gerenciar_ensaios`, `enviar_avisos`, `alterar_despesas`, `revisar_despesa_geral`, `excluir_despesas`, `registrar_frota`, `editar_veiculos`, `editar_negocios`, `excluir_negocios`, `responder_emails`, `ordenar_turnos` (arrastar as pessoas nos turnos), `conceder_carro` (liberar a retirada do carro na vespera) |
+| Alteracao    | `ver_dashboard`, `ver_historico`, `editar_usuario`, `editar_cargo`, `editar_cargo_titulo`, `editar_cpf`, `ver_senha_padrao`, `gerenciar_ponto`, `editar_avaliacoes`, `editar_clientes`, `exportar_clientes`, `criar_obras`, `editar_obras`, `excluir_concluidas`, `check_todas_etapas`, `check_todas_obras`, `check_sem_informacao`, `editar_etapa`, `editar_cards`, `editar_cargos_card`, `editar_checks`, `definir_prazos`, `gerenciar_ensaios`, `enviar_avisos`, `revisar_despesa_geral`, `excluir_despesas`, `registrar_frota`, `editar_veiculos`, `editar_negocios`, `excluir_negocios`, `responder_emails`, `ordenar_turnos` (arrastar as pessoas nos turnos), `conceder_carro` (liberar a retirada do carro na vespera) |
 | Da pessoa    | `publicar_avisos` (quadro de avisos), `publicar_agenda` (agenda da empresa) — em `usuario.permissoes_pessoais`, marcadas so por quem tem acesso total em Usuarios > editar; o acesso total tambem passa por elas (sem isso a diretoria ficava sem o "+") |
 
 Alem das listas, cada setor pode ter um **painel** (`cargo.painel`, "Meu painel" — ver a secao "O menu, o Meu painel e o fim da area Administrativo"): `podeFazer(usuario, 'painel:almoxarife')` e a pergunta (hoje so o Almoxarife e painel).
@@ -1636,7 +1636,7 @@ O menu e por **area** (`AREAS`, no `AppShell.jsx`). No alto ficam as telas solta
 
 | Area | Telas (cada uma com a permissao dela) |
 | ---- | ------------------------------------- |
-| **Seu espaco** | Meu ponto (`/app/ponto`, `ver_ponto`), Meus reembolsos (`/app/despesas`, `ver_despesas`), Pedir insumos (`/app/insumos`, `ver_insumos`) |
+| **Seu espaco** | Meu ponto (`/app/ponto`, `ver_ponto`), Reembolsos (`/app/despesas`, `ver_despesas`), Pedir insumos (`/app/insumos`, `ver_insumos`) |
 | **Area admin** | Ponto da equipe (`/app/ponto/equipe`, `gerenciar_ponto`), Ponto de encontro (`ver_encontros`, `soComOutros`), Dashboard de reembolso (os Envios gerais, `revisar_despesa_geral`), Insumos (`/app/insumos/pedidos`, `gerenciar_insumos`) |
 | **Area almoxarife** | as abas do Almoxarife (`almox_*`), abertas DENTRO do Atmosfera em `/app/almoxarife/<aba>` (`AlmoxarifeNaArea.jsx`): a tela do Almoxarife num quadro, no modo area (`?embutido=area`, sem o menu e a barra de cima de la). Trocar de aba pelo menu chama o `switchTab` do quadro; trocar la dentro avisa o Atmosfera (`postMessage` `almox-aba`, em `endereco.js`) e o menu acompanha. O `/app/control` continua abrindo a tela inteira, para os links de fora |
 | **Area comercial** | Comercial (`ver_comercial`), Clientes (`ver_clientes`) |
@@ -1657,7 +1657,7 @@ No **menu de sempre**, o clique na area abre ao lado o painel com as telas dela
 com as telas embaixo (`.rail__sub`), e as areas abertas ficam guardadas no aparelho
 (`customers.menu-areas`). O item aceso e a area da tela aberta — no menu largo, com a
 area aberta, a propria tela. No **celular**, a barra de baixo fica com Pagina inicial,
-Obras, o atalho do **Reembolso** (Meus reembolsos) e o Menu, que mostra uma secao por
+Obras, o atalho do **Reembolso** (Reembolsos, do Seu espaco) e o Menu, que mostra uma secao por
 area (`MenuCompleto`).
 
 **Insumos** (atualizacao 57). Cada pessoa pede o material de que precisa (o item, a
@@ -3431,16 +3431,17 @@ API (`/api/despesas`) e as chaves das permissoes continuam as mesmas.
 
 As tabelas abaixo sao de antes dessas mudancas: valem com as tres excecoes acima.
 
-Tres permissoes, conferidas **na API** a cada chamada de `/api/despesas`:
+Duas permissoes, conferidas **na API** a cada chamada de `/api/despesas`:
 
 | Permissao               | O que libera                                                   |
 | ----------------------- | -------------------------------------------------------------- |
-| `ver_despesas`          | a aba (menu, rota) e os **proprios** envios. Sem ela, 403 em toda rota de despesas |
-| `alterar_despesas`      | enviar despesa, refeicao e bonus (`POST /envios`)              |
+| `ver_despesas`          | a aba Reembolsos (menu, rota), **enviar** despesa, refeicao e bonus (`POST /envios`) e os **proprios** envios. Sem ela, 403 em toda rota de despesas |
 | `revisar_despesa_geral` | **Envios gerais**: os envios dos outros                         |
 
-As duas de baixo dependem de `ver_despesas`. Quem so visualiza ve a tela com
-**Meus envios** e sem os tres botoes de envio.
+A de baixo depende de `ver_despesas`. Ate 02/12 enviar era a `alterar_despesas`,
+a parte: o setor que so tinha a aba via **Meus envios** e nao os tres botoes de
+envio (setor criado depois da atualizacao que deu as duas nascia assim). Ela
+saiu: quem ve o Reembolsos envia as proprias despesas.
 
 A tela abre com tres botoes — **Enviar despesa**, **Enviar refeição**,
 **Enviar bônus** —, lado a lado no computador e um embaixo do outro no celular

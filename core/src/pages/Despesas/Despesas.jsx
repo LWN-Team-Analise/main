@@ -53,9 +53,10 @@ export default function Despesas() {
   const [abrindo, setAbrindo] = useState(null)
   /* o recado do ultimo envio, que fica ate a pessoa fechar ou enviar outro */
   const [enviado, setEnviado] = useState(null)
-  /* ver a aba e uma permissao; ENVIAR e outra (alterar_despesas). Sem
-     ela os tres botoes nao aparecem — e a API recusa o envio igual */
-  const envia = pode('alterar_despesas')
+  /* quem ve o Reembolsos (ver_despesas) envia as proprias despesas — a tela
+     so abre com ela. Antes enviar era a `alterar_despesas`, a parte, e o
+     setor que so tinha a aba ficava sem os tres botoes */
+  const envia = pode('ver_despesas')
   /* as tabelas dos valores pre-definidos e dos periodos (o banco manda;
      o padrao vale ate elas chegarem) */
   const [valores, setValores] = useState(VALORES_FIXOS)
