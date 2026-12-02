@@ -309,6 +309,157 @@ export const TODAS = [...VISUALIZACAO, ...ALTERACAO]
 /** So as chaves, na ordem — e o que vai para o banco. */
 export const CHAVES = TODAS.map((p) => p.chave)
 
+/* ------------------------------------------------------------
+   O QUADRO DE PERMISSOES POR AREA (tela do setor e Permissoes
+   especificas)
+
+   As permissoes aparecem como o MENU: uma aba por area (Atmosfera, Seu
+   espaco, Admin, Almoxarife, Comercial...) e, dentro dela, uma sub-aba por
+   tela do menu, cada uma com a caixa que abre a tela (`chave`) e as que
+   mexem ali dentro (`alteracoes`). A area com `chave` (o Almoxarife) tem
+   uma caixa propria, que abre o menu dela inteiro.
+
+   E so a arrumacao da tela: a regra continua a de `dependeDe` (e uma tela
+   cuja caixa e alteracao — o Ponto da equipe, que depende do Ponto — fica
+   travada sem a aba dela, como sempre). Chave que nao estiver em tela
+   nenhuma cai em "Outras", no fim, para nada sumir da tela.
+   ------------------------------------------------------------ */
+
+/** As alteracoes de uma aba, menos as que moram em outra tela do menu. */
+const dentroDe = (aba, ...fora) =>
+  ALTERACAO.filter((p) => p.dependeDe === aba && !fora.includes(p.chave)).map((p) => p.chave)
+
+const AREAS_DO_MENU = [
+  {
+    id: 'atmosfera',
+    rotulo: 'Atmosfera',
+    telas: [
+      { id: 'inicio', rotulo: 'Página inicial', chave: 'ver_inicio', alteracoes: dentroDe('ver_inicio', 'ver_dashboard') },
+      { id: 'obras', rotulo: 'Obras', chave: 'ver_obras', alteracoes: dentroDe('ver_obras') },
+      { id: 'concluidas', rotulo: 'Concluídas', chave: 'ver_concluidas', alteracoes: dentroDe('ver_concluidas') },
+      { id: 'avisos', rotulo: 'Avisos nas obras', chave: 'ver_avisos', alteracoes: dentroDe('ver_avisos') },
+      { id: 'turnos', rotulo: 'Turnos', chave: 'ver_turnos', alteracoes: dentroDe('ver_turnos') },
+    ],
+  },
+  {
+    id: 'espaco',
+    rotulo: 'Seu espaço',
+    telas: [
+      { id: 'meu-ponto', rotulo: 'Meu ponto', chave: 'ver_ponto', alteracoes: dentroDe('ver_ponto', 'gerenciar_ponto') },
+      {
+        id: 'meus-reembolsos',
+        rotulo: 'Meus reembolsos',
+        chave: 'ver_despesas',
+        alteracoes: dentroDe('ver_despesas', 'revisar_despesa_geral'),
+      },
+      { id: 'pedir-insumos', rotulo: 'Pedir insumos', chave: 'ver_insumos', alteracoes: dentroDe('ver_insumos', 'gerenciar_insumos') },
+    ],
+  },
+  {
+    id: 'admin',
+    rotulo: 'Admin',
+    telas: [
+      { id: 'ponto-equipe', rotulo: 'Ponto da equipe', chave: 'gerenciar_ponto', alteracoes: [] },
+      { id: 'envios-gerais', rotulo: 'Dashboard de reembolso', chave: 'revisar_despesa_geral', alteracoes: [] },
+      { id: 'insumos', rotulo: 'Insumos', chave: 'gerenciar_insumos', alteracoes: [] },
+      {
+        id: 'organograma',
+        rotulo: 'Organograma',
+        chave: null,
+        nota: 'Quem vê Usuários já vê o organograma',
+        alteracoes: ['editar_organograma'],
+      },
+    ],
+  },
+  {
+    id: 'almoxarife',
+    rotulo: 'Almoxarife',
+    /* a caixa da area: sem ela, nenhuma aba do Almoxarife abre */
+    chave: 'ver_almoxarife',
+    telas: ALMOX_SUBABAS.map((sub) => ({
+      id: sub.chave ?? 'almox-geral',
+      rotulo: sub.rotulo,
+      chave: sub.chave,
+      alteracoes: sub.alteracoes,
+    })),
+  },
+  {
+    id: 'comercial',
+    rotulo: 'Comercial',
+    telas: [
+      { id: 'comercial', rotulo: 'Comercial', chave: 'ver_comercial', alteracoes: dentroDe('ver_comercial') },
+      { id: 'clientes', rotulo: 'Clientes', chave: 'ver_clientes', alteracoes: dentroDe('ver_clientes') },
+    ],
+  },
+  {
+    id: 'qualidade',
+    rotulo: 'Qualidade',
+    telas: [
+      {
+        id: 'documentos',
+        rotulo: 'Acompanhamento dos documentos',
+        chave: 'ver_documentos',
+        alteracoes: dentroDe('ver_documentos'),
+      },
+      { id: 'correio', rotulo: 'Solicitação de correio', chave: 'ver_correio', alteracoes: dentroDe('ver_correio') },
+    ],
+  },
+  {
+    id: 'tecnica',
+    rotulo: 'Técnica',
+    telas: [
+      { id: 'encontros', rotulo: 'Ponto de encontro', chave: 'ver_encontros', alteracoes: dentroDe('ver_encontros') },
+      { id: 'frotas', rotulo: 'Frota', chave: 'ver_frotas', alteracoes: dentroDe('ver_frotas') },
+    ],
+  },
+  {
+    id: 'excelencia',
+    rotulo: 'Excelência',
+    telas: [
+      { id: 'avaliacoes', rotulo: 'Avaliações', chave: 'ver_avaliacoes', alteracoes: dentroDe('ver_avaliacoes') },
+      { id: 'usuarios', rotulo: 'Usuários', chave: 'ver_usuarios', alteracoes: dentroDe('ver_usuarios', 'editar_organograma') },
+      { id: 'inventario', rotulo: 'Inventário', chave: 'ver_equipamentos', alteracoes: dentroDe('ver_equipamentos') },
+    ],
+  },
+  {
+    id: 'diretoria',
+    rotulo: 'Diretoria',
+    telas: [{ id: 'dashboard', rotulo: 'Dashboard', chave: 'ver_dashboard', alteracoes: [] }],
+  },
+]
+
+/** As areas do quadro, com "Outras" no fim quando sobra alguma chave. */
+export const AREAS_PERMISSAO = (() => {
+  const usadas = new Set(
+    AREAS_DO_MENU.flatMap((a) => [a.chave, ...a.telas.flatMap((t) => [t.chave, ...t.alteracoes])]).filter(Boolean),
+  )
+  const soltas = CHAVES.filter((c) => !usadas.has(c))
+  const areas = AREAS_DO_MENU.map((a) => ({
+    ...a,
+    /* todas as chaves da area, para a contagem da aba */
+    chaves: [a.chave, ...a.telas.flatMap((t) => [t.chave, ...t.alteracoes])].filter(Boolean),
+  }))
+  if (soltas.length) {
+    areas.push({
+      id: 'outras',
+      rotulo: 'Outras',
+      chaves: soltas,
+      telas: [{ id: 'outras', rotulo: 'Outras', chave: null, alteracoes: soltas }],
+    })
+  }
+  return areas
+})()
+
+/** Onde uma chave mora no quadro: { area, tela }, ou null. */
+export function ondeNoQuadro(chave) {
+  for (const area of AREAS_PERMISSAO) {
+    if (area.chave === chave) return { area, tela: null }
+    const tela = area.telas.find((t) => t.chave === chave || t.alteracoes.includes(chave))
+    if (tela) return { area, tela }
+  }
+  return null
+}
+
 const PARA_ROTA = Object.fromEntries(
   VISUALIZACAO.filter((p) => p.rota).map((p) => [p.rota, p.chave]),
 )

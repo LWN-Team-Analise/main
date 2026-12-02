@@ -7,8 +7,9 @@ import Confirma from '@/components/Confirma/Confirma'
 import Seletor from '@/components/Seletor/Seletor'
 import { useAuth } from '@/context/AuthContext'
 import { useDados } from '@/context/DadosContext'
-import { ALMOX_SUBABAS, ALTERACAO, GRUPOS, TODAS, normalizar, normalizarEspecificas } from '@/domain/permissoes'
+import { ALTERACAO, TODAS, normalizar, normalizarEspecificas } from '@/domain/permissoes'
 import * as equipeApi from '@/services/equipeService'
+import QuadroPermissoes from './QuadroPermissoes'
 import './ModalCargos.css'
 import './SetorPagina.css'
 import './PermissoesEspecificas.css'
@@ -483,47 +484,10 @@ function Editor({
         <p className="perm__legenda">
           Marcar uma permissão de dentro de uma aba marca a aba junto: sem ela, a permissão não valeria.
         </p>
-        <div className="perm__grupos">
-          {GRUPOS.map((grupo) => {
-            const aba = grupo.visualizacao
-            const almox = aba?.chave === 'ver_almoxarife'
-            return (
-              <section key={aba?.chave ?? grupo.rotulo} className={`perm__grupo ${almox ? 'perm__grupo--areas' : ''}`.trim()}>
-                <div className="perm__aba">
-                  {aba ? chip(aba.chave, null, 'perm__chip--aba') : <span className="perm__chip perm__chip--fixo">{grupo.rotulo}</span>}
-                </div>
-                {almox ? (
-                  <div className="perm__subabas">
-                    {ALMOX_SUBABAS.map((sub) => (
-                      <div key={sub.chave ?? sub.rotulo} className="perm__subaba">
-                        {sub.chave ? (
-                          chip(sub.chave, sub.rotulo, 'perm__chip--subaba')
-                        ) : (
-                          <span className="perm__chip perm__chip--fixo perm__chip--subaba">{sub.rotulo}</span>
-                        )}
-                        {sub.alteracoes.length > 0 && (
-                          <ul className="perm__chips">
-                            {sub.alteracoes.map((c) => (
-                              <li key={c}>{chip(c)}</li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  grupo.alteracoes.length > 0 && (
-                    <ul className="perm__chips">
-                      {grupo.alteracoes.map((p) => (
-                        <li key={p.chave}>{chip(p.chave)}</li>
-                      ))}
-                    </ul>
-                  )
-                )}
-              </section>
-            )
-          })}
-        </div>
+        <QuadroPermissoes
+          chip={(chave, rotulo, tipo) => chip(chave, rotulo, tipo ? 'perm__chip--aba' : '')}
+          contar={(chaves) => chaves.filter((c) => tem.has(c)).length}
+        />
       </div>
 
       <footer className="setorpag__rodape vidro especificas__rodape">
