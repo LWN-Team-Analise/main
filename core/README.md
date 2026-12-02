@@ -323,6 +323,7 @@ O schema esta em **quatro arquivos, nesta ordem**:
 | `db/atualizacao-57.sql.txt` | os **pedidos de insumos** do menu por area: a tabela `insumo_pedido` (item, quantidade, observacao, situacao `pendente`/`atendido`/`recusado`, resposta e quem respondeu) e as permissoes `ver_insumos` (todo setor menos a TV) e `gerenciar_insumos` (acesso total e quem tem `revisar_despesa_geral`), dadas uma vez |
 | `db/atualizacao-58.sql.txt` | o **Faturar** espera o Administrativo (os checks `liberado_faturamento` e `faturar`, e o "Faturar após liberação do administrativo" vira so "Faturar"), `turno.tipo` (turno, ferias, atestado, folga, nao_operacional) e a **Area da qualidade**: `qualidade_documento`, `qualidade_documento_evento` e `correio_solicitacao`, com as permissoes `ver_documentos`/`editar_documentos` (Qualidade e acesso total), `ver_correio` (Qualidade, quem atende e acesso total) e `gerenciar_correio` (acesso total e quem tem `revisar_despesa_geral`), dadas uma vez |
 | `db/atualizacao-63.sql.txt` | a permissao **Incluir usuarios na obra** (`incluir_membro_obra`, dada uma vez a todo setor que ve Obras) e as **permissoes especificas** de um cargo ou de uma pessoa (`cargo_titulo.permissoes_extras`, `usuario.permissoes_extras`); a view `almox.usuarios` passa a somar as especificas |
+| `db/atualizacao-64.sql.txt` | quem ve as pastas das obras no SharePoint: `sharepoint_item` (a pasta de cada obra e as propostas tecnicas dela) e `sharepoint_acesso` (o acesso de leitura que o sistema deu, o unico que ele tira) |
 | `db/atualizacao-51.sql.txt` | a aba Ponto: `ponto_dia` (o Calculo Diario importado) e `ponto_assinatura` (a conferencia assinada). Tambem aposenta a 48 (a obra criada em Obras nao vira mais negocio) |
 | `db/ensaios-lwn.sql.txt`    | o catalogo de ensaios da LWN (HVAC e Gases); roda de novo sem duplicar |
 
@@ -1192,7 +1193,7 @@ Principal > Departamento da Excelência > 00 - LWN):
   proprio envio; nome repetido ganha um numero. No banco fica so o LINK
   (`obra_anexo.tipo = 'text/uri-list'`, `conteudo` = endereco do arquivo), e a
   tela abre o arquivo no SharePoint como qualquer anexo de link — quem abre
-  precisa de acesso a pasta. Tirar o anexo da obra nao apaga o arquivo do
+  precisa de acesso a pasta (ver **Quem ve as pastas**, abaixo). Tirar o anexo da obra nao apaga o arquivo do
   SharePoint. Os anexos de antes, que ainda estao no banco, vao para la pelo
   botao de **Configuracoes > SharePoint** (acesso total;
   `POST /api/sharepoint/anexos`, 15 por clique). Sem as credenciais, o anexo
@@ -1206,6 +1207,25 @@ Principal > Departamento da Excelência > 00 - LWN):
   Excel do computador), a gravacao fica no log e a proxima mudanca grava de
   novo; o botao "Gravar a planilha do reembolso agora" (acesso total,
   `POST /api/sharepoint/reembolso`) forca na hora.
+
+**Quem ve as pastas (atualizacao 64, `server/acessoSharePoint.js`).** A pasta
+nasce pelo aplicativo, sem acesso de ninguem — quem clicava caia no "pedir
+acesso". O servidor da LEITURA (o `invite` do Graph, sem mandar e-mail):
+
+- na **pasta da obra**, a quem esta na obra (marcou check ou foi incluido e
+  aceitou). Quem entra depois ganha; quem sai perde;
+- em cada **arquivo de proposta tecnica** (o anexo "Proposta técnica - ..."),
+  alem dos da obra, a quem tem `incluir_membro_obra`, esteja ou nao na obra.
+
+O que o sistema deu fica em `sharepoint_acesso` (item + e-mail), e tirar e so
+disso: o que alguem deu a mao no SharePoint e os grupos do site nao mudam (quem
+e membro do site TimeCSeCX continua vendo pelo site). A pasta e as propostas de
+cada obra ficam em `sharepoint_item`. Acerta na hora: o anexo que sobe, incluir,
+aceitar, tirar da obra e marcar check. O resto (quem ganhou ou perdeu
+`incluir_membro_obra`, quem saiu da equipe, as pastas de antes da 64) e o cron
+do dia (`/api/sharepoint/acessos/cron`, 45 s por vez) ou, de uma vez so,
+`npm run sharepoint:acessos` (com o `.env` de producao). `POST
+/api/sharepoint/acessos` (acesso total) anda o mesmo que o cron.
 
 Quem grava e o APLICATIVO (credenciais de cliente), e nao uma pessoa: o mesmo
 registro do login com Outlook, com a permissao de aplicativo

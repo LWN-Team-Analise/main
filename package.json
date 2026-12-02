@@ -21,7 +21,8 @@
     "db:frota": "node core/server/scripts/importar-frota.js",
     "db:despesas": "node core/server/scripts/importar-despesas.js",
     "db:almoxarife": "node core/server/scripts/importar-almoxarife.js",
-    "db:copiar-neon": "node core/server/scripts/copiar-neon.js"
+    "db:copiar-neon": "node core/server/scripts/copiar-neon.js",
+    "sharepoint:acessos": "node core/server/scripts/sharepoint-acessos.js"
   },
   "keywords": [],
   "author": "",

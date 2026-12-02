@@ -119,6 +119,9 @@ const ARQUIVOS = [
   /* "Incluir usuarios na obra" (incluir_membro_obra) e as permissoes
      especificas de um cargo ou de uma pessoa (permissoes_extras) */
   'db/atualizacao-63.sql.txt',
+  /* quem ve as pastas das obras no SharePoint: o que o sistema deu de
+     acesso (sharepoint_item, sharepoint_acesso) */
+  'db/atualizacao-64.sql.txt',
 ]
 
 /**
@@ -343,6 +346,8 @@ const CONFERENCIA = [
   ['incluir_membro_obra no acesso total', permissaoNoAcessoTotal('incluir_membro_obra')],
   ['usuario.permissoes_extras (permissoes especificas)', col('usuario', 'permissoes_extras')],
   ['cargo_titulo.permissoes_extras (permissoes especificas)', col('cargo_titulo', 'permissoes_extras')],
+  ['sharepoint_item (pastas das obras no SharePoint)', "SELECT to_regclass('public.sharepoint_item') IS NOT NULL AS ok"],
+  ['sharepoint_acesso (acesso dado no SharePoint)', "SELECT to_regclass('public.sharepoint_acesso') IS NOT NULL AS ok"],
 ]
 
 function col(tabela, coluna) {

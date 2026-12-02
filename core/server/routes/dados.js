@@ -16,7 +16,8 @@ import {
 } from '../avisosObra.js'
 import { apagarNegocioDaObra } from '../negocioDaObra.js'
 import { depoisDeMarcar, incluirNaObra } from '../membrosObra.js'
-import { bytesDoDataUrl, guardarAnexoDaObra, sharepointConfigurado } from '../sharepoint.js'
+import { bytesDoDataUrl, guardarAnexoDaObra, nomeDaPastaDaObra, sharepointConfigurado } from '../sharepoint.js'
+import { acertarAcessoDaObra, registrarAnexoNoSharePoint } from '../acessoSharePoint.js'
 import { notificar, pessoasDosSetores, todosAtivos } from '../push.js'
 import { mandarNoTeams, linkDoSite } from '../teams.js'
 import { avisar, concluir } from '../notificacoes.js'
@@ -5525,6 +5526,8 @@ router.post('/obras/:id/anexos', exigeSessao, exige('editar_obras'), obraAberta,
        LINK para ele, como um anexo de link. Sem as credenciais do
        SharePoint, o arquivo fica no banco, como antes. */
     let gravado = { tipo, tamanho: link ? null : Number(req.body?.tamanho) || conteudo.length, conteudo, link }
+    /* o que o SharePoint devolveu: a pasta e o arquivo, para dar acesso */
+    let noSharePoint = null
     if (!link && sharepointConfigurado()) {
       const arquivo = bytesDoDataUrl(conteudo)
       if (!arquivo) return res.status(400).json({ erro: 'Arquivo inválido.' })
@@ -5536,13 +5539,14 @@ router.post('/obras/:id/anexos', exigeSessao, exige('editar_obras'), obraAberta,
       if (!o[0]) return res.status(404).json({ erro: 'Obra não encontrada.' })
       try {
         const salvo = await guardarAnexoDaObra({
-          obraNome: [o[0].cliente, o[0].proposta].filter(Boolean).join(' - ') || `Obra ${req.params.id}`,
+          obraNome: nomeDaPastaDaObra(o[0].cliente, o[0].proposta, req.params.id),
           obraCriadaEm: o[0].criado_em,
           nome,
           tipo: tipo || arquivo.tipo,
           bytes: arquivo.bytes,
         })
         gravado = { tipo: TIPO_LINK, tamanho: salvo.tamanho, conteudo: salvo.webUrl, link: salvo.webUrl }
+        noSharePoint = salvo
       } catch (erro) {
         logger.error('dados/anexo-sharepoint', erro.message)
         return res.status(502).json({ erro: `Não foi possível guardar o arquivo no SharePoint (${erro.message}). Tente de novo.` })
@@ -5563,6 +5567,12 @@ router.post('/obras/:id/anexos', exigeSessao, exige('editar_obras'), obraAberta,
       descricao: link ? 'Link anexado à obra' : gravado.link ? 'Documento anexado à obra (SharePoint)' : 'Documento anexado à obra',
       detalhes: { ...(await descreverObra(req.params.id)), arquivo: nome, ...(link ? { link } : {}) },
     })
+    /* quem esta na obra ve a pasta; a proposta tecnica, tambem quem tem
+       incluir_membro_obra (server/acessoSharePoint.js). Erro so vai ao log */
+    if (noSharePoint) {
+      await registrarAnexoNoSharePoint(req.params.id, { ...noSharePoint, nomeNoBanco: nome })
+      await acertarAcessoDaObra(req.params.id)
+    }
     return res.status(201).json({ id: String(rows[0].id), enviadoEm: rows[0].enviado_em, nome, link: gravado.link })
   } catch (e) {
     if (e.code === '23503') return res.status(404).json({ erro: 'Obra não encontrada.' })
@@ -5949,6 +5959,8 @@ router.post('/obras/:id/parciais', exigeSessao, exige('incluir_membro_obra'), as
       return res.status(409).json({ erro: 'Essa pessoa já é membro da obra: ela marcou check aqui.' })
     }
     if (feito.ja) return res.status(409).json({ erro: 'Essa pessoa já foi incluída nesta obra.' })
+    /* quem se incluiu entra ja aceito: passa a ver a pasta no SharePoint */
+    if (feito.status === 'aceito') await acertarAcessoDaObra(req.params.id)
     return res.status(201).json({ status: feito.status })
   } catch (e) {
     if (e.code === '42P01') {
@@ -6001,6 +6013,8 @@ router.post('/obras/:id/parciais/:usuarioId/resposta', exigeSessao, async (req, 
         tag: `parcial-resposta-${req.params.id}-${req.params.usuarioId}`,
       })
     }
+    /* aceitou: passa a ver a pasta da obra no SharePoint */
+    if (aceitar) await acertarAcessoDaObra(req.params.id)
     return res.json({ status: aceitar ? 'aceito' : 'recusado' })
   } catch (e) {
     return tratar(e, res, 'dados/parcial-responder')
@@ -6035,6 +6049,8 @@ router.delete('/obras/:id/parciais/:usuarioId', exigeSessao, exige('ver_obras'),
       descricao: desfazendo && !podeTirar ? 'Inclusão de membro cancelada' : 'Membro parcial tirado da obra',
       detalhes: { ...(await descreverObra(req.params.id)), pessoa: rows[0].name },
     })
+    /* saiu da obra: perde a pasta no SharePoint (a nao ser que tenha check nela) */
+    if (rows[0].status === 'aceito') await acertarAcessoDaObra(req.params.id)
     return res.status(204).end()
   } catch (e) {
     return tratar(e, res, 'dados/parcial-tirar')

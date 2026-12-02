@@ -7204,3 +7204,64 @@ UNION ALL SELECT 'usuario.permissoes_extras',
 UNION ALL SELECT 'cargo_titulo.permissoes_extras',
        EXISTS (SELECT 1 FROM information_schema.columns
                 WHERE table_name = 'cargo_titulo' AND column_name = 'permissoes_extras');
+
+
+-- @@@ db/atualizacao-64.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 64 — QUEM VE AS PASTAS DAS OBRAS NO SHAREPOINT
+--
+--  O anexo da obra (a proposta tecnica tambem) sobe para o SharePoint
+--  pelo APLICATIVO, e a pasta nasce sem dar acesso a ninguem: quem
+--  clicava no link caia no "pedir acesso". Agora o servidor da leitura
+--  (server/acessoSharePoint.js):
+--
+--    - na PASTA da obra, a quem esta na obra (marcou check ou foi
+--      incluido e aceitou) — tambem a quem entra depois; quem sai perde;
+--    - em cada arquivo de PROPOSTA TECNICA, alem dos da obra, a quem tem
+--      `incluir_membro_obra`, esteja ou nao na obra.
+--
+--  Duas tabelas, so do servidor:
+--
+--    sharepoint_item   a pasta de cada obra e os arquivos de proposta
+--                      tecnica dela (o id do item no SharePoint);
+--    sharepoint_acesso o acesso que o SISTEMA deu (item + e-mail). Tirar
+--                      acesso e so do que esta aqui: o que alguem deu a
+--                      mao no SharePoint (e os grupos do site) nao muda.
+--
+--  So cria tabelas: nenhuma linha se perde. Rodar de novo nao muda nada.
+-- ============================================================
+
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS public.sharepoint_item (
+    item_id   text        PRIMARY KEY,
+    obra_id   bigint      NOT NULL REFERENCES public.obra (id) ON DELETE CASCADE,
+    tipo      text        NOT NULL CHECK (tipo IN ('pasta', 'proposta')),
+    nome      text,
+    criado_em timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS sharepoint_item_obra_idx ON public.sharepoint_item (obra_id);
+
+COMMENT ON TABLE public.sharepoint_item IS
+    'A pasta de cada obra no SharePoint e os arquivos de proposta tecnica dela (server/acessoSharePoint.js).';
+
+CREATE TABLE IF NOT EXISTS public.sharepoint_acesso (
+    item_id text        NOT NULL REFERENCES public.sharepoint_item (item_id) ON DELETE CASCADE,
+    email   text        NOT NULL,
+    dado_em timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (item_id, email)
+);
+
+COMMENT ON TABLE public.sharepoint_acesso IS
+    'O acesso de leitura que o SISTEMA deu no SharePoint (item + e-mail em minusculas). So este e tirado quando a pessoa sai da obra.';
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'sharepoint_item' AS item, to_regclass('public.sharepoint_item') IS NOT NULL AS ok
+UNION ALL SELECT 'sharepoint_acesso', to_regclass('public.sharepoint_acesso') IS NOT NULL;
