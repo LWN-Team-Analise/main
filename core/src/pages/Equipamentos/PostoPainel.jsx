@@ -1,51 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import {
-  Armchair,
-  Cable,
-  ChevronLeft,
-  ChevronRight,
-  Headphones,
-  Keyboard,
-  Laptop,
-  Monitor,
-  Mouse,
-  Package,
-  PcCase,
-  Phone,
-  Plus,
-  Printer,
-  Router,
-  Search,
-  Webcam,
-  Wifi,
-  X,
-} from 'lucide-react'
+import { Armchair, ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react'
 import Avatar from '@/components/Avatar/Avatar'
 import Seletor from '@/components/Seletor/Seletor'
 import { nomeDoEquipamento, rotuloDaSituacao, rotuloDoTipo } from '@/domain/equipamentos'
 import { dataBR } from '@/utils/formato'
-
-/* o icone de cada tipo do inventario */
-const ICONE = {
-  notebook: Laptop,
-  desktop: PcCase,
-  monitor: Monitor,
-  mouse: Mouse,
-  teclado: Keyboard,
-  headset: Headphones,
-  webcam: Webcam,
-  dock: Cable,
-  roteador: Router,
-  impressora: Printer,
-  telefone: Phone,
-  outro: Package,
-}
-
-export function IconeDoItem({ tipo, tamanho = 18 }) {
-  const Icone = ICONE[tipo] ?? Package
-  return <Icone size={tamanho} strokeWidth={1.8} aria-hidden="true" />
-}
+import Aparelho, { aparelhoPrincipal } from './Aparelho'
 
 const semAcento = (t) =>
   String(t ?? '')
@@ -147,6 +107,7 @@ export default function PostoPainel({
   }
 
   const ehCadeira = posto.tipo === 'cadeira'
+  const principal = aparelhoPrincipal(itens)
   const usuarioId = ehCadeira ? posto.posto?.usuarioId ?? '' : ''
   const pessoa = usuarioId ? equipe.find((p) => String(p.id) === String(usuarioId)) : null
   const item = tela.nome === 'item' ? itens.find((i) => i.id === tela.id) ?? todos.find((i) => i.id === tela.id) : null
@@ -177,7 +138,8 @@ export default function PostoPainel({
             </button>
           ) : (
             <span className="posto__selo" aria-hidden="true">
-              {ehCadeira ? <Armchair size={18} strokeWidth={1.8} /> : <Wifi size={18} strokeWidth={1.8} />}
+              {/* o aparelho principal do posto, como a foto do item no Buscar */}
+              {principal ? <Aparelho tipo={principal.tipo} tamanho={34} /> : <Armchair size={20} strokeWidth={1.8} />}
             </span>
           )}
           <div className="posto__titulos">
@@ -235,7 +197,7 @@ export default function PostoPainel({
                       <li key={i.id}>
                         <button type="button" className="posto__linha" onClick={() => setTela({ nome: 'item', id: i.id })}>
                           <span className="posto__icone" data-tipo={i.tipo}>
-                            <IconeDoItem tipo={i.tipo} />
+                            <Aparelho tipo={i.tipo} tamanho={34} />
                           </span>
                           <span className="posto__textos">
                             <strong>{nomeDoEquipamento(i)}</strong>
@@ -261,9 +223,12 @@ export default function PostoPainel({
             <>
               <section className="posto__cartao posto__ficha">
                 <span className="posto__icone posto__icone--grande" data-tipo={item.tipo}>
-                  <IconeDoItem tipo={item.tipo} tamanho={28} />
+                  <Aparelho tipo={item.tipo} tamanho={84} />
                 </span>
                 <strong>{nomeDoEquipamento(item)}</strong>
+                <span className="posto__onde">
+                  {rotulo} · {sala.nome}
+                </span>
                 <span className="posto__situacao" data-situacao={item.situacao}>
                   {rotuloDaSituacao(item.situacao)}
                 </span>
@@ -294,15 +259,17 @@ export default function PostoPainel({
               </dl>
 
               {(podeEditar || podeEditarItem) && (
-                <div className="posto__acoes">
+                <div className="posto__acoes posto__cartao">
                   {podeEditar && (
                     <button type="button" onClick={() => setTela({ nome: 'escolher', trocaCom: item.id })} disabled={ocupado}>
-                      Trocar
+                      <span>Trocar por outro item</span>
+                      <ChevronRight size={16} aria-hidden="true" />
                     </button>
                   )}
                   {podeEditarItem && (
                     <button type="button" onClick={() => aoAlterarItem(item)} disabled={ocupado}>
-                      Alterar
+                      <span>Alterar as informações</span>
+                      <ChevronRight size={16} aria-hidden="true" />
                     </button>
                   )}
                   {podeEditar && (
@@ -312,7 +279,7 @@ export default function PostoPainel({
                       onClick={() => fazer(() => aoRetirar(item.id), () => setTela({ nome: 'lista' }))}
                       disabled={ocupado}
                     >
-                      Retirar do posto
+                      <span>Retirar do posto</span>
                     </button>
                   )}
                 </div>
@@ -353,7 +320,7 @@ export default function PostoPainel({
                           onClick={() => fazer(() => aoPor(i.id, tela.trocaCom), () => setTela({ nome: 'lista' }))}
                         >
                           <span className="posto__icone" data-tipo={i.tipo}>
-                            <IconeDoItem tipo={i.tipo} />
+                            <Aparelho tipo={i.tipo} tamanho={34} />
                           </span>
                           <span className="posto__textos">
                             <strong>{nomeDoEquipamento(i)}</strong>

@@ -1976,18 +1976,24 @@ reuniao) nascem na primeira vez que alguem abre (`SALAS_INICIAIS` em
   centro, o giro e o espelho (`limparElementos` limpa igual na tela e na API).
 - O **posto** e a cadeira com o ponto preto (`cadeira.posto`: o nome do PDF
   ate escolherem a pessoa, e `usuarioId`) ou o **posto avulso** (o DECO, o
-  roteador ao lado da porta do Comercial). O ponto mostra quantos itens tem;
-  o mouse por cima mostra a previa; o clique abre o posto como o Buscar do
-  iPhone (`PostoPainel.jsx`): quem senta ali (a lista da equipe) e os itens,
+  roteador ao lado da porta do Comercial). O posto com itens vira o **pino do
+  Buscar do iPhone**: a bolha cinza com o desenho do aparelho principal
+  (`Aparelho.jsx`: notebook, PC, monitor, mouse, teclado, Deco...), o numero de
+  itens e a pontinha ate o ponto, com o nome embaixo; postos juntos demais para
+  a escala viram uma bolha so, e o clique nela aproxima. O mouse por cima mostra
+  a previa; o clique abre o posto (`PostoPainel.jsx`): quem senta ali (a lista da equipe) e os itens,
   cada um com a ficha e **Trocar**, **Alterar** (o cadastro do inventario) e
   **Retirar do posto**.
 - O item fica no posto pelo proprio item: `equipamento_ti.planta_sala_id` +
   `planta_posto` (`PUT /api/planta/itens/:id`, com `trocaCom` para a troca
   num gesto so). O posto que sai do desenho, e a sala que e excluida, deixam
   os itens sem posto.
-- **Editar planta**: nome e tamanho da sala; incluir, mover, redimensionar
-  (cantos), girar (a bolinha de cima, de 15 em 15 graus), espelhar, duplicar e
-  excluir. Grade de 5 cm (Alt solta). So o Salvar grava; se outra pessoa salvou
+- **Editar planta**: o painel da direita mostra sempre a **sala** (nome,
+  largura e altura em metros) e as quatro **bordas da sala arrastam** no
+  desenho, com a medida aparecendo (a da esquerda e a de cima empurram o
+  desenho junto); incluir, mover, redimensionar (cantos), girar (a bolinha de
+  cima, de 15 em 15 graus), espelhar, duplicar e excluir; **Desfazer** (Ctrl+Z).
+  Grade de 5 cm (Alt solta). So o Salvar grava; se outra pessoa salvou
   a sala no meio (`atualizadoEm`), a tela pergunta se recarrega ou salva por cima.
 
 A 65 tambem amplia os tipos do inventario (mouse, teclado, headset, webcam,

@@ -1,36 +1,68 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Copy, FlipHorizontal2, Minus, Plus, RotateCcw, RotateCw, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Armchair,
+  BrickWall,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  DoorOpen,
+  FlipHorizontal2,
+  MapPin,
+  Maximize2,
+  Minus,
+  Pencil,
+  Plus,
+  RectangleHorizontal,
+  RotateCcw,
+  RotateCw,
+  Ruler,
+  Square,
+  Trash2,
+  Type,
+  Undo2,
+} from 'lucide-react'
 import Button from '@/components/Button/Button'
 import Confirma from '@/components/Confirma/Confirma'
 import Modal from '@/components/Modal/Modal'
 import Seletor from '@/components/Seletor/Seletor'
 import { CampoTexto } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
-import { nomeDoEquipamento } from '@/domain/equipamentos'
+import { nomeDoEquipamento, rotuloDoTipo } from '@/domain/equipamentos'
 import { CORES_MESA, NOVO_ELEMENTO, ROTULO_ELEMENTO, SALA_MAXIMA, SALA_MINIMA, ehPosto, metros, novoId, temTamanho } from '@/domain/planta'
 import { carregarSalas, criarSala, excluirSala, porNoPosto, salvarSala } from '@/services/plantaService'
+import Aparelho, { emDestaque } from './Aparelho'
 import ModalEquipamento from './ModalEquipamento'
 import PlantaDesenho from './PlantaDesenho'
-import PostoPainel, { IconeDoItem } from './PostoPainel'
+import PostoPainel from './PostoPainel'
 import './Planta.css'
 
 const ZOOMS = [0.5, 0.75, 1, 1.5, 2, 3, 4]
-const INCLUIR = ['mesa', 'cadeira', 'posto', 'bloco', 'parede', 'porta', 'texto']
+const FERRAMENTAS = [
+  ['mesa', RectangleHorizontal],
+  ['cadeira', Armchair],
+  ['posto', MapPin],
+  ['bloco', Square],
+  ['parede', BrickWall],
+  ['porta', DoorOpen],
+  ['texto', Type],
+]
 const primeiroNome = (nome) => String(nome ?? '').trim().split(/\s+/)[0] ?? ''
 const limitarSala = (cm) => Math.min(SALA_MAXIMA, Math.max(SALA_MINIMA, Math.round(cm) || SALA_MINIMA))
+const metrosEmNumero = (cm) => Math.round(cm) / 100
 
 /**
  * A PLANTA DO ESCRITORIO (atualizacao 65), a vista "Planta" do Inventario.
  *
- * Uma sala por vez: o seletor (e as setas) troca. Os postos (o ponto preto
- * das cadeiras e os avulsos, como o DECO) mostram quantos itens tem; passar
- * o mouse mostra a previa e o clique abre o posto (PostoPainel): quem senta
- * ali e os itens, para trocar, alterar ou retirar.
+ * Uma sala por vez: o seletor (e as setas) troca. Os postos com itens viram
+ * os pinos do Buscar do iPhone (PlantaDesenho); passar o mouse mostra a
+ * previa e o clique abre o posto (PostoPainel): quem senta ali e os itens,
+ * para trocar, alterar ou retirar.
  *
- * "Editar planta" (`editar_planta`) abre a sala num rascunho: tamanho e
- * nome da sala, incluir, mover, redimensionar, girar, espelhar e excluir
- * mesas, cadeiras, postos, blocos, paredes, portas e textos. So o "Salvar"
- * grava; se outra pessoa salvou a sala no meio, a tela pergunta.
+ * "Editar planta" (`editar_planta`) abre a sala num rascunho: o painel da
+ * direita mostra a SALA (nome, largura e altura) e o elemento escolhido; as
+ * bordas da sala arrastam no desenho. Inclui, move, redimensiona, gira,
+ * espelha, duplica e exclui; "Desfazer" (Ctrl+Z) volta um passo. So o
+ * "Salvar" grava; se outra pessoa salvou a sala no meio, a tela pergunta.
  */
 export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   const { pode, equipe } = useDados()
@@ -41,8 +73,11 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   const [erro, setErro] = useState('')
   const [recado, setRecado] = useState('')
   const [salaId, setSalaId] = useState(null)
-  /* a sala em edicao (null = so vendo) */
+  /* a sala em edicao (null = so vendo) e os passos para o Desfazer */
   const [rascunho, setRascunho] = useState(null)
+  const [historico, setHistorico] = useState([])
+  const rascunhoAgora = useRef(null)
+  rascunhoAgora.current = rascunho
   const [selecionado, setSelecionado] = useState(null)
   const [zoom, setZoom] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 700 ? 2 : 1))
   const [postoId, setPostoId] = useState(null)
@@ -70,7 +105,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     ler()
   }, [ler])
 
-  const todos = equipamentos ?? []
+  const todos = useMemo(() => equipamentos ?? [], [equipamentos])
   const salaAtual = salas?.find((s) => s.id === salaId) ?? null
   const mostrada = rascunho ?? salaAtual
   const editando = Boolean(rascunho)
@@ -134,6 +169,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   /* ---------------- edicao ---------------- */
   const entrar = () => {
     setRascunho(structuredClone(salaAtual))
+    setHistorico([])
     setSelecionado(null)
     setPostoId(null)
     setPrevia(null)
@@ -141,15 +177,36 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   }
   const cancelar = () => {
     setRascunho(null)
+    setHistorico([])
     setSelecionado(null)
     setConflito(false)
   }
-  const mudarSala = (campos) => setRascunho((r) => ({ ...r, ...campos }))
+  /* guarda o estado de agora para o Desfazer (antes de cada mudanca) */
+  const marcar = useCallback(() => {
+    const atual = rascunhoAgora.current
+    if (atual) setHistorico((h) => [...h.slice(-59), atual])
+  }, [])
+  const desfazer = useCallback(() => {
+    setHistorico((h) => {
+      if (!h.length) return h
+      const anterior = h[h.length - 1]
+      setRascunho(anterior)
+      setSelecionado((sel) => (anterior.elementos.some((e) => e.id === sel) ? sel : null))
+      return h.slice(0, -1)
+    })
+  }, [])
+  const mudarSala = useCallback((campos) => setRascunho((r) => r && { ...r, ...campos }), [])
   const mudarElemento = useCallback(
     (id, campos) => setRascunho((r) => r && { ...r, elementos: r.elementos.map((e) => (e.id === id ? { ...e, ...campos } : e)) }),
     [],
   )
+  /* a mudanca de um gesto so (botao, cor, caixa): marca e muda */
+  const mudarComPasso = (id, campos) => {
+    marcar()
+    mudarElemento(id, campos)
+  }
   const incluir = (tipo) => {
+    marcar()
     const el = {
       id: novoId(),
       tipo,
@@ -162,13 +219,18 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     setRascunho((r) => ({ ...r, elementos: [...r.elementos, el] }))
     setSelecionado(el.id)
   }
-  const excluirElemento = useCallback((id) => {
-    setRascunho((r) => r && { ...r, elementos: r.elementos.filter((e) => e.id !== id) })
-    setSelecionado(null)
-  }, [])
+  const excluirElemento = useCallback(
+    (id) => {
+      marcar()
+      setRascunho((r) => r && { ...r, elementos: r.elementos.filter((e) => e.id !== id) })
+      setSelecionado(null)
+    },
+    [marcar],
+  )
   const duplicar = (id) => {
     const el = rascunho.elementos.find((e) => e.id === id)
     if (!el) return
+    marcar()
     const copia = { ...structuredClone(el), id: novoId(), x: el.x + 20, y: el.y + 20 }
     /* a copia do posto nasce sem pessoa e sem itens */
     if (copia.posto) copia.posto = { apelido: '', usuarioId: null }
@@ -178,14 +240,20 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   }
   const girarElemento = (id, graus) => {
     const el = rascunho.elementos.find((e) => e.id === id)
-    if (el) mudarElemento(id, { rot: ((((el.rot ?? 0) + graus) % 360) + 360) % 360 })
+    if (el) mudarComPasso(id, { rot: ((((el.rot ?? 0) + graus) % 360) + 360) % 360 })
   }
 
-  /* Delete apaga; as setas empurram 1 cm (Shift: 10) */
+  /* Delete apaga; as setas empurram 1 cm (Shift: 10); Ctrl+Z desfaz */
   useEffect(() => {
-    if (!rascunho || !selecionado) return undefined
+    if (!rascunho) return undefined
     const tecla = (e) => {
       if (e.target.closest?.('input, textarea, select, [contenteditable="true"], .sel, .modal')) return
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        desfazer()
+        return
+      }
+      if (!selecionado) return
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         excluirElemento(selecionado)
@@ -196,12 +264,13 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       e.preventDefault()
       const el = rascunho.elementos.find((x) => x.id === selecionado)
       if (!el) return
+      if (!e.repeat) marcar()
       const m = e.shiftKey ? 10 : 1
       mudarElemento(selecionado, { x: el.x + passos[e.key][0] * m, y: el.y + passos[e.key][1] * m })
     }
     document.addEventListener('keydown', tecla)
     return () => document.removeEventListener('keydown', tecla)
-  }, [rascunho, selecionado, excluirElemento, mudarElemento])
+  }, [rascunho, selecionado, excluirElemento, mudarElemento, marcar, desfazer])
 
   /* o que o servidor fez com os itens: o posto que saiu leva os itens junto */
   const conferirItens = (gravada) => {
@@ -221,6 +290,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       setSalas((lista) => lista.map((s) => (s.id === gravada.id ? gravada : s)))
       conferirItens(gravada)
       setRascunho(null)
+      setHistorico([])
       setSelecionado(null)
       setConflito(false)
       setRecado(`Planta da sala ${gravada.nome} salva.`)
@@ -246,8 +316,9 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       setNovaSala(null)
       setPostoId(null)
       setRascunho(structuredClone(sala))
+      setHistorico([])
       setSelecionado(null)
-      setRecado(`Sala ${sala.nome} criada. Inclua as mesas, cadeiras e postos e salve.`)
+      setRecado(`Sala ${sala.nome} criada. Inclua as mesas, as cadeiras e os postos e salve.`)
     } catch (falha) {
       setNovaSala((n) => ({ ...n, erro: falha.message }))
     }
@@ -262,6 +333,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       setSalas(resto)
       setSalaId(resto[0]?.id ?? null)
       setRascunho(null)
+      setHistorico([])
       setSelecionado(null)
       aoMudarEquipamentos((lista) =>
         (lista ?? []).map((e) => (e.plantaSalaId === alvo.id ? { ...e, plantaSalaId: null, plantaPosto: null } : e)),
@@ -307,19 +379,15 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
 
   const el = editando ? rascunho.elementos.find((e) => e.id === selecionado) ?? null : null
   const nPostos = mostrada ? mostrada.elementos.filter(ehPosto).length : 0
+  const nItens = [...porPosto.values()].reduce((s, l) => s + l.length, 0)
   const zoomIndice = ZOOMS.indexOf(zoom)
 
   return (
     <div className="planta">
-      <div className="planta__barra">
+      {/* ---------------- a barra de cima ---------------- */}
+      <div className="planta__topo">
         <div className="planta__salas">
-          <button
-            type="button"
-            className="planta__seta"
-            onClick={() => andar(-1)}
-            disabled={editando || salas.length < 2}
-            aria-label="Sala anterior"
-          >
+          <button type="button" className="planta__redondo" onClick={() => andar(-1)} disabled={editando || salas.length < 2} aria-label="Sala anterior">
             <ChevronLeft size={18} />
           </button>
           <div className="planta__select">
@@ -333,98 +401,86 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
               aria-label="Sala"
             />
           </div>
-          <button
-            type="button"
-            className="planta__seta"
-            onClick={() => andar(1)}
-            disabled={editando || salas.length < 2}
-            aria-label="Próxima sala"
-          >
+          <button type="button" className="planta__redondo" onClick={() => andar(1)} disabled={editando || salas.length < 2} aria-label="Próxima sala">
             <ChevronRight size={18} />
           </button>
         </div>
+
         {mostrada && (
-          <span className="planta__info">
-            {metros(mostrada.largura)} × {metros(mostrada.altura)} · {nPostos} posto{nPostos === 1 ? '' : 's'}
-          </span>
+          <div className="planta__resumo">
+            <button
+              type="button"
+              className="planta__chip"
+              onClick={podeEditar && !editando ? entrar : undefined}
+              disabled={!podeEditar || editando}
+              title={podeEditar && !editando ? 'Mudar o tamanho da sala' : undefined}
+            >
+              <Ruler size={15} />
+              {metros(mostrada.largura)} × {metros(mostrada.altura)}
+              {podeEditar && !editando && <Pencil size={13} className="planta__chiplapis" />}
+            </button>
+            <span className="planta__chip planta__chip--info">
+              <MapPin size={15} />
+              {nPostos} posto{nPostos === 1 ? '' : 's'} · {nItens} ite{nItens === 1 ? 'm' : 'ns'}
+            </span>
+          </div>
         )}
+
         <span className="planta__espaco" />
+
         {mostrada && (
           <div className="planta__zoom" role="group" aria-label="Zoom">
-            <button type="button" onClick={() => setZoom(ZOOMS[Math.max(0, zoomIndice - 1)])} disabled={zoomIndice <= 0} aria-label="Diminuir">
+            <button type="button" onClick={() => setZoom(ZOOMS[Math.max(0, zoomIndice - 1)])} disabled={zoomIndice <= 0} aria-label="Afastar">
               <Minus size={16} />
             </button>
-            <button type="button" className="planta__zoomvalor" onClick={() => setZoom(1)} title="Voltar ao tamanho da tela">
-              {Math.round(zoom * 100)}%
-            </button>
+            <span className="planta__zoomvalor">{Math.round(zoom * 100)}%</span>
             <button
               type="button"
               onClick={() => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, zoomIndice + 1)])}
               disabled={zoomIndice >= ZOOMS.length - 1}
-              aria-label="Aumentar"
+              aria-label="Aproximar"
             >
               <Plus size={16} />
             </button>
+            <button type="button" onClick={() => setZoom(1)} disabled={zoom === 1} aria-label="Ver a sala inteira" title="Ver a sala inteira">
+              <Maximize2 size={15} />
+            </button>
           </div>
         )}
+
         {podeEditar && !editando && (
-          <>
-            <button type="button" className="acao acao--fraca" onClick={() => setNovaSala({ nome: '', largura: '8', altura: '5' })}>
-              + Sala
+          <div className="planta__acoes">
+            <button type="button" className="planta__botao" onClick={() => setNovaSala({ nome: '', largura: '8', altura: '5' })}>
+              <Plus size={16} /> Nova sala
             </button>
             {salaAtual && (
-              <Button type="button" onClick={entrar}>
-                Editar planta
-              </Button>
+              <button type="button" className="planta__botao planta__botao--forte" onClick={entrar}>
+                <Pencil size={15} /> Editar planta
+              </button>
             )}
-          </>
+          </div>
         )}
       </div>
 
+      {/* ---------------- as ferramentas da edicao ---------------- */}
       {editando && (
-        <div className="planta__barra planta__barra--edicao">
-          <label className="planta__campo">
-            <span>Nome da sala</span>
-            <input value={rascunho.nome} maxLength={60} onChange={(e) => mudarSala({ nome: e.target.value })} />
-          </label>
-          <label className="planta__campo planta__campo--num">
-            <span>Largura (m)</span>
-            <input
-              type="number"
-              step="0.1"
-              min={SALA_MINIMA / 100}
-              max={SALA_MAXIMA / 100}
-              value={rascunho.largura / 100}
-              onChange={(e) => mudarSala({ largura: limitarSala(Number(e.target.value) * 100) })}
-            />
-          </label>
-          <label className="planta__campo planta__campo--num">
-            <span>Altura (m)</span>
-            <input
-              type="number"
-              step="0.1"
-              min={SALA_MINIMA / 100}
-              max={SALA_MAXIMA / 100}
-              value={rascunho.altura / 100}
-              onChange={(e) => mudarSala({ altura: limitarSala(Number(e.target.value) * 100) })}
-            />
-          </label>
-          <div className="planta__incluir" role="group" aria-label="Incluir na sala">
-            {INCLUIR.map((tipo) => (
-              <button key={tipo} type="button" onClick={() => incluir(tipo)}>
-                + {ROTULO_ELEMENTO[tipo]}
-              </button>
-            ))}
-          </div>
+        <div className="planta__ferramentas" role="toolbar" aria-label="Incluir na sala">
+          <span className="planta__ferrtitulo">Incluir</span>
+          {FERRAMENTAS.map(([tipo, Icone]) => (
+            <button key={tipo} type="button" className="planta__ferr" onClick={() => incluir(tipo)}>
+              <Icone size={18} strokeWidth={1.8} />
+              <span>{ROTULO_ELEMENTO[tipo] === 'Posto avulso' ? 'Posto' : ROTULO_ELEMENTO[tipo]}</span>
+            </button>
+          ))}
           <span className="planta__espaco" />
-          <button type="button" className="acao acao--fraca planta__perigo" onClick={() => setExcluindo(true)}>
-            Excluir sala
+          <button type="button" className="planta__botao" onClick={desfazer} disabled={historico.length === 0} title="Desfazer (Ctrl+Z)">
+            <Undo2 size={16} /> Desfazer
           </button>
-          <button type="button" className="formobra__cancelar" onClick={cancelar}>
+          <button type="button" className="planta__botao" onClick={cancelar}>
             Cancelar
           </button>
           <Button type="button" onClick={() => salvar()} loading={salvando}>
-            Salvar
+            Salvar planta
           </Button>
         </div>
       )}
@@ -434,7 +490,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
           <span>Alguém salvou esta sala enquanto você editava.</span>
           <button
             type="button"
-            className="acao acao--fraca"
+            className="planta__botao"
             onClick={() => {
               cancelar()
               ler()
@@ -442,7 +498,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
           >
             Recarregar (perde o que mudou)
           </button>
-          <button type="button" className="acao" onClick={() => salvar(true)}>
+          <button type="button" className="planta__botao planta__botao--forte" onClick={() => salvar(true)}>
             Salvar por cima
           </button>
         </div>
@@ -461,7 +517,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       {!mostrada ? (
         <div className="equip__vazio">
           <strong>Nenhuma sala na planta</strong>
-          <span>{podeEditar ? 'Use "+ Sala" para desenhar a primeira.' : 'Quando alguém desenhar as salas, elas aparecem aqui.'}</span>
+          <span>{podeEditar ? 'Use "Nova sala" para desenhar a primeira.' : 'Quando alguém desenhar as salas, elas aparecem aqui.'}</span>
         </div>
       ) : (
         <div className={`planta__corpo ${editando ? 'is-editando' : ''}`.trim()}>
@@ -471,6 +527,8 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
             selecionado={selecionado}
             aoSelecionar={setSelecionado}
             aoMudar={mudarElemento}
+            aoMudarSala={mudarSala}
+            aoComecarMudanca={marcar}
             aoAbrirPosto={(id) => {
               setPostoId(id)
               setPrevia(null)
@@ -480,27 +538,33 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
             rotuloDoPosto={rotuloDoPosto}
             postoAberto={postoId}
             zoom={zoom}
+            aoZoom={setZoom}
           >
             {previa && !editando && (
               <Previa
                 previa={previa}
-                nome={(() => {
-                  const alvo = mostrada.elementos.find((e) => e.id === previa.id)
-                  return alvo ? nomeDoPosto(alvo) : ''
-                })()}
-                itens={itensDoPosto(previa.id)}
+                nomes={previa.ids
+                  .map((id) => mostrada.elementos.find((e) => e.id === id))
+                  .filter(Boolean)
+                  .map(nomeDoPosto)}
+                itens={previa.ids.flatMap((id) => itensDoPosto(id))}
               />
             )}
           </PlantaDesenho>
 
           {editando && (
             <Inspetor
+              sala={rascunho}
               el={el}
               itens={el ? itensDoPosto(el.id) : []}
+              marcar={marcar}
+              aoMudarSala={mudarSala}
               aoMudar={(campos) => mudarElemento(el.id, campos)}
+              aoMudarComPasso={(campos) => mudarComPasso(el.id, campos)}
               aoGirar={(graus) => girarElemento(el.id, graus)}
               aoDuplicar={() => duplicar(el.id)}
               aoExcluir={() => excluirElemento(el.id)}
+              aoExcluirSala={() => setExcluindo(true)}
             />
           )}
         </div>
@@ -508,7 +572,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
 
       {mostrada && !editando && (
         <p className="planta__dica">
-          Clique num posto (o ponto preto) para ver quem senta ali e os itens do inventário que estão nele.
+          Toque num pino para ver quem senta ali e os itens do posto. Pinos juntos viram um só: toque para aproximar.
         </p>
       )}
 
@@ -595,182 +659,244 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   )
 }
 
-/** A previa do posto ao passar o mouse: quem e os itens (ate cinco). */
-function Previa({ previa, nome, itens }) {
+/** A previa ao passar o mouse no pino: de quem e os itens, com o desenho de cada um. */
+function Previa({ previa, nomes, itens }) {
+  const lista = emDestaque(itens)
   return (
     <div className="planta__previa" style={{ left: previa.left, top: previa.top }} role="tooltip">
-      <strong>{nome}</strong>
-      {itens.length === 0 ? (
-        <span className="planta__previavazia">Nenhum item aqui</span>
+      <strong>{nomes.length === 1 ? nomes[0] : `${nomes.length} postos aqui`}</strong>
+      {nomes.length > 1 && <span className="planta__previanomes">{nomes.join(', ')}</span>}
+      {lista.length === 0 ? (
+        <span className="planta__previavazia">Nenhum item neste posto</span>
       ) : (
         <ul>
-          {itens.slice(0, 5).map((i) => (
+          {lista.slice(0, 6).map((i) => (
             <li key={i.id}>
-              <IconeDoItem tipo={i.tipo} tamanho={14} />
-              {nomeDoEquipamento(i)}
+              <span className="planta__previaicone">
+                <Aparelho tipo={i.tipo} tamanho={24} />
+              </span>
+              <span>
+                {nomeDoEquipamento(i)}
+                <small>{rotuloDoTipo(i.tipo)}</small>
+              </span>
             </li>
           ))}
-          {itens.length > 5 && <li className="planta__previamais">e mais {itens.length - 5}</li>}
+          {lista.length > 6 && <li className="planta__previamais">e mais {lista.length - 6}</li>}
         </ul>
       )}
     </div>
   )
 }
 
-/** O painel do elemento escolhido, na edicao. */
-function Inspetor({ el, itens, aoMudar, aoGirar, aoDuplicar, aoExcluir }) {
-  if (!el) {
-    return (
-      <aside className="planta__inspetor">
-        <p className="planta__dica">
-          Escolha um elemento no desenho, ou inclua um novo pelos botões de cima. Arraste para mover, puxe os cantos para
-          mudar o tamanho e a bolinha de cima para girar (com Alt, sem a grade). Delete apaga; as setas empurram 1 cm
-          (com Shift, 10).
-        </p>
-      </aside>
-    )
-  }
+/** O painel da direita na edicao: a sala (sempre) e o elemento escolhido. */
+function Inspetor({ sala, el, itens, marcar, aoMudarSala, aoMudar, aoMudarComPasso, aoGirar, aoDuplicar, aoExcluir, aoExcluirSala }) {
   const numero = (campo, min = 2) => (e) => {
     const n = Number(e.target.value)
     if (Number.isFinite(n)) aoMudar({ [campo]: Math.max(min, n) })
   }
-  const espelhavel = ['cadeira', 'porta', 'mesa', 'bloco'].includes(el.tipo)
+  const metrosDaSala = (campo) => (e) => {
+    const n = Number(String(e.target.value).replace(',', '.'))
+    if (Number.isFinite(n) && n > 0) aoMudarSala({ [campo]: limitarSala(n * 100) })
+  }
+  const espelhavel = el && ['cadeira', 'porta', 'mesa', 'bloco'].includes(el.tipo)
+
   return (
-    <aside className="planta__inspetor" aria-label="Elemento escolhido">
-      <header className="planta__insptopo">
-        <strong>
-          {ROTULO_ELEMENTO[el.tipo]}
-          {el.tipo === 'cadeira' && el.posto ? ' com posto' : ''}
-        </strong>
-      </header>
-
-      {(el.tipo === 'mesa' || el.tipo === 'bloco' || el.tipo === 'texto') && (
+    <aside className="planta__inspetor" aria-label="Sala e elemento escolhido">
+      {/* a sala: sempre a vista, o tamanho em metros */}
+      <section className="planta__cartao">
+        <h3 className="planta__cartaotitulo">
+          <Ruler size={15} /> Sala
+        </h3>
         <label className="planta__campo">
-          <span>Escrito no desenho</span>
-          <input value={el.rotulo ?? ''} maxLength={el.tipo === 'texto' ? 80 : 60} onChange={(e) => aoMudar({ rotulo: e.target.value })} />
+          <span>Nome</span>
+          <input value={sala.nome} maxLength={60} onFocus={marcar} onChange={(e) => aoMudarSala({ nome: e.target.value })} />
         </label>
-      )}
-      {el.tipo === 'posto' && (
-        <label className="planta__campo">
-          <span>Nome do posto</span>
-          <input value={el.nome ?? ''} maxLength={60} placeholder="Ex.: DECO (roteador)" onChange={(e) => aoMudar({ nome: e.target.value })} />
-        </label>
-      )}
-
-      {(el.tipo === 'mesa' || el.tipo === 'bloco') && (
-        <div className="planta__cores" role="group" aria-label="Cor">
-          {CORES_MESA.map((c) => (
-            <button
-              key={c.cor}
-              type="button"
-              className={el.cor === c.cor ? 'is-atual' : ''}
-              style={{ background: c.cor }}
-              aria-label={c.nome}
-              aria-pressed={el.cor === c.cor}
-              onClick={() => aoMudar({ cor: c.cor })}
-            />
-          ))}
-        </div>
-      )}
-
-      {temTamanho(el.tipo) && (
-        <div className="planta__par">
-          <label className="planta__campo planta__campo--num">
-            <span>Largura (cm)</span>
-            <input type="number" min="2" value={el.w} onChange={numero('w')} />
-          </label>
-          <label className="planta__campo planta__campo--num">
-            <span>Altura (cm)</span>
-            <input type="number" min="2" value={el.h} onChange={numero('h')} />
-          </label>
-        </div>
-      )}
-      {el.tipo === 'texto' && (
-        <label className="planta__campo planta__campo--num">
-          <span>Tamanho da letra (cm)</span>
-          <input type="number" min="4" value={el.tam} onChange={numero('tam', 4)} />
-        </label>
-      )}
-
-      {el.tipo !== 'posto' && (
-        <div className="planta__par planta__par--giro">
-          <label className="planta__campo planta__campo--num">
-            <span>Giro (graus)</span>
-            <input type="number" value={el.rot ?? 0} onChange={(e) => aoMudar({ rot: (((Number(e.target.value) || 0) % 360) + 360) % 360 })} />
-          </label>
-          <button type="button" className="planta__icone" onClick={() => aoGirar(-90)} aria-label="Girar 90 graus para a esquerda" title="Girar para a esquerda">
-            <RotateCcw size={16} />
-          </button>
-          <button type="button" className="planta__icone" onClick={() => aoGirar(90)} aria-label="Girar 90 graus para a direita" title="Girar para a direita">
-            <RotateCw size={16} />
-          </button>
-          {espelhavel && (
-            <button
-              type="button"
-              className={`planta__icone ${el.espelho ? 'is-atual' : ''}`.trim()}
-              onClick={() => aoMudar({ espelho: !el.espelho })}
-              aria-pressed={Boolean(el.espelho)}
-              title={el.tipo === 'cadeira' ? 'Espelhar (vira a cadeira para o outro lado)' : el.tipo === 'porta' ? 'Espelhar (troca o lado de abrir)' : 'Espelhar'}
-            >
-              <FlipHorizontal2 size={16} />
-            </button>
-          )}
-        </div>
-      )}
-
-      {el.tipo === 'cadeira' && (
-        <>
-          <label className="planta__check">
+        <div className="planta__tamanho">
+          <label className="planta__campo">
+            <span>Largura (m)</span>
             <input
-              type="checkbox"
-              checked={Boolean(el.posto)}
-              onChange={(e) =>
-                aoMudar(
-                  e.target.checked
-                    ? { posto: { apelido: el.apelido || '', usuarioId: null }, apelido: '' }
-                    : { posto: null, apelido: el.posto?.apelido || '' },
-                )
-              }
+              type="number"
+              step="0.1"
+              min={SALA_MINIMA / 100}
+              max={SALA_MAXIMA / 100}
+              value={metrosEmNumero(sala.largura)}
+              onFocus={marcar}
+              onChange={metrosDaSala('largura')}
             />
-            <span>É um posto (o ponto preto: tem equipamento e quem senta)</span>
           </label>
-          {el.posto ? (
-            <label className="planta__campo">
-              <span>Nome no desenho (até escolher a pessoa)</span>
-              <input
-                value={el.posto.apelido ?? ''}
-                maxLength={40}
-                onChange={(e) => aoMudar({ posto: { ...el.posto, apelido: e.target.value } })}
-              />
-            </label>
-          ) : (
-            <label className="planta__campo">
-              <span>Nome embaixo da cadeira</span>
-              <input value={el.apelido ?? ''} maxLength={40} onChange={(e) => aoMudar({ apelido: e.target.value })} />
-            </label>
-          )}
-          {!el.posto && itens.length > 0 && (
-            <p className="planta__aviso planta__aviso--pequeno">
-              {itens.length === 1 ? 'O item deste posto fica' : `Os ${itens.length} itens deste posto ficam`} sem posto ao salvar.
-            </p>
-          )}
-        </>
-      )}
-      {ehPosto(el) && <p className="planta__dica">Quem senta e os itens se escolhem fora da edição, clicando no posto.</p>}
+          <span className="planta__vezes" aria-hidden="true">
+            ×
+          </span>
+          <label className="planta__campo">
+            <span>Altura (m)</span>
+            <input
+              type="number"
+              step="0.1"
+              min={SALA_MINIMA / 100}
+              max={SALA_MAXIMA / 100}
+              value={metrosEmNumero(sala.altura)}
+              onFocus={marcar}
+              onChange={metrosDaSala('altura')}
+            />
+          </label>
+        </div>
+        <p className="planta__dica">Ou arraste as bordas da sala no desenho (as barrinhas azuis nas paredes e o canto).</p>
+      </section>
 
-      <div className="planta__botoes">
-        <button type="button" className="acao acao--fraca" onClick={aoDuplicar}>
-          <Copy size={15} /> Duplicar
-        </button>
-        <button type="button" className="acao acao--fraca planta__perigo" onClick={aoExcluir}>
-          <Trash2 size={15} /> Excluir
-        </button>
-      </div>
-      {ehPosto(el) && itens.length > 0 && (
-        <p className="planta__dica">
-          Excluir o posto deixa {itens.length === 1 ? 'o item dele' : `os ${itens.length} itens dele`} sem posto.
-        </p>
-      )}
+      <section className="planta__cartao">
+        {!el ? (
+          <>
+            <h3 className="planta__cartaotitulo">Elemento</h3>
+            <p className="planta__dica">
+              Clique numa mesa, cadeira ou posto no desenho para mudar, ou inclua um novo pela barra de cima. Arraste para mover,
+              puxe os cantos para mudar o tamanho e a bolinha de cima para girar (com Alt, sem a grade). Delete apaga; as setas
+              empurram 1 cm (com Shift, 10); Ctrl+Z desfaz.
+            </p>
+          </>
+        ) : (
+          <>
+            <h3 className="planta__cartaotitulo">
+              {ROTULO_ELEMENTO[el.tipo]}
+              {el.tipo === 'cadeira' && el.posto ? ' com posto' : ''}
+            </h3>
+
+            {(el.tipo === 'mesa' || el.tipo === 'bloco' || el.tipo === 'texto') && (
+              <label className="planta__campo">
+                <span>Escrito no desenho</span>
+                <input value={el.rotulo ?? ''} maxLength={el.tipo === 'texto' ? 80 : 60} onFocus={marcar} onChange={(e) => aoMudar({ rotulo: e.target.value })} />
+              </label>
+            )}
+            {el.tipo === 'posto' && (
+              <label className="planta__campo">
+                <span>Nome do posto</span>
+                <input value={el.nome ?? ''} maxLength={60} placeholder="Ex.: DECO (roteador)" onFocus={marcar} onChange={(e) => aoMudar({ nome: e.target.value })} />
+              </label>
+            )}
+
+            {(el.tipo === 'mesa' || el.tipo === 'bloco') && (
+              <div className="planta__cores" role="group" aria-label="Cor">
+                {CORES_MESA.map((c) => (
+                  <button
+                    key={c.cor}
+                    type="button"
+                    className={el.cor === c.cor ? 'is-atual' : ''}
+                    style={{ background: c.cor }}
+                    aria-label={c.nome}
+                    aria-pressed={el.cor === c.cor}
+                    title={c.nome}
+                    onClick={() => aoMudarComPasso({ cor: c.cor })}
+                  />
+                ))}
+              </div>
+            )}
+
+            {temTamanho(el.tipo) && (
+              <div className="planta__tamanho">
+                <label className="planta__campo">
+                  <span>Largura (cm)</span>
+                  <input type="number" min="2" value={el.w} onFocus={marcar} onChange={numero('w')} />
+                </label>
+                <span className="planta__vezes" aria-hidden="true">
+                  ×
+                </span>
+                <label className="planta__campo">
+                  <span>Altura (cm)</span>
+                  <input type="number" min="2" value={el.h} onFocus={marcar} onChange={numero('h')} />
+                </label>
+              </div>
+            )}
+            {el.tipo === 'texto' && (
+              <label className="planta__campo">
+                <span>Tamanho da letra (cm)</span>
+                <input type="number" min="4" value={el.tam} onFocus={marcar} onChange={numero('tam', 4)} />
+              </label>
+            )}
+
+            {el.tipo !== 'posto' && (
+              <div className="planta__giro">
+                <label className="planta__campo">
+                  <span>Giro (graus)</span>
+                  <input
+                    type="number"
+                    value={el.rot ?? 0}
+                    onFocus={marcar}
+                    onChange={(e) => aoMudar({ rot: (((Number(e.target.value) || 0) % 360) + 360) % 360 })}
+                  />
+                </label>
+                <button type="button" className="planta__redondo" onClick={() => aoGirar(-90)} aria-label="Girar 90 graus para a esquerda" title="Girar para a esquerda">
+                  <RotateCcw size={16} />
+                </button>
+                <button type="button" className="planta__redondo" onClick={() => aoGirar(90)} aria-label="Girar 90 graus para a direita" title="Girar para a direita">
+                  <RotateCw size={16} />
+                </button>
+                {espelhavel && (
+                  <button
+                    type="button"
+                    className={`planta__redondo ${el.espelho ? 'is-atual' : ''}`.trim()}
+                    onClick={() => aoMudarComPasso({ espelho: !el.espelho })}
+                    aria-pressed={Boolean(el.espelho)}
+                    title={el.tipo === 'cadeira' ? 'Espelhar (vira a cadeira para o outro lado)' : el.tipo === 'porta' ? 'Espelhar (troca o lado de abrir)' : 'Espelhar'}
+                  >
+                    <FlipHorizontal2 size={16} />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {el.tipo === 'cadeira' && (
+              <>
+                <label className="planta__check">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(el.posto)}
+                    onChange={(e) =>
+                      aoMudarComPasso(
+                        e.target.checked
+                          ? { posto: { apelido: el.apelido || '', usuarioId: null }, apelido: '' }
+                          : { posto: null, apelido: el.posto?.apelido || '' },
+                      )
+                    }
+                  />
+                  <span>É um posto (tem equipamento e quem senta)</span>
+                </label>
+                {el.posto ? (
+                  <label className="planta__campo">
+                    <span>Nome no desenho (até escolher a pessoa)</span>
+                    <input value={el.posto.apelido ?? ''} maxLength={40} onFocus={marcar} onChange={(e) => aoMudar({ posto: { ...el.posto, apelido: e.target.value } })} />
+                  </label>
+                ) : (
+                  <label className="planta__campo">
+                    <span>Nome embaixo da cadeira</span>
+                    <input value={el.apelido ?? ''} maxLength={40} onFocus={marcar} onChange={(e) => aoMudar({ apelido: e.target.value })} />
+                  </label>
+                )}
+                {!el.posto && itens.length > 0 && (
+                  <p className="planta__aviso planta__aviso--pequeno">
+                    {itens.length === 1 ? 'O item deste posto fica' : `Os ${itens.length} itens deste posto ficam`} sem posto ao salvar.
+                  </p>
+                )}
+              </>
+            )}
+            {ehPosto(el) && <p className="planta__dica">Quem senta e os itens se escolhem fora da edição, tocando no posto.</p>}
+
+            <div className="planta__botoes">
+              <button type="button" className="planta__botao" onClick={aoDuplicar}>
+                <Copy size={15} /> Duplicar
+              </button>
+              <button type="button" className="planta__botao planta__botao--perigo" onClick={aoExcluir}>
+                <Trash2 size={15} /> Excluir
+              </button>
+            </div>
+            {ehPosto(el) && itens.length > 0 && (
+              <p className="planta__dica">Excluir o posto deixa {itens.length === 1 ? 'o item dele' : `os ${itens.length} itens dele`} sem posto.</p>
+            )}
+          </>
+        )}
+      </section>
+
+      <button type="button" className="planta__botao planta__botao--perigo planta__excluirsala" onClick={aoExcluirSala}>
+        <Trash2 size={15} /> Excluir esta sala
+      </button>
     </aside>
   )
 }
