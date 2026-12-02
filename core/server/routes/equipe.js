@@ -839,7 +839,7 @@ router.get('/permissoes-especificas', exigeSessao, exige('ver_usuarios'), async 
 async function gravarEspecificas(req, res, tipo) {
   const id = String(req.params.id ?? '')
   const daPessoa = tipo === 'usuario'
-  if (!/^d{1,15}$/.test(id)) {
+  if (!/^\d{1,15}$/.test(id)) {
     return res.status(404).json({ erro: daPessoa ? 'Usuário não encontrado.' : 'Cargo não encontrado.' })
   }
   if (!Array.isArray(req.body?.permissoes)) return res.status(400).json({ erro: 'Envie a lista de permissões.' })

@@ -57,7 +57,7 @@ const paraAtividade = (l) => ({
    ------------------------------------------------------------ */
 router.get('/checks-recentes', exigeSessao, exige('ver_inicio'), async (req, res) => {
   const depois = String(req.query.depois ?? '').trim()
-  if (depois && !/^d{1,15}$/.test(depois)) return res.status(400).json({ erro: 'Ponto de partida inválido.' })
+  if (depois && !/^\d{1,15}$/.test(depois)) return res.status(400).json({ erro: 'Ponto de partida inválido.' })
   try {
     if (!depois) {
       const { rows } = await query('SELECT coalesce(max(id), 0) AS ultimo FROM atividade')
