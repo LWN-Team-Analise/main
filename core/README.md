@@ -1464,7 +1464,10 @@ lista dos ids), sem atualizacao no banco; sem ordem guardada continua a
 alfabetica. Quem entra depois no cronograma vai para o fim; quem sai some da
 ordem. Com o filtro ligado a alca some (a lista na tela nao e a inteira). Se as
 pessoas do cronograma mudaram enquanto a tela estava aberta, a gravacao e
-recusada (409) e a tela recarrega.
+recusada (409) e a tela recarrega. Quem saiu da equipe (a linha "excluído", so
+com o historico, no fim) nao entra na ordem: a tela nao manda e o servidor
+ignora — antes ela ia junto e todo arrasto num cronograma com alguem excluido
+dava o 409.
 
 O turno e um bloco de fundo transparente, so com a borda na cor. Tem titulo,
 linha de baixo, dias (um ou um trecho, como uma folga), horario (ou o dia

@@ -1025,13 +1025,22 @@ export default function Turnos() {
     async (grupoId, usuarioId, novoLugar) => {
       const grupo = dados?.cronogramas?.find((c) => c.id === grupoId)
       if (!grupo) return
-      const lista = [...grupo.membros]
+      /* quem saiu da equipe (excluido) vem no fim so com o historico: nao
+         entra na ordem (o servidor confere so quem esta na equipe) e fica
+         sempre embaixo */
+      const sairam = grupo.membros.filter((id) => pessoaPorId(id)?.excluido)
+      const lista = grupo.membros.filter((id) => !sairam.includes(id))
       const de = lista.indexOf(usuarioId)
       const para = Math.max(0, Math.min(lista.length - 1, novoLugar))
       if (de === -1 || de === para) return
       lista.splice(para, 0, ...lista.splice(de, 1))
       setDados((atual) =>
-        atual ? { ...atual, cronogramas: atual.cronogramas.map((c) => (c.id === grupoId ? { ...c, membros: lista } : c)) } : atual,
+        atual
+          ? {
+              ...atual,
+              cronogramas: atual.cronogramas.map((c) => (c.id === grupoId ? { ...c, membros: [...lista, ...sairam] } : c)),
+            }
+          : atual,
       )
       try {
         await turnosApi.ordenarCronograma(grupoId, lista)
@@ -1040,7 +1049,7 @@ export default function Turnos() {
         recarregar()
       }
     },
-    [dados, recarregar],
+    [dados, recarregar, pessoaPorId],
   )
   const { arrasto, comecar: comecarArrasto } = useArrastoDePessoas((grupoId, usuarioId, posicao) => {
     const grupo = dados?.cronogramas?.find((c) => c.id === grupoId)

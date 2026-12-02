@@ -865,15 +865,29 @@ router.put('/cronogramas/:id/ordem', exigeSessao, exige(ORDENAR), async (req, re
       [req.params.id],
     )
     const atuais = new Set(rows.map((l) => String(l.usuario_id)))
-    if (atuais.size !== ordem.length || ordem.some((id) => !atuais.has(id))) {
+    /* quem saiu da equipe (excluido) aparece no fim da grade so com o
+       historico (o GET acrescenta): se vier na lista, nao conta e nao entra
+       na ordem. O que sobra tem de ser exatamente quem esta no cronograma */
+    const fora = ordem.filter((id) => !atuais.has(id))
+    if (fora.length > 0) {
+      const { rows: naEquipe } = await query(
+        'SELECT id FROM usuario WHERE id = ANY($1::bigint[]) AND coalesce(ativo, true)',
+        [fora],
+      )
+      if (naEquipe.length > 0) {
+        return res.status(409).json({ erro: 'As pessoas deste cronograma mudaram enquanto a tela estava aberta. Recarregue e arraste de novo.' })
+      }
+    }
+    const daEquipe = ordem.filter((id) => atuais.has(id))
+    if (daEquipe.length !== atuais.size) {
       return res.status(409).json({ erro: 'As pessoas deste cronograma mudaram enquanto a tela estava aberta. Recarregue e arraste de novo.' })
     }
     await query(
       `INSERT INTO configuracao (chave, valor, atualizado_em, atualizado_por) VALUES ($1, $2, now(), $3)
        ON CONFLICT (chave) DO UPDATE SET valor = EXCLUDED.valor, atualizado_em = now(), atualizado_por = EXCLUDED.atualizado_por`,
-      [chaveDaOrdem(req.params.id), JSON.stringify(ordem), req.dono.sub],
+      [chaveDaOrdem(req.params.id), JSON.stringify(daEquipe), req.dono.sub],
     )
-    return res.json({ ok: true, membros: ordem })
+    return res.json({ ok: true, membros: daEquipe })
   } catch (erro) {
     return falhou(erro, res, 'turnos/cronograma-ordem')
   }
