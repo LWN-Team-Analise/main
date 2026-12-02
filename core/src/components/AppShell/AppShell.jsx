@@ -1224,43 +1224,71 @@ function MenuCompleto({ aberto, aoFechar, aoSolicitar }) {
           </div>
         </header>
 
+        {/* No celular, cara de menu de app de banco: o titulo da secao com um
+            icone pequeno, as telas em linhas finas num cartao so, separadas
+            por um fio, e a setinha na ponta. O icone e a setinha so aparecem
+            no celular (AppShell.css); no computador o menu fica como era. */}
         <nav className="menutudo__secoes" aria-label="Todas as telas">
-          {secoes.map((secao) => (
-            <section key={secao.id} className="menutudo__secao" aria-labelledby={`menutudo-${secao.id}`}>
-              <h2 id={`menutudo-${secao.id}`} className="menutudo__titulo">
-                {secao.titulo}
-              </h2>
-              <ul className="menutudo__lista">
-                {secao.itens.map((item) => (
-                  <li key={item.id}>
-                    {item.acao === ACAO_SOLICITAR ? (
-                      <button type="button" className="menutudo__item" onClick={aoSolicitar} tabIndex={fora}>
-                        {item.rotulo}
-                      </button>
-                    ) : item.href ? (
-                      <a href={item.href} className="menutudo__item" tabIndex={fora}>
-                        {item.rotulo}
-                      </a>
-                    ) : (
-                      <NavLink to={item.rota} end={item.exato} className={classe} onClick={aoFechar} tabIndex={fora}>
-                        {item.rotulo}
-                      </NavLink>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+          {secoes.map((secao) => {
+            const Glifo = Icone[secao.id] ?? Icone.painel
+            return (
+              <section key={secao.id} className="menutudo__secao" aria-labelledby={`menutudo-${secao.id}`}>
+                <h2 id={`menutudo-${secao.id}`} className="menutudo__titulo">
+                  <span className="menutudo__icone" aria-hidden="true">
+                    <Glifo />
+                  </span>
+                  {secao.titulo}
+                </h2>
+                <ul className="menutudo__lista">
+                  {secao.itens.map((item) => {
+                    const miolo = (
+                      <>
+                        <span className="menutudo__rotulo">{item.rotulo}</span>
+                        <SetaDaLinha />
+                      </>
+                    )
+                    return (
+                      <li key={item.id}>
+                        {item.acao === ACAO_SOLICITAR ? (
+                          <button type="button" className="menutudo__item" onClick={aoSolicitar} tabIndex={fora}>
+                            {miolo}
+                          </button>
+                        ) : item.href ? (
+                          <a href={item.href} className="menutudo__item" tabIndex={fora}>
+                            {miolo}
+                          </a>
+                        ) : (
+                          <NavLink to={item.rota} end={item.exato} className={classe} onClick={aoFechar} tabIndex={fora}>
+                            {miolo}
+                          </NavLink>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            )
+          })}
         </nav>
 
         <footer className="menutudo__rodape">
           <NavLink to="/app/configuracoes" className={classe} onClick={aoFechar} tabIndex={fora}>
             <Icone.config />
-            Configurações
+            <span className="menutudo__rotulo">Configurações</span>
+            <SetaDaLinha />
           </NavLink>
         </footer>
       </aside>
     </div>
+  )
+}
+
+/* a setinha na ponta de cada linha do menu completo (so no celular) */
+function SetaDaLinha() {
+  return (
+    <svg className="menutudo__seta" viewBox="0 0 24 24" width="15" height="15" {...traco} strokeWidth="2" aria-hidden="true">
+      <path d="m9 6 6 6-6 6" />
+    </svg>
   )
 }
 
