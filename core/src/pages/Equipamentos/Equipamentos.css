@@ -154,7 +154,14 @@
   border: 1px solid var(--equip-borda);
   border-radius: var(--radius-md);
   background: var(--equip-fundo);
+  cursor: pointer;
   transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+
+/* o foco do teclado no botao do card contorna o card inteiro */
+.equipcard:has(.equipcard__abrir:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .equipcard--setor {
@@ -171,11 +178,25 @@
   opacity: 0.6;
 }
 
-.equipcard__info {
+/* o tipo, a marca e a TAG: o botao que abre o pop-up do item */
+.equipcard__abrir {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 3px;
   min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.equipcard__abrir:focus-visible {
+  outline: none;
 }
 
 /* uma linha so: o tipo forte e a marca na frente; o que nao cabe vira reticencias */
@@ -213,17 +234,19 @@
   opacity: 0.75;
 }
 
+/* a linha da situacao (com editar e apagar) e, embaixo, a foto de quem
+   usa, sempre no canto direito: os icones nao empurram a foto */
 .equipcard__lado {
-  display: flex;
-  align-items: flex-start;
-}
-
-/* a situacao e, embaixo dela, a foto de quem usa */
-.equipcard__estado {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 6px;
+  gap: 5px;
+}
+
+.equipcard__linha {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
 }
 
 .equipcard__situacao {
@@ -256,7 +279,6 @@
   display: inline-flex;
   border-radius: 50%;
   box-shadow: 0 0 0 2px var(--surface);
-  cursor: default;
 }
 
 .equipcard__quem:focus-visible {
@@ -268,7 +290,7 @@
 .equipcard__acoes {
   display: flex;
   gap: 1px;
-  margin: -2px 0 0 4px;
+  margin-left: 4px;
 }
 
 .equipcard__icone {
@@ -370,7 +392,10 @@
     pointer-events: auto;
   }
 
+  /* grid-column: auto — preso a coluna da grade, o local ficava da largura
+     do conteudo (sem o respiro dos lados); solto, ele pega o card inteiro */
   .equipcard__local {
+    grid-column: auto;
     position: absolute;
     top: 100%;
     left: -1px;
@@ -411,6 +436,138 @@
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;
   }
+}
+
+/* O POP-UP DO ITEM (DetalhesEquipamento) */
+.equipver {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.equipver__topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+}
+
+.equipver__topo--setor {
+  border-color: color-mix(in srgb, var(--setor-cor) 40%, var(--glass-border));
+  background: color-mix(in srgb, var(--setor-cor) 11%, transparent);
+}
+
+.equipver__quem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.equipver__pessoa {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.equipver__pessoa strong {
+  color: var(--text-strong);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.equipver__pessoa small {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.equipver__ninguem {
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+.equipver__dados {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 18px;
+  margin: 0;
+}
+
+.equipver__dados > div {
+  min-width: 0;
+}
+
+.equipver__dados .equipver__largo {
+  grid-column: 1 / -1;
+}
+
+.equipver__dados dt {
+  margin-bottom: 2px;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.equipver__dados dd {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 0.88rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.equipver__vencida {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+/* editar e apagar: icones no canto de baixo, a esquerda */
+.equipver__rodape {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--glass-border);
+}
+
+.equipver__icone {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 50%;
+  background: var(--control-bg);
+  color: var(--text-base);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.equipver__icone:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.equipver__icone--apagar:hover {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+}
+
+.equipver__icone:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .equipform {
@@ -470,7 +627,8 @@
 }
 
 @media (max-width: 600px) {
-  .equipform {
+  .equipform,
+  .equipver__dados {
     grid-template-columns: 1fr;
   }
 

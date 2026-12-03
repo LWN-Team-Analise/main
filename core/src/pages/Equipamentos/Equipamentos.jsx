@@ -20,6 +20,7 @@ import { chaveDoCargo } from '@/domain/obras'
 import { quemSentaNosPostos } from '@/domain/planta'
 import { apagarEquipamento, carregarEquipamentos } from '@/services/equipamentosService'
 import { carregarSalas } from '@/services/plantaService'
+import DetalhesEquipamento from './DetalhesEquipamento'
 import ModalEquipamento from './ModalEquipamento'
 import Planta from './Planta'
 import './Equipamentos.css'
@@ -55,6 +56,7 @@ export default function Equipamentos() {
   const [busca, setBusca] = useState('')
   const [editando, setEditando] = useState(null) // {} = novo; o equipamento = editar
   const [apagando, setApagando] = useState(null)
+  const [vendo, setVendo] = useState(null) // o item aberto no pop-up do clique no card
   const [recado, setRecado] = useState('')
 
   const ler = useCallback(async () => {
@@ -171,6 +173,11 @@ export default function Equipamentos() {
 
   /* a cor do setor de quem usa (ja ajustada ao tema); sem setor com cor, o card fica neutro */
   const corDoUso = (uso) => (uso?.setor && cargoPorChave(uso.setor)?.cor ? corDoCargo(uso.setor) : null)
+  /* o item do pop-up: quem usa (com o nome do setor), a cor e a sala da planta */
+  const usoVisto = vendo ? usoDoItem(vendo) : null
+  const setorVisto = vendo
+    ? (usoVisto?.setor ? cargoPorChave(usoVisto.setor)?.nome : '') || (usoVisto && !vendo.responsavelId ? String(vendo.quemUsaSetor ?? '').trim() : '')
+    : ''
 
   return (
     <AppShell>
@@ -297,57 +304,64 @@ export default function Equipamentos() {
               return (
                 <li
                   key={e.id}
-                  className={`equipcard ${cor ? 'equipcard--setor' : ''} ${local ? 'equipcard--local' : ''}`.replace(/\s+/g, ' ').trim()}
+                  className={`equipcard ${cor ? 'equipcard--setor' : ''} ${local ? 'equipcard--local' : ''}`.replace(/s+/g, ' ').trim()}
                   data-situacao={e.situacao}
                   style={cor ? { '--setor-cor': cor } : undefined}
+                  onClick={() => setVendo(e)}
                 >
-                  {/* o tipo com a marca na frente ("PC (desktop) Dell") e a TAG embaixo */}
-                  <div className="equipcard__info">
+                  {/* o tipo com a marca na frente ("PC (desktop) Dell") e a TAG embaixo.
+                      E um botao: o clique (ou o Enter) no card abre o que esta cadastrado */}
+                  <button type="button" className="equipcard__abrir" aria-label={`Ver ${nome}${tag ? ` (${tag})` : ''}`}>
                     <strong className="equipcard__nome" title={nome}>
                       {rotuloDoTipo(e.tipo)}
                       {marca && <span className="equipcard__marca"> {marca}</span>}
                     </strong>
-                    <span className={`equipcard__tag ${tag ? '' : 'is-sem'}`.trim()} title={tag || undefined}>
-                      {tag || 'Sem TAG'}
-                    </span>
-                  </div>
-                  {/* no canto: a situacao e, embaixo, a foto de quem usa (o nome na dica);
-                      editar e apagar aparecem ao lado da situacao ao passar o mouse */}
+                    <span className={`equipcard__tag ${tag ? '' : 'is-sem'}`.trim()}>{tag || 'Sem TAG'}</span>
+                  </button>
+                  {/* no canto: a situacao e, embaixo, a foto de quem usa (o nome na dica).
+                      Editar e apagar aparecem ao lado da situacao ao passar o mouse;
+                      a foto fica parada no canto direito */}
                   <div className="equipcard__lado">
-                    <div className="equipcard__estado">
+                    <div className="equipcard__linha">
                       <span className="equipcard__situacao" data-situacao={e.situacao}>
                         {rotuloDaSituacao(e.situacao)}
                       </span>
-                      {uso && (
-                        <Dica as="span" texto={uso.nome} className="equipcard__quem" tabIndex={0} role="img" aria-label={uso.nome}>
-                          <Avatar nome={uso.nome} foto={uso.foto} tamanho={26} titulo="" />
-                        </Dica>
+                      {edita && (
+                        <div className="equipcard__acoes">
+                          <button
+                            type="button"
+                            className="equipcard__icone"
+                            onClick={(evento) => {
+                              evento.stopPropagation()
+                              setEditando(e)
+                            }}
+                            aria-label={`Editar ${nome}${tag ? ` (${tag})` : ''}`}
+                            title="Editar"
+                          >
+                            <Pencil size={14} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="equipcard__icone equipcard__icone--apagar"
+                            onClick={(evento) => {
+                              evento.stopPropagation()
+                              setApagando(e)
+                            }}
+                            aria-label={`Apagar ${nome}${tag ? ` (${tag})` : ''}`}
+                            title="Apagar"
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                          </button>
+                        </div>
                       )}
                     </div>
-                    {edita && (
-                      <div className="equipcard__acoes">
-                        <button
-                          type="button"
-                          className="equipcard__icone"
-                          onClick={() => setEditando(e)}
-                          aria-label={`Editar ${nome}${tag ? ` (${tag})` : ''}`}
-                          title="Editar"
-                        >
-                          <Pencil size={14} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="equipcard__icone equipcard__icone--apagar"
-                          onClick={() => setApagando(e)}
-                          aria-label={`Apagar ${nome}${tag ? ` (${tag})` : ''}`}
-                          title="Apagar"
-                        >
-                          <Trash2 size={14} aria-hidden="true" />
-                        </button>
-                      </div>
+                    {uso && (
+                      <Dica as="span" texto={uso.nome} className="equipcard__quem" role="img" aria-label={uso.nome}>
+                        <Avatar nome={uso.nome} foto={uso.foto} tamanho={26} titulo="" />
+                      </Dica>
                     )}
                   </div>
-                  {/* o local: abre embaixo do card ao passar o mouse */}
+                  {/* o local: abre embaixo do card, da mesma largura, ao passar o mouse */}
                   {local && (
                     <p className="equipcard__local">
                       <MapPin size={13} aria-hidden="true" />
@@ -362,6 +376,24 @@ export default function Equipamentos() {
         </>
         )}
       </section>
+
+      <DetalhesEquipamento
+        item={vendo}
+        uso={usoVisto}
+        setor={setorVisto}
+        cor={corDoUso(usoVisto)}
+        sala={vendo?.plantaSalaId ? nomeDaSala.get(String(vendo.plantaSalaId)) ?? '' : ''}
+        edita={edita}
+        aoEditar={() => {
+          setEditando(vendo)
+          setVendo(null)
+        }}
+        aoApagar={() => {
+          setApagando(vendo)
+          setVendo(null)
+        }}
+        aoFechar={() => setVendo(null)}
+      />
 
       <ModalEquipamento
         alvo={editando}
