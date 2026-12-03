@@ -210,14 +210,21 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     ],
     [equipe],
   )
-  /* a pessoa na cadeira; a cadeira sem setor ganha o setor dela (e a cor) */
+  /* a pessoa na cadeira: o setor (e a cor) acompanha quem senta. A cadeira
+     sem setor, ou com o setor de quem estava nela, passa ao setor da pessoa
+     nova — trocou a pessoa, o setor da anterior nao fica; sem ninguem (ou
+     com alguem sem setor), a cadeira fica sem setor. Um setor escolhido a
+     mao, diferente do de quem estava ali, continua */
   const pessoaNaCadeira = useCallback(
     (el, usuarioId) => {
       const novo = comPessoa(el, usuarioId || null)
-      if (el.tipo !== 'cadeira' || !usuarioId || el.setor) return novo
-      const chave = chaveDoCargo(pessoaPorId(usuarioId))
+      if (el.tipo !== 'cadeira') return novo
+      const doAnterior = el.usuarioId ? chaveDoCargo(pessoaPorId(el.usuarioId)) : null
+      if (el.setor && el.setor !== doAnterior) return novo
+      const chave = usuarioId ? chaveDoCargo(pessoaPorId(usuarioId)) : null
       const cor = corDoSetor(chave)
-      return cor ? { ...novo, setor: chave, cor } : novo
+      if (cor) return { ...novo, setor: chave, cor }
+      return el.setor ? { ...novo, setor: '', cor: '' } : novo
     },
     [pessoaPorId, corDoSetor],
   )
@@ -1039,8 +1046,7 @@ function Previa({ previa, nomes, itens }) {
   const estilo = lugar ? { left: lugar.left, top: lugar.top } : { left: 0, top: 0, visibility: 'hidden' }
   return createPortal(
     <div ref={caixa} className="planta__previa" style={estilo} role="tooltip">
-      <strong>{nomes.length === 1 ? nomes[0] : `${nomes.length} assentos aqui`}</strong>
-      {nomes.length > 1 && <span className="planta__previanomes">{nomes.join(', ')}</span>}
+      {nomes.length === 1 && <strong>{nomes[0]}</strong>}
       {lista.length === 0 ? (
         <span className="planta__previavazia">Nenhum item aqui</span>
       ) : (

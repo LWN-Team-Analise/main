@@ -1030,12 +1030,6 @@ button.planta__chip:hover:not(:disabled) {
   font-size: 0.86rem;
 }
 
-.planta__previanomes {
-  margin-top: -4px;
-  color: var(--text-muted);
-  font-size: 0.72rem;
-}
-
 .planta__previa ul {
   display: flex;
   flex-direction: column;
