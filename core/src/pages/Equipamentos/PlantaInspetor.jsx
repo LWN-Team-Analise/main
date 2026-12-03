@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import {
   Archive,
+  ArrowDown,
+  ArrowUp,
   Armchair,
+  BringToFront,
   Circle,
   Copy,
   Cylinder,
@@ -16,6 +19,7 @@ import {
   RotateCcw,
   RotateCw,
   Ruler,
+  SendToBack,
   Square,
   Trash2,
 } from 'lucide-react'
@@ -68,6 +72,30 @@ function Escolha({ rotulo, opcoes, valor, aoMudar }) {
           >
             {o.icone}
             {o.rotulo && <span>{o.rotulo}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/* um botao redondo de cada mudanca de camada, com o atalho na dica */
+const CAMADAS = [
+  { acao: 'frente', rotulo: 'Trazer para a frente', atalho: 'Ctrl+Shift+↑', Icone: BringToFront },
+  { acao: 'subir', rotulo: 'Subir uma camada', atalho: 'Ctrl+↑', Icone: ArrowUp },
+  { acao: 'descer', rotulo: 'Descer uma camada', atalho: 'Ctrl+↓', Icone: ArrowDown },
+  { acao: 'tras', rotulo: 'Mandar para trás', atalho: 'Ctrl+Shift+↓', Icone: SendToBack },
+]
+
+/** As camadas: o que fica por cima de que. */
+function Camadas({ aoCamada }) {
+  return (
+    <div className="planta__campo">
+      <span>Camada</span>
+      <div className="planta__camadas" role="group" aria-label="Camada">
+        {CAMADAS.map(({ acao, rotulo, atalho, Icone }) => (
+          <button key={acao} type="button" className="planta__redondo" onClick={() => aoCamada(acao)} aria-label={rotulo} title={`${rotulo} (${atalho})`}>
+            <Icone size={16} />
           </button>
         ))}
       </div>
@@ -146,7 +174,7 @@ function Cores({ rotulo, valor, aoMudar }) {
 
 /**
  * O painel da direita na edicao: a sala (sempre) e o elemento escolhido.
- * Com varios escolhidos (`varios`, quantos), so duplicar e excluir.
+ * Com varios escolhidos (`varios`, quantos), so as camadas, duplicar e excluir.
  */
 export default function Inspetor({
   sala,
@@ -160,6 +188,7 @@ export default function Inspetor({
   aoGirar,
   aoDuplicar,
   aoExcluir,
+  aoCamada,
   aoExcluirSala,
   aoPorCadeiras,
   aoEscolherPessoa,
@@ -229,6 +258,7 @@ export default function Inspetor({
         {!el ? (
           <>
             <h3 className="planta__cartaotitulo">{varios} elementos escolhidos</h3>
+            <Camadas aoCamada={aoCamada} />
             <div className="planta__botoes">
               <button type="button" className="planta__botao" onClick={aoDuplicar} title="Duplicar ao lado (Ctrl+D)">
                 <Copy size={15} /> Duplicar
@@ -503,6 +533,9 @@ export default function Inspetor({
                 <Armchair size={15} /> Pôr cadeiras em volta
               </button>
             )}
+
+            {/* a porta e o ponto do assento ficam sempre por cima: sem camada */}
+            {el.tipo !== 'porta' && el.tipo !== 'posto' && <Camadas aoCamada={aoCamada} />}
 
             <div className="planta__botoes">
               <button type="button" className="planta__botao" onClick={aoDuplicar} title="Duplicar ao lado (Ctrl+D)">

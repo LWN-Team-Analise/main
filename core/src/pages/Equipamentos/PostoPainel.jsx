@@ -31,6 +31,8 @@ export default function PostoPainel({
   itens,
   todos,
   equipe,
+  /* quem pode sentar aqui (so quem nao esta em outro assento); sem, a equipe toda */
+  opcoesDePessoa = null,
   rotulo,
   podeEditar,
   podeEditarItem,
@@ -64,7 +66,7 @@ export default function PostoPainel({
     return () => document.removeEventListener('keydown', tecla)
   }, [posto, aoFechar])
 
-  const pessoas = useMemo(
+  const todasAsPessoas = useMemo(
     () =>
       [
         { valor: '', rotulo: 'Ninguém' },
@@ -75,6 +77,8 @@ export default function PostoPainel({
       ],
     [equipe],
   )
+
+  const pessoas = opcoesDePessoa ?? todasAsPessoas
 
   /* o que se pode colocar aqui: so o item que nao esta em posto nenhum (em
      uso ou nao). O que ja esta numa mesa ou posto nao aparece — para mudar

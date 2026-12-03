@@ -24,6 +24,9 @@
               rotacao. Quem senta e `usuarioId`, e o `setor` pinta a
               cadeira. Com `posto`, ela e um POSTO: o ponto preto do PDF,
               com os itens do inventario
+     Com `z`, o elemento tem a CAMADA escolhida a mao (o que fica por
+     cima de que, ver mudarCamada); sem, a camada do tipo (camadaPadrao).
+
      posto    o posto AVULSO, que nao e cadeira (o DECO, o roteador ao
               lado da porta do Comercial). Com `equipamento`, e o
               EQUIPAMENTO INDEPENDENTE: o computador ligado que ninguem
@@ -113,6 +116,118 @@ export function tamanhoDaForma(ferramenta, forma) {
 
 /** Os que tem largura e altura (o resto e um ponto, ou o texto). */
 export const temTamanho = (tipo) => ['mesa', 'bloco', 'parede', 'porta', 'cadeira'].includes(tipo)
+
+/* ---------------- as camadas ----------------
+   O que fica por cima de que no desenho. Sem `z`, cada tipo tem a camada
+   dele: a sala (comodo) no fundo, a parede, a cadeira, o bloco, a mesa, o
+   pilar e o texto. Com `z` (Trazer para a frente, Mandar para tras...),
+   vale o numero de cada um. As portas e os pontos dos postos ficam sempre
+   por cima de tudo, fora das camadas. */
+export function camadaPadrao(el) {
+  if (el?.tipo === 'bloco') return el.variante === 'sala' ? 0 : el.variante === 'pilar' ? 2.5 : 1.8
+  return { parede: 1, cadeira: 1.6, mesa: 2, texto: 4 }[el?.tipo] ?? 9
+}
+export const temZ = (el) => typeof el?.z === 'number' && Number.isFinite(el.z)
+export const camadaDe = (el) => (temZ(el) ? el.z : camadaPadrao(el))
+/** O elemento entra nas camadas? (a porta e o ponto do posto ficam sempre por cima) */
+export const temCamada = (el) => Boolean(el) && el.tipo !== 'porta' && el.tipo !== 'posto'
+
+/** Os elementos na ordem do desenho, de baixo para cima (empate: a ordem da lista). */
+export function emOrdemDeCamada(elementos) {
+  return elementos
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => camadaDe(a.e) - camadaDe(b.e) || a.i - b.i)
+    .map((x) => x.e)
+}
+
+/* a caixa do elemento (ja girado), aproximada: o texto pelo tamanho da letra, o ponto como 30 cm */
+function caixaAproximada(el) {
+  let w = 30
+  let h = 30
+  if (temTamanho(el.tipo)) {
+    w = el.w
+    h = el.h
+  } else if (el.tipo === 'texto') {
+    w = String(el.rotulo ?? '').length * (el.tam ?? 20) * 0.6
+    h = (el.tam ?? 20) * 1.2
+  }
+  const r = ((el.rot ?? 0) * Math.PI) / 180
+  const cw = Math.abs(w * Math.cos(r)) + Math.abs(h * Math.sin(r))
+  const ch = Math.abs(w * Math.sin(r)) + Math.abs(h * Math.cos(r))
+  return { x0: el.x - cw / 2, x1: el.x + cw / 2, y0: el.y - ch / 2, y1: el.y + ch / 2 }
+}
+const seTocam = (a, b) => {
+  const p = caixaAproximada(a)
+  const q = caixaAproximada(b)
+  return p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1
+}
+
+/**
+ * Muda a camada dos escolhidos (`ids`): 'frente' (por cima de tudo), 'tras'
+ * (embaixo de tudo), 'subir' e 'descer' (passa o proximo que esta encostado
+ * nele — o que se ve mudar; sem nenhum encostado, passa o vizinho na
+ * ordem). Depois, todos os elementos com camada ganham o `z` da posicao
+ * nova (0, 1, 2...). A lista volta na mesma ordem; sem mudanca, a mesma
+ * lista (o mesmo objeto).
+ */
+export function mudarCamada(elementos, ids, acao) {
+  const sel = new Set(ids)
+  const ordem = emOrdemDeCamada(elementos.filter(temCamada))
+  if (!ordem.some((e) => sel.has(e.id))) return elementos
+  let nova
+  if (acao === 'frente') nova = [...ordem.filter((e) => !sel.has(e.id)), ...ordem.filter((e) => sel.has(e.id))]
+  else if (acao === 'tras') nova = [...ordem.filter((e) => sel.has(e.id)), ...ordem.filter((e) => !sel.has(e.id))]
+  else {
+    const passo = acao === 'subir' ? 1 : -1
+    nova = [...ordem]
+    /* do mais adiantado para o de tras: mexer um nao muda o lugar dos que faltam */
+    const lugares = nova.map((e, i) => (sel.has(e.id) ? i : -1)).filter((i) => i >= 0)
+    if (passo === 1) lugares.reverse()
+    for (const i of lugares) {
+      const el = nova[i]
+      let alvo = -1
+      for (let j = i + passo; j >= 0 && j < nova.length; j += passo) {
+        if (!sel.has(nova[j].id) && seTocam(el, nova[j])) {
+          alvo = j
+          break
+        }
+      }
+      if (alvo < 0) {
+        let j = i + passo
+        while (j >= 0 && j < nova.length && sel.has(nova[j].id)) j += passo
+        if (j < 0 || j >= nova.length) continue
+        alvo = j
+      }
+      nova.splice(i, 1)
+      nova.splice(alvo, 0, el)
+    }
+  }
+  const z = new Map(nova.map((e, k) => [e.id, k]))
+  if (elementos.every((e) => !z.has(e.id) || e.z === z.get(e.id))) return elementos
+  return elementos.map((e) => (z.has(e.id) ? { ...e, z: z.get(e.id) } : e))
+}
+
+/**
+ * Os elementos novos (incluidos, colados, duplicados) na sala que ja tem
+ * camadas escolhidas: ficam por cima de tudo (a sala nova, `fundo`, embaixo
+ * de tudo), na ordem que tinham entre si. Na sala sem camadas escolhidas,
+ * saem sem `z` e valem as camadas do tipo.
+ */
+export function comCamadaNova(existentes, novos, { fundo = false } = {}) {
+  const comZ = existentes.filter((e) => temCamada(e) && temZ(e))
+  if (!comZ.length) {
+    return novos.map((e) => {
+      if (!temZ(e)) return e
+      const { z: _z, ...resto } = e
+      return resto
+    })
+  }
+  const camadas = comZ.map((e) => e.z)
+  const ordem = emOrdemDeCamada(novos.filter(temCamada))
+  const base = fundo ? Math.min(...camadas) - ordem.length : Math.max(...camadas) + 1
+  const z = new Map(ordem.map((e, k) => [e.id, base + k]))
+  return novos.map((e) => (z.has(e.id) ? { ...e, z: z.get(e.id) } : e))
+}
 
 /** O elemento e um posto (cadeira com posto, posto avulso ou o bloco que guarda itens)? */
 export const ehPosto = (el) =>
@@ -231,6 +346,8 @@ export function limparElementos(lista) {
       rot: angulo(cru.rot),
       espelho: Boolean(cru.espelho),
     }
+    /* a camada escolhida a mao (sem ela, a do tipo) */
+    if (temZ(cru) && temCamada(cru)) el.z = Math.max(-100000, Math.min(100000, Math.round(cru.z * 1000) / 1000))
     if (temTamanho(cru.tipo)) {
       el.w = numero(cru.w, NOVO_ELEMENTO[cru.tipo].w, 2, SALA_MAXIMA)
       el.h = numero(cru.h, NOVO_ELEMENTO[cru.tipo].h, 2, SALA_MAXIMA)

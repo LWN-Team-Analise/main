@@ -39,12 +39,15 @@ import {
   SALA_MAXIMA,
   SALA_MINIMA,
   cadeirasEmVolta,
+  camadaDe,
+  comCamadaNova,
   comPessoa,
   corHex,
   ehPosto,
   girar,
   limparElementos,
   metros,
+  mudarCamada,
   novoId,
   postoEmUso,
   tamanhoDaForma,
@@ -121,24 +124,6 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   const [selecao, setSelecao] = useState([])
   const selecionado = selecao.length === 1 ? selecao[0] : null
   const setSelecionado = useCallback((id) => setSelecao(id ? [id] : []), [])
-  /* a area (m²) escrita nos comodos: escondida; o botao m² mostra (e a
-     escolha fica guardada neste navegador) */
-  const [mostrarArea, setMostrarArea] = useState(() => {
-    try {
-      return window.localStorage.getItem('planta.mostrarArea') === '1'
-    } catch {
-      return false
-    }
-  })
-  const alternarArea = () =>
-    setMostrarArea((v) => {
-      try {
-        window.localStorage.setItem('planta.mostrarArea', v ? '0' : '1')
-      } catch {
-        /* sem localStorage (aba anonima): vale so ate recarregar */
-      }
-      return !v
-    })
   const [zoom, setZoom] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 700 ? 2 : 1))
   const [postoId, setPostoId] = useState(null)
   const [previa, setPrevia] = useState(null)
@@ -212,23 +197,40 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     ],
     [equipe],
   )
-  /* a pessoa na cadeira: o setor (e a cor) acompanha quem senta. A cadeira
-     sem setor, ou com o setor de quem estava nela, passa ao setor da pessoa
-     nova — trocou a pessoa, o setor da anterior nao fica; sem ninguem (ou
-     com alguem sem setor), a cadeira fica sem setor. Um setor escolhido a
-     mao, diferente do de quem estava ali, continua */
+  /* a pessoa na cadeira: o setor (e a cor) e SEMPRE o de quem senta —
+     escolheu outra pessoa, a cadeira passa ao setor dela, qualquer que
+     fosse o de antes (o da pessoa anterior, o da mesa ou um escolhido a
+     mao); a pessoa sem setor deixa a cadeira sem setor. Sem ninguem, sai o
+     setor de quem estava; o de uma cadeira vazia (o da mesa) continua.
+     Depois de escolher a pessoa, o campo Setor ainda muda a cor a mao */
   const pessoaNaCadeira = useCallback(
     (el, usuarioId) => {
       const novo = comPessoa(el, usuarioId || null)
       if (el.tipo !== 'cadeira') return novo
-      const doAnterior = el.usuarioId ? chaveDoCargo(pessoaPorId(el.usuarioId)) : null
-      if (el.setor && el.setor !== doAnterior) return novo
-      const chave = usuarioId ? chaveDoCargo(pessoaPorId(usuarioId)) : null
-      const cor = corDoSetor(chave)
-      if (cor) return { ...novo, setor: chave, cor }
-      return el.setor ? { ...novo, setor: '', cor: '' } : novo
+      if (usuarioId) {
+        const chave = chaveDoCargo(pessoaPorId(usuarioId))
+        const cor = corDoSetor(chave)
+        return cor ? { ...novo, setor: chave, cor } : { ...novo, setor: '', cor: '' }
+      }
+      return el.usuarioId ? { ...novo, setor: '', cor: '' } : novo
     },
     [pessoaPorId, corDoSetor],
+  )
+
+  /* quem ja senta em algum assento, de qualquer sala (a sala em edicao
+     conta como esta no rascunho): na lista de "Quem senta" so aparece
+     quem esta livre — e a pessoa do proprio assento */
+  const sentadas = useMemo(() => {
+    const ids = new Set()
+    for (const s of salas ?? []) {
+      const elementos = rascunho && s.id === rascunho.id ? rascunho.elementos : s.elementos
+      for (const e of elementos) if ((e.tipo === 'cadeira' || e.tipo === 'posto') && e.usuarioId) ids.add(String(e.usuarioId))
+    }
+    return ids
+  }, [salas, rascunho])
+  const pessoasPara = useCallback(
+    (el) => opcoesDePessoa.filter((o) => !o.valor || !sentadas.has(o.valor) || o.valor === String(el?.usuarioId ?? '')),
+    [opcoesDePessoa, sentadas],
   )
 
   /* os itens de cada posto da sala mostrada */
@@ -343,7 +345,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     }
     /* a porta nasce na parede de baixo, abrindo para dentro */
     if (el.tipo === 'porta') el.y = Math.round(rascunho.altura - el.h / 2)
-    setRascunho((r) => ({ ...r, elementos: [...r.elementos, el] }))
+    setRascunho((r) => ({ ...r, elementos: [...r.elementos, ...comCamadaNova(r.elementos, [el], { fundo: ferramenta === 'sala' })] }))
     setSelecionado(el.id)
   }
   /* as cadeiras em volta da mesa, do tamanho das que ja estao na sala */
@@ -355,7 +357,9 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       .map((e) => e.w)
       .sort((a, b) => a - b)
     const tamanho = tamanhos.length ? tamanhos[Math.floor(tamanhos.length / 2)] : 50
-    const novas = cadeirasEmVolta(mesa, tamanho).map((c) => ({ ...c, cor: corDoSetor(c.setor) ?? '' }))
+    /* com camadas escolhidas, as cadeiras ficam logo embaixo da mesa (entram um pouco nela) */
+    const comZ = rascunho.elementos.some((e) => typeof e.z === 'number')
+    const novas = cadeirasEmVolta(mesa, tamanho).map((c) => ({ ...c, cor: corDoSetor(c.setor) ?? '', ...(comZ ? { z: camadaDe(mesa) - 0.5 } : {}) }))
     marcar()
     setRascunho((r) => ({ ...r, elementos: [...r.elementos, ...novas] }))
     setRecado(`${novas.length} cadeira${novas.length === 1 ? '' : 's'} em volta da mesa. Desfazer (Ctrl+Z) tira.`)
@@ -389,10 +393,21 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       passo = { x: Math.max(20, Math.max(...xs) - Math.min(...xs) + 20), y: 0 }
     }
     /* a copia do posto nasce sem pessoa e sem itens */
-    const copias = lista.map((el) => comPessoa({ ...structuredClone(el), id: novoId(), x: um(el.x + passo.x), y: um(el.y + passo.y) }, null))
+    const copias = comCamadaNova(
+      rascunho.elementos,
+      lista.map((el) => comPessoa({ ...structuredClone(el), id: novoId(), x: um(el.x + passo.x), y: um(el.y + passo.y) }, null)),
+    )
     setRascunho((r) => ({ ...r, elementos: [...r.elementos, ...copias] }))
     setSelecao(copias.map((c) => c.id))
   }
+  /* as camadas dos escolhidos: 'frente', 'tras', 'subir', 'descer' */
+  const mudarCamadas = (ids, acao) => {
+    if (!rascunho || mudarCamada(rascunho.elementos, ids, acao) === rascunho.elementos) return
+    marcar()
+    setRascunho((r) => r && { ...r, elementos: mudarCamada(r.elementos, ids, acao) })
+  }
+  const camadasAgora = useRef(null)
+  camadasAgora.current = mudarCamadas
   const girarElemento = (id, graus) => {
     const el = rascunho.elementos.find((e) => e.id === id)
     if (el) mudarComPasso(id, { rot: ((((el.rot ?? 0) + graus) % 360) + 360) % 360 })
@@ -429,15 +444,18 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     /* o meio do que foi colado fica dentro da sala */
     dx = Math.min(rascunho.largura, Math.max(0, meio.x + dx)) - meio.x
     dy = Math.min(rascunho.altura, Math.max(0, meio.y + dy)) - meio.y
-    const novos = c.elementos.map((el) => {
-      const volta = c.recorte && c.salaId === rascunho.id && !existentes.has(el.id)
-      const base = { ...structuredClone(el), x: um(el.x + dx), y: um(el.y + dy) }
-      if (volta) {
-        existentes.add(el.id)
-        return base
-      }
-      return comPessoa({ ...base, id: novoId() }, null)
-    })
+    const novos = comCamadaNova(
+      rascunho.elementos,
+      c.elementos.map((el) => {
+        const volta = c.recorte && c.salaId === rascunho.id && !existentes.has(el.id)
+        const base = { ...structuredClone(el), x: um(el.x + dx), y: um(el.y + dy) }
+        if (volta) {
+          existentes.add(el.id)
+          return base
+        }
+        return comPessoa({ ...base, id: novoId() }, null)
+      }),
+    )
     setRascunho((r) => ({ ...r, elementos: [...r.elementos, ...novos] }))
     setSelecao(novos.map((e) => e.id))
     setRecado('')
@@ -453,6 +471,8 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
        Ctrl+C copia; Ctrl+X recorta; Ctrl+V cola (onde o mouse esta)
        Ctrl+D duplica; Ctrl+A escolhe tudo; Delete apaga; Esc solta
        as setas empurram 1 cm (Shift: 10)
+       camadas: Ctrl+seta para cima / Ctrl+] sobe uma; Ctrl+seta para
+       baixo / Ctrl+[ desce uma; com Shift, vai para a frente / para tras
      Valem para todos os escolhidos. */
   useEffect(() => {
     if (!rascunho) return undefined
@@ -505,6 +525,14 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         excluirElementos(selecao)
+        return
+      }
+      /* as camadas (as teclas [ e ] pela letra, que muda de lugar no teclado ABNT) */
+      const sobe = e.key === 'ArrowUp' || e.key === ']' || e.key === '}'
+      const desce = e.key === 'ArrowDown' || e.key === '[' || e.key === '{'
+      if (ctrl && (sobe || desce)) {
+        e.preventDefault()
+        if (!e.repeat || !e.shiftKey) camadasAgora.current?.(selecao, sobe ? (e.shiftKey ? 'frente' : 'subir') : e.shiftKey ? 'tras' : 'descer')
         return
       }
       const passos = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
@@ -728,17 +756,6 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
             </button>
           </div>
         )}
-        {mostrada && (
-          <button
-            type="button"
-            className={`planta__redondo planta__m2 ${mostrarArea ? 'is-atual' : ''}`.trim()}
-            onClick={alternarArea}
-            aria-pressed={mostrarArea}
-            title={mostrarArea ? 'Esconder a área (m²) dos cômodos' : 'Mostrar a área (m²) dos cômodos'}
-          >
-            m²
-          </button>
-        )}
 
         {podeEditar && !editando && (
           <div className="planta__acoes">
@@ -831,7 +848,6 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
             aoSelecionar={setSelecao}
             aoMudar={mudarElemento}
             aoMudarVarios={mudarVarios}
-            mostrarArea={mostrarArea}
             aoPonteiro={(p) => {
               ponteiro.current = p
             }}
@@ -876,11 +892,12 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
               aoExcluir={() => excluirElementos(selecao)}
               aoExcluirSala={() => setExcluindo(true)}
               aoPorCadeiras={() => porCadeiras(el.id)}
+              aoCamada={(acao) => mudarCamadas(selecao, acao)}
               aoEscolherPessoa={(usuarioId) => {
                 marcar()
                 setRascunho((r) => ({ ...r, elementos: r.elementos.map((e) => (e.id === el.id ? pessoaNaCadeira(e, usuarioId) : e)) }))
               }}
-              opcoesDePessoa={opcoesDePessoa}
+              opcoesDePessoa={pessoasPara(el)}
               opcoesDeSetor={opcoesDeSetor}
               corDoSetor={corDoSetor}
             />
@@ -895,6 +912,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
           itens={itensDoPosto(posto.id)}
           todos={todos}
           equipe={equipe}
+          opcoesDePessoa={pessoasPara(posto)}
           rotulo={nomeDoPosto(posto)}
           podeEditar={podeEditar}
           podeEditarItem={podeEditarItem}
