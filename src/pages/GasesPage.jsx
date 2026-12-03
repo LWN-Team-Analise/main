@@ -1,7 +1,8 @@
-import { ArrowDown, ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Expand } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Reveal from '../components/ui/Reveal';
+import ScrollCue from '../components/ui/ScrollCue';
 import ScrollVideo from '../components/ui/ScrollVideo';
 import SectionHeading from '../components/ui/SectionHeading';
 import { company } from '../data/site';
@@ -58,11 +59,8 @@ function Hero() {
           </div>
         </div>
 
-        <div className="gases-hero__rail" aria-hidden="true">
-          <span className="gases-hero__cue">
-            <ArrowDown size={14} />
-            {t.gases.reveal}
-          </span>
+        <div className="gases-hero__rail">
+          <ScrollCue label={t.gases.reveal} className="gases-hero__cue" />
         </div>
       </div>
     </header>
@@ -136,6 +134,57 @@ function Analyses() {
             </Reveal>
           ))}
         </ol>
+      </div>
+    </section>
+  );
+}
+
+/** The Fluxo Móvel leaflet (LWN Team Análise): the copy on one side, the leaflet itself on the other. */
+function MobileFlow() {
+  const page = usePage();
+  const t = useStrings();
+  const { mobileFlow } = page;
+  const { image } = mobileFlow;
+  return (
+    <section className="gases-flow" data-theme="light" aria-labelledby="gases-flow-title">
+      <div className="container gases-flow__grid">
+        <div className="gases-flow__copy">
+          <SectionHeading id="gases-flow-title" index="03" eyebrow={t.gases.equipment} title={mobileFlow.title} />
+          <Reveal as="p" className="gases-flow__text">
+            {mobileFlow.text}
+          </Reveal>
+          <ul className="gases-flow__features">
+            {mobileFlow.features.map((feature, i) => (
+              <Reveal as="li" key={feature.title} delay={0.05 * i}>
+                <span className="gases-flow__feature-index">03.{i + 1}</span>
+                <div>
+                  <h3>{feature.title}</h3>
+                  <p>{feature.text}</p>
+                </div>
+              </Reveal>
+            ))}
+          </ul>
+        </div>
+
+        <Reveal as="figure" className="gases-flow__figure" delay={0.08}>
+          <a className="gases-flow__leaflet" href={image.src} target="_blank" rel="noopener" title={t.gases.openLeaflet}>
+            <img
+              src={image.small}
+              srcSet={`${image.small} 600w, ${image.src} ${image.width}w`}
+              sizes="(max-width: 899px) min(92vw, 440px), 440px"
+              width={image.width}
+              height={image.height}
+              alt={mobileFlow.alt}
+              loading="lazy"
+              decoding="async"
+            />
+            <span className="sr-only">{t.site.newTab}</span>
+            <span className="gases-flow__zoom" aria-hidden="true">
+              <Expand size={16} />
+            </span>
+          </a>
+          <figcaption>{t.gases.leaflet}</figcaption>
+        </Reveal>
       </div>
     </section>
   );
@@ -219,7 +268,7 @@ function Sectors() {
           {/* Stays in the corner once the intro has made way for the sectors. */}
           <div className="gases-story__kicker" aria-hidden="true">
             <p className="eyebrow">
-              <span className="eyebrow__index">03</span>
+              <span className="eyebrow__index">04</span>
               {t.gases.sectorsServed}
             </p>
             <p className="gases-story__kicker-title">{page.sectors.title}</p>
@@ -228,13 +277,14 @@ function Sectors() {
           <div className="gases-story__slides">
             <div ref={slide(0)} className="story-slide story-slide--intro">
               <p className="eyebrow story-slide__eyebrow">
-                <span className="eyebrow__index">03</span>
+                <span className="eyebrow__index">04</span>
                 {t.gases.sectors}
               </p>
               <h2 className="story-slide__title" id="gases-sectors-title">
                 {page.sectors.title}
               </h2>
               <p className="story-slide__text">{page.sectors.lead}</p>
+              <ScrollCue label={t.gases.reveal} className="story-slide__cue" />
             </div>
 
             {SECTORS.map((s, i) => (
@@ -278,7 +328,7 @@ function Differentials() {
   return (
     <section className="gases-diff" data-theme="light" aria-labelledby="gases-diff-title">
       <div className="container gases-why__grid">
-        <SectionHeading id="gases-diff-title" index="04" eyebrow={t.gases.whyLwn} title={differentials.title} />
+        <SectionHeading id="gases-diff-title" index="05" eyebrow={t.gases.whyLwn} title={differentials.title} />
         <div className="gases-why__body">
           {differentials.paragraphs.map((p, i) => (
             <Reveal as="p" key={i}>
@@ -358,6 +408,7 @@ export default function GasesPage() {
       <Hero />
       <Why />
       <Analyses />
+      <MobileFlow />
       <Sectors />
       <Differentials />
     </div>

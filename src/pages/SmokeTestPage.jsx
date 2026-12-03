@@ -1,7 +1,8 @@
-import { ArrowDown, ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Reveal from '../components/ui/Reveal';
+import ScrollCue from '../components/ui/ScrollCue';
 import ScrollVideo from '../components/ui/ScrollVideo';
 import SectionHeading from '../components/ui/SectionHeading';
 import { company } from '../data/site';
@@ -59,11 +60,8 @@ function Hero() {
           </div>
         </div>
 
-        <div className="gases-hero__rail" aria-hidden="true">
-          <span className="gases-hero__cue">
-            <ArrowDown size={14} />
-            {t.smoke.reveal}
-          </span>
+        <div className="gases-hero__rail">
+          <ScrollCue label={t.smoke.reveal} className="gases-hero__cue" />
         </div>
       </div>
     </header>
@@ -235,6 +233,7 @@ function Sectors() {
                 {page.sectors.title}
               </h2>
               <p className="story-slide__text">{page.sectors.lead}</p>
+              <ScrollCue label={t.smoke.reveal} className="story-slide__cue" />
             </div>
 
             {SECTORS.map((s, i) => (

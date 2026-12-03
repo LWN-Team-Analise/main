@@ -50,6 +50,18 @@ export const gasesPage = {
       text: 'Assessoria com técnicos especializados para solucionar uma ampla variedade de problemas em redes de gases nobres e ar comprimido, com protocolos personalizados de acordo com as necessidades de cada cliente.',
     },
   ],
+  // O folheto do Fluxo Móvel (LWN Team Análise): equipamento de amostragem levado até o ponto de uso.
+  mobileFlow: {
+    title: 'Fluxo Móvel: a amostragem vai até onde a linha está.',
+    text: 'Desenvolvido pela LWN Team Análise, o Fluxo Móvel leva a amostragem até os pontos de uso, mesmo em áreas de difícil acesso, com o fluxo certificado e validado para a finalidade de cada ensaio.',
+    features: [
+      { title: 'Transporte prático', text: 'Estrutura sobre rodas para amostragem em áreas de difícil acesso.' },
+      { title: 'Amostragem representativa', text: 'Somente o que está presente na linha é amostrado.' },
+      { title: 'Fluxo certificado', text: 'Certificado e validado para a finalidade de uso, sem contaminação cruzada.' },
+    ],
+    image: { src: '/assets/gases/fluxo-movel-1040.webp', small: '/assets/gases/fluxo-movel-600.webp', width: 1043, height: 1474 },
+    alt: 'Folheto do Fluxo Móvel da LWN Team Análise: o equipamento de amostragem sobre rodas, com transporte prático para amostragem em áreas de difícil acesso, garantia de amostragem representativa (somente o que está presente na linha é amostrado) e fluxo certificado e validado para a finalidade de uso. Abaixo, o que só a LWN oferece: agenda personalizada, renovação constante, segurança sem contaminação cruzada, materiais de alta tecnologia e acesso direto ao especialista, com telefone (11) 4116-9210, site gases.lwnengenharia.com.br e endereço R. Voluntários da Pátria, 654, São Paulo.',
+  },
   sectors: {
     title: 'Atendemos os Principais Setores da Indústria',
     lead:
