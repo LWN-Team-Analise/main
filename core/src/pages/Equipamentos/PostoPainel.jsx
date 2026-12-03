@@ -34,7 +34,6 @@ export default function PostoPainel({
   rotulo,
   podeEditar,
   podeEditarItem,
-  ondeEsta,
   aoFechar,
   aoMudarPessoa,
   aoPor,
@@ -77,19 +76,21 @@ export default function PostoPainel({
     [equipe],
   )
 
+  /* o que se pode colocar aqui: so o item que nao esta em posto nenhum (em
+     uso ou nao). O que ja esta numa mesa ou posto nao aparece — para mudar
+     de lugar, retira-se de la primeiro (a API confere o mesmo) */
   const candidatos = useMemo(() => {
     if (tela.nome !== 'escolher') return []
-    const aqui = new Set(itens.map((i) => i.id))
     const alvo = semAcento(busca.trim())
     return todos
-      .filter((i) => i.situacao !== 'baixado' && !aqui.has(i.id))
+      .filter((i) => i.situacao !== 'baixado' && !i.plantaPosto)
       .filter(
         (i) =>
           !alvo ||
           semAcento([i.marca, i.modelo, i.patrimonio, i.numeroSerie, rotuloDoTipo(i.tipo), i.responsavelNome, i.quemUsa, i.quemUsaSetor].filter(Boolean).join(' ')).includes(alvo),
       )
-      .sort((a, b) => Number(Boolean(a.plantaPosto)) - Number(Boolean(b.plantaPosto)) || tituloDoEquipamento(a).localeCompare(tituloDoEquipamento(b), 'pt-BR'))
-  }, [tela.nome, itens, todos, busca])
+      .sort((a, b) => tituloDoEquipamento(a).localeCompare(tituloDoEquipamento(b), 'pt-BR'))
+  }, [tela.nome, todos, busca])
 
   if (!posto) return null
 
@@ -309,35 +310,30 @@ export default function PostoPainel({
                 </button>
               )}
               {candidatos.length === 0 ? (
-                <p className="posto__vazio">{busca ? 'Nada com essa busca.' : 'Não há outro item no inventário.'}</p>
+                <p className="posto__vazio">
+                  {busca ? 'Nada com essa busca.' : 'Todos os itens do inventário já estão em algum posto.'}
+                </p>
               ) : (
                 <ul className="posto__lista posto__cartao">
-                  {candidatos.map((i) => {
-                    const onde = ondeEsta(i)
-                    return (
-                      <li key={i.id}>
-                        <button
-                          type="button"
-                          className="posto__linha"
-                          disabled={ocupado}
-                          onClick={() => fazer(() => aoPor(i.id, tela.trocaCom), () => setTela({ nome: 'lista' }))}
-                        >
-                          <span className="posto__icone" data-tipo={i.tipo}>
-                            <Aparelho tipo={i.tipo} tamanho={34} />
-                          </span>
-                          <span className="posto__textos">
-                            <strong>{tituloDoEquipamento(i)}</strong>
-                            <small>
-                              {subtitulo(i)}
-                              {' · '}
-                              <em className={onde ? 'posto__ocupado' : 'posto__livre'}>{onde ? `em ${onde}` : 'sem posto'}</em>
-                            </small>
-                          </span>
-                          <Plus size={16} className="posto__seta" aria-hidden="true" />
-                        </button>
-                      </li>
-                    )
-                  })}
+                  {candidatos.map((i) => (
+                    <li key={i.id}>
+                      <button
+                        type="button"
+                        className="posto__linha"
+                        disabled={ocupado}
+                        onClick={() => fazer(() => aoPor(i.id, tela.trocaCom), () => setTela({ nome: 'lista' }))}
+                      >
+                        <span className="posto__icone" data-tipo={i.tipo}>
+                          <Aparelho tipo={i.tipo} tamanho={34} />
+                        </span>
+                        <span className="posto__textos">
+                          <strong>{tituloDoEquipamento(i)}</strong>
+                          <small>{subtitulo(i)}</small>
+                        </span>
+                        <Plus size={16} className="posto__seta" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
                 </ul>
               )}
             </>

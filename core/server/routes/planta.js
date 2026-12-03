@@ -19,9 +19,11 @@ import { nomeDoEquipamento } from '../../src/domain/equipamentos.js'
                               (outra pessoa salvou), 409 com campo 'versao'
      DELETE /salas/:id        a sala sai; os itens dela ficam sem posto
      PUT    /itens/:id        { salaId, postoId, trocaCom? } poe o item no
-                              posto (sai de onde estava); salaId null
-                              tira do posto. trocaCom: o item que sai
-                              desse posto no mesmo gesto (o "Trocar")
+                              posto — so o item sem posto: o que ja esta
+                              em outra mesa ou posto da 409 (retira-se de
+                              la primeiro); salaId null tira do posto.
+                              trocaCom: o item que sai desse posto no
+                              mesmo gesto (o "Trocar")
 
    Ver e `ver_planta` (ou `editar_planta`); o resto e `editar_planta`.
    ============================================================ */
@@ -244,15 +246,26 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       }
       mudados.push(rows[0])
     }
+    /* um item fica num lugar so: por num posto so vale para o item sem
+       posto (ou ja neste mesmo). O que esta em outra mesa ou posto e
+       retirado de la primeiro. Retirar (salaId null) vale sempre */
     const { rows } = await cliente.query(
       `UPDATE equipamento_ti SET planta_sala_id = $2, planta_posto = $3, atualizado_em = now(), atualizado_por = $4
         WHERE id = $1
+          AND ($2::bigint IS NULL OR planta_sala_id IS NULL OR (planta_sala_id = $2::bigint AND planta_posto = $3))
         RETURNING id, planta_sala_id, planta_posto, tipo, marca, modelo`,
       [req.params.id, salaId, postoId, req.dono.sub],
     )
     if (!rows[0]) {
       await cliente.query('ROLLBACK')
-      return res.status(404).json({ erro: 'Equipamento não encontrado.' })
+      const { rows: existe } = await cliente.query(
+        `SELECT s.nome AS sala FROM equipamento_ti e LEFT JOIN planta_sala s ON s.id = e.planta_sala_id WHERE e.id = $1`,
+        [req.params.id],
+      )
+      if (!existe[0]) return res.status(404).json({ erro: 'Equipamento não encontrado.' })
+      return res.status(409).json({
+        erro: `Este item já está em outro posto${existe[0].sala ? ` (${existe[0].sala})` : ''}. Retire ele de lá antes de colocar aqui.`,
+      })
     }
     mudados.push(rows[0])
     await cliente.query('COMMIT')

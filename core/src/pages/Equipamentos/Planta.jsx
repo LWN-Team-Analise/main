@@ -199,18 +199,6 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   }, [todos, mostrada])
   const itensDoPosto = useCallback((id) => porPosto.get(id) ?? [], [porPosto])
 
-  /* "Luis · Principal": onde o item esta (null = sem posto) */
-  const ondeEsta = useCallback(
-    (item) => {
-      if (!item.plantaSalaId) return null
-      const sala = salas?.find((s) => s.id === item.plantaSalaId)
-      if (!sala) return null
-      const el = sala.elementos.find((e) => e.id === item.plantaPosto)
-      return el ? `${nomeDoPosto(el)} · ${sala.nome}` : sala.nome
-    },
-    [salas, nomeDoPosto],
-  )
-
   /* a previa fica parada na tela (num portal): rolou a pagina ou a planta,
      ela sai — o pino ja nao esta mais embaixo dela */
   useEffect(() => {
@@ -717,7 +705,6 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
           rotulo={nomeDoPosto(posto)}
           podeEditar={podeEditar}
           podeEditarItem={podeEditarItem}
-          ondeEsta={ondeEsta}
           aoFechar={() => setPostoId(null)}
           aoMudarPessoa={mudarPessoa}
           aoPor={porItem}

@@ -1635,18 +1635,6 @@ button.planta__chip:hover:not(:disabled) {
   white-space: nowrap;
 }
 
-.posto__textos em {
-  font-style: normal;
-}
-
-.posto__livre {
-  color: var(--success, #16a34a);
-}
-
-.posto__ocupado {
-  color: var(--pri-media);
-}
-
 .posto__seta {
   flex: none;
   color: var(--text-faint);
