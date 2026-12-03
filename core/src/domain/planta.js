@@ -129,6 +129,28 @@ export function postosComPessoa(salas) {
   return ocupados
 }
 
+/**
+ * Quem senta em cada posto com gente, como Map `${salaId}|${postoId}` ->
+ * { usuarioId, apelido, setor }: a pessoa escolhida (ou o nome do PDF) e
+ * o setor da cadeira. E o que o card do inventario mostra no item que
+ * esta no posto de alguem.
+ */
+export function quemSentaNosPostos(salas) {
+  const mapa = new Map()
+  for (const sala of salas ?? []) {
+    for (const el of limparElementos(sala?.elementos)) {
+      if (!postoTemPessoa(el)) continue
+      const cadeira = el.tipo === 'cadeira'
+      mapa.set(`${sala.id}|${el.id}`, {
+        usuarioId: el.usuarioId ?? null,
+        apelido: cadeira ? el.apelido ?? '' : '',
+        setor: cadeira ? el.setor ?? '' : '',
+      })
+    }
+  }
+  return mapa
+}
+
 export const SALA_MINIMA = 100
 export const SALA_MAXIMA = 10000
 export const ELEMENTOS_MAXIMOS = 600

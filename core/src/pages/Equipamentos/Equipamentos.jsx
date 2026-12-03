@@ -1,25 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { MapPin, Pencil, Trash2 } from 'lucide-react'
 import AppShell from '@/components/AppShell/AppShell'
 import Avatar from '@/components/Avatar/Avatar'
 import Button from '@/components/Button/Button'
 import Confirma from '@/components/Confirma/Confirma'
+import Dica from '@/components/Dica/Dica'
 import { CampoSelecao } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
 import {
   SITUACOES_EQUIPAMENTO,
   TIPOS_DE_SEMPRE,
   TIPOS_EQUIPAMENTO,
-  detalheDoEquipamento,
   marcaDoEquipamento,
-  quemUsaOEquipamento,
   rotuloDaSituacao,
   rotuloDoTipo,
-  setorDeQuemUsa,
-  tituloDoEquipamento,
 } from '@/domain/equipamentos'
+import { chaveDoCargo } from '@/domain/obras'
+import { quemSentaNosPostos } from '@/domain/planta'
 import { apagarEquipamento, carregarEquipamentos } from '@/services/equipamentosService'
-import { dataBR, hojeISO } from '@/utils/formato'
+import { carregarSalas } from '@/services/plantaService'
 import ModalEquipamento from './ModalEquipamento'
 import Planta from './Planta'
 import './Equipamentos.css'
@@ -43,7 +43,7 @@ const semAcento = (t) =>
  * (Planta.jsx). A lista de equipamentos e uma so, carregada aqui.
  */
 export default function Equipamentos() {
-  const { pode, equipe, cargoPorChave } = useDados()
+  const { pode, equipe, cargos, cargoPorChave, corDoCargo } = useDados()
   const edita = pode('editar_equipamentos')
   const vePlanta = pode('ver_planta') || pode('editar_planta')
   const [parametros, setParametros] = useSearchParams()
@@ -71,6 +71,56 @@ export default function Equipamentos() {
     ler()
   }, [ler])
 
+  /* as salas da planta: quem senta no posto onde o item esta (a foto do
+     card) e o nome da sala (no local). Recarrega ao voltar da Planta */
+  const [salas, setSalas] = useState([])
+  useEffect(() => {
+    if (!vePlanta || naPlanta) return undefined
+    let vivo = true
+    carregarSalas()
+      .then((lidas) => vivo && setSalas(lidas))
+      .catch(() => vivo && setSalas([]))
+    return () => {
+      vivo = false
+    }
+  }, [vePlanta, naPlanta])
+  const sentados = useMemo(() => quemSentaNosPostos(salas), [salas])
+  const nomeDaSala = useMemo(() => new Map(salas.map((s) => [String(s.id), s.nome])), [salas])
+
+  const pessoa = useCallback((id) => equipe.find((p) => String(p.id) === String(id)) ?? null, [equipe])
+  /* o setor escrito a mao (de quem nao tem cadastro) vira o cargo de mesmo nome */
+  const chaveDoSetorEscrito = useCallback(
+    (texto) => {
+      const alvo = semAcento(String(texto ?? '').trim())
+      if (!alvo) return null
+      return (cargos ?? []).find((c) => semAcento(c.nome) === alvo || semAcento(c.chave) === alvo)?.chave ?? null
+    },
+    [cargos],
+  )
+
+  /**
+   * Quem esta com o item: a pessoa da equipe, o nome escrito de quem nao
+   * tem cadastro ou quem senta no posto da planta onde ele esta. Com o
+   * setor (a chave do cargo), que pinta o card. null = ninguem.
+   */
+  const usoDoItem = useCallback(
+    (e) => {
+      if (e.responsavelId) {
+        const p = pessoa(e.responsavelId)
+        const nome = p?.nome ?? String(e.responsavelNome ?? '').trim()
+        return nome ? { nome, foto: p?.foto ?? null, setor: chaveDoCargo(p) } : null
+      }
+      const escrito = String(e.quemUsa ?? '').trim()
+      if (escrito) return { nome: escrito, foto: null, setor: chaveDoSetorEscrito(e.quemUsaSetor) }
+      const sentado = e.plantaSalaId && e.plantaPosto ? sentados.get(`${e.plantaSalaId}|${e.plantaPosto}`) : null
+      if (!sentado) return null
+      const p = sentado.usuarioId ? pessoa(sentado.usuarioId) : null
+      const nome = p?.nome ?? sentado.apelido
+      return nome ? { nome, foto: p?.foto ?? null, setor: (p ? chaveDoCargo(p) : null) || sentado.setor || null } : null
+    },
+    [pessoa, chaveDoSetorEscrito, sentados],
+  )
+
   const contagem = useMemo(() => {
     const c = { todos: 0 }
     for (const e of lista ?? []) {
@@ -88,10 +138,24 @@ export default function Equipamentos() {
       if (situacao === 'ativos' ? e.situacao === 'baixado' : situacao !== 'todas' && e.situacao !== situacao) return false
       if (!alvo) return true
       return semAcento(
-        [e.patrimonio, e.numeroSerie, e.marca, e.modelo, e.responsavelNome, e.quemUsa, e.quemUsaSetor, e.local].filter(Boolean).join(' '),
+        [
+          rotuloDoTipo(e.tipo),
+          e.patrimonio,
+          e.numeroSerie,
+          e.marca,
+          e.modelo,
+          e.responsavelNome,
+          e.quemUsa,
+          e.quemUsaSetor,
+          usoDoItem(e)?.nome,
+          e.local,
+          e.plantaSalaId ? nomeDaSala.get(String(e.plantaSalaId)) : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
       ).includes(alvo)
     })
-  }, [lista, tipo, situacao, busca])
+  }, [lista, tipo, situacao, busca, usoDoItem, nomeDaSala])
 
   const apagar = async () => {
     const alvo = apagando
@@ -105,13 +169,8 @@ export default function Equipamentos() {
     }
   }
 
-  const pessoa = (id) => equipe.find((p) => String(p.id) === String(id)) ?? null
-  /* o setor de quem usa: o da pessoa da equipe, ou o escrito de quem nao tem cadastro */
-  const setorDaPessoa = (id) => {
-    const p = pessoa(id)
-    return p ? cargoPorChave(p.cargo)?.nome ?? p.cargoNome ?? '' : ''
-  }
-  const hoje = hojeISO()
+  /* a cor do setor de quem usa (ja ajustada ao tema); sem setor com cor, o card fica neutro */
+  const corDoUso = (uso) => (uso?.setor && cargoPorChave(uso.setor)?.cor ? corDoCargo(uso.setor) : null)
 
   return (
     <AppShell>
@@ -225,59 +284,75 @@ export default function Equipamentos() {
         ) : (
           <ul className="equip__grade">
             {visiveis.map((e) => {
-              const dono = e.responsavelId ? pessoa(e.responsavelId) : null
-              const quem = quemUsaOEquipamento(e)
-              const setor = setorDeQuemUsa(e, setorDaPessoa)
-              const config = [e.processador, e.memoria, e.armazenamento, e.sistema].filter(Boolean).join(' · ')
-              const garantiaVencida = e.garantiaAte && e.garantiaAte < hoje
+              const uso = usoDoItem(e)
+              const cor = corDoUso(uso)
+              const marca = marcaDoEquipamento(e)
+              const nome = [rotuloDoTipo(e.tipo), marca].filter(Boolean).join(' ')
+              const tag = String(e.patrimonio ?? '').trim()
+              /* o local escrito e a sala da planta, sem repetir */
+              const local = [e.local, e.plantaSalaId ? nomeDaSala.get(String(e.plantaSalaId)) : '']
+                .map((t) => String(t ?? '').trim())
+                .filter((t, i, todos) => t && todos.findIndex((o) => semAcento(o) === semAcento(t)) === i)
+                .join(' · ')
               return (
-                <li key={e.id} className="equipcard" data-situacao={e.situacao}>
-                  <div className="equipcard__topo">
-                    <span className="equipcard__tipo">{rotuloDoTipo(e.tipo)}</span>
-                    <span className="equipcard__situacao" data-situacao={e.situacao}>
-                      {rotuloDaSituacao(e.situacao)}
+                <li
+                  key={e.id}
+                  className={`equipcard ${cor ? 'equipcard--setor' : ''} ${local ? 'equipcard--local' : ''}`.replace(/\s+/g, ' ').trim()}
+                  data-situacao={e.situacao}
+                  style={cor ? { '--setor-cor': cor } : undefined}
+                >
+                  {/* o tipo com a marca na frente ("PC (desktop) Dell") e a TAG embaixo */}
+                  <div className="equipcard__info">
+                    <strong className="equipcard__nome" title={nome}>
+                      {rotuloDoTipo(e.tipo)}
+                      {marca && <span className="equipcard__marca"> {marca}</span>}
+                    </strong>
+                    <span className={`equipcard__tag ${tag ? '' : 'is-sem'}`.trim()} title={tag || undefined}>
+                      {tag || 'Sem TAG'}
                     </span>
                   </div>
-                  {/* a TAG em cima e a marca embaixo; sem TAG, a marca sobe */}
-                  <strong className="equipcard__nome">{tituloDoEquipamento(e)}</strong>
-                  <p className="equipcard__ids">
-                    {detalheDoEquipamento(e) || 'Sem marca'}
-                    {e.numeroSerie ? ` · Série ${e.numeroSerie}` : ''}
-                  </p>
-                  {config && <p className="equipcard__config">{config}</p>}
-                  <p className="equipcard__dono">
-                    {/* alguem da equipe (com a foto) ou quem nao tem cadastro (nome e setor escritos) */}
-                    {quem ? (
-                      <>
-                        <Avatar nome={quem} foto={dono?.foto} tamanho={22} />
-                        <span>{setor ? `${quem} · ${setor}` : quem}</span>
-                      </>
-                    ) : (
-                      <span className="equipcard__sem">Sem responsável</span>
-                    )}
-                    {e.local && <em>{e.local}</em>}
-                  </p>
-                  {(e.aquisicao || e.garantiaAte) && (
-                    <p className="equipcard__datas">
-                      {e.aquisicao ? `Compra ${dataBR(e.aquisicao)}` : ''}
-                      {e.aquisicao && e.garantiaAte ? ' · ' : ''}
-                      {e.garantiaAte && (
-                        <span className={garantiaVencida ? 'equipcard__vencida' : ''}>
-                          {garantiaVencida ? 'Garantia vencida em' : 'Garantia até'} {dataBR(e.garantiaAte)}
-                        </span>
+                  {/* no canto: a situacao e, embaixo, a foto de quem usa (o nome na dica);
+                      editar e apagar aparecem ao lado da situacao ao passar o mouse */}
+                  <div className="equipcard__lado">
+                    <div className="equipcard__estado">
+                      <span className="equipcard__situacao" data-situacao={e.situacao}>
+                        {rotuloDaSituacao(e.situacao)}
+                      </span>
+                      {uso && (
+                        <Dica as="span" texto={uso.nome} className="equipcard__quem" tabIndex={0} role="img" aria-label={uso.nome}>
+                          <Avatar nome={uso.nome} foto={uso.foto} tamanho={26} titulo="" />
+                        </Dica>
                       )}
-                    </p>
-                  )}
-                  {e.observacao && <p className="equipcard__obs">{e.observacao}</p>}
-                  {edita && (
-                    <div className="equipcard__acoes">
-                      <button type="button" className="acao acao--fraca" onClick={() => setEditando(e)}>
-                        Editar
-                      </button>
-                      <button type="button" className="acao acao--fraca equipcard__apagar" onClick={() => setApagando(e)}>
-                        Apagar
-                      </button>
                     </div>
+                    {edita && (
+                      <div className="equipcard__acoes">
+                        <button
+                          type="button"
+                          className="equipcard__icone"
+                          onClick={() => setEditando(e)}
+                          aria-label={`Editar ${nome}${tag ? ` (${tag})` : ''}`}
+                          title="Editar"
+                        >
+                          <Pencil size={14} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className="equipcard__icone equipcard__icone--apagar"
+                          onClick={() => setApagando(e)}
+                          aria-label={`Apagar ${nome}${tag ? ` (${tag})` : ''}`}
+                          title="Apagar"
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  {/* o local: abre embaixo do card ao passar o mouse */}
+                  {local && (
+                    <p className="equipcard__local">
+                      <MapPin size={13} aria-hidden="true" />
+                      <span>{local}</span>
+                    </p>
                   )}
                 </li>
               )
