@@ -10,8 +10,11 @@ import {
   SITUACOES_EQUIPAMENTO,
   TIPOS_DE_SEMPRE,
   TIPOS_EQUIPAMENTO,
+  detalheDoEquipamento,
+  marcaDoEquipamento,
   rotuloDaSituacao,
   rotuloDoTipo,
+  tituloDoEquipamento,
 } from '@/domain/equipamentos'
 import { apagarEquipamento, carregarEquipamentos } from '@/services/equipamentosService'
 import { dataBR, hojeISO } from '@/utils/formato'
@@ -29,9 +32,9 @@ const semAcento = (t) =>
  * NOTEBOOKS E PCS (atualizacao 59) — na Area da excelencia.
  *
  * O mapeamento dos equipamentos de informatica: o que a empresa tem (tipo,
- * marca, modelo, patrimonio, configuracao), com quem esta, onde e em que
- * situacao. Filtra por tipo e situacao e procura por patrimonio, modelo ou
- * pessoa. Cadastrar, editar e apagar e de quem tem `editar_equipamentos`.
+ * TAG — a coluna patrimonio —, marca, configuracao), com quem esta, em que
+ * filial e em que situacao. Filtra por tipo e situacao e procura por TAG,
+ * marca, local ou pessoa. Cadastrar, editar e apagar e de quem tem `editar_equipamentos`.
  *
  * A PLANTA do escritorio (atualizacao 65, `ver_planta`) e a outra vista da
  * mesma tela (?ver=planta): as salas, os postos e os itens de cada um
@@ -161,7 +164,7 @@ export default function Equipamentos() {
             <input
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              placeholder="Buscar por patrimônio, marca, local ou pessoa..."
+              placeholder="Buscar por TAG, marca, local ou pessoa..."
               aria-label="Buscar equipamento"
             />
           </label>
@@ -228,9 +231,10 @@ export default function Equipamentos() {
                       {rotuloDaSituacao(e.situacao)}
                     </span>
                   </div>
-                  <strong className="equipcard__nome">{[e.marca, e.modelo].filter(Boolean).join(' ') || 'Sem marca'}</strong>
+                  {/* a TAG em cima e a marca embaixo; sem TAG, a marca sobe */}
+                  <strong className="equipcard__nome">{tituloDoEquipamento(e)}</strong>
                   <p className="equipcard__ids">
-                    {e.patrimonio ? `Patrimônio ${e.patrimonio}` : 'Sem patrimônio'}
+                    {detalheDoEquipamento(e) || 'Sem marca'}
                     {e.numeroSerie ? ` · Série ${e.numeroSerie}` : ''}
                   </p>
                   {config && <p className="equipcard__config">{config}</p>}
@@ -290,7 +294,7 @@ export default function Equipamentos() {
         titulo="Apagar equipamento"
         mensagem={
           apagando
-            ? `${[apagando.marca, apagando.modelo].filter(Boolean).join(' ') || 'O equipamento'}${apagando.patrimonio ? ` (patrimônio ${apagando.patrimonio})` : ''} sai do mapeamento. Para guardar o histórico, prefira a situação "Baixado".`
+            ? `${marcaDoEquipamento(apagando) || 'O equipamento'}${apagando.patrimonio ? ` (TAG ${apagando.patrimonio})` : ''} sai do mapeamento. Para guardar o histórico, prefira a situação "Baixado".`
             : ''
         }
         rotuloConfirmar="Apagar"

@@ -118,7 +118,7 @@ const ATALHOS = [
     detalhe: 'Os equipamentos de informática da empresa e com quem está cada um (Área da excelência)',
     rota: '/app/equipamentos',
     permissao: 'ver_equipamentos',
-    termos: 'inventario inventário notebook notebooks pc pcs computador computadores desktop monitor equipamento patrimonio informatica ti mouse teclado headset roteador',
+    termos: 'inventario inventário notebook notebooks pc pcs computador computadores desktop monitor equipamento patrimonio tag informatica ti mouse teclado headset roteador',
   },
   /* a planta do escritorio, dentro do Inventario (atualizacao 65) */
   {

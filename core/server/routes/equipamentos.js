@@ -52,7 +52,7 @@ function falhou(erro, res, onde) {
     return res.status(503).json({ erro: 'O banco ainda não tem o inventário (atualização 59 em core/db).' })
   }
   if (erro.code === '23505') {
-    return res.status(409).json({ erro: 'Já existe um equipamento com este patrimônio.', campo: 'patrimonio' })
+    return res.status(409).json({ erro: 'Já existe um equipamento com esta TAG.', campo: 'patrimonio' })
   }
   if (erro.code === '23503') return res.status(400).json({ erro: 'O responsável escolhido não existe mais.', campo: 'responsavelId' })
   /* tipo novo (mouse, teclado...) num banco sem a atualizacao 65 */

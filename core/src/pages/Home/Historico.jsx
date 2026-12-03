@@ -34,6 +34,8 @@ const NADA = {
 const PRINCIPAIS = ['tipo', 'check', 'card', 'etapa', 'obra', 'cliente', 'setor', 'pessoa', 'cargo', 'arquivo', 'etiqueta', 'avaliacao', 'veiculo']
 const ROTULOS = {
   valor: 'Valor',
+  /* o inventario: a coluna patrimonio e a TAG na tela */
+  patrimonio: 'TAG',
   nota: 'Nota',
   data: 'Data',
   alterado: 'Alterado',

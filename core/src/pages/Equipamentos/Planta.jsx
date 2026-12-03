@@ -27,7 +27,7 @@ import Modal from '@/components/Modal/Modal'
 import Seletor from '@/components/Seletor/Seletor'
 import { CampoTexto } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
-import { nomeDoEquipamento, rotuloDoTipo } from '@/domain/equipamentos'
+import { detalheDoEquipamento, rotuloDoTipo, tituloDoEquipamento } from '@/domain/equipamentos'
 import { CORES_MESA, NOVO_ELEMENTO, ROTULO_ELEMENTO, SALA_MAXIMA, SALA_MINIMA, ehPosto, metros, novoId, temTamanho } from '@/domain/planta'
 import { carregarSalas, criarSala, excluirSala, porNoPosto, salvarSala } from '@/services/plantaService'
 import Aparelho, { emDestaque } from './Aparelho'
@@ -676,8 +676,8 @@ function Previa({ previa, nomes, itens }) {
                 <Aparelho tipo={i.tipo} tamanho={24} />
               </span>
               <span>
-                {nomeDoEquipamento(i)}
-                <small>{rotuloDoTipo(i.tipo)}</small>
+                {tituloDoEquipamento(i)}
+                <small>{[rotuloDoTipo(i.tipo), detalheDoEquipamento(i)].filter(Boolean).join(' · ')}</small>
               </span>
             </li>
           ))}

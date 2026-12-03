@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Armchair, ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react'
 import Avatar from '@/components/Avatar/Avatar'
 import Seletor from '@/components/Seletor/Seletor'
-import { nomeDoEquipamento, rotuloDaSituacao, rotuloDoTipo } from '@/domain/equipamentos'
+import { detalheDoEquipamento, marcaDoEquipamento, rotuloDaSituacao, rotuloDoTipo, tituloDoEquipamento } from '@/domain/equipamentos'
 import { dataBR } from '@/utils/formato'
 import Aparelho, { aparelhoPrincipal } from './Aparelho'
 
@@ -13,8 +13,8 @@ const semAcento = (t) =>
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
 
-/* "Notebook · Patrimônio LWN-0142" */
-const subtitulo = (item) => [rotuloDoTipo(item.tipo), item.patrimonio && `Patrimônio ${item.patrimonio}`].filter(Boolean).join(' · ')
+/* "Notebook · Dell" — embaixo da TAG, que e o titulo ("Notebook · Sem TAG" sem ela) */
+const subtitulo = (item) => [rotuloDoTipo(item.tipo), detalheDoEquipamento(item)].filter(Boolean).join(' · ')
 
 /**
  * O POSTO aberto, como o Buscar do iPhone: o cartao com a lista dos itens
@@ -88,7 +88,7 @@ export default function PostoPainel({
           !alvo ||
           semAcento([i.marca, i.modelo, i.patrimonio, i.numeroSerie, rotuloDoTipo(i.tipo), i.responsavelNome].filter(Boolean).join(' ')).includes(alvo),
       )
-      .sort((a, b) => Number(Boolean(a.plantaPosto)) - Number(Boolean(b.plantaPosto)) || nomeDoEquipamento(a).localeCompare(nomeDoEquipamento(b), 'pt-BR'))
+      .sort((a, b) => Number(Boolean(a.plantaPosto)) - Number(Boolean(b.plantaPosto)) || tituloDoEquipamento(a).localeCompare(tituloDoEquipamento(b), 'pt-BR'))
   }, [tela.nome, itens, todos, busca])
 
   if (!posto) return null
@@ -114,7 +114,7 @@ export default function PostoPainel({
 
   const titulo =
     tela.nome === 'item' && item
-      ? nomeDoEquipamento(item)
+      ? tituloDoEquipamento(item)
       : tela.nome === 'escolher'
         ? tela.trocaCom
           ? 'Trocar por'
@@ -200,7 +200,7 @@ export default function PostoPainel({
                             <Aparelho tipo={i.tipo} tamanho={34} />
                           </span>
                           <span className="posto__textos">
-                            <strong>{nomeDoEquipamento(i)}</strong>
+                            <strong>{tituloDoEquipamento(i)}</strong>
                             <small>{subtitulo(i)}</small>
                           </span>
                           <ChevronRight size={16} className="posto__seta" aria-hidden="true" />
@@ -225,7 +225,7 @@ export default function PostoPainel({
                 <span className="posto__icone posto__icone--grande" data-tipo={item.tipo}>
                   <Aparelho tipo={item.tipo} tamanho={84} />
                 </span>
-                <strong>{nomeDoEquipamento(item)}</strong>
+                <strong>{tituloDoEquipamento(item)}</strong>
                 <span className="posto__onde">
                   {rotulo} · {sala.nome}
                 </span>
@@ -237,7 +237,8 @@ export default function PostoPainel({
               <dl className="posto__cartao posto__dados">
                 {[
                   ['Tipo', rotuloDoTipo(item.tipo)],
-                  ['Patrimônio', item.patrimonio],
+                  ['TAG', item.patrimonio],
+                  ['Marca', marcaDoEquipamento(item)],
                   ['Nº de série', item.numeroSerie],
                   ['Processador', item.processador],
                   ['Memória', item.memoria],
@@ -294,7 +295,7 @@ export default function PostoPainel({
                 <input
                   value={busca}
                   onChange={(e) => setBusca(e.target.value)}
-                  placeholder="Buscar por modelo, patrimônio ou tipo"
+                  placeholder="Buscar por TAG, marca ou tipo"
                   aria-label="Buscar item do inventário"
                   autoFocus
                 />
@@ -323,7 +324,7 @@ export default function PostoPainel({
                             <Aparelho tipo={i.tipo} tamanho={34} />
                           </span>
                           <span className="posto__textos">
-                            <strong>{nomeDoEquipamento(i)}</strong>
+                            <strong>{tituloDoEquipamento(i)}</strong>
                             <small>
                               {subtitulo(i)}
                               {' · '}

@@ -114,8 +114,8 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
           onChange={mudar('situacao')}
           erro={erros.situacao}
         />
+        <CampoTexto rotulo="TAG" maxLength={40} placeholder="Ex.: LWN-NOT-0142" value={form.patrimonio} onChange={mudar('patrimonio')} erro={erros.patrimonio} />
         <CampoTexto rotulo="Marca" maxLength={60} placeholder="Ex.: Dell" value={form.marca} onChange={mudar('marca')} erro={erros.marca} />
-        <CampoTexto rotulo="Patrimônio" maxLength={40} placeholder="Ex.: LWN-0142" value={form.patrimonio} onChange={mudar('patrimonio')} erro={erros.patrimonio} />
         <CampoTexto rotulo="Processador (opcional)" maxLength={80} placeholder="Ex.: Intel Core i5-1335U" value={form.processador} onChange={mudar('processador')} erro={erros.processador} />
         <CampoTexto rotulo="Memória (opcional)" maxLength={40} placeholder="Ex.: 16 GB" value={form.memoria} onChange={mudar('memoria')} erro={erros.memoria} />
         <CampoTexto rotulo="Armazenamento (opcional)" maxLength={60} placeholder="Ex.: 512 GB SSD" value={form.armazenamento} onChange={mudar('armazenamento')} erro={erros.armazenamento} />

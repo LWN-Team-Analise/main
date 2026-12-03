@@ -26,8 +26,24 @@ export const TIPOS_EQUIPAMENTO = [
    outros so quando ha algum cadastrado */
 export const TIPOS_DE_SEMPRE = ['notebook', 'desktop', 'monitor', 'outro']
 
+/** "Dell Latitude 5440" — a marca e o modelo (o modelo saiu do cadastro, mas o antigo fica); '' sem nenhum. */
+export const marcaDoEquipamento = (e) =>
+  [e?.marca, e?.modelo]
+    .map((x) => String(x ?? '').trim())
+    .filter(Boolean)
+    .join(' ')
+
 /** "Dell Latitude 5440", ou o tipo quando nao ha marca nem modelo. */
-export const nomeDoEquipamento = (e) => [e?.marca, e?.modelo].filter(Boolean).join(' ') || rotuloDoTipo(e?.tipo)
+export const nomeDoEquipamento = (e) => marcaDoEquipamento(e) || rotuloDoTipo(e?.tipo)
+
+/* A TAG ("LWN-NOT-0142") e a coluna `patrimonio`: so o nome mudou na tela */
+const tagDe = (e) => String(e?.patrimonio ?? '').trim()
+
+/** O titulo do item nas listas: a TAG; sem ela, a marca (ou o tipo). */
+export const tituloDoEquipamento = (e) => tagDe(e) || nomeDoEquipamento(e)
+
+/** A linha de baixo do titulo: a marca quando o titulo e a TAG; "Sem TAG" quando nao ha. */
+export const detalheDoEquipamento = (e) => (tagDe(e) ? marcaDoEquipamento(e) : 'Sem TAG')
 
 export const SITUACOES_EQUIPAMENTO = [
   { id: 'em_uso', rotulo: 'Em uso' },
