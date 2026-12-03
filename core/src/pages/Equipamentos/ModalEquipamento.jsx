@@ -4,7 +4,7 @@ import Button from '@/components/Button/Button'
 import { CampoArea, CampoSelecao, CampoTexto } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
 import { filiaisDaLWN } from '@/domain/clientes'
-import { SITUACOES_EQUIPAMENTO, TIPOS_EQUIPAMENTO } from '@/domain/equipamentos'
+import { CAMPOS_CONFIGURACAO, SITUACOES_EQUIPAMENTO, TIPOS_EQUIPAMENTO, temConfiguracao } from '@/domain/equipamentos'
 import { salvarEquipamento } from '@/services/equipamentosService'
 
 const VAZIO = {
@@ -44,6 +44,8 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
   const [erros, setErros] = useState({})
   const [salvando, setSalvando] = useState(false)
   const novo = !alvo?.id
+  /* processador, memoria, armazenamento e sistema: so notebook e PC */
+  const comConfiguracao = temConfiguracao(form.tipo)
 
   useEffect(() => {
     if (!alvo) return
@@ -78,9 +80,12 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
     e.preventDefault()
     /* o equipamento antigo que so tinha o modelo segue valendo (a API confere marca ou modelo) */
     if (!form.marca.trim() && !form.modelo.trim()) return setErros({ marca: 'Informe a marca.' })
+    /* tipo sem configuracao: o que se digitou antes de trocar o tipo nao
+       vai junto, e o que o equipamento ja tinha fica como estava */
+    const configuracao = comConfiguracao ? {} : Object.fromEntries(CAMPOS_CONFIGURACAO.map((k) => [k, alvo?.[k] ?? '']))
     setSalvando(true)
     try {
-      const salvo = await salvarEquipamento(alvo.id ?? null, { ...form, responsavelId: form.responsavelId || null })
+      const salvo = await salvarEquipamento(alvo.id ?? null, { ...form, ...configuracao, responsavelId: form.responsavelId || null })
       aoSalvo(salvo, novo)
       aoFechar()
     } catch (falha) {
@@ -116,10 +121,14 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
         />
         <CampoTexto rotulo="TAG" maxLength={40} placeholder="Ex.: LWN-NOT-0142" value={form.patrimonio} onChange={mudar('patrimonio')} erro={erros.patrimonio} />
         <CampoTexto rotulo="Marca" maxLength={60} placeholder="Ex.: Dell" value={form.marca} onChange={mudar('marca')} erro={erros.marca} />
-        <CampoTexto rotulo="Processador (opcional)" maxLength={80} placeholder="Ex.: Intel Core i5-1335U" value={form.processador} onChange={mudar('processador')} erro={erros.processador} />
-        <CampoTexto rotulo="Memória (opcional)" maxLength={40} placeholder="Ex.: 16 GB" value={form.memoria} onChange={mudar('memoria')} erro={erros.memoria} />
-        <CampoTexto rotulo="Armazenamento (opcional)" maxLength={60} placeholder="Ex.: 512 GB SSD" value={form.armazenamento} onChange={mudar('armazenamento')} erro={erros.armazenamento} />
-        <CampoTexto rotulo="Sistema (opcional)" maxLength={60} placeholder="Ex.: Windows 11 Pro" value={form.sistema} onChange={mudar('sistema')} erro={erros.sistema} />
+        {comConfiguracao && (
+          <>
+            <CampoTexto rotulo="Processador (opcional)" maxLength={80} placeholder="Ex.: Intel Core i5-1335U" value={form.processador} onChange={mudar('processador')} erro={erros.processador} />
+            <CampoTexto rotulo="Memória (opcional)" maxLength={40} placeholder="Ex.: 16 GB" value={form.memoria} onChange={mudar('memoria')} erro={erros.memoria} />
+            <CampoTexto rotulo="Armazenamento (opcional)" maxLength={60} placeholder="Ex.: 512 GB SSD" value={form.armazenamento} onChange={mudar('armazenamento')} erro={erros.armazenamento} />
+            <CampoTexto rotulo="Sistema (opcional)" maxLength={60} placeholder="Ex.: Windows 11 Pro" value={form.sistema} onChange={mudar('sistema')} erro={erros.sistema} />
+          </>
+        )}
         <CampoSelecao
           rotulo="Com quem está"
           vazio="Sem responsável"
@@ -129,7 +138,7 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
           erro={erros.responsavelId}
         />
         <CampoSelecao
-          rotulo="Local (filial da LWN)"
+          rotulo="Local"
           vazio="Sem local"
           opcoes={[{ valor: '', rotulo: 'Sem local' }, ...locais]}
           value={form.local}

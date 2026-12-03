@@ -22,6 +22,13 @@ export const TIPOS_EQUIPAMENTO = [
   { id: 'outro', rotulo: 'Outro' },
 ]
 
+/* a CONFIGURACAO (processador, memoria, armazenamento, sistema) so existe
+   no computador: monitor, mouse, teclado... nao pedem nada disso, e o
+   cadastro esconde esses campos */
+export const CAMPOS_CONFIGURACAO = ['processador', 'memoria', 'armazenamento', 'sistema']
+export const TIPOS_COM_CONFIGURACAO = ['notebook', 'desktop']
+export const temConfiguracao = (tipo) => TIPOS_COM_CONFIGURACAO.includes(tipo)
+
 /* os tipos de antes da 65: o filtro da lista mostra sempre estes; os
    outros so quando ha algum cadastrado */
 export const TIPOS_DE_SEMPRE = ['notebook', 'desktop', 'monitor', 'outro']
