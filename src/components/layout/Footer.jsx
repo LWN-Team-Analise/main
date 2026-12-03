@@ -73,10 +73,10 @@ export default function Footer() {
                 <a href={`mailto:${company.email}`}>{company.email}</a>
               </li>
               <li>
-                <Link to="/gases">{t.footer.gases}</Link>
+                <Link to="/smoke-test">{t.footer.smoke}</Link>
               </li>
               <li>
-                <Link to="/smoke-test">{t.footer.smoke}</Link>
+                <Link to="/gases">{t.footer.gases}</Link>
               </li>
               <li>
                 <a href={company.googleReview} target="_blank" rel="noopener noreferrer" className="footer__review">

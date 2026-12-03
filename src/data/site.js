@@ -116,6 +116,20 @@ export const services = {
     'Ambientes controlados exigem precisão, confiabilidade e atendimento a requisitos técnicos rigorosos. A LWN Engenharia oferece soluções especializadas para assegurar o desempenho dos sistemas, a rastreabilidade dos resultados e a conformidade com as normas aplicáveis.',
   groups: [
     {
+      id: 'smoke',
+      title: 'Smoke Test — Ensaio de Visualização do Fluxo de Ar',
+      summary:
+        'Ensaios de visualização do fluxo de ar com fumaça (Smoke Test ou Smoke Study) em salas limpas, áreas de processo asséptico e equipamentos de ar limpo, com o registro em vídeo do comportamento do ar nas regiões críticas.',
+      norms: ['ISO 14644-3'],
+      items: [
+        { title: 'Visualizar a direção e o padrão do fluxo de ar' },
+        { title: 'Comprovar o Primeiro Ar (First Air) nas zonas críticas' },
+        { title: 'Avaliar o efeito da operação e das intervenções' },
+        { title: 'Gerar evidências para qualificações e auditorias' },
+      ],
+      link: { label: 'Ensaio de Visualização do Fluxo de Ar', route: '/smoke-test' },
+    },
+    {
       id: 'certificacao',
       title: 'Certificação & Qualificação',
       summary:
@@ -166,20 +180,6 @@ export const services = {
         { title: 'Reduzir riscos de contaminação em áreas limpas' },
       ],
       link: { label: 'Certificação e qualificação de gases', route: '/gases' },
-    },
-    {
-      id: 'smoke',
-      title: 'Smoke Test — Ensaio de Visualização do Fluxo de Ar',
-      summary:
-        'Ensaios de visualização do fluxo de ar com fumaça (Smoke Test ou Smoke Study) em salas limpas, áreas de processo asséptico e equipamentos de ar limpo, com o registro em vídeo do comportamento do ar nas regiões críticas.',
-      norms: ['ISO 14644-3'],
-      items: [
-        { title: 'Visualizar a direção e o padrão do fluxo de ar' },
-        { title: 'Comprovar o Primeiro Ar (First Air) nas zonas críticas' },
-        { title: 'Avaliar o efeito da operação e das intervenções' },
-        { title: 'Gerar evidências para qualificações e auditorias' },
-      ],
-      link: { label: 'Ensaio de Visualização do Fluxo de Ar', route: '/smoke-test' },
     },
   ],
 };

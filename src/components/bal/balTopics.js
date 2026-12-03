@@ -112,8 +112,8 @@ function buildTopics(lang) {
       ],
       links: [
         { label: l.servicesLink, to: home('servicos') },
-        { label: l.gasesLink, to: '/gases' },
         { label: l.smokeLink, to: '/smoke-test' },
+        { label: l.gasesLink, to: '/gases' },
       ],
     },
     {
