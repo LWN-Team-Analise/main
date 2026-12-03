@@ -97,7 +97,7 @@ function lerEquipamento(corpo) {
     if (valor.length > maximo) return { erro: `Vai até ${maximo} caracteres.`, campo }
     campos[campo] = valor || null
   }
-  if (!campos.marca && !campos.modelo) return { erro: 'Informe ao menos a marca ou o modelo.', campo: 'marca' }
+  if (!campos.marca && !campos.modelo) return { erro: 'Informe a marca.', campo: 'marca' }
   const responsavelId = idValido(corpo?.responsavelId) ? String(corpo.responsavelId) : null
   return { tipo, situacao, campos, responsavelId, aquisicao: dataOuNula(corpo?.aquisicao), garantiaAte: dataOuNula(corpo?.garantiaAte) }
 }

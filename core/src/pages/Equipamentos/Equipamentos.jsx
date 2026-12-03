@@ -161,7 +161,7 @@ export default function Equipamentos() {
             <input
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              placeholder="Buscar por patrimônio, modelo ou pessoa..."
+              placeholder="Buscar por patrimônio, marca, local ou pessoa..."
               aria-label="Buscar equipamento"
             />
           </label>
@@ -228,7 +228,7 @@ export default function Equipamentos() {
                       {rotuloDaSituacao(e.situacao)}
                     </span>
                   </div>
-                  <strong className="equipcard__nome">{[e.marca, e.modelo].filter(Boolean).join(' ') || 'Sem modelo'}</strong>
+                  <strong className="equipcard__nome">{[e.marca, e.modelo].filter(Boolean).join(' ') || 'Sem marca'}</strong>
                   <p className="equipcard__ids">
                     {e.patrimonio ? `Patrimônio ${e.patrimonio}` : 'Sem patrimônio'}
                     {e.numeroSerie ? ` · Série ${e.numeroSerie}` : ''}

@@ -3,6 +3,7 @@ import Modal from '@/components/Modal/Modal'
 import Button from '@/components/Button/Button'
 import { CampoArea, CampoSelecao, CampoTexto } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
+import { filiaisDaLWN } from '@/domain/clientes'
 import { SITUACOES_EQUIPAMENTO, TIPOS_EQUIPAMENTO } from '@/domain/equipamentos'
 import { salvarEquipamento } from '@/services/equipamentosService'
 
@@ -10,6 +11,8 @@ const VAZIO = {
   tipo: 'notebook',
   situacao: 'em_uso',
   marca: '',
+  /* o modelo e o numero de serie sairam da tela, mas o que ja foi
+     cadastrado volta como veio: editar o equipamento nao apaga os de antes */
   modelo: '',
   patrimonio: '',
   numeroSerie: '',
@@ -18,6 +21,9 @@ const VAZIO = {
   armazenamento: '',
   sistema: '',
   responsavelId: '',
+  /* o nome da filial da LWN escolhida (um cliente: LWN Santana, LWN
+     Anapolis...). E o mesmo texto de antes no banco: a lista, a busca e a
+     planta continuam lendo `local` */
   local: '',
   aquisicao: '',
   garantiaAte: '',
@@ -33,7 +39,7 @@ const CAMPOS = Object.keys(VAZIO)
  * o equipamento = editar. Serve a lista do Inventario e a planta.
  */
 export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 }) {
-  const { equipe } = useDados()
+  const { equipe, clientes } = useDados()
   const [form, setForm] = useState(VAZIO)
   const [erros, setErros] = useState({})
   const [salvando, setSalvando] = useState(false)
@@ -54,6 +60,15 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
     [equipe, form.responsavelId],
   )
 
+  /* as filiais da LWN em Clientes; o local de antes que nao e uma delas
+     (escrito a mao, ou de uma filial renomeada) continua na lista */
+  const locais = useMemo(() => {
+    const opcoes = filiaisDaLWN(clientes).map((c) => ({ valor: c.nome, rotulo: c.nome }))
+    const atual = form.local.trim()
+    if (atual && !opcoes.some((o) => o.valor === atual)) opcoes.push({ valor: atual, rotulo: atual })
+    return opcoes
+  }, [clientes, form.local])
+
   const mudar = (campo) => (e) => {
     setForm((atual) => ({ ...atual, [campo]: e.target.value }))
     setErros({})
@@ -61,7 +76,8 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
 
   const enviar = async (e) => {
     e.preventDefault()
-    if (!form.marca.trim() && !form.modelo.trim()) return setErros({ marca: 'Informe ao menos a marca ou o modelo.' })
+    /* o equipamento antigo que so tinha o modelo segue valendo (a API confere marca ou modelo) */
+    if (!form.marca.trim() && !form.modelo.trim()) return setErros({ marca: 'Informe a marca.' })
     setSalvando(true)
     try {
       const salvo = await salvarEquipamento(alvo.id ?? null, { ...form, responsavelId: form.responsavelId || null })
@@ -99,9 +115,7 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
           erro={erros.situacao}
         />
         <CampoTexto rotulo="Marca" maxLength={60} placeholder="Ex.: Dell" value={form.marca} onChange={mudar('marca')} erro={erros.marca} />
-        <CampoTexto rotulo="Modelo" maxLength={80} placeholder="Ex.: Latitude 5440" value={form.modelo} onChange={mudar('modelo')} erro={erros.modelo} />
         <CampoTexto rotulo="Patrimônio" maxLength={40} placeholder="Ex.: LWN-0142" value={form.patrimonio} onChange={mudar('patrimonio')} erro={erros.patrimonio} />
-        <CampoTexto rotulo="Número de série" maxLength={80} placeholder="Ex.: 7HX2K93" value={form.numeroSerie} onChange={mudar('numeroSerie')} erro={erros.numeroSerie} />
         <CampoTexto rotulo="Processador" maxLength={80} placeholder="Ex.: Intel Core i5-1335U" value={form.processador} onChange={mudar('processador')} erro={erros.processador} />
         <CampoTexto rotulo="Memória" maxLength={40} placeholder="Ex.: 16 GB" value={form.memoria} onChange={mudar('memoria')} erro={erros.memoria} />
         <CampoTexto rotulo="Armazenamento" maxLength={60} placeholder="Ex.: 512 GB SSD" value={form.armazenamento} onChange={mudar('armazenamento')} erro={erros.armazenamento} />
@@ -114,9 +128,17 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
           onChange={mudar('responsavelId')}
           erro={erros.responsavelId}
         />
-        <CampoTexto rotulo="Local" maxLength={80} placeholder="Ex.: Escritório SP, home office" value={form.local} onChange={mudar('local')} erro={erros.local} />
-        <CampoTexto rotulo="Data da compra" type="date" value={form.aquisicao} onChange={mudar('aquisicao')} />
-        <CampoTexto rotulo="Garantia até" type="date" value={form.garantiaAte} onChange={mudar('garantiaAte')} />
+        <CampoSelecao
+          rotulo="Local (filial da LWN)"
+          vazio="Sem local"
+          opcoes={[{ valor: '', rotulo: 'Sem local' }, ...locais]}
+          value={form.local}
+          onChange={mudar('local')}
+          erro={erros.local}
+          dica={locais.length ? undefined : 'Cadastre as filiais (LWN Santana, LWN Anápolis...) em Clientes.'}
+        />
+        <CampoTexto rotulo="Data da compra (opcional)" type="date" value={form.aquisicao} onChange={mudar('aquisicao')} erro={erros.aquisicao} />
+        <CampoTexto rotulo="Garantia até (opcional)" type="date" value={form.garantiaAte} onChange={mudar('garantiaAte')} erro={erros.garantiaAte} />
         <CampoArea
           rotulo="Observação"
           largo
