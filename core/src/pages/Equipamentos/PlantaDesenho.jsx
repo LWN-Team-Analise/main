@@ -304,6 +304,8 @@ export default function PlantaDesenho({
   aoSelecionar,
   aoMudar,
   aoMudarVarios,
+  aoPonteiro,
+  mostrarArea = false,
   aoMudarSala,
   aoComecarMudanca,
   aoAbrirPosto,
@@ -584,6 +586,7 @@ export default function PlantaDesenho({
 
   const corDaCadeira = (el) => (el.setor ? corDoSetor?.(el.setor) : null) ?? (el.cor || null)
   const ctx = {
+    mostrarArea,
     filtroMesa: `url(#${id}mesa)`,
     hachura: `url(#${id}hachura)`,
     paredeFina: Math.max(px(2.5), parede * 0.55),
@@ -697,7 +700,12 @@ export default function PlantaDesenho({
         viewBox={`${-px(MARGEM)} ${-px(MARGEM_TOPO)} ${W + px(MARGEM * 2)} ${H + px(MARGEM_TOPO + MARGEM)}`}
         width={larguraSvg}
         height={alturaSvg}
-        onPointerMove={mover}
+        onPointerMove={(evento) => {
+          /* onde o mouse esta (o Ctrl+V cola ali) */
+          if (editando) aoPonteiro?.(ponto(evento))
+          mover(evento)
+        }}
+        onPointerLeave={() => aoPonteiro?.(null)}
         onPointerUp={soltar}
         onPointerCancel={soltar}
         onPointerDown={(evento) => editando && comecarArea(evento)}
@@ -1106,7 +1114,7 @@ function Bloco({ el, t, ctx }) {
             style={branco ? undefined : { fill: `color-mix(in srgb, ${el.cor} 34%, var(--pl-chao))` }}
           />
         </g>
-        <Rotulo el={el} classe="pl__rotulo pl__rotulo--sala" maximo={26} sub={area} />
+        <Rotulo el={el} classe="pl__rotulo pl__rotulo--sala" maximo={26} sub={ctx.mostrarArea ? area : ''} />
       </>
     )
   }

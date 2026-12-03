@@ -138,6 +138,12 @@
   color: var(--accent);
 }
 
+/* o botao que mostra a area (m²) dos comodos */
+.planta__m2 {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
 .planta__espaco {
   flex: 1;
 }

@@ -17,6 +17,7 @@ import {
   Plus,
   RectangleHorizontal,
   Ruler,
+  Redo2,
   Type,
   Undo2,
 } from 'lucide-react'
@@ -100,13 +101,42 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   /* a sala em edicao (null = so vendo) e os passos para o Desfazer */
   const [rascunho, setRascunho] = useState(null)
   const [historico, setHistorico] = useState([])
+  /* os passos desfeitos, para o Refazer (Ctrl+Y / Ctrl+Shift+Z) */
+  const [futuro, setFuturo] = useState([])
   const rascunhoAgora = useRef(null)
   rascunhoAgora.current = rascunho
+  const historicoAgora = useRef([])
+  historicoAgora.current = historico
+  const futuroAgora = useRef([])
+  futuroAgora.current = futuro
+  /* o copiado (Ctrl+C / Ctrl+X), que vale de uma sala para outra:
+     { elementos, salaId, recorte, colagens } */
+  const copiado = useRef(null)
+  /* onde o mouse esta no desenho (cm da sala), para colar ali; null = fora */
+  const ponteiro = useRef(null)
   /* os elementos escolhidos na edicao (Ctrl + clique ou arrastando uma
      area no chao); com um so, o painel mostra ele inteiro */
   const [selecao, setSelecao] = useState([])
   const selecionado = selecao.length === 1 ? selecao[0] : null
   const setSelecionado = useCallback((id) => setSelecao(id ? [id] : []), [])
+  /* a area (m²) escrita nos comodos: escondida; o botao m² mostra (e a
+     escolha fica guardada neste navegador) */
+  const [mostrarArea, setMostrarArea] = useState(() => {
+    try {
+      return window.localStorage.getItem('planta.mostrarArea') === '1'
+    } catch {
+      return false
+    }
+  })
+  const alternarArea = () =>
+    setMostrarArea((v) => {
+      try {
+        window.localStorage.setItem('planta.mostrarArea', v ? '0' : '1')
+      } catch {
+        /* sem localStorage (aba anonima): vale so ate recarregar */
+      }
+      return !v
+    })
   const [zoom, setZoom] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 700 ? 2 : 1))
   const [postoId, setPostoId] = useState(null)
   const [previa, setPrevia] = useState(null)
@@ -233,6 +263,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   const entrar = () => {
     setRascunho(structuredClone(salaAtual))
     setHistorico([])
+    setFuturo([])
     setSelecionado(null)
     setPostoId(null)
     setPrevia(null)
@@ -241,22 +272,37 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   const cancelar = () => {
     setRascunho(null)
     setHistorico([])
+    setFuturo([])
     setSelecionado(null)
     setConflito(false)
   }
   /* guarda o estado de agora para o Desfazer (antes de cada mudanca) */
   const marcar = useCallback(() => {
     const atual = rascunhoAgora.current
-    if (atual) setHistorico((h) => [...h.slice(-59), atual])
+    if (!atual) return
+    setHistorico((h) => [...h.slice(-59), atual])
+    /* mudou depois de desfazer: o que tinha para refazer se perde */
+    setFuturo([])
   }, [])
   const desfazer = useCallback(() => {
-    setHistorico((h) => {
-      if (!h.length) return h
-      const anterior = h[h.length - 1]
-      setRascunho(anterior)
-      setSelecao((sel) => sel.filter((id) => anterior.elementos.some((e) => e.id === id)))
-      return h.slice(0, -1)
-    })
+    const h = historicoAgora.current
+    const atual = rascunhoAgora.current
+    if (!h.length || !atual) return
+    const anterior = h[h.length - 1]
+    setHistorico(h.slice(0, -1))
+    setFuturo((f) => [...f.slice(-59), atual])
+    setRascunho(anterior)
+    setSelecao((sel) => sel.filter((id) => anterior.elementos.some((e) => e.id === id)))
+  }, [])
+  const refazer = useCallback(() => {
+    const f = futuroAgora.current
+    const atual = rascunhoAgora.current
+    if (!f.length || !atual) return
+    const proximo = f[f.length - 1]
+    setFuturo(f.slice(0, -1))
+    setHistorico((h) => [...h.slice(-59), atual])
+    setRascunho(proximo)
+    setSelecao((sel) => sel.filter((id) => proximo.elementos.some((e) => e.id === id)))
   }, [])
   const mudarSala = useCallback((campos) => setRascunho((r) => r && { ...r, ...campos }), [])
   const mudarElemento = useCallback(
@@ -346,26 +392,100 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   const duplicarAgora = useRef(null)
   duplicarAgora.current = duplicar
 
-  /* Delete apaga; as setas empurram 1 cm (Shift: 10); Ctrl+Z desfaz;
-     Ctrl+D duplica; Ctrl+A escolhe tudo; Esc solta. Valem para todos os escolhidos */
+  /* Ctrl+C / Ctrl+X: guarda os escolhidos (o recorte ainda apaga eles) */
+  const copiar = (ids, recortar = false) => {
+    const lista = rascunho.elementos.filter((e) => ids.includes(e.id))
+    if (!lista.length) return
+    copiado.current = { elementos: structuredClone(lista), salaId: rascunho.id, recorte: recortar, colagens: 0 }
+    if (recortar) excluirElementos(ids)
+    setRecado(`${lista.length === 1 ? '1 elemento' : `${lista.length} elementos`} ${recortar ? 'recortado' : 'copiado'}${lista.length === 1 ? '' : 's'}.`)
+  }
+  /* Ctrl+V: cola onde o mouse esta (o meio do grupo vai nele); com o mouse
+     fora do desenho, um pouco para o lado a cada colagem. O recortado volta
+     com a pessoa e os itens na mesma sala (e o mesmo elemento, so mudou de
+     lugar); a copia nasce sem pessoa e sem itens, como o Duplicar */
+  const colar = () => {
+    const c = copiado.current
+    if (!c?.elementos.length || !rascunho) return
+    marcar()
+    const existentes = new Set(rascunho.elementos.map((e) => e.id))
+    const xs = c.elementos.map((e) => e.x)
+    const ys = c.elementos.map((e) => e.y)
+    const meio = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
+    const p = ponteiro.current
+    c.colagens += 1
+    const mesmoLugar = c.recorte && c.colagens === 1 && c.salaId === rascunho.id
+    let dx = p ? p.x - meio.x : mesmoLugar ? 0 : 20 * (c.colagens - (c.recorte ? 1 : 0))
+    let dy = p ? p.y - meio.y : mesmoLugar ? 0 : 20 * (c.colagens - (c.recorte ? 1 : 0))
+    /* o meio do que foi colado fica dentro da sala */
+    dx = Math.min(rascunho.largura, Math.max(0, meio.x + dx)) - meio.x
+    dy = Math.min(rascunho.altura, Math.max(0, meio.y + dy)) - meio.y
+    const novos = c.elementos.map((el) => {
+      const volta = c.recorte && c.salaId === rascunho.id && !existentes.has(el.id)
+      const base = { ...structuredClone(el), x: um(el.x + dx), y: um(el.y + dy) }
+      if (volta) {
+        existentes.add(el.id)
+        return base
+      }
+      return comPessoa({ ...base, id: novoId() }, null)
+    })
+    setRascunho((r) => ({ ...r, elementos: [...r.elementos, ...novos] }))
+    setSelecao(novos.map((e) => e.id))
+    setRecado('')
+  }
+  const copiarAgora = useRef(null)
+  copiarAgora.current = copiar
+  const colarAgora = useRef(null)
+  colarAgora.current = colar
+  const salvarAgora = useRef(null)
+
+  /* os atalhos da edicao, como num editor de desenho:
+       Ctrl+Z desfaz; Ctrl+Y ou Ctrl+Shift+Z refaz; Ctrl+S salva
+       Ctrl+C copia; Ctrl+X recorta; Ctrl+V cola (onde o mouse esta)
+       Ctrl+D duplica; Ctrl+A escolhe tudo; Delete apaga; Esc solta
+       as setas empurram 1 cm (Shift: 10)
+     Valem para todos os escolhidos. */
   useEffect(() => {
     if (!rascunho) return undefined
     const tecla = (e) => {
-      if (e.target.closest?.('input, textarea, select, [contenteditable="true"], .sel, .modal')) return
       const ctrl = e.ctrlKey || e.metaKey
-      if (ctrl && e.key.toLowerCase() === 'z') {
+      const k = e.key.toLowerCase()
+      /* o Ctrl+S salva a planta ate com o cursor num campo (o navegador nao abre o "salvar pagina") */
+      if (ctrl && k === 's') {
+        e.preventDefault()
+        if (!e.repeat) salvarAgora.current?.()
+        return
+      }
+      if (e.target.closest?.('input, textarea, select, [contenteditable="true"], .sel, .modal')) return
+      if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) {
+        e.preventDefault()
+        refazer()
+        return
+      }
+      if (ctrl && k === 'z') {
         e.preventDefault()
         desfazer()
         return
       }
-      if (ctrl && e.key.toLowerCase() === 'a') {
+      if (ctrl && k === 'a') {
         e.preventDefault()
         setSelecao(rascunho.elementos.map((x) => x.id))
+        return
+      }
+      if (ctrl && k === 'v') {
+        if (!copiado.current) return
+        e.preventDefault()
+        if (!e.repeat) colarAgora.current?.()
         return
       }
       if (!selecao.length) return
       if (e.key === 'Escape') {
         setSelecao([])
+        return
+      }
+      if (ctrl && (k === 'c' || k === 'x')) {
+        e.preventDefault()
+        if (!e.repeat) copiarAgora.current?.(selecao, k === 'x')
         return
       }
       if (ctrl && e.key.toLowerCase() === 'd') {
@@ -391,7 +511,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     }
     document.addEventListener('keydown', tecla)
     return () => document.removeEventListener('keydown', tecla)
-  }, [rascunho, selecao, excluirElementos, mudarVarios, marcar, desfazer])
+  }, [rascunho, selecao, excluirElementos, mudarVarios, marcar, desfazer, refazer])
 
   /* sair da pagina com a planta mexida e sem salvar: o navegador pergunta */
   const mexida = Boolean(rascunho) && historico.length > 0
@@ -422,6 +542,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   }
 
   const salvar = async (porCima = false) => {
+    if (salvando) return
     setSalvando(true)
     setErro('')
     try {
@@ -430,6 +551,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       conferirItens(gravada)
       setRascunho(null)
       setHistorico([])
+      setFuturo([])
       setSelecionado(null)
       setConflito(false)
       setRecado(`Planta da sala ${gravada.nome} salva.`)
@@ -456,6 +578,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       setPostoId(null)
       setRascunho(structuredClone(sala))
       setHistorico([])
+      setFuturo([])
       setSelecionado(null)
       setRecado(`Sala ${sala.nome} criada. Inclua as mesas, as cadeiras e os assentos e salve.`)
     } catch (falha) {
@@ -473,6 +596,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       setSalaId(resto[0]?.id ?? null)
       setRascunho(null)
       setHistorico([])
+      setFuturo([])
       setSelecionado(null)
       aoMudarEquipamentos((lista) =>
         (lista ?? []).map((e) => {
@@ -486,6 +610,8 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       setErro(falha.message)
     }
   }
+
+  salvarAgora.current = () => salvar()
 
   /* ---------------- o posto aberto ---------------- */
   const posto = !editando && postoId ? salaAtual?.elementos.find((e) => e.id === postoId && ehPosto(e)) ?? null : null
@@ -590,6 +716,17 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
             </button>
           </div>
         )}
+        {mostrada && (
+          <button
+            type="button"
+            className={`planta__redondo planta__m2 ${mostrarArea ? 'is-atual' : ''}`.trim()}
+            onClick={alternarArea}
+            aria-pressed={mostrarArea}
+            title={mostrarArea ? 'Esconder a área (m²) dos cômodos' : 'Mostrar a área (m²) dos cômodos'}
+          >
+            m²
+          </button>
+        )}
 
         {podeEditar && !editando && (
           <div className="planta__acoes">
@@ -626,6 +763,9 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
           {historico.length > 0 && <span className="planta__naosalvo">Alterações não salvas</span>}
           <button type="button" className="planta__botao" onClick={desfazer} disabled={historico.length === 0} title="Desfazer (Ctrl+Z)">
             <Undo2 size={16} /> Desfazer
+          </button>
+          <button type="button" className="planta__botao" onClick={refazer} disabled={futuro.length === 0} title="Refazer (Ctrl+Y)">
+            <Redo2 size={16} /> Refazer
           </button>
           <button type="button" className="planta__botao" onClick={cancelar}>
             Cancelar
@@ -679,6 +819,10 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
             aoSelecionar={setSelecao}
             aoMudar={mudarElemento}
             aoMudarVarios={mudarVarios}
+            mostrarArea={mostrarArea}
+            aoPonteiro={(p) => {
+              ponteiro.current = p
+            }}
             aoMudarSala={mudarSala}
             aoComecarMudanca={marcar}
             aoAbrirPosto={(id) => {
