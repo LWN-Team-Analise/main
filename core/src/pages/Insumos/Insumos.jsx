@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import AppShell from '@/components/AppShell/AppShell'
 import Modal from '@/components/Modal/Modal'
 import Button from '@/components/Button/Button'
-import Confirma from '@/components/Confirma/Confirma'
 import { CampoArea, CampoTexto } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
 import { dataHora } from '@/utils/formato'
-import { carregarPedidos, excluirPedido, pedirInsumo, responderPedido } from '@/services/insumosService'
+import { carregarPedidos, pedirInsumo, responderPedido } from '@/services/insumosService'
 import './Insumos.css'
 
 /* no banco a situacao continua 'atendido' e 'recusado'; a tela diz
@@ -38,12 +37,13 @@ const Mais = () => (
  *
  *   "Pedir insumos" (/app/insumos, no Seu espaco): o Novo pedido (o que
  *   precisa, quantos e uma observacao) e a lista dos proprios pedidos,
- *   com a situacao no canto e a resposta de quem decidiu. O pendente
- *   ainda pode ser cancelado; o respondido, nao.
+ *   com a situacao no canto e a resposta de quem decidiu. Pedido
+ *   nenhum se apaga: o historico do que foi pedido fica.
  *
  *   "Insumos" (/app/insumos/pedidos, `equipe`, na Area admin): os pedidos
- *   de todo mundo, para quem tem `gerenciar_insumos` aprovar, reprovar
- *   com o motivo, reabrir ou excluir. Excluir e so dessa permissao.
+ *   de todo mundo, para quem tem `gerenciar_insumos` aprovar ou reprovar
+ *   com o motivo — e reabrir. Nao ha excluir nem cancelar: o pedido
+ *   respondido fica no historico do que foi pedido.
  */
 export default function Insumos({ equipe = false }) {
   const { pode } = useDados()
@@ -54,8 +54,6 @@ export default function Insumos({ equipe = false }) {
   const [novo, setNovo] = useState(false)
   /* o pedido sendo respondido: { pedido, situacao } */
   const [respondendo, setRespondendo] = useState(null)
-  const [cancelando, setCancelando] = useState(null)
-  const [excluindo, setExcluindo] = useState(null)
   const [aviso, setAviso] = useState('')
 
   const ler = useCallback(async () => {
@@ -101,18 +99,6 @@ export default function Insumos({ equipe = false }) {
       setAviso(`O pedido de ${pedido.usuarioNome} voltou para os pendentes.`)
     } catch (falha) {
       setAviso(falha.message)
-    }
-  }
-
-  /* cancelar (o proprio, pendente) e excluir (quem decide) apagam igual */
-  const apagar = async (pedido, recado) => {
-    try {
-      await excluirPedido(pedido.id)
-      setPedidos((lista) => (lista ?? []).filter((p) => p.id !== pedido.id))
-      setAviso(recado)
-    } catch (falha) {
-      setAviso(falha.message)
-      ler()
     }
   }
 
@@ -184,10 +170,6 @@ export default function Insumos({ equipe = false }) {
             {visiveis.map((p) => {
               const pendente = p.situacao === 'pendente'
               const decide = equipe && podeDecidir
-              /* o dono cancela enquanto esta pendente; respondido, so quem
-                 aprova e reprova mexe — e e o unico que exclui */
-              const podeCancelar = !equipe && pendente
-              const podeExcluir = podeDecidir && (equipe || !pendente)
               return (
                 <li key={p.id} className="pedido" data-situacao={p.situacao}>
                   {/* a situacao no canto de cima, a direita: Pendente ate a
@@ -216,9 +198,9 @@ export default function Insumos({ equipe = false }) {
                     </p>
                   )}
 
-                  {(decide || podeCancelar || podeExcluir) && (
+                  {decide && (
                     <div className="pedido__acoes">
-                      {decide && pendente && (
+                      {pendente && (
                         <>
                           <button
                             type="button"
@@ -236,19 +218,9 @@ export default function Insumos({ equipe = false }) {
                           </button>
                         </>
                       )}
-                      {decide && !pendente && (
+                      {!pendente && (
                         <button type="button" className="acao acao--fraca" onClick={() => reabrir(p)}>
                           Reabrir
-                        </button>
-                      )}
-                      {podeCancelar && (
-                        <button type="button" className="acao acao--fraca" onClick={() => setCancelando(p)}>
-                          Cancelar pedido
-                        </button>
-                      )}
-                      {podeExcluir && (
-                        <button type="button" className="acao acao--fraca pedido__excluir" onClick={() => setExcluindo(p)}>
-                          Excluir
                         </button>
                       )}
                     </div>
@@ -278,31 +250,6 @@ export default function Insumos({ equipe = false }) {
         }}
       />
 
-      <Confirma
-        aberto={Boolean(cancelando)}
-        titulo="Cancelar pedido"
-        mensagem={cancelando ? `O pedido de "${cancelando.item}" sai da lista de quem aprova.` : ''}
-        rotuloConfirmar="Cancelar pedido"
-        aoConfirmar={() => {
-          const pedido = cancelando
-          setCancelando(null)
-          apagar(pedido, 'Pedido cancelado.')
-        }}
-        aoFechar={() => setCancelando(null)}
-      />
-
-      <Confirma
-        aberto={Boolean(excluindo)}
-        titulo="Excluir pedido"
-        mensagem={excluindo ? `O pedido de "${excluindo.item}" (${excluindo.usuarioNome}) é apagado de vez.` : ''}
-        rotuloConfirmar="Excluir pedido"
-        aoConfirmar={() => {
-          const pedido = excluindo
-          setExcluindo(null)
-          apagar(pedido, 'Pedido excluído.')
-        }}
-        aoFechar={() => setExcluindo(null)}
-      />
     </AppShell>
   )
 }

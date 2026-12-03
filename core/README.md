@@ -169,6 +169,32 @@ Depois confira a view `obra_conclusao`: se o banco de origem tiver rodado o
 a que cobra da obra ate os checks criados depois dela. A definicao certa esta
 no `db/atualizacao.sql.txt`.
 
+### Do Neon para o banco do NAS da empresa
+
+Desde dezembro de 2026 o banco tambem existe no NAS da empresa: um Postgres 18
+no Container Station (`192.168.68.52:5432`, banco `lwn_atmosfera`, usuario
+`lwnadmin` — o mesmo do pgAdmin "LWN PostgreSQL NAS"). O `.env` aponta para ele
+pelos campos `DB_HOST/...` (a senha vai como e; numa `DATABASE_URL`, o `@` da
+senha vira `%40`). Endereco de rede interna conecta sem TLS (`server/db.js`).
+
+A copia do Neon para la e um comando, com o `.env` ja apontando o NAS:
+
+```bash
+npm run db:copiar-neon
+```
+
+Ele pede o endereco do Neon (Connect > Show password > Copy snippet; o texto
+colado nao aparece), recusa destino que ja tenha tabelas, faz o `pg_dump` do
+Neon (so leitura) para `backups/neon-AAAA-MM-DD-HHMM.dump` (fora do git),
+restaura numa transacao so e confere a contagem de linhas de cada tabela nos
+dois bancos. Para repetir a copia por cima (antes da virada, por exemplo):
+`npm run db:copiar-neon -- --substituir`.
+
+O NAS esta na rede interna: a Vercel, que roda fora dela, nao alcanca
+`192.168.68.52`. Enquanto o site estiver na Vercel, a `DATABASE_URL` de la
+continua sendo a do Neon — ou passa a ser um endereco publico do NAS (porta
+liberada no roteador, com TLS e senha forte) quando ele existir.
+
 ## A esfera de clientes (tela de login)
 
 O lado esquerdo do login e uma **esfera de fotos** que gira sozinha, obedece ao
@@ -201,17 +227,16 @@ claro atras da frase "Trajetoria de Clientes".
 
 ## Banco de dados
 
+> **As atualizacoes moram num arquivo so: `db/atualizacoes.sql.txt`.** Cada uma
+> comeca na linha `-- @@@ db/atualizacao-N.sql.txt @@@` — o nome de quando
+> era um arquivo separado, que e como o resto deste README e o codigo falam
+> delas ("rode a atualizacao 24" = a parte `atualizacao-24` desse arquivo).
+> Atualizacao nova vai no fim dele, com a linha @@@, e no fim da lista
+> `ARQUIVOS` de `server/scripts/atualizar-banco.js`.
+>
 > **Instalacao NOVA — rodar nesta ordem:** `db/usuario.sql.txt`,
-> `db/sistema.sql.txt`, `db/quadro.sql.txt`, `db/atualizacao.sql.txt`,
-> `db/setores-e-chat.sql.txt`, `db/atualizacao-2.sql.txt`,
-> `db/atualizacao-3.sql.txt`, `db/atualizacao-4.sql.txt`,
-> `db/atualizacao-5.sql.txt`, `db/atualizacao-6.sql.txt`,
-> `db/atualizacao-7.sql.txt`, `db/atualizacao-8.sql.txt`,
-> `db/atualizacao-9.sql.txt`, `db/atualizacao-10.sql.txt`,
-> `db/atualizacao-11.sql.txt`, `db/atualizacao-12.sql.txt`,
-> `db/atualizacao-13.sql.txt`, `db/atualizacao-14.sql.txt`,
-> `db/atualizacao-15.sql.txt`, `db/atualizacao-16.sql.txt` e, por ultimo,
-> `db/atualizacao-17.sql.txt`, `db/atualizacao-18.sql.txt`, `db/atualizacao-19.sql.txt`, `db/atualizacao-20.sql.txt`, `db/atualizacao-21.sql.txt` e `db/atualizacao-22.sql.txt`.
+> `db/sistema.sql.txt`, `db/quadro.sql.txt` e depois `npm run db:atualizar`
+> (todas as atualizacoes, na ordem certa).
 >
 > **Banco que JA roda — um comando so:**
 >
@@ -297,6 +322,10 @@ O schema esta em **quatro arquivos, nesta ordem**:
 | `db/atualizacao-56.sql.txt` | o **local** do Ponto de encontro: `obra_horario.local` (`obra`, `empresa` ou `outro`) e `obra_horario.endereco` (o endereco escrito do `outro`); as datas que ja existiam ficam na obra |
 | `db/atualizacao-57.sql.txt` | os **pedidos de insumos** do menu por area: a tabela `insumo_pedido` (item, quantidade, observacao, situacao `pendente`/`atendido`/`recusado`, resposta e quem respondeu) e as permissoes `ver_insumos` (todo setor menos a TV) e `gerenciar_insumos` (acesso total e quem tem `revisar_despesa_geral`), dadas uma vez |
 | `db/atualizacao-58.sql.txt` | o **Faturar** espera o Administrativo (os checks `liberado_faturamento` e `faturar`, e o "Faturar após liberação do administrativo" vira so "Faturar"), `turno.tipo` (turno, ferias, atestado, folga, nao_operacional) e a **Area da qualidade**: `qualidade_documento`, `qualidade_documento_evento` e `correio_solicitacao`, com as permissoes `ver_documentos`/`editar_documentos` (Qualidade e acesso total), `ver_correio` (Qualidade, quem atende e acesso total) e `gerenciar_correio` (acesso total e quem tem `revisar_despesa_geral`), dadas uma vez |
+| `db/atualizacao-63.sql.txt` | a permissao **Incluir usuarios na obra** (`incluir_membro_obra`, dada uma vez a todo setor que ve Obras) e as **permissoes especificas** de um cargo ou de uma pessoa (`cargo_titulo.permissoes_extras`, `usuario.permissoes_extras`); a view `almox.usuarios` passa a somar as especificas |
+| `db/atualizacao-64.sql.txt` | quem ve as pastas das obras no SharePoint: `sharepoint_item` (a pasta de cada obra e as propostas tecnicas dela) e `sharepoint_acesso` (o acesso de leitura que o sistema deu, o unico que ele tira) |
+| `db/atualizacao-65.sql.txt` | a **planta do escritorio**: `planta_sala` (as salas e os elementos desenhados), o posto de cada item (`equipamento_ti.planta_sala_id`, `planta_posto`), os tipos novos do inventario e as permissoes `ver_planta` / `editar_planta` |
+| `db/atualizacao-66.sql.txt` | quem usa o equipamento **sem ter cadastro** no sistema (o botao + do "Com quem esta"): `equipamento_ti.quem_usa` (o nome) e `quem_usa_setor` (o setor), escritos a mao |
 | `db/atualizacao-51.sql.txt` | a aba Ponto: `ponto_dia` (o Calculo Diario importado) e `ponto_assinatura` (a conferencia assinada). Tambem aposenta a 48 (a obra criada em Obras nao vira mais negocio) |
 | `db/ensaios-lwn.sql.txt`    | o catalogo de ensaios da LWN (HVAC e Gases); roda de novo sem duplicar |
 
@@ -615,7 +644,7 @@ esconde o botao e a API recusa a chamada usando exatamente as mesmas chaves.
 | Grupo        | Chaves                                                              |
 | ------------ | ------------------------------------------------------------------- |
 | Visualizacao | `ver_inicio`, `ver_obras`, `ver_clientes`, `ver_concluidas`, `ver_despesas`, `ver_frotas`, `ver_comercial`, `ver_turnos`, `ver_avaliacoes`, `ver_usuarios`, `ver_avisos` |
-| Alteracao    | `ver_dashboard`, `ver_historico`, `editar_usuario`, `editar_cargo`, `editar_cargo_titulo`, `editar_cpf`, `ver_senha_padrao`, `gerenciar_ponto`, `editar_avaliacoes`, `editar_clientes`, `exportar_clientes`, `criar_obras`, `editar_obras`, `excluir_concluidas`, `check_todas_etapas`, `check_todas_obras`, `check_sem_informacao`, `editar_etapa`, `editar_cards`, `editar_cargos_card`, `editar_checks`, `definir_prazos`, `gerenciar_ensaios`, `enviar_avisos`, `alterar_despesas`, `revisar_despesa_geral`, `excluir_despesas`, `registrar_frota`, `editar_veiculos`, `editar_negocios`, `excluir_negocios`, `responder_emails`, `ordenar_turnos` (arrastar as pessoas nos turnos), `conceder_carro` (liberar a retirada do carro na vespera) |
+| Alteracao    | `ver_dashboard`, `ver_historico`, `editar_usuario`, `editar_cargo`, `editar_cargo_titulo`, `editar_cpf`, `ver_senha_padrao`, `gerenciar_ponto`, `editar_avaliacoes`, `editar_clientes`, `exportar_clientes`, `criar_obras`, `editar_obras`, `excluir_concluidas`, `check_todas_etapas`, `check_todas_obras`, `check_sem_informacao`, `editar_etapa`, `editar_cards`, `editar_cargos_card`, `editar_checks`, `definir_prazos`, `gerenciar_ensaios`, `enviar_avisos`, `revisar_despesa_geral`, `excluir_despesas`, `registrar_frota`, `editar_veiculos`, `editar_negocios`, `excluir_negocios`, `responder_emails`, `ordenar_turnos` (arrastar as pessoas nos turnos), `conceder_carro` (liberar a retirada do carro na vespera) |
 | Da pessoa    | `publicar_avisos` (quadro de avisos), `publicar_agenda` (agenda da empresa) — em `usuario.permissoes_pessoais`, marcadas so por quem tem acesso total em Usuarios > editar; o acesso total tambem passa por elas (sem isso a diretoria ficava sem o "+") |
 
 Alem das listas, cada setor pode ter um **painel** (`cargo.painel`, "Meu painel" — ver a secao "O menu, o Meu painel e o fim da area Administrativo"): `podeFazer(usuario, 'painel:almoxarife')` e a pergunta (hoje so o Almoxarife e painel).
@@ -1166,7 +1195,7 @@ Principal > Departamento da Excelência > 00 - LWN):
   proprio envio; nome repetido ganha um numero. No banco fica so o LINK
   (`obra_anexo.tipo = 'text/uri-list'`, `conteudo` = endereco do arquivo), e a
   tela abre o arquivo no SharePoint como qualquer anexo de link — quem abre
-  precisa de acesso a pasta. Tirar o anexo da obra nao apaga o arquivo do
+  precisa de acesso a pasta (ver **Quem ve as pastas**, abaixo). Tirar o anexo da obra nao apaga o arquivo do
   SharePoint. Os anexos de antes, que ainda estao no banco, vao para la pelo
   botao de **Configuracoes > SharePoint** (acesso total;
   `POST /api/sharepoint/anexos`, 15 por clique). Sem as credenciais, o anexo
@@ -1180,6 +1209,25 @@ Principal > Departamento da Excelência > 00 - LWN):
   Excel do computador), a gravacao fica no log e a proxima mudanca grava de
   novo; o botao "Gravar a planilha do reembolso agora" (acesso total,
   `POST /api/sharepoint/reembolso`) forca na hora.
+
+**Quem ve as pastas (atualizacao 64, `server/acessoSharePoint.js`).** A pasta
+nasce pelo aplicativo, sem acesso de ninguem — quem clicava caia no "pedir
+acesso". O servidor da LEITURA (o `invite` do Graph, sem mandar e-mail):
+
+- na **pasta da obra**, a quem esta na obra (marcou check ou foi incluido e
+  aceitou). Quem entra depois ganha; quem sai perde;
+- em cada **arquivo de proposta tecnica** (o anexo "Proposta técnica - ..."),
+  alem dos da obra, a quem tem `incluir_membro_obra`, esteja ou nao na obra.
+
+O que o sistema deu fica em `sharepoint_acesso` (item + e-mail), e tirar e so
+disso: o que alguem deu a mao no SharePoint e os grupos do site nao mudam (quem
+e membro do site TimeCSeCX continua vendo pelo site). A pasta e as propostas de
+cada obra ficam em `sharepoint_item`. Acerta na hora: o anexo que sobe, incluir,
+aceitar, tirar da obra e marcar check. O resto (quem ganhou ou perdeu
+`incluir_membro_obra`, quem saiu da equipe, as pastas de antes da 64) e o cron
+do dia (`/api/sharepoint/acessos/cron`, 45 s por vez) ou, de uma vez so,
+`npm run sharepoint:acessos` (com o `.env` de producao). `POST
+/api/sharepoint/acessos` (acesso total) anda o mesmo que o cron.
 
 Quem grava e o APLICATIVO (credenciais de cliente), e nao uma pessoa: o mesmo
 registro do login com Outlook, com a permissao de aplicativo
@@ -1417,7 +1465,10 @@ lista dos ids), sem atualizacao no banco; sem ordem guardada continua a
 alfabetica. Quem entra depois no cronograma vai para o fim; quem sai some da
 ordem. Com o filtro ligado a alca some (a lista na tela nao e a inteira). Se as
 pessoas do cronograma mudaram enquanto a tela estava aberta, a gravacao e
-recusada (409) e a tela recarrega.
+recusada (409) e a tela recarrega. Quem saiu da equipe (a linha "excluído", so
+com o historico, no fim) nao entra na ordem: a tela nao manda e o servidor
+ignora — antes ela ia junto e todo arrasto num cronograma com alguem excluido
+dava o 409.
 
 O turno e um bloco de fundo transparente, so com a borda na cor. Tem titulo,
 linha de baixo, dias (um ou um trecho, como uma folga), horario (ou o dia
@@ -1586,7 +1637,7 @@ O menu e por **area** (`AREAS`, no `AppShell.jsx`). No alto ficam as telas solta
 
 | Area | Telas (cada uma com a permissao dela) |
 | ---- | ------------------------------------- |
-| **Seu espaco** | Meu ponto (`/app/ponto`, `ver_ponto`), Meus reembolsos (`/app/despesas`, `ver_despesas`), Pedir insumos (`/app/insumos`, `ver_insumos`) |
+| **Seu espaco** | Meu ponto (`/app/ponto`, `ver_ponto`), Reembolsos (`/app/despesas`, `ver_despesas`), Pedir insumos (`/app/insumos`, `ver_insumos`) |
 | **Area admin** | Ponto da equipe (`/app/ponto/equipe`, `gerenciar_ponto`), Ponto de encontro (`ver_encontros`, `soComOutros`), Dashboard de reembolso (os Envios gerais, `revisar_despesa_geral`), Insumos (`/app/insumos/pedidos`, `gerenciar_insumos`) |
 | **Area almoxarife** | as abas do Almoxarife (`almox_*`), abertas DENTRO do Atmosfera em `/app/almoxarife/<aba>` (`AlmoxarifeNaArea.jsx`): a tela do Almoxarife num quadro, no modo area (`?embutido=area`, sem o menu e a barra de cima de la). Trocar de aba pelo menu chama o `switchTab` do quadro; trocar la dentro avisa o Atmosfera (`postMessage` `almox-aba`, em `endereco.js`) e o menu acompanha. O `/app/control` continua abrindo a tela inteira, para os links de fora |
 | **Area comercial** | Comercial (`ver_comercial`), Clientes (`ver_clientes`) |
@@ -1607,7 +1658,7 @@ No **menu de sempre**, o clique na area abre ao lado o painel com as telas dela
 com as telas embaixo (`.rail__sub`), e as areas abertas ficam guardadas no aparelho
 (`customers.menu-areas`). O item aceso e a area da tela aberta — no menu largo, com a
 area aberta, a propria tela. No **celular**, a barra de baixo fica com Pagina inicial,
-Obras, o atalho do **Reembolso** (Meus reembolsos) e o Menu, que mostra uma secao por
+Obras, o atalho do **Reembolso** (Reembolsos, do Seu espaco) e o Menu, que mostra uma secao por
 area (`MenuCompleto`).
 
 **Insumos** (atualizacao 57). Cada pessoa pede o material de que precisa (o item, a
@@ -1841,37 +1892,37 @@ pulado. O campo continua editavel (`src/domain/proposta.js`).
 O setor marcado como **Tela da TV** (`cargo.painel_tv`, so o acesso total
 liga) e a televisao da empresa. Quem esta nele:
 
-- so ve a **pagina inicial**, sem Dashboard, sem Historico e sem chat;
+- so ve a **pagina inicial**, e ela e **uma tela so** (`src/pages/Home/PainelTv.jsx`):
+  sem abas (a Grade e o Quadro sairam), sem o menu do lado, sem a barra de
+  cima ("Ótima tarde..." e a busca), sem o sino, a foto e o botao +, e sem
+  Historico (o `AppShell` tira tudo isso para a conta da TV);
 - e o **unico login sem Outlook** (o portao do Outlook nao barra), e a sessao
   dura 30 dias;
-- ve "Ótima tarde, **Time**!", "**Para equipe**" e "Possuímos N tarefas para
-  fazer agora.", com as tarefas de TODOS os setores (o filtro **Todas**);
-- a pagina se troca sozinha (`src/pages/Home/useModoTv.js`): Grade e Quadro
-  se revezando, com um esmaecer suave na troca. A pagina tem a altura da
-  tela: a faixa do dia e as abas ficam paradas, e so a lista de tarefas
-  desce, em loop — desce ate o fim, para um instante, volta ao inicio e
-  desce de novo;
-- as caixas andam em grupos, cada grupo no seu laco:
-  - **Grade**: a tabela (com o cabecalho parado), a 25 px/s — mais ou menos
-    uma linha a cada 2 s;
-  - **"Em andamento" e "Não iniciado"**: juntas, cada uma na mesma fracao do
-    caminho (chegam ao fim ao mesmo tempo), a 40 px/s na mais comprida;
-  - **"Concluída"**: sozinha, a 25 px/s, e nao conta para a troca — e
-    historico, e costuma ser bem maior que as outras;
-- cada tela fica 1 minuto exato. Quando a Grade (ou o par do Quadro) ja
-  mostrou o fim, a tela troca no minuto; se nao, ela segue ate 10 s a mais e
-  troca — e, na proxima vez, continua de onde parou. A cada troca os dados
-  sao lidos de novo;
-- a lista desliza com `transform` (Web Animations), e nao mexendo no
-  scrollTop: anda em fracao de pixel e e a placa de video que move, sem
-  redesenhar a lista. No modo TV saem tambem a textura animada do fundo, o
-  desfoque do vidro e as sombras dos cards — era isso que travava a TV;
-- a medida nao e feita uma vez so: a cada 0,7 s cada grupo confere o tamanho
-  da lista (os dados relidos chegam depois que a tela troca) e segue do
-  ponto em que esta. As caixas ganham a altura da tela em pixels, e o quanto
-  falta descer e medido contra a borda da TELA — o ultimo card nunca fica
-  cortado no rodape. A tabela da Grade usa bordas por celula na TV, para as
-  linhas subirem junto com as tarefas.
+- ve a faixa do dia ("**Para equipe**", "Possuímos N tarefas para fazer
+  agora.") e, embaixo, duas linhas de tres cards na altura da tela:
+
+  | | | |
+  |---|---|---|
+  | Avisos e comunicados | Aniversariantes do mês | Tarefas em andamento |
+  | Agenda da empresa | Destaques e conquistas | Tarefas não iniciadas |
+
+- as tarefas sao as de TODOS os setores, um card por obra (o mesmo do
+  Quadro, `src/pages/Home/TarefasObra.jsx`);
+- o card que tem mais do que cabe **desce sozinho**, em laco
+  (`src/pages/Home/Rolante.jsx`): para 4 s no topo, desce a 24 px/s ate o
+  ultimo item aparecer inteiro, para 3 s, volta ao comeco e desce de novo. O
+  tamanho e medido de novo a cada 0,6 s: os dados relidos seguem do ponto em
+  que o card esta. Anda com `transform` (a placa de video move, sem
+  redesenhar a lista); no modo TV saem tambem a textura animada do fundo e o
+  desfoque do vidro — era isso que travava a TV;
+- a **agenda** mostra so os proximos **15 dias**: o evento mais longe aparece
+  quando faltarem 15 dias para ele;
+- quando alguem **conclui um check**, aparece no canto o aviso verde
+  "**Fulano concluiu uma tarefa**" (com o check e a obra) por **30 s**. A TV
+  pergunta a cada 15 s (`GET /api/atividades/checks-recentes`, que le o
+  historico `check.marcado`), e os dados sao lidos de novo na hora;
+- as obras e as tarefas sao lidas de novo a cada minuto; os avisos e a agenda,
+  a cada 5 minutos.
 
 A conta da TV e criada pelo script (com a senha que voce escolher):
 
@@ -1882,6 +1933,99 @@ npm run db:painel -- lwnteamanalise@lwnengenharia.com.br "SenhaDaTV"
 Para criar no Neon, rode com o `DATABASE_URL` dele no ambiente. Rodar de
 novo com o mesmo e-mail troca a senha. Na TV: `/core/login`, com o e-mail e a
 senha.
+
+## Permissoes especificas (atualizacao 63)
+
+Uma permissao a mais para **um cargo** (`cargo_titulo.permissoes_extras`) ou
+para **uma pessoa** (`usuario.permissoes_extras`), sem mexer no setor — o resto
+do setor continua como esta. O que a pessoa pode passa a ser a soma: o do
+setor + o do cargo dela + o dela, com a regra de sempre (a alteracao so vale
+com a aba; `juntarPermissoes` e `normalizarEspecificas` em
+`src/domain/permissoes.js`). O servidor soma em `meuCargo` (`server/sessao.js`),
+a tela em `/api/auth` (`cargoPermissoes`), e os avisos por permissao (frota,
+prazo da obra, avaliacao, insumos) somam quem tem a chave como especifica.
+
+Fica em **Usuarios > Permissoes especificas** (o botao mostra quantos tem; o
+atalho tambem esta no pe da lista de Setores): a lista de cada pessoa e cada
+cargo com as permissoes que ganhou, o **Incluir** (escolhe a pessoa ou o cargo
+e marca no mesmo quadro de abas do setor; na pessoa, o que ja vem do setor
+aparece marcado e travado), o **Alterar** e o **Excluir**. Quem mexe e quem
+tem `editar_cargo`; as suas e as do seu cargo, so quem tem acesso total.
+
+A 63 tambem cria a permissao **Incluir usuarios na obra**
+(`incluir_membro_obra`, embaixo de Obras): o "Incluir membro" da tela de
+Membros da obra, que antes era de qualquer um que via Obras. Todo setor que ja
+via Obras ganhou a chave uma vez.
+
+O quadro de permissoes (do setor e das especificas) segue o menu: uma aba por
+area (Atmosfera, Seu espaco, Admin, Almoxarife, Comercial, Qualidade, Tecnica,
+Excelencia, Diretoria) e, dentro dela, uma sub-aba por tela, com a caixa que
+abre a tela e as de dentro (`AREAS_PERMISSAO` em `src/domain/permissoes.js`,
+`pages/Usuarios/QuadroPermissoes.jsx`). Chave sem tela cai em "Outras".
+
+## Planta do escritorio (atualizacao 65)
+
+A vista **Planta** do Inventario (`/app/equipamentos?ver=planta`,
+`pages/Equipamentos/Planta.jsx`). Uma sala por vez, escolhida no seletor ou nas
+setas; as tres do PDF "Sala do Willian" (Principal, Comercial e Sala de
+reuniao) nascem na primeira vez que alguem abre (`SALAS_INICIAIS` em
+`src/domain/planta.js`, gravadas por `GET /api/planta`, marca
+`marco_planta_inicial`).
+
+- Cada sala (`planta_sala`) tem o tamanho em cm e os **elementos** num jsonb:
+  mesa, bloco, parede, porta, texto, cadeira e posto avulso, cada um com o
+  centro, o giro e o espelho (`limparElementos` limpa igual na tela e na API;
+  a tela limpa ao ler, o que poe as plantas antigas no formato novo).
+  - **Mesa**: `forma` retangular, quadrada, redonda ou com pontas (`lados`);
+    a retangular e a quadrada com `qtd` mesas juntas, e cada uma (`partes`)
+    com o **setor** (o cargo do quadro: a cor dele, clara) ou uma cor fixa.
+    "Por cadeiras em volta" cria as cadeiras de frente para a mesa, com o
+    setor da mesa delas.
+  - **Bloco**, pela `variante`: o **bloco** (movel; com `guarda`, e um posto:
+    clicar mostra os itens guardados, como no Armario e no Inventario), a
+    **sala** (comodo: paredes, o nome no meio e a area) e o **pilar** (com
+    `forma`, como a mesa). Sala e pilar sao blocos para a planta continuar
+    valida para a versao antiga; o bloco antigo, sem variante, vira uma delas
+    pelo nome.
+  - **Porta**: o vao corta a parede (a linha de baixo do quadrado w x h), com
+    o nome (`rotulo`) do lado de fora; `estilo` com abertura (espelhar abre
+    para a direita) ou so a porta. Arrastada, encosta na parede mais perto (da
+    sala, de um comodo ou parede solta) e vira sozinha.
+  - **Cadeira**: a cadeira de escritorio vista de cima, na cor do `setor`;
+    quem senta e `usuarioId` (o `posto` leva uma copia, para a versao antiga)
+    e o nome aparece embaixo numa etiqueta com a bolinha do setor.
+- O **posto** e a cadeira com o ponto preto (`cadeira.posto`), o **posto
+  avulso** (o DECO, o roteador ao lado da porta do Comercial) ou o bloco que
+  guarda itens. O posto com itens vira o **pino do Buscar do iPhone**: a bolha
+  com o desenho do aparelho principal (`Aparelho.jsx`: notebook, PC, monitor,
+  mouse, teclado, Deco...), o numero de itens e a pontinha ate o ponto; os
+  pinos entram com um pulinho e, sob o mouse, crescem como bolha, com uma onda
+  saindo do ponto. Postos juntos demais para a escala viram uma bolha so, e o
+  clique nela aproxima. O mouse por cima mostra a previa; o clique (no pino, na
+  cadeira do posto ou no armario) abre o posto (`PostoPainel.jsx`): quem senta
+  ali (a lista da equipe) e os itens, cada um com a ficha e **Trocar**,
+  **Alterar** (o cadastro do inventario) e **Retirar do posto**.
+- O item fica no posto pelo proprio item: `equipamento_ti.planta_sala_id` +
+  `planta_posto` (`PUT /api/planta/itens/:id`, com `trocaCom` para a troca
+  num gesto so). O posto que sai do desenho, e a sala que e excluida, deixam
+  os itens sem posto.
+- **Editar planta**: o painel da direita mostra sempre a **sala** (nome,
+  largura e altura em metros) e as quatro **bordas da sala arrastam** no
+  desenho, com a medida aparecendo (a da esquerda e a de cima empurram o
+  desenho junto); incluir (a mesa e o pilar com o menu das formas), mover com
+  **ima** (as bordas e o meio encostam nos dos outros e nas paredes, com a
+  linha-guia rosa), redimensionar pelos cantos e lados com o lado oposto
+  parado, girar (a bolinha de cima, de 15 em 15 graus), espelhar, duplicar ao
+  lado (Ctrl+D) e excluir; **Desfazer** (Ctrl+Z). Grade de 5 cm (Alt solta a
+  grade e o ima). O inspetor (`PlantaInspetor.jsx`) escolhe quem senta, o
+  setor da cadeira, a forma e as mesas juntas, o setor de cada mesa, bloco /
+  sala / pilar e o jeito da porta. So o Salvar grava ("Alteracoes nao salvas"
+  ao lado, e o navegador pergunta antes de sair); se outra pessoa salvou a
+  sala no meio (`atualizadoEm`), a tela pergunta se recarrega ou salva por cima.
+
+A 65 tambem amplia os tipos do inventario (mouse, teclado, headset, webcam,
+dock, roteador, impressora e telefone) e cria `ver_planta` e `editar_planta`
+(embaixo do Inventario; uma vez, a quem ve e a quem edita o inventario).
 
 ## Usuarios: os cards
 
@@ -3320,16 +3464,17 @@ API (`/api/despesas`) e as chaves das permissoes continuam as mesmas.
 
 As tabelas abaixo sao de antes dessas mudancas: valem com as tres excecoes acima.
 
-Tres permissoes, conferidas **na API** a cada chamada de `/api/despesas`:
+Duas permissoes, conferidas **na API** a cada chamada de `/api/despesas`:
 
 | Permissao               | O que libera                                                   |
 | ----------------------- | -------------------------------------------------------------- |
-| `ver_despesas`          | a aba (menu, rota) e os **proprios** envios. Sem ela, 403 em toda rota de despesas |
-| `alterar_despesas`      | enviar despesa, refeicao e bonus (`POST /envios`)              |
+| `ver_despesas`          | a aba Reembolsos (menu, rota), **enviar** despesa, refeicao e bonus (`POST /envios`) e os **proprios** envios. Sem ela, 403 em toda rota de despesas |
 | `revisar_despesa_geral` | **Envios gerais**: os envios dos outros                         |
 
-As duas de baixo dependem de `ver_despesas`. Quem so visualiza ve a tela com
-**Meus envios** e sem os tres botoes de envio.
+A de baixo depende de `ver_despesas`. Ate 02/12 enviar era a `alterar_despesas`,
+a parte: o setor que so tinha a aba via **Meus envios** e nao os tres botoes de
+envio (setor criado depois da atualizacao que deu as duas nascia assim). Ela
+saiu: quem ve o Reembolsos envia as proprias despesas.
 
 A tela abre com tres botoes — **Enviar despesa**, **Enviar refeição**,
 **Enviar bônus** —, lado a lado no computador e um embaixo do outro no celular

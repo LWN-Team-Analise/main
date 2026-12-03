@@ -17,6 +17,7 @@
 
 import { podeFazer } from './permissoes'
 import { resumoDasLinhas } from './itensEnsaio'
+import { PREFIXO_PROPOSTA } from './anexos'
 import {
   MOTIVO_DA_TRAVA,
   RECADO_FATURAR_TRAVADO,
@@ -478,7 +479,7 @@ export const recadoEtapaSeguinte = (etapa) =>
    esse nome que o check acha o seu documento, sem coluna nova no banco.
    ------------------------------------------------------------ */
 
-export const PREFIXO_PROPOSTA = 'Proposta técnica - '
+export { PREFIXO_PROPOSTA }
 
 const semAcento = (texto) =>
   String(texto ?? '')

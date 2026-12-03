@@ -29,7 +29,9 @@ export const ASSUNTOS = [
     titulo: 'Trocar a minha senha',
     gatilhos: ['trocar', 'mudar', 'alterar', 'senha', 'nova'],
     resposta:
-      'Em Configurações, no bloco "Senha": informe a senha atual, a nova (mínimo 6 caracteres) e repita. ' +
+      'Em Configurações, no bloco "Senha": informe a senha atual, a nova e repita. ' +
+      'A nova precisa ter mais de 6 caracteres e, no mínimo, uma letra maiúscula, uma minúscula, ' +
+      'um número e um caractere especial (! @ # $ % & *). ' +
       'Ao salvar, o aviso de senha padrão some sozinho.',
   },
   {
@@ -134,7 +136,7 @@ export const ASSUNTOS = [
     gatilhos: ['meu painel', 'painel', 'hamburguer', 'menu completo', 'menu', 'mais', 'solicitar', 'area', 'seu espaco'],
     resposta:
       'O menu é por área. No alto ficam Página inicial, Obras e Turnos; depois vem "Seu espaço" (Meu ponto, ' +
-      'Meus reembolsos e Pedir insumos) e as áreas: admin, almoxarife, comercial, da qualidade, técnica, da excelência e da ' +
+      'Reembolsos e Pedir insumos) e as áreas: admin, almoxarife, comercial, da qualidade, técnica, da excelência e da ' +
       'diretoria. Cada área só aparece se você tem ao menos uma tela dela: a área organiza, quem decide o que ' +
       'você vê continua sendo a permissão do seu setor. No computador, clicar na área abre as telas dela ao ' +
       'lado; com o "Mais" no alto do menu, elas aparecem embaixo do nome da área, que abre e fecha. No ' +
@@ -251,7 +253,7 @@ export const ASSUNTOS = [
     titulo: 'Despesas, refeições e bônus',
     gatilhos: ['despesa', 'reembolso', 'gasto', 'recibo', 'comprovante', 'refeicao', 'almoco', 'janta', 'bonus', 'vale'],
     resposta:
-      'Em Seu espaço > Meus reembolsos, escolha Enviar despesa, Enviar refeição ou Enviar bônus. O cliente é obrigatório. ' +
+      'Em Seu espaço > Reembolsos, escolha Enviar despesa, Enviar refeição ou Enviar bônus. O cliente é obrigatório. ' +
       'Combustível e outros precisam do comprovante (imagem, PDF, ZIP ou documento); a refeição e o bônus ' +
       'apartamento têm valor pré-definido. A refeição vai para o cliente que não oferece alimentação, e o ' +
       'bônus, para o cliente em que o colaborador tem direito ao bônus apartamento. O que você enviou fica em ' +

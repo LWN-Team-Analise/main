@@ -124,6 +124,19 @@ const SERVICE_GROUPS = {
     ],
     link: { label: 'Gas certification and qualification', route: '/gases' },
   },
+  smoke: {
+    title: 'Smoke Test — Airflow Visualization Test',
+    summary:
+      'Airflow visualization tests using smoke (Smoke Test or Smoke Study) in cleanrooms, aseptic process areas and clean-air equipment, with video records of how air behaves in critical regions.',
+    norms: ['ISO 14644-3'],
+    items: [
+      { title: 'Visualize airflow direction and pattern' },
+      { title: 'Confirm First Air in critical zones' },
+      { title: 'Assess the effect of operations and interventions' },
+      { title: 'Produce evidence for qualifications and audits' },
+    ],
+    link: { label: 'Airflow Visualization Test', route: '/smoke-test' },
+  },
 };
 
 export const services = {

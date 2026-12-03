@@ -18,6 +18,7 @@ const LABELS = {
     services: 'Serviços',
     servicesLink: 'Ver serviços',
     gasesLink: 'Qualificação de gases',
+    smokeLink: 'Smoke Test',
     clients: 'Clientes',
     clientsAll: 'Ver todos os clientes',
     clientsSection: 'Nossos Clientes',
@@ -35,6 +36,7 @@ const LABELS = {
     services: 'Services',
     servicesLink: 'View services',
     gasesLink: 'Gas qualification',
+    smokeLink: 'Smoke Test',
     clients: 'Clients',
     clientsAll: 'View all clients',
     clientsSection: 'Our Clients',
@@ -110,6 +112,7 @@ function buildTopics(lang) {
       ],
       links: [
         { label: l.servicesLink, to: home('servicos') },
+        { label: l.smokeLink, to: '/smoke-test' },
         { label: l.gasesLink, to: '/gases' },
       ],
     },

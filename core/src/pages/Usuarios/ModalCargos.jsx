@@ -230,6 +230,25 @@ export default function ModalCargos({ aberto, aoFechar }) {
             {erro}
           </p>
         )}
+
+        {/* uma permissao a mais para um cargo ou uma pessoa, sem dar ao
+            setor inteiro (atualizacao 63) */}
+        <button
+          type="button"
+          className="setores__especificas"
+          onClick={() => {
+            aoFechar()
+            navegar('/app/usuarios/permissoes-especificas')
+          }}
+        >
+          <span>
+            <strong>Permissões específicas</strong>
+            Dar uma permissão a um cargo ou a uma pessoa, sem mudar o setor inteiro
+          </span>
+          <span className="setores__seta" aria-hidden="true">
+            Abrir →
+          </span>
+        </button>
       </div>
     </Modal>
   )

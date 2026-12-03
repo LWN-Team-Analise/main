@@ -11,6 +11,7 @@ import despesasRouter from './routes/despesas.js'
 import frotasRouter from './routes/frotas.js'
 import frotaManutencaoRouter from './routes/frotaManutencao.js'
 import equipamentosRouter from './routes/equipamentos.js'
+import plantaRouter from './routes/planta.js'
 import atividadesRouter from './routes/atividades.js'
 import pushRouter from './routes/push.js'
 import comercialRouter from './routes/comercial.js'
@@ -21,6 +22,7 @@ import avisosRouter from './routes/avisos.js'
 import sharepointRouter from './routes/sharepoint.js'
 import pontoRouter from './routes/ponto.js'
 import insumosRouter from './routes/insumos.js'
+import notificacoesRouter from './routes/notificacoes.js'
 import qualidadeRouter from './routes/qualidade.js'
 import almoxarifeRouter, { notificacoesDiarias } from './almoxarife/index.js'
 import cargaRouter, { cargaJunto } from './carga.js'
@@ -150,6 +152,8 @@ app.use('/api/frotas', frotasRouter)
 app.use('/api/frotas', frotaManutencaoRouter)
 /* os notebooks e PCs da empresa (atualizacao 59) */
 app.use('/api/equipamentos', equipamentosRouter)
+/* a planta do escritorio, dentro do Inventario (atualizacao 65) */
+app.use('/api/planta', plantaRouter)
 app.use('/api/atividades', atividadesRouter)
 app.use('/api/push', pushRouter)
 app.use('/api/comercial', comercialRouter)
@@ -164,6 +168,8 @@ app.use('/api/sharepoint', sharepointRouter)
 app.use('/api/ponto', pontoRouter)
 /* os pedidos de insumos (atualizacao 57) */
 app.use('/api/insumos', insumosRouter)
+/* o sino do site e o pop-up de novas notificacoes (atualizacao 60) */
+app.use('/api/notificacoes', notificacoesRouter)
 /* a Area da qualidade: o acompanhamento dos documentos e o correio (atualizacao 58) */
 app.use('/api/qualidade', qualidadeRouter)
 

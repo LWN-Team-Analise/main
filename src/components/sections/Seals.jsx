@@ -7,7 +7,7 @@ export default function Seals() {
   const { seals } = useSite();
   const t = useStrings();
   return (
-    <section className="seals" data-theme="light" aria-labelledby="selos-title">
+    <section id="selos" className="seals" data-theme="light" aria-labelledby="selos-title">
       <div className="container seals__grid">
         <Reveal className="seals__head">
           <p className="eyebrow">

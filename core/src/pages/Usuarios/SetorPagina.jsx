@@ -8,14 +8,13 @@ import Seletor from '@/components/Seletor/Seletor'
 import { useAuth } from '@/context/AuthContext'
 import { useDados } from '@/context/DadosContext'
 import {
-  ALMOX_SUBABAS,
   ALTERACAO,
   CHAVES,
-  GRUPOS,
   VISUALIZACAO,
   dependentes,
   limparGuardadas,
   normalizar,
+  ondeNoQuadro,
   painelPorChave,
   separar,
   travada,
@@ -23,6 +22,7 @@ import {
 import { lerRegrasCheck } from '@/domain/obras'
 import RegrasCheck from './RegrasCheck'
 import PainelDoSetor from './PainelDoSetor'
+import QuadroPermissoes from './QuadroPermissoes'
 import { CORES_SETOR } from './ModalCargos'
 import './ModalCargos.css'
 import './SetorPagina.css'
@@ -374,7 +374,7 @@ export default function SetorPagina() {
                 disabled={!souTotal}
               />
               <span>
-                <strong>Tela da TV</strong>: só a página inicial, trocando entre Grade e Quadro sozinha, e entra
+                <strong>Tela da TV</strong>: uma tela só (avisos, aniversariantes, agenda, destaques e as tarefas), sem menu, e entra
                 sem o Outlook
               </span>
             </label>
@@ -432,15 +432,9 @@ export default function SetorPagina() {
                 </p>
               )}
 
-              {/* Uma aba por bloco, centralizada, e as permissoes de dentro dela
-                  logo abaixo. O Almoxarife abre as abas dele embaixo (Painel,
-                  Retirada, Devolutiva...), cada uma com as permissoes dela. */}
-              <p className="perm__legenda">
-                Marque a aba para ela aparecer no menu. Embaixo de cada aba fica o que o setor pode fazer dentro dela.
-              </p>
-              <div className="perm__grupos">
-                {/* "Meu painel" (atualizacao 53): a area que e do setor */}
-                {cargo.painelDisponivel && !form.painelTv && (
+              {/* "Meu painel" (atualizacao 53): a area que e do setor */}
+              {cargo.painelDisponivel && !form.painelTv && (
+                <div className="perm__grupos">
                   <PainelDoSetor
                     cargo={cargo}
                     cargos={cargos}
@@ -455,49 +449,43 @@ export default function SetorPagina() {
                       setRecado('')
                     }}
                   />
+                </div>
+              )}
+
+              {/* Como o menu: uma aba por area (Atmosfera, Seu espaco, Admin,
+                  Almoxarife, Comercial...) e, dentro dela, uma sub-aba por
+                  tela, com a caixa que abre a tela e as permissoes de dentro. */}
+              <p className="perm__legenda">
+                Escolha a área e a tela. Marque a tela para ela aparecer no menu; embaixo fica o que o setor pode fazer
+                dentro dela.
+              </p>
+              <QuadroPermissoes
+                chip={(chave, rotulo, tipo) => (
+                  <ChipPermissao
+                    chave={chave}
+                    rotulo={rotulo}
+                    tipo={tipo === 'area' ? 'aba' : tipo}
+                    marcadas={form.marcadas}
+                    aoAlternar={alternar}
+                  />
                 )}
-
-                {GRUPOS.map((grupo) => {
-                  const aba = grupo.visualizacao
-                  const areas = aba?.chave === 'ver_almoxarife'
-                  const travadas = grupo.alteracoes.some((p) => travada(p.chave, form.marcadas))
-                  /* as marcadas desta aba que estao guardadas (aba desmarcada) */
-                  const guardadasAqui = grupo.alteracoes.filter((p) => guardadasAgora.includes(p.chave)).length
+                contar={(chaves) => chaves.filter((c) => valem.includes(c)).length}
+                aviso={(chaves) => {
+                  const presas = chaves.filter((c) => travada(c, form.marcadas))
+                  if (presas.length === 0) return null
+                  const abas = [...new Set(presas.map((c) => PERMISSAO[c]?.dependeDe).filter(Boolean))]
+                  const nomes = abas.map((a) => ondeMarcar(a, chaves)).join(' e ')
+                  /* as marcadas desta tela que estao guardadas (aba desmarcada) */
+                  const guardadasAqui = presas.filter((c) => guardadasAgora.includes(c)).length
                   return (
-                    <section key={aba?.chave ?? grupo.rotulo} className={`perm__grupo ${areas ? 'perm__grupo--areas' : ''}`.trim()}>
-                      <div className="perm__aba">
-                        {aba ? (
-                          <ChipPermissao chave={aba.chave} tipo="aba" marcadas={form.marcadas} aoAlternar={alternar} />
-                        ) : (
-                          <span className="perm__chip perm__chip--fixo">{grupo.rotulo}</span>
-                        )}
-                      </div>
-
-                      {areas ? (
-                        <SubAbas alteracoes={grupo.alteracoes} marcadas={form.marcadas} aoAlternar={alternar} />
-                      ) : (
-                        grupo.alteracoes.length > 0 && (
-                          <ul className="perm__chips">
-                            {grupo.alteracoes.map((p) => (
-                              <li key={p.chave}>
-                                <ChipPermissao chave={p.chave} marcadas={form.marcadas} aoAlternar={alternar} />
-                              </li>
-                            ))}
-                          </ul>
-                        )
-                      )}
-
-                      {travadas && (
-                        <p className="perm__trava">
-                          {guardadasAqui > 0
-                            ? `“${aba?.rotulo}” está desmarcada: as ${guardadasAqui === 1 ? 'marcada fica guardada' : `${guardadasAqui} marcadas ficam guardadas`} e ${guardadasAqui === 1 ? 'volta' : 'voltam'} a valer quando a aba for marcada de novo.`
-                            : `Marque “${aba?.rotulo}” para liberar estas.`}
-                        </p>
-                      )}
-                    </section>
+                    <p className="perm__trava">
+                      {guardadasAqui > 0
+                        ? `${nomes} está desmarcada: as ${guardadasAqui === 1 ? 'marcada fica guardada' : `${guardadasAqui} marcadas ficam guardadas`} e ${guardadasAqui === 1 ? 'volta' : 'voltam'} a valer quando a aba for marcada de novo.`
+                        : `Marque ${nomes} para liberar estas.`}
+                    </p>
                   )
-                })}
-              </div>
+                }}
+              />
             </div>
           </section>
 
@@ -668,37 +656,17 @@ function ChipPermissao({ chave, rotulo, tipo, marcadas, aoAlternar }) {
 }
 
 /**
- * As abas de DENTRO do Almoxarife (ALMOX_SUBABAS), lado a lado e
- * quebrando a linha: cada uma com a caixa da aba em cima e as permissoes
- * dela embaixo. A permissao do Almoxarife que nao estiver em nenhuma aba
- * vai para o "Geral", para nada sumir da tela.
+ * Onde marcar a aba que destrava uma permissao, para a linha de baixo da
+ * tela: a da propria tela vai so pelo nome ("Obras"); a que mora em outro
+ * lugar do quadro diz onde ("Ponto" (Seu espaço › Meu ponto)).
  */
-function SubAbas({ alteracoes, marcadas, aoAlternar }) {
-  const usadas = new Set(ALMOX_SUBABAS.flatMap((s) => [s.chave, ...s.alteracoes]).filter(Boolean))
-  const soltas = alteracoes.map((p) => p.chave).filter((c) => !usadas.has(c))
-  const abas = ALMOX_SUBABAS.map((s) => (s.chave ? s : { ...s, alteracoes: [...s.alteracoes, ...soltas] }))
-  return (
-    <div className="perm__subabas">
-      {abas.map((sub) => (
-        <div key={sub.chave ?? sub.rotulo} className="perm__subaba">
-          {sub.chave ? (
-            <ChipPermissao chave={sub.chave} rotulo={sub.rotulo} tipo="subaba" marcadas={marcadas} aoAlternar={aoAlternar} />
-          ) : (
-            <span className="perm__chip perm__chip--fixo perm__chip--subaba">{sub.rotulo}</span>
-          )}
-          {sub.alteracoes.length > 0 && (
-            <ul className="perm__chips">
-              {sub.alteracoes.map((chave) => (
-                <li key={chave}>
-                  <ChipPermissao chave={chave} marcadas={marcadas} aoAlternar={aoAlternar} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ))}
-    </div>
-  )
+function ondeMarcar(chave, daTela) {
+  const nome = PERMISSAO[chave]?.rotulo ?? chave
+  if (daTela.includes(chave)) return `“${nome}”`
+  const onde = ondeNoQuadro(chave)
+  if (!onde) return `“${nome}”`
+  if (!onde.tela) return `“Área ${onde.area.rotulo.toLowerCase()}” (no alto desta aba)`
+  return `“${nome}” (${onde.area.rotulo} › ${onde.tela.rotulo})`
 }
 
 /** "Obras › Criar obra"; a aba sozinha vira "Aba Obras". */

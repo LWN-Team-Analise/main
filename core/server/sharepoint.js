@@ -96,7 +96,7 @@ async function graph(caminho, { metodo = 'GET', corpo, tipo } = {}) {
 
 /* a biblioteca "Documentos Compartilhados" do site: guardada, e uma ida so */
 let biblioteca = null
-async function idDaBiblioteca() {
+export async function idDaBiblioteca() {
   if (biblioteca) return biblioteca
   const site = await graph(`/sites/${SITE}?$select=id`)
   const { value: drives } = await graph(`/sites/${site.id}/drives?$select=id,name,webUrl`)
@@ -144,16 +144,155 @@ export function anoEMesDaObra(criadaEm) {
   return { ano, mes: MESES[mes - 1] }
 }
 
+/** O nome da pasta da obra: "Agener União - LWN-888-01" (a empresa primeiro). */
+export const nomeDaPastaDaObra = (cliente, proposta, obraId) =>
+  [cliente, proposta].filter(Boolean).join(' - ') || `Obra ${obraId}`
+
+/** Os pedacos do caminho da pasta da obra, a partir da pasta do Atmosfera. */
+export function caminhoDaPastaDaObra(obraNome, obraCriadaEm) {
+  const { ano, mes } = anoEMesDaObra(obraCriadaEm)
+  return [PASTA_ANEXOS, ano, mes, nomeLimpo(obraNome, 100)]
+}
+
 /**
  * Um anexo da obra: 01 - Anexos de obra / ano / Mês / obra / arquivo.
  * Nome repetido na pasta ganha um numero (o SharePoint renomeia).
- * Devolve { webUrl, tamanho, nome }.
+ * Devolve { webUrl, tamanho, nome, id, pastaId } — os ids sao os do
+ * arquivo e da pasta da obra, para dar acesso (acessoSharePoint.js).
  */
 export async function guardarAnexoDaObra({ obraNome, obraCriadaEm, nome, tipo, bytes }) {
-  const { ano, mes } = anoEMesDaObra(obraCriadaEm)
-  const item = await gravar([PASTA_ANEXOS, ano, mes, nomeLimpo(obraNome, 100)], nome, bytes, tipo, false)
+  const item = await gravar(caminhoDaPastaDaObra(obraNome, obraCriadaEm), nome, bytes, tipo, false)
   logger.info('sharepoint', `anexo gravado: ${item.name}`)
-  return { webUrl: item.webUrl, tamanho: item.size ?? bytes.length, nome: item.name }
+  return {
+    webUrl: item.webUrl,
+    tamanho: item.size ?? bytes.length,
+    nome: item.name,
+    id: item.id ?? null,
+    pastaId: item.parentReference?.id ?? null,
+  }
+}
+
+/* ---------------- quem ve o que (acessoSharePoint.js) ----------------
+
+   O acesso e dado pelo "invite" do Graph sem mandar e-mail: a pessoa
+   (da LWN, logada na Microsoft) passa a abrir o item direto, sem o
+   "pedir acesso". Dar acesso a um item quebra a heranca dele (o
+   SharePoint copia o que vinha da pasta de cima): os grupos do site
+   continuam como estavam. */
+
+/** O item no caminho (pedacos a partir da pasta do Atmosfera), ou null se nao existe. */
+export async function itemNoCaminho(partes) {
+  const drive = await idDaBiblioteca()
+  try {
+    return await graph(`/drives/${drive}/root:/${caminhoDe(...partes)}?$select=id,name,folder,file`)
+  } catch (erro) {
+    if (erro.status === 404) return null
+    throw erro
+  }
+}
+
+/** Os arquivos de dentro de uma pasta: [{ id, name }]. */
+export async function arquivosDaPasta(pastaId) {
+  const drive = await idDaBiblioteca()
+  const lista = []
+  let proxima = `/drives/${drive}/items/${pastaId}/children?$select=id,name,file&$top=200`
+  while (proxima) {
+    const pagina = await graph(proxima)
+    lista.push(...(pagina.value ?? []).filter((i) => i.file))
+    const link = pagina['@odata.nextLink']
+    proxima = link ? link.replace(GRAPH, '') : null
+  }
+  return lista
+}
+
+/* as pessoas que o convite cria (um por e-mail) */
+const corpoDoConvite = (emails) =>
+  JSON.stringify({
+    recipients: emails.map((email) => ({ email })),
+    requireSignIn: true,
+    sendInvitation: false,
+    roles: ['read'],
+  })
+
+/**
+ * Da leitura no item a cada e-mail, sem mandar convite. Tenta todos de uma
+ * vez; se a Microsoft recusar (um e-mail que nao e da empresa derruba o
+ * lote), vai um por um. Devolve { dados: [emails], falhas: [{ email, erro }] }.
+ * Item que nao existe mais sobe o erro (status 404).
+ */
+export async function darLeitura(itemId, emails) {
+  if (!emails.length) return { dados: [], falhas: [] }
+  const drive = await idDaBiblioteca()
+  const caminho = `/drives/${drive}/items/${itemId}/invite`
+  try {
+    await graph(caminho, { metodo: 'POST', corpo: corpoDoConvite(emails), tipo: 'application/json' })
+    return { dados: emails, falhas: [] }
+  } catch (erro) {
+    if (erro.status === 404) throw erro
+    if (emails.length === 1) return { dados: [], falhas: [{ email: emails[0], erro: erro.message }] }
+  }
+  const dados = []
+  const falhas = []
+  for (const email of emails) {
+    try {
+      await graph(caminho, { metodo: 'POST', corpo: corpoDoConvite([email]), tipo: 'application/json' })
+      dados.push(email)
+    } catch (erro) {
+      if (erro.status === 404) throw erro
+      falhas.push({ email, erro: erro.message })
+    }
+  }
+  return { dados, falhas }
+}
+
+/* os e-mails de uma permissao do item, em minusculas (o Graph espalha o
+   e-mail por varios campos, conforme o tipo de conta) */
+function emailsDaPermissao(p) {
+  const achados = new Set()
+  const juntar = (valor) => {
+    const texto = String(valor ?? '').trim().toLowerCase()
+    if (!texto) return
+    /* "i:0#.f|membership|fulano@lwn..." */
+    const login = texto.includes('|') ? texto.split('|').pop() : texto
+    if (login.includes('@')) achados.add(login)
+  }
+  for (const quem of [p.grantedToV2, p.grantedTo, ...(p.grantedToIdentitiesV2 ?? []), ...(p.grantedToIdentities ?? [])]) {
+    if (!quem) continue
+    juntar(quem.user?.email)
+    juntar(quem.user?.userPrincipalName)
+    juntar(quem.siteUser?.email)
+    juntar(quem.siteUser?.loginName)
+  }
+  juntar(p.invitation?.email)
+  return achados
+}
+
+/**
+ * Tira do item a leitura que foi dada a estes e-mails: so as permissoes
+ * DIRETAS do item (a herdada vem de cima e nao e daqui), de uma pessoa so
+ * (um link com varias pessoas fica) e nunca a de dono. Devolve quantas
+ * permissoes saíram. Item que nao existe mais sobe o erro (status 404).
+ */
+export async function tirarLeitura(itemId, emails) {
+  if (!emails.length) return 0
+  const drive = await idDaBiblioteca()
+  const alvo = new Set(emails.map((e) => e.toLowerCase()))
+  const { value: permissoes = [] } = await graph(`/drives/${drive}/items/${itemId}/permissions`)
+  let tiradas = 0
+  for (const p of permissoes) {
+    if (p.inheritedFrom || (p.roles ?? []).includes('owner')) continue
+    /* link com mais de uma pessoa: apagar tiraria as outras junto */
+    if ((p.grantedToIdentitiesV2 ?? p.grantedToIdentities ?? []).length > 1) continue
+    if (![...emailsDaPermissao(p)].some((e) => alvo.has(e))) continue
+    try {
+      await graph(`/drives/${drive}/items/${itemId}/permissions/${p.id}`, { metodo: 'DELETE' })
+      tiradas += 1
+    } catch (erro) {
+      if (erro.status === 404) continue
+      throw erro
+    }
+  }
+  return tiradas
 }
 
 /** A planilha do reembolso: um arquivo so, trocado a cada mudanca. Devolve o webUrl. */

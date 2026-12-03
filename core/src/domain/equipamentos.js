@@ -5,12 +5,65 @@
    conferem as mesmas listas e os mesmos limites.
    ============================================================ */
 
+/* do mouse ao roteador (atualizacao 65): o que fica num posto da planta
+   do escritorio. O banco confere a mesma lista (equipamento_ti_tipo_ok) */
 export const TIPOS_EQUIPAMENTO = [
   { id: 'notebook', rotulo: 'Notebook' },
   { id: 'desktop', rotulo: 'PC (desktop)' },
   { id: 'monitor', rotulo: 'Monitor' },
+  { id: 'mouse', rotulo: 'Mouse' },
+  { id: 'teclado', rotulo: 'Teclado' },
+  { id: 'headset', rotulo: 'Headset' },
+  { id: 'webcam', rotulo: 'Webcam' },
+  { id: 'dock', rotulo: 'Dock / hub' },
+  { id: 'roteador', rotulo: 'Roteador / rede' },
+  { id: 'impressora', rotulo: 'Impressora' },
+  { id: 'telefone', rotulo: 'Telefone' },
   { id: 'outro', rotulo: 'Outro' },
 ]
+
+/* a CONFIGURACAO (processador, memoria, armazenamento, sistema) so existe
+   no computador: monitor, mouse, teclado... nao pedem nada disso, e o
+   cadastro esconde esses campos */
+export const CAMPOS_CONFIGURACAO = ['processador', 'memoria', 'armazenamento', 'sistema']
+export const TIPOS_COM_CONFIGURACAO = ['notebook', 'desktop']
+export const temConfiguracao = (tipo) => TIPOS_COM_CONFIGURACAO.includes(tipo)
+
+/* os tipos de antes da 65: o filtro da lista mostra sempre estes; os
+   outros so quando ha algum cadastrado */
+export const TIPOS_DE_SEMPRE = ['notebook', 'desktop', 'monitor', 'outro']
+
+/** "Dell Latitude 5440" — a marca e o modelo (o modelo saiu do cadastro, mas o antigo fica); '' sem nenhum. */
+export const marcaDoEquipamento = (e) =>
+  [e?.marca, e?.modelo]
+    .map((x) => String(x ?? '').trim())
+    .filter(Boolean)
+    .join(' ')
+
+/** "Dell Latitude 5440", ou o tipo quando nao ha marca nem modelo. */
+export const nomeDoEquipamento = (e) => marcaDoEquipamento(e) || rotuloDoTipo(e?.tipo)
+
+/* A TAG ("LWN-NOT-0142") e a coluna `patrimonio`: so o nome mudou na tela */
+const tagDe = (e) => String(e?.patrimonio ?? '').trim()
+
+/** O titulo do item nas listas: a TAG; sem ela, a marca (ou o tipo). */
+export const tituloDoEquipamento = (e) => tagDe(e) || nomeDoEquipamento(e)
+
+/** A linha de baixo do titulo: a marca quando o titulo e a TAG; "Sem TAG" quando nao ha. */
+export const detalheDoEquipamento = (e) => (tagDe(e) ? marcaDoEquipamento(e) : 'Sem TAG')
+
+/**
+ * Com quem esta: alguem da equipe (responsavelId) ou, para quem nao tem
+ * cadastro no sistema, o nome escrito a mao (atualizacao 66). '' = ninguem.
+ */
+export const quemUsaOEquipamento = (e) => String(e?.responsavelNome ?? '').trim() || String(e?.quemUsa ?? '').trim()
+
+/**
+ * O setor de quem usa: o da pessoa da equipe (`setorDaPessoa(id)`, que a
+ * tela tira da equipe) ou o escrito a mao.
+ */
+export const setorDeQuemUsa = (e, setorDaPessoa) =>
+  e?.responsavelId ? String(setorDaPessoa?.(e.responsavelId) ?? '').trim() : String(e?.quemUsaSetor ?? '').trim()
 
 export const SITUACOES_EQUIPAMENTO = [
   { id: 'em_uso', rotulo: 'Em uso' },
@@ -18,6 +71,26 @@ export const SITUACOES_EQUIPAMENTO = [
   { id: 'manutencao', rotulo: 'Em manutenção' },
   { id: 'baixado', rotulo: 'Baixado' },
 ]
+
+/*
+ * A SITUACAO E AUTOMATICA. Em uso e disponivel ninguem escolhe: com
+ * alguem, o item esta em uso; sem ninguem, disponivel. "Com alguem" e
+ * a pessoa da equipe (responsavelId), o nome escrito de quem nao tem
+ * cadastro (quemUsa) ou quem senta no posto da planta onde o item esta
+ * — o item num posto sem pessoa continua disponivel. So manutencao e
+ * baixado sao escolhidos a mao, e ai ficam ate alguem tirar.
+ */
+export const SITUACOES_A_MAO = ['manutencao', 'baixado']
+export const SITUACAO_AUTOMATICA = 'automatica'
+export const situacaoEAutomatica = (situacao) => !SITUACOES_A_MAO.includes(situacao)
+
+/** O item esta com alguem? `postoTemPessoa`: alguem senta no posto onde ele esta. */
+export const estaComAlguem = (e, postoTemPessoa = false) =>
+  Boolean(e?.responsavelId) || Boolean(String(e?.quemUsa ?? '').trim()) || Boolean(postoTemPessoa)
+
+/** A situacao certa: manutencao e baixado ficam; o resto e em uso com alguem e disponivel sem ninguem. */
+export const situacaoDoEquipamento = (e, postoTemPessoa = false) =>
+  SITUACOES_A_MAO.includes(e?.situacao) ? e.situacao : estaComAlguem(e, postoTemPessoa) ? 'em_uso' : 'disponivel'
 
 /* os campos de texto e o tamanho de cada um (o banco confere igual) */
 export const CAMPOS_EQUIPAMENTO = {
@@ -31,6 +104,9 @@ export const CAMPOS_EQUIPAMENTO = {
   sistema: 60,
   local: 80,
   observacao: 500,
+  /* quem esta usando: o nome e o setor escritos a mao (atualizacao 66) */
+  quemUsa: 80,
+  quemUsaSetor: 60,
 }
 
 export const rotuloDoTipo = (id) => TIPOS_EQUIPAMENTO.find((t) => t.id === id)?.rotulo ?? id

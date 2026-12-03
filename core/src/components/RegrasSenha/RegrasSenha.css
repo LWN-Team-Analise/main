@@ -1,0 +1,56 @@
+/* A lista do que a senha nova precisa ter (RegrasSenha.jsx) */
+.regrassenha {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.regrassenha--largo {
+  grid-column: 1 / -1;
+}
+
+.regrassenha__titulo {
+  font-weight: 600;
+}
+
+.regrassenha ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.regrassenha li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.regrassenha__marca {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  opacity: 0.6;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+.regrassenha li.is-ok {
+  color: var(--success);
+}
+
+.regrassenha li.is-ok .regrassenha__marca {
+  border-color: var(--success);
+  background: var(--success);
+  color: var(--surface, #fff);
+  opacity: 1;
+}

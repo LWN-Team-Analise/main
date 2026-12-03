@@ -1,17 +1,18 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
 import Avatar from '@/components/Avatar/Avatar'
 import IconeClima from '@/components/Clima/IconeClima'
 import { useAuth } from '@/context/AuthContext'
 import { useDados } from '@/context/DadosContext'
-import { rotuloPrioridadeObra, temAcessoTotal, tomPrioridadeObra } from '@/domain/obras'
+import { temAcessoTotal } from '@/domain/obras'
 import useClima, { familiaDoTempo, nomeDoTempo } from '@/hooks/useClima'
-import { dataBR, dataHora, hojeISO } from '@/utils/formato'
+import { dataHora, hojeISO } from '@/utils/formato'
 import useTarefas from './useTarefas'
-import useModoTv from './useModoTv'
 import Historico from './Historico'
 import Panorama from './Panorama'
+import PainelTv from './PainelTv'
+import { CartaoObra, Setores, agruparPorObra, daObra } from './TarefasObra'
 import './Home.css'
 
 const Icone = {
@@ -22,14 +23,6 @@ const Icone = {
       <rect x="15.5" y="3.5" width="5" height="8" rx="1.4" />
       <rect x="3.5" y="14.5" width="5" height="6" rx="1.4" />
       <rect x="11.5" y="14.5" width="9" height="6" rx="1.6" />
-    </svg>
-  ),
-  grade: () => (
-    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <rect x="3.5" y="3.5" width="7" height="7" rx="1.4" />
-      <rect x="13.5" y="3.5" width="7" height="7" rx="1.4" />
-      <rect x="3.5" y="13.5" width="7" height="7" rx="1.4" />
-      <rect x="13.5" y="13.5" width="7" height="7" rx="1.4" />
     </svg>
   ),
   quadro: () => (
@@ -220,12 +213,14 @@ const COLUNAS = [
  * lista de tarefa nenhuma, e por isso o mes e o "Para você/Todas" nao
  * aparecem nele.
  *
- * Depois dele, dois modos de olhar a MESMA lista de tarefas, e a
- * tarefa aqui e o CHECK de uma obra (ver `useTarefas`):
+ * Depois dele, o QUADRO: a lista de tarefas em tres colunas, por estado.
+ * A tarefa aqui e o CHECK de uma obra (ver `useTarefas`).
  *
- *   Grade      — a tabela do que precisa ser feito, em ordem de urgencia
- *                (so na TV, revezando com o Quadro);
- *   Quadro     — as mesmas tarefas em tres colunas, por estado.
+ * A TV da empresa (setor "Painel TV") nao tem abas: e uma tela so, o
+ * Panorama da TV (PainelTv) — os quatro cards do Panorama e as tarefas
+ * em andamento e nao iniciadas, cada card descendo sozinho, sem o menu,
+ * a busca e o botao +. A Grade (a tabela que a TV revezava com o
+ * Quadro) saiu.
  *
  * O Dashboard (os numeros que a lista sozinha nao mostra e a exportacao
  * para o Power BI) morava aqui como terceira aba; no menu por area ele e a
@@ -236,19 +231,15 @@ const COLUNAS = [
  * tarefa e quem monta o roteiro da obra.
  */
 export default function Home() {
-  const { nomeDoCargo, corDoCargo, pessoaPorId, etapaDaObra, pendentesDaObra, pode, recarregar } = useDados()
+  const { nomeDoCargo, corDoCargo, pessoaPorId, pode } = useDados()
   const { user } = useAuth()
   const navigate = useNavigate()
   const tarefas = useTarefas()
-  /* a televisao da empresa (setor "Painel TV"): troca de Grade para Quadro
-     sozinha e descendo a lista (useModoTv), fala com a EQUIPE e mostra as
-     tarefas de todos os setores */
+  /* a televisao da empresa (setor "Painel TV"): uma tela so (PainelTv) */
   const tv = Boolean(user?.painelTv)
   const veHistorico = pode('ver_historico') && !tv
 
-  /* a TV continua abrindo na Grade: ela reveza Grade e Quadro sozinha
-     (useModoTv), e o Panorama nem aparece nela */
-  const [abaEscolhida, setAba] = useState(() => (user?.painelTv ? 'grade' : 'panorama'))
+  const [abaEscolhida, setAba] = useState('panorama')
   const [mes, setMes] = useState(() => {
     const agora = new Date()
     return mesDe(agora.getFullYear(), agora.getMonth())
@@ -267,21 +258,11 @@ export default function Home() {
   const temMinhas = useMemo(() => tarefas.some((t) => t.minha), [tarefas])
   const soMinhas = escopo === 'minhas' && temMinhas && !tv
 
-  /* na TV: Grade e Quadro se revezando, e os dados lidos de novo a cada
-     troca — a tela fica ligada o dia inteiro */
-  const proximaTela = useCallback(() => {
-    setAba((atual) => (atual === 'quadro' ? 'grade' : 'quadro'))
-    recarregar()
-  }, [recarregar])
-
-  /* A Grade saiu das abas (so a TV ainda a usa, revezando com o Quadro):
-     quem estava nela volta para o Panorama — e a TV, que nao tem o
-     Panorama, para a Grade. O Dashboard saiu daqui: e a tela da Area da
-     diretoria (pages/Diretoria/Dashboard.jsx) */
-  const aba = tv ? (abaEscolhida === 'quadro' ? 'quadro' : 'grade') : abaEscolhida === 'grade' ? 'panorama' : abaEscolhida
+  /* a Grade saiu (so a TV a usava): quem tinha guardado outra aba volta
+     ao Panorama */
+  const aba = abaEscolhida === 'quadro' ? 'quadro' : 'panorama'
   /* o Panorama nao e lista de tarefas: o mes e o escopo nao mexem nele */
-  const naLista = aba === 'grade' || aba === 'quadro'
-  const { saindo: tvSaindo } = useModoTv({ ligado: tv, aba, aoTrocar: proximaTela })
+  const naLista = aba === 'quadro'
 
   const visiveis = useMemo(
     () => (soMinhas ? tarefas.filter((t) => t.minha) : tarefas),
@@ -316,26 +297,16 @@ export default function Home() {
   }, [visiveis, hoje])
 
   /**
-   * O que falta AGORA: so a etapa que ja abriu e ainda nao fechou.
-   *
-   * O que esta preso na etapa seguinte fica de fora da Grade. Nao ha
-   * o que fazer com ele hoje, e uma lista de afazeres que mistura o
-   * que da para fazer com o que nao da deixa de ser lista de
-   * afazeres — vira inventario do roteiro.
-   *
-   * Em "Todas" entram os checks dos OUTROS setores tambem, e eles vem
-   * depois dos seus: primeiro o que voce pode marcar, depois o que
-   * voce so acompanha. Misturados pela urgencia, o seu unico check do
-   * dia acabava no meio de trinta que nao sao seus.
+   * O que falta AGORA: so a etapa que ja abriu e ainda nao fechou — e o
+   * numero da faixa do dia. Primeiro o que voce pode marcar, depois o
+   * que voce so acompanha.
    */
   const faltando = useMemo(() => {
     const abertas = porUrgencia.filter((t) => t.status === 'andamento')
     return [...abertas].sort((a, b) => Number(b.posso) - Number(a.posso))
   }, [porUrgencia])
 
-  const vencidas = faltando.filter(
-    (t) => t.prazo && t.prazo < hoje,
-  ).length
+  const vencidas = faltando.filter((t) => t.prazo && t.prazo < hoje).length
 
   /**
    * O que o Quadro enxerga, ja com o mes aplicado.
@@ -345,96 +316,78 @@ export default function Home() {
    * olhar agosto esconderia justamente o trabalho atrasado.
    */
   const doMes = useMemo(
-    () =>
-      porUrgencia.filter(
-        (t) => t.status !== 'concluida' || mesDoCarimbo(t.feitoEm) === mes.chave,
-      ),
+    () => porUrgencia.filter((t) => t.status !== 'concluida' || mesDoCarimbo(t.feitoEm) === mes.chave),
     [porUrgencia, mes.chave],
   )
 
   const agora = new Date()
 
-  const telaGrade = aba === 'grade' && (
-    <Grade
-      tarefas={tv ? faltando.map((t) => ({ ...t, posso: true })) : faltando}
-      paraVoce={!soMinhas && temMinhas}
-      hoje={hoje}
-      nomeDoCargo={nomeDoCargo}
-      corDoCargo={corDoCargo}
-      aoAbrir={tv ? () => {} : (alvo) => navigate(`/app/obras/${alvo.obra.id}`)}
-    />
+  /* ---------------- a faixa do dia ---------------- */
+  const faixa = (
+    <header className="dia vidro">
+      <p className="dia__data">
+        <span className="dia__semana">{DIAS[agora.getDay()]}</span>
+        <strong className="dia__numero">{String(agora.getDate()).padStart(2, '0')}</strong>
+        <span className="dia__mes">{MESES[agora.getMonth()]}</span>
+      </p>
+
+      <Clima />
+
+      {/* So o recado do dia: a saudacao com o nome ja esta na barra
+          de cima, e repeti-la aqui empurrava o que importa — quanto
+          falta fazer — para a segunda linha. */}
+      <div className="dia__texto">
+        {/* deixa claro que a lista e a do usuario: as tarefas do setor dele */}
+        {(soMinhas || tv) && faltando.length > 0 && (
+          <span className="paravoce paravoce--topo">{tv ? 'Para equipe' : 'Para você'}</span>
+        )}
+        <h1 className="dia__frase">
+          {faltando.length === 0
+            ? 'Nenhuma tarefa pendente hoje'
+            : tv
+              ? `Possuímos ${faltando.length} tarefa${faltando.length > 1 ? 's' : ''} para fazer agora.`
+              : soMinhas
+                ? `Você tem ${faltando.length} tarefa${faltando.length > 1 ? 's' : ''} para fazer agora.`
+                : /* em "Todas" a lista e da empresa: "voce tem" diria que e tudo seu */
+                  `${faltando.length} tarefa${faltando.length > 1 ? 's' : ''} pendente${
+                    faltando.length > 1 ? 's' : ''
+                  } em todos os setores.`}
+        </h1>
+      </div>
+
+      <p className="dia__resumo" data-alerta={vencidas > 0 ? 'sim' : undefined}>
+        {faltando.length === 0
+          ? 'Nenhuma tarefa pendente'
+          : `${faltando.length} tarefa${faltando.length > 1 ? 's' : ''} pendente${faltando.length > 1 ? 's' : ''}`}
+        {vencidas > 0 && <em>{vencidas} com prazo vencido</em>}
+      </p>
+    </header>
   )
 
-  const telaQuadro = aba === 'quadro' && (
-    <Quadro
-      tarefas={tv ? doMes.map((t) => ({ ...t, posso: true })) : doMes}
-      paraVoce={!soMinhas && temMinhas}
-      hoje={hoje}
-      mes={mes}
-      nomeDoCargo={nomeDoCargo}
-      corDoCargo={corDoCargo}
-      pessoaPorId={pessoaPorId}
-      aoAbrir={tv ? () => {} : (t) => navigate(`/app/obras/${t.obra.id}`)}
-    />
-  )
+  /* A TV: a faixa do dia e o Panorama da TV, na altura da tela. Sem o
+     menu, a busca e o botao + (o AppShell tira para a conta da TV), sem
+     abas e sem o Historico. */
+  if (tv) {
+    return (
+      <AppShell semChat>
+        <section className="inicio inicio--tv">
+          {faixa}
+          <PainelTv tarefas={porUrgencia} hoje={hoje} />
+        </section>
+      </AppShell>
+    )
+  }
 
   return (
-    <AppShell semChat={tv}>
-      <section className={`inicio ${tv ? 'inicio--tv' : ''}`.trim()}>
-        {/* ---------------- a faixa do dia ---------------- */}
-        <header className="dia vidro">
-          <p className="dia__data">
-            <span className="dia__semana">{DIAS[agora.getDay()]}</span>
-            <strong className="dia__numero">{String(agora.getDate()).padStart(2, '0')}</strong>
-            <span className="dia__mes">{MESES[agora.getMonth()]}</span>
-          </p>
-
-          <Clima />
-
-          {/* So o recado do dia: a saudacao com o nome ja esta na barra
-              de cima, e repeti-la aqui empurrava o que importa — quanto
-              falta fazer — para a segunda linha. */}
-          <div className="dia__texto">
-            {/* deixa claro que a lista e a do usuario: as tarefas do setor dele */}
-            {(soMinhas || tv) && faltando.length > 0 && (
-              <span className="paravoce paravoce--topo">{tv ? 'Para equipe' : 'Para você'}</span>
-            )}
-            <h1 className="dia__frase">
-              {faltando.length === 0
-                ? 'Nenhuma tarefa pendente hoje'
-                : tv
-                  ? `Possuímos ${faltando.length} tarefa${faltando.length > 1 ? 's' : ''} para fazer agora.`
-                  : soMinhas
-                  ? `Você tem ${faltando.length} tarefa${faltando.length > 1 ? 's' : ''} para fazer agora.`
-                  : /* em "Todas" a lista e da empresa: "voce tem" diria que e tudo seu */
-                    `${faltando.length} tarefa${faltando.length > 1 ? 's' : ''} pendente${
-                      faltando.length > 1 ? 's' : ''
-                    } em todos os setores.`}
-            </h1>
-          </div>
-
-          <p className="dia__resumo" data-alerta={vencidas > 0 ? 'sim' : undefined}>
-            {faltando.length === 0
-              ? 'Nenhuma tarefa pendente'
-              : `${faltando.length} tarefa${faltando.length > 1 ? 's' : ''} pendente${
-                  faltando.length > 1 ? 's' : ''
-                }`}
-            {vencidas > 0 && (
-              <em>
-                {vencidas} com prazo vencido
-              </em>
-            )}
-          </p>
-        </header>
+    <AppShell>
+      <section className="inicio">
+        {faixa}
 
         {/* ---------------- abas + escopo ---------------- */}
         <div className="inicio__barra">
           <nav className="abas" role="tablist" aria-label="Modo de visualização">
             {[
-              /* a Grade so na TV, que reveza Grade e Quadro sozinha */
-              ...(tv
-                ? [{ id: 'grade', rotulo: 'Grade', Glifo: Icone.grade }]
-                : [{ id: 'panorama', rotulo: 'Panorama', Glifo: Icone.panorama }]),
+              { id: 'panorama', rotulo: 'Panorama', Glifo: Icone.panorama },
               { id: 'quadro', rotulo: 'Quadro', Glifo: Icone.quadro },
             ].map(({ id, rotulo, Glifo }) => (
               <button
@@ -453,20 +406,9 @@ export default function Home() {
 
           {/* O mês fica no meio, entre as abas e o Minhas/Todas. Ele
               filtra só o que TEM data: a coluna de concluídas do Quadro. */}
-          {aba !== 'panorama' && <SeletorMes mes={mes} aoMudar={setMes} foraDoPainel />}
+          {naLista && <SeletorMes mes={mes} aoMudar={setMes} foraDoPainel />}
 
-          {tv && (
-            <div className="escopo" role="group" aria-label="De quem são as tarefas">
-              <button type="button" disabled>
-                Para equipe
-              </button>
-              <button type="button" className="is-atual" aria-pressed="true">
-                Todas
-              </button>
-            </div>
-          )}
-
-          {naLista && temMinhas && !tv && (
+          {naLista && temMinhas && (
             <div className="escopo" role="group" aria-label="De quem são as tarefas">
               <button
                 type="button"
@@ -486,10 +428,9 @@ export default function Home() {
           )}
         </div>
 
-        {/* A Grade e as duas primeiras colunas do Quadro são sempre
-            HOJE: pendência não tem mês. Quando o mês escolhido não é o
-            corrente, o aviso evita a leitura errada de que a lista
-            também voltou no tempo. */}
+        {/* As duas primeiras colunas do Quadro são sempre HOJE: pendência
+            não tem mês. Quando o mês escolhido não é o corrente, o aviso
+            evita a leitura errada de que a lista também voltou no tempo. */}
         {!mes.atual && naLista && (
           <p className="inicio__nota" role="status">
             O que está pendente é sempre de hoje — {mes.rotulo.toLowerCase()} filtra apenas o
@@ -497,222 +438,25 @@ export default function Home() {
           </p>
         )}
 
-        {tv ? (
-          /* na TV a Grade e o Quadro moram num palco com a altura que
-             sobra da tela: so ele rola (useModoTv), a faixa do dia e as
-             abas ficam paradas. A `key` refaz o palco a cada troca, e e
-             isso que dispara o esmaecer de entrada. */
-          <div key={aba} className={`tv-palco ${tvSaindo ? 'is-saindo' : ''}`.trim()}>
-            {telaGrade}
-            {telaQuadro}
-          </div>
-        ) : (
-          <>
-            {aba === 'panorama' && <Panorama />}
+        {aba === 'panorama' && <Panorama />}
 
-            {telaGrade}
+        {/* o que ja foi feito, embaixo do retrato da empresa */}
+        {aba === 'panorama' && veHistorico && <Historico />}
 
-            {/* O Historico morava embaixo da Grade; com ela fora das abas,
-                fica no pe do Panorama: o que ja foi feito, embaixo do retrato
-                da empresa */}
-            {aba === 'panorama' && veHistorico && <Historico />}
-
-            {telaQuadro}
-          </>
+        {aba === 'quadro' && (
+          <Quadro
+            tarefas={doMes}
+            paraVoce={!soMinhas && temMinhas}
+            hoje={hoje}
+            mes={mes}
+            nomeDoCargo={nomeDoCargo}
+            corDoCargo={corDoCargo}
+            pessoaPorId={pessoaPorId}
+            aoAbrir={(t) => navigate(`/app/obras/${t.obra.id}`)}
+          />
         )}
-
       </section>
     </AppShell>
-  )
-}
-
-/** O nome curto da obra no card e na linha: a empresa e a proposta. */
-const daObra = (t) =>
-  [t.cliente?.nome, t.obra.proposta].filter(Boolean).join(' — ') || 'Obra sem nome'
-
-/** Etiquetas dos setores donos da tarefa. */
-function Setores({ cargos, nomeDoCargo, corDoCargo }) {
-  return (
-    <span className="tsetores">
-      {cargos.map((c) => (
-        <span key={c} className="tsetores__um" style={{ '--setor-cor': corDoCargo(c) }}>
-          {nomeDoCargo(c)}
-        </span>
-      ))}
-    </span>
-  )
-}
-
-/**
- * O prazo da obra, com o tom certo.
- *
- * Vencido e vermelho; hoje e amarelo; o resto e texto comum. Obra sem
- * data de conclusao mostra um traco — dizer "sem prazo" em toda linha
- * so encheria a coluna de ruido.
- */
-function Prazo({ iso, hoje }) {
-  if (!iso) return <span className="tprazo tprazo--vazio">—</span>
-  const tom = iso < hoje ? 'vencido' : iso === hoje ? 'hoje' : 'normal'
-  return (
-    <span className="tprazo" data-tom={tom}>
-      {dataBR(iso)}
-      {tom === 'vencido' && <em>vencido</em>}
-      {tom === 'hoje' && <em>hoje</em>}
-    </span>
-  )
-}
-
-/* ============================================================
-   GRADE — o que da para fazer AGORA
-
-   Duas coisas entram, e so essas duas:
-
-   1. os checks da etapa que ja abriu e ainda nao foram marcados —
-      o que falta de verdade hoje;
-   2. uma linha por obra onde nada falta para voce, dizendo o que
-      aconteceu (a sua parte fechou, ou a sua vez ainda nao chegou) e
-      QUEM esta segurando a passagem para a proxima etapa.
-
-   Fica de fora o que esta preso em etapa futura: nao ha o que fazer
-   com ele hoje. E fica de fora o que ja foi marcado — uma tabela que
-   cresce com tudo o que terminou para de responder "o que falta" na
-   terceira obra. Esses dois moram no Quadro, que e a aba do estado.
-   ============================================================ */
-
-/* `paraVoce`: em "Todas", a tarefa do setor do usuario ganha a etiqueta */
-function Grade({ tarefas, hoje, nomeDoCargo, corDoCargo, aoAbrir, paraVoce = false }) {
-  if (tarefas.length === 0) {
-    return (
-      <Vazio titulo="Nada pendente por aqui" />
-    )
-  }
-
-  return (
-    <div className="grade vidro">
-      <table className="grade__tabela">
-        <thead>
-          <tr>
-            {/* a OBRA primeiro: e por ela que a lista se le */}
-            <th scope="col">Obra</th>
-            <th scope="col">Tarefa</th>
-            <th scope="col">Etapa</th>
-            {/* a coluna do setor vai CENTRADA: as etiquetas tem
-                larguras muito diferentes ("GQ" ao lado de "Garantia da
-                Qualidade"), e encostadas a esquerda elas formavam uma
-                borda irregular no meio da tabela */}
-            <th scope="col" className="grade__setor">Setor</th>
-            <th scope="col">Prioridade</th>
-            <th scope="col">Prazo</th>
-            <th scope="col">Estado</th>
-          </tr>
-        </thead>
-        <tbody>
-          {tarefas.map((t) =>
-            /* UMA lista, duas leituras. A linha que voce pode marcar
-               abre a obra no clique; a dos outros setores traz a mesma
-               informacao — nome do check, obra, etapa, setor, prazo —,
-               so que travada, com o cadeado no lugar do botao.
-
-               Antes as travadas eram uma lista a parte, e so entravam
-               quando a obra nao tinha nada para voce. Em "Todas" isso
-               dava o efeito errado: os checks dos outros setores
-               apareciam como se fossem seus de marcar, e a aba ficava
-               igual a "Minhas". */
-            t.posso ? (
-              /* A linha inteira responde ao clique, por conveniencia do
-                 mouse. O caminho de TECLADO e o botao do primeiro campo:
-                 um <tr> com tabindex e role=link quebra a leitura da
-                 tabela para quem usa leitor de tela, e a linha deixaria
-                 de ser uma linha. */
-              <tr
-                key={t.id}
-                className="grade__linha"
-                onClick={() => aoAbrir(t)}
-                title={`Abrir ${daObra(t)}`}
-              >
-                <td data-rotulo="Obra">
-                  <span className="grade__obra" data-tipo={t.obra.tipo}>
-                    {daObra(t)}
-                  </span>
-                </td>
-                <td className="grade__tarefa">
-                  <button
-                    type="button"
-                    className="grade__link"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      aoAbrir(t)
-                    }}
-                  >
-                    {t.titulo}
-                  </button>
-                  {paraVoce && t.minha && <span className="paravoce">Para você</span>}
-                </td>
-                <td className="grade__etapa" data-rotulo="Etapa">
-                  {t.etapaNome || `${t.etapaNumero}ª`}
-                  {t.cardTitulo && <em>{t.cardTitulo}</em>}
-                </td>
-                <td className="grade__setor" data-rotulo="Setor">
-                  <Setores cargos={t.cargos} nomeDoCargo={nomeDoCargo} corDoCargo={corDoCargo} />
-                </td>
-                <td data-rotulo="Prioridade">
-                  <span className="tpri" data-pri={tomPrioridadeObra(t.obra)}>
-                    {rotuloPrioridadeObra(t.obra)}
-                  </span>
-                </td>
-                <td data-rotulo="Prazo">
-                  <Prazo iso={t.prazo} hoje={hoje} />
-                </td>
-                <td data-rotulo="Estado">
-                  <span className="testado" data-estado="andamento">
-                    Em andamento
-                  </span>
-                </td>
-              </tr>
-            ) : (
-              <tr
-                key={t.id}
-                className="grade__linha grade__linha--espera"
-                aria-disabled="true"
-                title="Esta tarefa é de outro setor"
-              >
-                <td data-rotulo="Obra">
-                  <span className="grade__obra" data-tipo={t.obra.tipo}>
-                    {daObra(t)}
-                  </span>
-                </td>
-                <td className="grade__tarefa">
-                  <span className="grade__travada">
-                    <Icone.cadeado />
-                    {t.titulo}
-                  </span>
-                </td>
-                <td className="grade__etapa" data-rotulo="Etapa">
-                  {t.etapaNome || `${t.etapaNumero}ª`}
-                  {t.cardTitulo && <em>{t.cardTitulo}</em>}
-                </td>
-                <td className="grade__setor" data-rotulo="Setor">
-                  <Setores cargos={t.cargos} nomeDoCargo={nomeDoCargo} corDoCargo={corDoCargo} />
-                </td>
-                <td data-rotulo="Prioridade">
-                  <span className="tpri" data-pri={tomPrioridadeObra(t.obra)}>
-                    {rotuloPrioridadeObra(t.obra)}
-                  </span>
-                </td>
-                <td data-rotulo="Prazo">
-                  <Prazo iso={t.prazo} hoje={hoje} />
-                </td>
-                <td data-rotulo="Estado">
-                  <span className="testado" data-estado="espera">
-                    Aguardando
-                  </span>
-                </td>
-              </tr>
-            ),
-          )}
-        </tbody>
-      </table>
-    </div>
   )
 }
 
@@ -801,57 +545,10 @@ function Quadro({ tarefas, hoje, mes, nomeDoCargo, corDoCargo, pessoaPorId, aoAb
    * check dela. No "Não iniciado", o card junta tambem quem segura a
    * fila — as etapas anteriores que ainda nao fecharam.
    */
-  const obras = useMemo(() => {
-    const agrupar = (lista) => {
-      const mapa = new Map()
-      lista.forEach((t) => {
-        const g = mapa.get(t.obra.id) ?? {
-          obra: t.obra,
-          cliente: t.cliente,
-          primeira: t,
-          minha: false,
-          posso: false,
-          checks: 0,
-          /* o prazo mais proximo entre os checks abertos da obra */
-          prazo: null,
-          etapas: new Map(),
-          aguardando: new Map(),
-        }
-        g.checks += 1
-        if (t.prazo && (!g.prazo || t.prazo < g.prazo)) g.prazo = t.prazo
-        g.minha = g.minha || Boolean(t.minha)
-        if (t.posso && !g.posso) {
-          g.posso = true
-          /* clicar abre a obra pelo check que a pessoa pode marcar */
-          g.primeira = t
-        }
-        const etapa = g.etapas.get(t.etapaNumero) ?? {
-          numero: t.etapaNumero,
-          nome: t.etapaNome,
-          checks: 0,
-          setores: new Set(),
-        }
-        etapa.checks += 1
-        t.cargos.forEach((c) => etapa.setores.add(c))
-        g.etapas.set(t.etapaNumero, etapa)
-        ;(t.aguardando ?? []).forEach((a) => {
-          const espera = g.aguardando.get(a.numero) ?? { numero: a.numero, nome: a.nome, setores: new Set() }
-          a.setores.forEach((c) => espera.setores.add(c))
-          g.aguardando.set(a.numero, espera)
-        })
-        mapa.set(t.obra.id, g)
-      })
-      const emOrdem = (m) => [...m.values()].sort((a, b) => a.numero - b.numero).map((e) => ({ ...e, setores: [...e.setores] }))
-      /* o que segura a obra e o que esta FORA do card: a etapa que espera
-         a anterior, quando as duas estao no card, nao repete ali */
-      return [...mapa.values()].map((g) => ({
-        ...g,
-        etapas: emOrdem(g.etapas),
-        aguardando: emOrdem(g.aguardando).filter((a) => !g.etapas.has(a.numero)),
-      }))
-    }
-    return { andamento: agrupar(porColuna.andamento), espera: agrupar(porColuna.espera) }
-  }, [porColuna.andamento, porColuna.espera])
+  const obras = useMemo(
+    () => ({ andamento: agruparPorObra(porColuna.andamento), espera: agruparPorObra(porColuna.espera) }),
+    [porColuna.andamento, porColuna.espera],
+  )
 
   if (tarefas.length === 0) {
     return (
@@ -877,7 +574,7 @@ function Quadro({ tarefas, hoje, mes, nomeDoCargo, corDoCargo, pessoaPorId, aoAb
             </span>
           </header>
 
-          {/* o trilho dentro da pilha e o que a TV desliza (useModoTv) */}
+          {/* os cards moram num trilho dentro da pilha */}
           <div className="colunat__pilha">
             <div className="colunat__trilho">
               {(id === 'concluida' ? cards.length : obras[id].length) === 0 && (
@@ -977,68 +674,16 @@ function Quadro({ tarefas, hoje, mes, nomeDoCargo, corDoCargo, pessoaPorId, aoAb
               {/* ---- não iniciado e em andamento: um card por obra ---- */}
               {id !== 'concluida' &&
                 obras[id].map((g) => (
-                  /* travado = nenhum check da obra e do setor de quem ve.
-                     O card continua contando o que falta, so nao abre. */
-                  <article
+                  <CartaoObra
                     key={g.obra.id}
-                    className={`tcard tobra ${g.posso ? '' : 'tcard--travado'}`.trim()}
-                    onClick={g.posso ? () => aoAbrir(g.primeira) : undefined}
-                    role={g.posso ? 'link' : undefined}
-                    tabIndex={g.posso ? 0 : undefined}
-                    aria-disabled={g.posso ? undefined : 'true'}
-                    onKeyDown={(e) => {
-                      if (g.posso && (e.key === 'Enter' || e.key === ' ')) {
-                        e.preventDefault()
-                        aoAbrir(g.primeira)
-                      }
-                    }}
-                    title={g.posso ? `Abrir ${daObra(g.primeira)}` : 'Nenhuma tarefa desta obra é do seu setor'}
-                  >
-                    <p className="tcard__obra tobra__nome" data-tipo={g.obra.tipo}>
-                      {!g.posso && <Icone.cadeado />}
-                      <Avatar nome={g.cliente?.nome} foto={g.cliente?.logo} tamanho={20} quadrado />
-                      <span>{daObra(g.primeira)}</span>
-                      {paraVoce && g.minha && <span className="paravoce">Para você</span>}
-                    </p>
-
-                    {/* o que falta: cada etapa com os setores que devem check */}
-                    <ul className="tobra__etapas">
-                      {g.etapas.map((e) => (
-                        <li key={e.numero} className="tobra__etapa">
-                          <span className="tcard__etapa">{e.nome || `${e.numero}ª etapa`}</span>
-                          <Setores cargos={e.setores} nomeDoCargo={nomeDoCargo} corDoCargo={corDoCargo} />
-                          <span className="tobra__conta">
-                            {e.checks} check{e.checks > 1 ? 's' : ''}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    {/* "Não iniciado": quem segura a fila — as etapas antes
-                        destas que ainda nao fecharam e os setores que ainda
-                        devem check em cada uma (ver useTarefas) */}
-                    {id === 'espera' && g.aguardando.length > 0 && (
-                      <div className="tcard__espera">
-                        <span className="tcard__esperatit">
-                          <Icone.relogio />
-                          Aguardando a conclusão de
-                        </span>
-                        {g.aguardando.map((e) => (
-                          <span key={e.numero} className="tcard__esperaetapa">
-                            <strong>{e.nome || `${e.numero}ª Etapa`}</strong>
-                            <Setores cargos={e.setores} nomeDoCargo={nomeDoCargo} corDoCargo={corDoCargo} />
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    <p className="tcard__pe">
-                      <span className="tpri" data-pri={tomPrioridadeObra(g.obra)}>
-                        {rotuloPrioridadeObra(g.obra)}
-                      </span>
-                      <Prazo iso={g.prazo} hoje={hoje} />
-                    </p>
-                  </article>
+                    g={g}
+                    coluna={id}
+                    hoje={hoje}
+                    nomeDoCargo={nomeDoCargo}
+                    corDoCargo={corDoCargo}
+                    paraVoce={paraVoce}
+                    aoAbrir={aoAbrir}
+                  />
                 ))}
             </div>
           </div>

@@ -14,6 +14,13 @@
    ou e promovido muda o desenho sozinho. Todos os times respondem ao setor
    da diretoria, na ORDEM_DOS_TIMES. O que e so do organograma fica no
    setor: quem fica no topo do time (`liderId`), pelo "Editar" de cada um.
+
+   Quem tem `editar_organograma` ARRASTA as pessoas para cima e para baixo
+   dentro do proprio time (para outro time nao vale). A linha arrastada
+   fica guardada na pessoa (`orgLinha`, na mesma escala do nivel: gestor
+   10, supervisor 20, tecnico 4 = 36...) e a ordem dentro da linha tambem
+   (`orgOrdem`). Quem nao foi arrastado continua no nivel do cargo — e por
+   ser a mesma escala, cai no lugar certo entre as linhas arrastadas.
    ============================================================ */
 
 /** Quantas pessoas cabem numa linha antes de quebrar em outra. */
@@ -69,26 +76,109 @@ export function nomeCurto(nome) {
 
 const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR')
 
+/** A linha que a pessoa ganhou arrastada no organograma, ou null. */
+const linhaGuardada = (pessoa) => (Number.isFinite(pessoa.orgLinha) ? pessoa.orgLinha : null)
+const ordemGuardada = (pessoa) => (Number.isInteger(pessoa.orgOrdem) ? pessoa.orgOrdem : null)
+
+/* quem tem ordem guardada vem antes, na ordem dela; o resto pelo nome */
+const naOrdem = (a, b) => {
+  const oa = ordemGuardada(a.pessoa)
+  const ob = ordemGuardada(b.pessoa)
+  if (oa !== null && ob !== null && oa !== ob) return oa - ob
+  if (oa !== null && ob === null) return -1
+  if (oa === null && ob !== null) return 1
+  return porNome(a.pessoa, b.pessoa)
+}
+
 /**
- * As linhas de um time: [[{ pessoa, nivel }]], de cima para baixo. O
- * lider (quando marcado) vai sozinho para a primeira, com o anel do cargo
- * dele; cada nivel e uma linha, quebrada a cada POR_LINHA pessoas.
+ * Os GRUPOS de um time, de cima para baixo: [{ chave, pessoas: [{ pessoa,
+ * nivel }] }]. A chave e a linha: a guardada (arrastada) ganha; sem ela, o
+ * lider vai para o topo (-1) e o resto pelo `padrao` (o nivel do cargo).
+ * O `nivel` de cada um continua sendo o do cargo: e ele que pinta o anel.
  */
-export function linhasDoTime(pessoas, liderId) {
-  const porLugar = new Map()
+export function gruposDoTime(pessoas, liderId, padrao = (pessoa) => nivelDoCargo(pessoa.cargoTitulo)) {
+  const porChave = new Map()
   pessoas.forEach((pessoa) => {
     const nivel = nivelDoCargo(pessoa.cargoTitulo)
-    const lugar = String(pessoa.id) === String(liderId) ? -1 : nivel
-    porLugar.set(lugar, [...(porLugar.get(lugar) ?? []), { pessoa, nivel }])
+    const chave = linhaGuardada(pessoa) ?? (String(pessoa.id) === String(liderId) ? -1 : padrao(pessoa))
+    porChave.set(chave, [...(porChave.get(chave) ?? []), { pessoa, nivel }])
   })
-  const linhas = []
-  ;[...porLugar.keys()]
+  return [...porChave.keys()]
     .sort((a, b) => a - b)
-    .forEach((lugar) => {
-      const doLugar = porLugar.get(lugar).sort((a, b) => porNome(a.pessoa, b.pessoa))
-      for (let i = 0; i < doLugar.length; i += POR_LINHA) linhas.push(doLugar.slice(i, i + POR_LINHA))
-    })
+    .map((chave) => ({ chave, pessoas: porChave.get(chave).sort(naOrdem) }))
+}
+
+/**
+ * As linhas do DESENHO: cada grupo quebrado a cada POR_LINHA pessoas.
+ * [{ chave, inicio, pessoas }] — `inicio` e a posicao do primeiro da
+ * linha dentro do grupo (o grupo de 7 vira as linhas de inicio 0 e 5).
+ */
+export function linhasDosGrupos(grupos, porLinha = POR_LINHA) {
+  const linhas = []
+  grupos.forEach(({ chave, pessoas }) => {
+    for (let i = 0; i < pessoas.length; i += porLinha) {
+      linhas.push({ chave, inicio: i, pessoas: pessoas.slice(i, i + porLinha) })
+    }
+  })
   return linhas
+}
+
+/** As linhas de um time, de cima para baixo (ver gruposDoTime). */
+export const linhasDoTime = (pessoas, liderId) => linhasDosGrupos(gruposDoTime(pessoas, liderId))
+
+/* a escala vai de -140 a 140 (o servidor recusa fora disso) */
+const LIMITE_DA_LINHA = 140
+
+/**
+ * A chave de uma linha NOVA entre a linha `acima` e a `abaixo` (null =
+ * a ponta do time). No meio de duas, o meio; nas pontas, 5 para fora —
+ * perto do limite, a metade do caminho ate ele.
+ */
+export function chaveEntre(acima, abaixo) {
+  if (acima === null && abaixo === null) return 0
+  if (acima === null) return abaixo - 5 >= -LIMITE_DA_LINHA ? abaixo - 5 : (abaixo - LIMITE_DA_LINHA) / 2
+  if (abaixo === null) return acima + 5 <= LIMITE_DA_LINHA ? acima + 5 : (acima + LIMITE_DA_LINHA) / 2
+  return (acima + abaixo) / 2
+}
+
+/**
+ * O que gravar quando a pessoa `id` e solta em `alvo`, dentro dos `grupos`
+ * do time dela:
+ *
+ *   { tipo: 'juntar', chave, indice }  entra na linha `chave`, na posicao
+ *                                      `indice` (contada sem ela)
+ *   { tipo: 'nova', acima, abaixo }    vira uma linha so dela entre as
+ *                                      linhas `acima` e `abaixo`
+ *
+ * Devolve [{ id, linha?, ordem? }]: a linha so de quem foi arrastado; a
+ * ordem de todo mundo da linha de destino (fica como esta na tela). Lista
+ * vazia = soltou onde ja estava.
+ */
+export function moverNoTime(grupos, id, alvo) {
+  const mesmo = (item) => String(item.pessoa.id) === String(id)
+  const origem = grupos.find((g) => g.pessoas.some(mesmo))
+  if (!origem || !alvo) return []
+  const sozinho = origem.pessoas.length === 1
+
+  if (alvo.tipo === 'nova') {
+    /* sozinho na linha e solto logo acima ou abaixo dela: nao mudou nada */
+    if (sozinho && (alvo.acima === origem.chave || alvo.abaixo === origem.chave)) return []
+    return [{ id: String(id), linha: chaveEntre(alvo.acima ?? null, alvo.abaixo ?? null), ordem: 0 }]
+  }
+
+  const destino = grupos.find((g) => g.chave === alvo.chave)
+  if (!destino) return []
+  const resto = destino.pessoas.filter((item) => !mesmo(item))
+  const indice = Math.max(0, Math.min(alvo.indice ?? resto.length, resto.length))
+  if (destino === origem && origem.pessoas.findIndex(mesmo) === indice) return []
+  const pessoa = origem.pessoas.find(mesmo)
+  const nova = [...resto.slice(0, indice), pessoa, ...resto.slice(indice)]
+  /* so trocou de lugar na propria linha: a linha continua a do cargo */
+  return nova.map((item, ordem) =>
+    mesmo(item) && destino !== origem
+      ? { id: String(id), linha: destino.chave, ordem }
+      : { id: String(item.pessoa.id), ordem },
+  )
 }
 
 /*
@@ -116,11 +206,13 @@ export function posicaoDoTime(setor) {
 }
 
 /**
- * O desenho inteiro: { diretores, times: [{ setor, linhas }] }.
+ * O desenho inteiro: { diretores, diretoria: { grupos, linhas }, times:
+ * [{ setor, grupos, linhas }] }.
  *
  * Todos os times respondem ao setor da DIRETORIA: as pessoas dele vao para
  * cima, ligadas por uma linha, e os times ficam todos embaixo, na
- * ORDEM_DOS_TIMES. Diretor aparece so em cima, nunca repetido num time.
+ * ORDEM_DOS_TIMES. Diretor aparece so em cima, nunca repetido num time. A
+ * diretoria e uma linha so, ate alguem arrastar um diretor para baixo.
  */
 export function montarOrganograma(setores, equipe) {
   const ativos = equipe.filter((p) => p.ativo !== false)
@@ -129,6 +221,7 @@ export function montarOrganograma(setores, equipe) {
   const diretoria = new Set(visiveis.filter(ehDiretoria).map((s) => s.chave))
   const diretores = ativos.filter((p) => diretoria.has(p.cargo)).sort(porNome)
   const ehDiretor = new Set(diretores.map((p) => String(p.id)))
+  const gruposDaDiretoria = gruposDoTime(diretores, null, () => 0)
 
   const times = visiveis
     .filter((s) => !diretoria.has(s.chave))
@@ -142,8 +235,14 @@ export function montarOrganograma(setores, equipe) {
       const lider = setor.liderId ? pessoaPorId.get(String(setor.liderId)) : null
       const pessoas = ativos.filter((p) => p.cargo === setor.chave && !ehDiretor.has(String(p.id)))
       if (lider && !ehDiretor.has(String(lider.id)) && !pessoas.includes(lider)) pessoas.push(lider)
-      return { setor, linhas: linhasDoTime(pessoas, lider?.id) }
+      const grupos = gruposDoTime(pessoas, lider?.id)
+      return { setor, grupos, linhas: linhasDosGrupos(grupos) }
     })
 
-  return { diretores, times }
+  return {
+    diretores,
+    /* a diretoria nao quebra: os diretores ficam lado a lado */
+    diretoria: { grupos: gruposDaDiretoria, linhas: linhasDosGrupos(gruposDaDiretoria, Infinity) },
+    times,
+  }
 }

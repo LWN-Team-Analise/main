@@ -85,7 +85,7 @@ export default function Encontros() {
         for (const h of datas) {
           if (h.dia < desde) continue
           lista.push({
-            chave: `${obra.id}|${checkId}|${h.dia}`,
+            chave: `${obra.id}|${checkId}|${h.dia}|${h.grupo ?? 0}`,
             dia: h.dia,
             hora: h.hora,
             obra,

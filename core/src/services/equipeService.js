@@ -33,6 +33,15 @@ export async function editarOrganograma(id, campos) {
   return cargo
 }
 
+/**
+ * O lugar das pessoas dentro do time no organograma:
+ * [{ id, linha?, ordem? }] (as colunas da atualizacao 62).
+ */
+export const ordenarOrganograma = (pessoas) => put('/equipe/organograma', { pessoas })
+
+/** O cargo da pessoa trocado na folha: { cargoTituloId } ou { cargoTitulo } (nome). */
+export const cargoNoOrganograma = (id, campos) => put(`/equipe/usuarios/${id}/organograma`, campos)
+
 export const apagarCargo = (id) => del(`/equipe/cargos/${id}`)
 
 /* ---------------- Cargos ----------------
@@ -115,3 +124,10 @@ export async function carregarFotoOriginal(id) {
 /* ---------------- Senha ---------------- */
 
 export const trocarSenha = (atual, nova) => post('/auth/senha', { atual, nova })
+
+/* ---------------- Permissoes especificas (atualizacao 63) ----------------
+   Uma permissao a mais para UMA pessoa ou para UM cargo, sem mexer no
+   setor. Lista vazia tira tudo. */
+export const carregarPermissoesEspecificas = () => get('/equipe/permissoes-especificas')
+export const gravarPermissoesEspecificas = (tipo, id, permissoes) =>
+  put(`/equipe/permissoes-especificas/${tipo === 'usuario' ? 'usuarios' : 'cargos'}/${id}`, { permissoes })

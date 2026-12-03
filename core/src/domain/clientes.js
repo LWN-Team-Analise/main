@@ -165,5 +165,23 @@ export function clientesParaEscolher(clientes = [], escolhido = null) {
   return clientes.filter((c) => !comUnidade.has(String(c.id)) || String(c.id) === String(escolhido ?? ''))
 }
 
+/**
+ * As FILIAIS da propria LWN (LWN Santana, LWN Anapolis...), cadastradas
+ * em Clientes: os clientes que se escolhem cujo nome comeca com "LWN" —
+ * a unidade de um cliente LWN tambem, que o nome inteiro dela comeca
+ * igual. Sem nenhum assim, valem os fixados no topo das listas (a
+ * ordem_prioridade da atualizacao 23 nasceu para as unidades da LWN).
+ * Na ordem das listas: os fixados primeiro, depois o nome.
+ */
+export function filiaisDaLWN(clientes = []) {
+  const escolhiveis = clientesParaEscolher(clientes)
+  const daLWN = escolhiveis.filter((c) => /^lwn\b/i.test(limpo(c.nome)))
+  const filiais = daLWN.length ? daLWN : escolhiveis.filter((c) => c.ordemPrioridade != null)
+  return [...filiais].sort(
+    (a, b) =>
+      (a.ordemPrioridade ?? Infinity) - (b.ordemPrioridade ?? Infinity) || limpo(a.nome).localeCompare(limpo(b.nome), 'pt-BR'),
+  )
+}
+
 /** O id do cliente "de cima": o da matriz para a unidade, o proprio para o resto. */
 export const raizDoCliente = (cliente) => (cliente?.matrizId ? String(cliente.matrizId) : String(cliente?.id ?? ''))

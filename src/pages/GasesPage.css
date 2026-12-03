@@ -23,7 +23,7 @@
 /* ---------- Hero: smoke.mp4 scrubbed by scroll ---------- */
 
 .gases-hero {
-  --track: 260vh;
+  --track: 200vh;
   position: relative;
   height: var(--track);
   background: var(--c-bg);
@@ -122,29 +122,94 @@
   letter-spacing: 0.04em;
 }
 
+/* The "Role a tela" cue, centred at the bottom of the opening screen; it
+   leaves as soon as the visitor starts scrolling. */
 .gases-hero__rail {
   position: absolute;
   right: var(--gutter);
-  bottom: clamp(1.25rem, 3vw, 2rem);
+  bottom: clamp(1rem, 3vh, 1.75rem);
   left: var(--gutter);
   display: flex;
-  align-items: center;
-  gap: 1rem;
-  max-width: calc(var(--container) - 2 * var(--gutter));
-  margin: 0 auto;
-  color: var(--c-muted);
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  justify-content: center;
+  pointer-events: none;
 }
 
 .gases-hero__cue {
+  opacity: clamp(0, calc(1 - var(--p) * 4), 1);
+  transform: translateY(calc(var(--p) * 24px));
+}
+
+/* ---------- "Role a tela": frosted pill with a scrolling mouse ---------- */
+
+.scroll-cue {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  padding: 7px 16px 7px 10px;
+  border: 1px solid var(--c-line-strong);
+  border-radius: 999px;
+  background: rgba(var(--veil), 0.72);
+  box-shadow: 0 10px 28px -18px rgba(8, 22, 52, 0.45);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  backdrop-filter: blur(10px) saturate(1.2);
+  color: var(--c-ink);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  line-height: 1;
+  text-transform: uppercase;
   white-space: nowrap;
-  opacity: calc(1 - var(--p) * 3);
+}
+
+.scroll-cue__mouse {
+  position: relative;
+  flex: none;
+  width: 15px;
+  height: 22px;
+  border: 1.5px solid var(--c-blue-600);
+  border-radius: 8px;
+}
+
+.scroll-cue__wheel {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 3px;
+  height: 5px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--c-blue-600);
+  animation: scroll-cue-wheel 1.8s var(--ease-out) infinite;
+}
+
+@keyframes scroll-cue-wheel {
+  0% {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  25% {
+    opacity: 1;
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+}
+
+[data-scheme='dark'] .scroll-cue__mouse {
+  border-color: var(--c-blue-300);
+}
+
+[data-scheme='dark'] .scroll-cue__wheel {
+  background: var(--c-blue-300);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-cue__wheel {
+    animation: none;
+  }
 }
 
 /* ---------- Page progress: a thin vertical rail on the right edge ---------- */
@@ -285,6 +350,7 @@
 }
 
 /* ---------- Analyses ---------- */
+/* commit diário */
 
 .gases-analyses {
   padding: var(--section-y) 0;
@@ -349,13 +415,156 @@
   font-weight: 500;
 }
 
+/* ---------- Fluxo Móvel: the copy beside the LWN Team Análise leaflet ---------- */
+
+.gases-flow {
+  padding: var(--section-y) 0;
+  border-top: 1px solid var(--c-line);
+  background:
+    radial-gradient(60% 70% at 85% 45%, rgba(62, 125, 198, 0.14), rgba(62, 125, 198, 0) 70%),
+    var(--c-bg);
+  overflow: hidden;
+}
+
+.gases-flow__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+  gap: clamp(2.5rem, 6vw, 5.5rem);
+  align-items: center;
+}
+
+.gases-flow__text {
+  max-width: 34rem;
+  margin-top: 1.25rem;
+  font-size: 1.0625rem;
+}
+
+.gases-flow__features {
+  display: grid;
+  margin-top: clamp(1.5rem, 3vw, 2.25rem);
+  border-top: 1px solid var(--c-line);
+  list-style: none;
+}
+
+.gases-flow__features li {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--c-line);
+}
+
+.gases-flow__feature-index {
+  padding-top: 0.2rem;
+  color: var(--c-blue-600);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.gases-flow__features h3 {
+  color: var(--c-ink);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.gases-flow__features p {
+  margin-top: 0.2rem;
+  color: var(--c-muted);
+  font-size: 0.95rem;
+}
+
+.gases-flow__figure {
+  justify-self: center;
+  width: 100%;
+  max-width: 440px;
+  margin: 0;
+}
+
+/* The leaflet as a printed sheet: soft shadow, a slight lift on hover. */
+.gases-flow__leaflet {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--c-line);
+  border-radius: 14px;
+  background: var(--c-surface);
+  box-shadow:
+    0 2px 4px rgba(8, 22, 52, 0.06),
+    0 30px 60px -28px rgba(8, 22, 52, 0.45);
+  transition:
+    transform 0.5s var(--ease-out),
+    box-shadow 0.5s var(--ease-out);
+}
+
+.gases-flow__leaflet img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.gases-flow__leaflet:hover {
+  box-shadow:
+    0 2px 4px rgba(8, 22, 52, 0.06),
+    0 40px 70px -30px rgba(8, 22, 52, 0.5);
+  transform: translateY(-4px);
+}
+
+.gases-flow__leaflet:focus-visible {
+  outline: 3px solid var(--c-blue-500);
+  outline-offset: 4px;
+}
+
+.gases-flow__zoom {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 6px 16px -8px rgba(8, 22, 52, 0.5);
+  color: var(--c-blue-700);
+  opacity: 0;
+  transform: scale(0.9);
+  transition:
+    opacity 0.3s var(--ease-out),
+    transform 0.3s var(--ease-out);
+}
+
+.gases-flow__leaflet:hover .gases-flow__zoom,
+.gases-flow__leaflet:focus-visible .gases-flow__zoom {
+  opacity: 1;
+  transform: none;
+}
+
+.gases-flow__figure figcaption {
+  margin-top: 0.85rem;
+  color: var(--c-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+@media (max-width: 899px) {
+  .gases-flow__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gases-flow__figure {
+    max-width: min(100%, 420px);
+  }
+}
+
 /* ---------- Sectors: full-bleed story driven by video2.mp4 ---------- */
 
 .gases-story {
   --slides: 9;
   position: relative;
   /* One viewport for the pinned stage + a slice of scroll per slide. */
-  height: calc(100vh + var(--slides) * 42vh);
+  height: calc(100vh + var(--slides) * 30vh);
   background: var(--c-bg);
 }
 
@@ -459,6 +668,12 @@
 
 .story-slide__text {
   --rise: 36px;
+}
+
+/* "Role a tela" under the intro, leaving together with it. */
+.story-slide__cue {
+  --rise: 24px;
+  margin-top: clamp(1.25rem, 3.5vh, 2rem);
 }
 
 .story-slide__index {

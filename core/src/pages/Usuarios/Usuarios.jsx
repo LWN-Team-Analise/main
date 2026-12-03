@@ -10,6 +10,7 @@ import { useAuth } from '@/context/AuthContext'
 import Estrelas from '@/components/Estrelas/Estrelas'
 import { usePresencaDaEquipe } from '@/hooks/usePresenca'
 import useSenhaPadrao from '@/hooks/useSenhaPadrao'
+import { carregarPermissoesEspecificas } from '@/services/equipeService'
 
 import { formatarTelefone } from '@/utils/formato'
 import ModalCargos from './ModalCargos'
@@ -122,6 +123,18 @@ export default function Usuarios() {
   const podeSenhaPadrao = pode('ver_senha_padrao')
   const comSenhaPadrao = useSenhaPadrao(podeSenhaPadrao)
   const [inconforme, setInconforme] = useState(null)
+  /* quantos (pessoas e cargos) tem permissao especifica: o numero do botao */
+  const [especificas, setEspecificas] = useState(0)
+  useEffect(() => {
+    if (!podeCargos) return undefined
+    let vivo = true
+    carregarPermissoesEspecificas()
+      .then((d) => vivo && setEspecificas((d.usuarios?.length ?? 0) + (d.cargos?.length ?? 0)))
+      .catch(() => {})
+    return () => {
+      vivo = false
+    }
+  }, [podeCargos])
 
   const [modalCargos, setModalCargos] = useState(false)
   const [modalTitulos, setModalTitulos] = useState(false)
@@ -229,6 +242,14 @@ export default function Usuarios() {
                 <Icone.setor />
                 Setor
               </button>
+            )}
+            {/* as permissoes a mais de um cargo ou de uma pessoa, sem mexer
+                no setor (atualizacao 63); o numero e quantos tem */}
+            {podeCargos && (
+              <Link to="/app/usuarios/permissoes-especificas" className="acao acao--fraca">
+                Permissões específicas
+                {especificas > 0 && <span className="usuarios__conta">{especificas}</span>}
+              </Link>
             )}
             {/* Cargos anda ao lado de Setor porque as duas listas se
                 leem juntas: o setor diz de que grupo a pessoa e, o
@@ -509,7 +530,7 @@ export default function Usuarios() {
       <Confirma
         aberto={Boolean(apagando)}
         titulo={`Excluir ${apagando?.nome ?? 'colaborador'}?`}
-        mensagem="O acesso é desativado e a pessoa sai da lista. As obras em que ela participou continuam como estão."
+        mensagem="A pessoa é excluída de vez: o acesso, os dados pessoais (e-mail, CPF, telefone, foto), os cronogramas e os turnos de amanhã em diante somem, e não dá para desfazer. Fica só o histórico com o nome dela: os checks, as mensagens, as despesas e os turnos que já passaram."
         aviso={
           apagando?.souEu
             ? 'Este é o seu próprio usuário — você perde o acesso ao sistema.'

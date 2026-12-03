@@ -1,0 +1,67 @@
+# ============================================================
+#  O ATMOSFERA NO NAS DA EMPRESA (Container Station)
+#  Passo a passo completo em nas/LEIA-ME.md
+#
+#  atmosfera  o site do Atmosfera + a API + as tarefas do dia, num Node 24.
+#             Na primeira vez baixa o codigo do GitHub; a cada reinicio — e
+#             sozinho, quando o ramo main muda — traz a versao nova, monta e
+#             liga (nas/iniciar.sh). Fica uns 30 s fora do ar nessa hora.
+#  tunel      o tunel da Cloudflare: leva https://atmosfera.lwnengenharia.com.br
+#             ate o servico de cima sem abrir porta nenhuma no roteador. O
+#             banco nao aparece para a internet.
+#
+#  Os segredos (senhas, chaves) ficam fora daqui, na pasta compartilhada
+#  Container do NAS:
+#    /share/Container/atmosfera/atmosfera.env   (modelo: nas/atmosfera.env.exemplo)
+#    /share/Container/atmosfera/tunel.env       (so a linha TUNNEL_TOKEN=...)
+# ============================================================
+
+name: atmosfera
+
+services:
+  atmosfera:
+    image: node:24-bookworm
+    restart: unless-stopped
+    env_file:
+      - /share/Container/atmosfera/atmosfera.env
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      RAMO: main
+      REPOSITORIO: https://github.com/LWN-Team-Analise/main.git
+      ATUALIZAR_A_CADA_MIN: "5"
+      SITE_PRINCIPAL: https://www.lwnengenharia.com.br
+      CABECALHO_DO_IP: cf-connecting-ip
+      TZ: America/Sao_Paulo
+    volumes:
+      - codigo:/srv/codigo
+    ports:
+      # para conferir de dentro da rede da empresa: http://192.168.68.52:8095/api/health
+      # (o Atmosfera em si so pelo https do tunel; a 8080 do NAS e a tela da QNAP)
+      - "8095:8080"
+    command:
+      - sh
+      - -c
+      - |
+        if [ ! -d /srv/codigo/.git ]; then
+          git clone --depth 1 --branch "$$RAMO" "$$REPOSITORIO" /srv/codigo || exit 1
+        fi
+        exec sh /srv/codigo/nas/iniciar.sh
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 1m
+      timeout: 10s
+      start_period: 10m
+      retries: 3
+
+  tunel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    env_file:
+      - /share/Container/atmosfera/tunel.env
+    depends_on:
+      - atmosfera
+
+volumes:
+  codigo:

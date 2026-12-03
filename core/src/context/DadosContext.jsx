@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useTheme } from '@/context/ThemeContext'
 import { corAdaptada, corSuave, textoSobre } from '@/utils/cor'
 import { hojeISO } from '@/utils/formato'
+import { chaveDaImagem, guardarImagens, lerImagens } from '@/utils/cacheImagens'
 import { podeFazer } from '@/domain/permissoes'
 import {
   MOTIVO_DA_TRAVA,
@@ -54,6 +55,8 @@ const doServidor = (c, clientes, usuarios) => ({
   cargos: c.equipe?.cargos ?? [],
   titulos: c.equipe?.titulos ?? [],
   equipe: usuarios,
+  /* quem saiu da equipe: so o nome, para o historico (ver lerEquipe) */
+  antigos: c.equipe?.antigos ?? [],
   roteiro: c.roteiro ?? [],
 })
 
@@ -67,6 +70,7 @@ const INICIAL = {
   cargos: [],
   titulos: [],
   equipe: [],
+  antigos: [],
   roteiro: [],
   termos: TERMOS_PADRAO,
 }
@@ -89,34 +93,73 @@ export function DadosProvider({ children }) {
   const estadoAgora = useRef(estado)
   estadoAgora.current = estado
 
-  /* a primeira carga de cada sessao traz as imagens; as outras sao leves */
-  const jaTemImagens = useRef(false)
+  /**
+   * Poe as logos/capas e as fotos no lugar — so se a versao ainda for a
+   * mesma (se mudou de novo no caminho, a proxima carga busca a nova).
+   */
+  const porImagens = useCallback((logos, fotos) => {
+    if (!logos.size && !fotos.size) return
+    setEstado((atual) => ({
+      ...atual,
+      clientes: atual.clientes.map((cli) => {
+        const l = logos.get(cli.id)
+        return l && l.imagemVersao === cli.imagemVersao ? { ...cli, logo: l.logo, capa: l.capa } : cli
+      }),
+      equipe: atual.equipe.map((u) => {
+        const f = fotos.get(u.id)
+        return f && f.fotoVersao === u.fotoVersao ? { ...u, foto: f.foto } : u
+      }),
+    }))
+  }, [])
 
   /**
-   * Busca as logos/capas e as fotos que faltam e poe cada uma no lugar
-   * — so se a versao ainda for a mesma (se mudou de novo no caminho, a
-   * proxima carga busca a nova). Falhando, a tela segue com as iniciais.
+   * As imagens que faltam ({ clientes, usuarios }: [{ id, versao }]):
+   * primeiro as guardadas no navegador (utils/cacheImagens.js), depois,
+   * numa chamada so, as que nao estavam la — que entram no cache. Assim
+   * abrir ou recarregar o site nao baixa de novo do banco as ~5,7 MB de
+   * logos e fotos. Falhando, a tela segue com as iniciais.
    */
-  const buscarImagens = useCallback(async (faltam) => {
-    try {
-      const veio = await dados.carregarImagens(faltam)
-      const logos = new Map((veio.clientes ?? []).map((x) => [x.id, x]))
-      const fotos = new Map((veio.usuarios ?? []).map((x) => [x.id, x]))
-      setEstado((atual) => ({
-        ...atual,
-        clientes: atual.clientes.map((cli) => {
-          const l = logos.get(cli.id)
-          return l && l.imagemVersao === cli.imagemVersao ? { ...cli, logo: l.logo, capa: l.capa } : cli
-        }),
-        equipe: atual.equipe.map((u) => {
-          const f = fotos.get(u.id)
-          return f && f.fotoVersao === u.fotoVersao ? { ...u, foto: f.foto } : u
-        }),
-      }))
-    } catch {
-      /* sem a imagem a tela mostra as iniciais; a proxima carga tenta de novo */
-    }
-  }, [])
+  const buscarImagens = useCallback(
+    async (faltam) => {
+      const chaveC = (x) => chaveDaImagem('c', x.id, x.versao)
+      const chaveU = (x) => chaveDaImagem('u', x.id, x.versao)
+      const guardadas = await lerImagens([...faltam.clientes.map(chaveC), ...faltam.usuarios.map(chaveU)])
+
+      const logos = new Map()
+      const fotos = new Map()
+      faltam.clientes.forEach((x) => {
+        const g = guardadas.get(chaveC(x))
+        if (g) logos.set(x.id, { imagemVersao: x.versao, logo: g.logo ?? null, capa: g.capa ?? null })
+      })
+      faltam.usuarios.forEach((x) => {
+        const g = guardadas.get(chaveU(x))
+        if (g) fotos.set(x.id, { fotoVersao: x.versao, foto: g.foto ?? null })
+      })
+      porImagens(logos, fotos)
+
+      const pedir = {
+        clientes: faltam.clientes.filter((x) => !logos.has(x.id)).map((x) => x.id),
+        usuarios: faltam.usuarios.filter((x) => !fotos.has(x.id)).map((x) => x.id),
+      }
+      if (!pedir.clientes.length && !pedir.usuarios.length) return
+      try {
+        const veio = await dados.carregarImagens(pedir)
+        const novasLogos = new Map((veio.clientes ?? []).map((x) => [x.id, x]))
+        const novasFotos = new Map((veio.usuarios ?? []).map((x) => [x.id, x]))
+        porImagens(novasLogos, novasFotos)
+        guardarImagens([
+          ...(veio.clientes ?? []).map((x) => [
+            chaveDaImagem('c', x.id, x.imagemVersao),
+            { logo: x.logo ?? null, capa: x.capa ?? null },
+          ]),
+          ...(veio.usuarios ?? []).map((x) => [chaveDaImagem('u', x.id, x.fotoVersao), { foto: x.foto ?? null }]),
+        ])
+      } catch {
+        /* sem a imagem a tela mostra as iniciais; a proxima carga tenta de novo */
+      }
+    },
+    [porImagens],
+  )
 
   /**
    * Poe uma carga ({ quadro, equipe, roteiro }, server/carga.js) na tela.
@@ -139,14 +182,14 @@ export function DadosProvider({ children }) {
         if (antes && 'logo' in antes && antes.imagemVersao === cli.imagemVersao) {
           return { ...cli, logo: antes.logo, capa: antes.capa }
         }
-        faltam.clientes.push(cli.id)
+        faltam.clientes.push({ id: cli.id, versao: cli.imagemVersao })
         return cli
       })
       const usuarios = (c.equipe?.usuarios ?? []).map((u) => {
         if ('foto' in u) return u
         const antes = pessoaDe.get(u.id)
         if (antes && 'foto' in antes && antes.fotoVersao === u.fotoVersao) return { ...u, foto: antes.foto }
-        faltam.usuarios.push(u.id)
+        faltam.usuarios.push({ id: u.id, versao: u.fotoVersao })
         return u
       })
 
@@ -161,15 +204,16 @@ export function DadosProvider({ children }) {
   )
 
   /**
-   * Le tudo de novo do banco, numa chamada so (GET /api/carga). A
-   * primeira leitura da sessao traz as imagens; as outras sao leves.
+   * Le tudo de novo do banco, numa chamada so (GET /api/carga), sempre
+   * a carga leve (sem as imagens, so a versao delas).
    */
   const recarregar = useCallback(async () => {
     const minha = (carga.current += 1)
     try {
-      const c = await dados.carregarCarga({ imagens: !jaTemImagens.current })
+      /* sempre a leve: as imagens vem do cache do navegador ou, as que
+         nao estao la, de /api/carga/imagens (buscarImagens) */
+      const c = await dados.carregarCarga({ imagens: false })
       if (minha !== carga.current) return
-      jaTemImagens.current = true
       aplicarCarga(c)
     } catch (e) {
       if (minha !== carga.current) return
@@ -180,7 +224,6 @@ export function DadosProvider({ children }) {
 
   useEffect(() => {
     if (!isAuthenticated) {
-      jaTemImagens.current = false
       setEstado(INICIAL)
       setCarregando(false)
       return
@@ -244,7 +287,19 @@ export function DadosProvider({ children }) {
     [gravar],
   )
 
-  const removerCargo = useCallback((id) => gravar(() => equipeApi.apagarCargo(id)), [gravar])
+  /** A linha e a ordem das pessoas dentro do time: [{ id, linha?, ordem? }]. */
+  const ordenarOrganograma = useCallback(
+    (pessoas) => gravar(() => equipeApi.ordenarOrganograma(pessoas)),
+    [gravar],
+  )
+
+  /** O cargo da pessoa trocado no organograma: { cargoTituloId } ou { cargoTitulo }. */
+  const trocarCargoNoOrganograma = useCallback(
+    (id, campos) => gravar(() => equipeApi.cargoNoOrganograma(id, campos)),
+    [gravar],
+  )
+
+  const removerCargo =useCallback((id) => gravar(() => equipeApi.apagarCargo(id)), [gravar])
 
   const cargoPorChave = useCallback(
     (chave) => estado.cargos.find((c) => c.chave === chave) ?? null,
@@ -1222,9 +1277,17 @@ export function DadosProvider({ children }) {
     [estado.clientes],
   )
 
+  /* quem saiu da equipe (excluido) nao esta mais na lista `equipe`, mas o
+     historico ainda fala dele: os checks que marcou, os turnos que fez...
+     Ai vem so o nome, com ativo: false e excluido: true */
+  const antigosPorId = useMemo(
+    () => new Map(estado.antigos.map((p) => [String(p.id), { ...p, foto: null, ativo: false, excluido: true }])),
+    [estado.antigos],
+  )
+
   const pessoaPorId = useCallback(
-    (id) => equipe.find((p) => String(p.id) === String(id)) ?? null,
-    [equipe],
+    (id) => equipe.find((p) => String(p.id) === String(id)) ?? antigosPorId.get(String(id)) ?? null,
+    [equipe, antigosPorId],
   )
 
   const obraPorId = useCallback(
@@ -1306,6 +1369,8 @@ export function DadosProvider({ children }) {
       adicionarCargo,
       atualizarCargo,
       atualizarOrganograma,
+      ordenarOrganograma,
+      trocarCargoNoOrganograma,
       removerCargo,
       cargoPorChave,
       corDoCargo,
@@ -1443,6 +1508,8 @@ export function DadosProvider({ children }) {
       adicionarCargo,
       atualizarCargo,
       atualizarOrganograma,
+      ordenarOrganograma,
+      trocarCargoNoOrganograma,
       removerCargo,
       cargoPorChave,
       corDoCargo,

@@ -11,6 +11,7 @@
     "dev:all": "concurrently -n api,web -c blue,green -k \"npm:api:dev\" \"npm:dev\"",
     "build": "vite build",
     "preview": "vite preview",
+    "start": "node core/server/servidor.js",
     "api": "node core/server/index.js",
     "api:dev": "node --watch core/server/index.js",
     "db:senha": "node core/server/scripts/gerar-hash.js",
@@ -19,7 +20,9 @@
     "db:atualizar": "node core/server/scripts/atualizar-banco.js",
     "db:frota": "node core/server/scripts/importar-frota.js",
     "db:despesas": "node core/server/scripts/importar-despesas.js",
-    "db:almoxarife": "node core/server/scripts/importar-almoxarife.js"
+    "db:almoxarife": "node core/server/scripts/importar-almoxarife.js",
+    "db:copiar-neon": "node core/server/scripts/copiar-neon.js",
+    "sharepoint:acessos": "node core/server/scripts/sharepoint-acessos.js"
   },
   "keywords": [],
   "author": "",

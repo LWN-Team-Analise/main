@@ -1,3 +1,4 @@
+import { Cookie } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { privacyPath } from '../../data/site';
@@ -37,7 +38,10 @@ export default function CookieNotice() {
 
   return (
     <aside className="cookie-notice" data-theme="light" aria-label={t.cookies.label}>
-      <p>
+      <span className="cookie-notice__icon" aria-hidden="true">
+        <Cookie size={18} strokeWidth={1.8} />
+      </span>
+      <p className="cookie-notice__text">
         {t.cookies.text}{' '}
         <Link to={{ pathname: privacyPath, hash: '#cookies' }}>{t.cookies.more}</Link>
       </p>

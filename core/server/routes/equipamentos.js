@@ -2,11 +2,14 @@ import { Router } from 'express'
 import { query } from '../db.js'
 import { exige, exigeSessao, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
+import { acertarSituacoes } from '../situacaoDosItens.js'
 import {
   CAMPOS_EQUIPAMENTO,
+  SITUACAO_AUTOMATICA,
   SITUACOES_EQUIPAMENTO,
   TIPOS_EQUIPAMENTO,
   rotuloDoTipo,
+  situacaoDoEquipamento,
 } from '../../src/domain/equipamentos.js'
 
 /* ============================================================
@@ -19,6 +22,10 @@ import {
 
    Ver e `ver_equipamentos`; cadastrar, editar e apagar e
    `editar_equipamentos` (a Area da excelencia).
+
+   A situacao em uso / disponivel e automatica (server/situacaoDosItens.js):
+   o corpo so escolhe manutencao ou baixado; qualquer outra coisa
+   ('automatica', 'em_uso'...) vira a conta de quem esta com o item.
    ============================================================ */
 
 const router = Router()
@@ -45,16 +52,27 @@ const COLUNA = {
   sistema: 'sistema',
   local: 'local',
   observacao: 'observacao',
+  /* quem usa sem ter cadastro no sistema: o nome e o setor escritos a mao
+     (o botao + do cadastro, atualizacao 66). E isso OU o responsavel_id */
+  quemUsa: 'quem_usa',
+  quemUsaSetor: 'quem_usa_setor',
 }
 
 function falhou(erro, res, onde) {
+  if (erro.code === '42703' && String(erro.message ?? '').includes('quem_usa')) {
+    return res.status(503).json({ erro: 'O banco ainda não tem quem usa sem cadastro (falta rodar a atualização 66 em core/db).' })
+  }
   if (erro.code === '42P01' || erro.code === '42703') {
-    return res.status(503).json({ erro: 'O banco ainda não tem os notebooks e PCs (atualização 59 em core/db).' })
+    return res.status(503).json({ erro: 'O banco ainda não tem o inventário (atualização 59 em core/db).' })
   }
   if (erro.code === '23505') {
-    return res.status(409).json({ erro: 'Já existe um equipamento com este patrimônio.', campo: 'patrimonio' })
+    return res.status(409).json({ erro: 'Já existe um equipamento com esta TAG.', campo: 'patrimonio' })
   }
   if (erro.code === '23503') return res.status(400).json({ erro: 'O responsável escolhido não existe mais.', campo: 'responsavelId' })
+  /* tipo novo (mouse, teclado...) num banco sem a atualizacao 65 */
+  if (erro.code === '23514' && String(erro.constraint ?? '').includes('tipo')) {
+    return res.status(503).json({ erro: 'Este tipo ainda não existe no banco (falta rodar a atualização 65).', campo: 'tipo' })
+  }
   return tratar(erro, res, onde)
 }
 
@@ -65,6 +83,9 @@ const paraEquipamento = (l) => ({
   ...Object.fromEntries(Object.entries(COLUNA).map(([campo, coluna]) => [campo, l[coluna] ?? ''])),
   responsavelId: l.responsavel_id ? String(l.responsavel_id) : null,
   responsavelNome: l.responsavel_nome ?? null,
+  /* o posto da planta do escritorio onde o item esta (atualizacao 65) */
+  plantaSalaId: l.planta_sala_id ? String(l.planta_sala_id) : null,
+  plantaPosto: l.planta_sala_id ? l.planta_posto ?? null : null,
   aquisicao: l.aquisicao_iso ?? null,
   garantiaAte: l.garantia_iso ?? null,
   atualizadoEm: l.atualizado_em,
@@ -81,17 +102,28 @@ const CONSULTA = `
 /** O corpo do cadastro, conferido — ou { erro, campo }. */
 function lerEquipamento(corpo) {
   const tipo = texto(corpo?.tipo)
-  const situacao = texto(corpo?.situacao) || 'em_uso'
+  const escolhida = texto(corpo?.situacao) || SITUACAO_AUTOMATICA
   if (!TIPOS_EQUIPAMENTO.some((t) => t.id === tipo)) return { erro: 'Escolha o tipo.', campo: 'tipo' }
-  if (!SITUACOES_EQUIPAMENTO.some((s) => s.id === situacao)) return { erro: 'Escolha a situação.', campo: 'situacao' }
+  if (escolhida !== SITUACAO_AUTOMATICA && !SITUACOES_EQUIPAMENTO.some((s) => s.id === escolhida)) {
+    return { erro: 'Escolha a situação.', campo: 'situacao' }
+  }
   const campos = {}
   for (const [campo, maximo] of Object.entries(CAMPOS_EQUIPAMENTO)) {
     const valor = texto(corpo?.[campo])
     if (valor.length > maximo) return { erro: `Vai até ${maximo} caracteres.`, campo }
     campos[campo] = valor || null
   }
-  if (!campos.marca && !campos.modelo) return { erro: 'Informe ao menos a marca ou o modelo.', campo: 'marca' }
+  if (!campos.marca && !campos.modelo) return { erro: 'Informe a marca.', campo: 'marca' }
   const responsavelId = idValido(corpo?.responsavelId) ? String(corpo.responsavelId) : null
+  /* alguem da equipe OU o nome e o setor escritos de quem nao tem cadastro */
+  if (responsavelId) {
+    campos.quemUsa = null
+    campos.quemUsaSetor = null
+  } else if (campos.quemUsaSetor && !campos.quemUsa) {
+    return { erro: 'Escreva o nome de quem usa.', campo: 'quemUsa' }
+  }
+  /* sem o posto da planta: a rota acerta depois de gravar (acertarSituacoes) */
+  const situacao = situacaoDoEquipamento({ situacao: escolhida, responsavelId, quemUsa: campos.quemUsa })
   return { tipo, situacao, campos, responsavelId, aquisicao: dataOuNula(corpo?.aquisicao), garantiaAte: dataOuNula(corpo?.garantiaAte) }
 }
 
@@ -122,6 +154,7 @@ router.post('/', exigeSessao, exige(EDITAR), async (req, res) => {
        RETURNING id`,
       [lido.tipo, lido.situacao, ...colunas.map((c) => lido.campos[c]), lido.responsavelId, lido.aquisicao, lido.garantiaAte, req.dono.sub],
     )
+    await acertarSituacoes({ itens: [rows[0].id] })
     const equipamento = await lerUm(rows[0].id)
     await registrarAtividade(req, {
       acao: 'equipamento.cadastrado',
@@ -161,13 +194,20 @@ router.put('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       ],
     )
     if (!rowCount) return res.status(404).json({ erro: 'Equipamento não encontrado.' })
+    /* no posto de alguem da planta, o item sem dono continua em uso */
+    await acertarSituacoes({ itens: [req.params.id] })
     const equipamento = await lerUm(req.params.id)
     await registrarAtividade(req, {
       acao: 'equipamento.editado',
       categoria: 'equipamento',
       entidade: ['equipamento', req.params.id],
       descricao: 'Equipamento editado',
-      detalhes: { tipo: rotuloDoTipo(lido.tipo), patrimonio: lido.campos.patrimonio, responsavel: equipamento?.responsavelNome ?? null },
+      detalhes: {
+        tipo: rotuloDoTipo(lido.tipo),
+        patrimonio: lido.campos.patrimonio,
+        /* alguem da equipe, ou o nome e o setor de quem nao tem cadastro */
+        quem_usa: equipamento?.responsavelNome ?? ([lido.campos.quemUsa, lido.campos.quemUsaSetor].filter(Boolean).join(' · ') || null),
+      },
     })
     return res.json({ equipamento })
   } catch (erro) {

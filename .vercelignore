@@ -1,7 +1,24 @@
 # What `vercel deploy` (the CLI) must never upload. The CLI does not read
-# .gitignore, so the local secrets file went up with a deploy once.
+# .gitignore, so anything here that is not in git still goes up unless it is
+# listed below.
+
+# secrets: the local .env and its copies (.env.antes-do-nas...)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+core/.env*
+!core/.env.example
+
+# dependencies and build output (Vercel installs and builds by itself)
 node_modules
 dist
+
+# raw material and local data: never part of the site
+# (tmp_smoke had 200-320 MB videos: "File size limit exceeded" on deploy)
+/tmp_smoke
+/backups
+almoxarife-clientes.csv
+*.dump
+
+# runs on the company NAS, not on Vercel
+/nas

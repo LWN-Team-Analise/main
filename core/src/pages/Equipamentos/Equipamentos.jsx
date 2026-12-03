@@ -1,38 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { MapPin, Pencil, Trash2 } from 'lucide-react'
 import AppShell from '@/components/AppShell/AppShell'
 import Avatar from '@/components/Avatar/Avatar'
-import Modal from '@/components/Modal/Modal'
 import Button from '@/components/Button/Button'
 import Confirma from '@/components/Confirma/Confirma'
-import { CampoArea, CampoSelecao, CampoTexto } from '@/components/Campo/Campo'
+import Dica from '@/components/Dica/Dica'
+import { CampoSelecao } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
 import {
   SITUACOES_EQUIPAMENTO,
+  TIPOS_DE_SEMPRE,
   TIPOS_EQUIPAMENTO,
+  marcaDoEquipamento,
   rotuloDaSituacao,
   rotuloDoTipo,
 } from '@/domain/equipamentos'
-import { apagarEquipamento, carregarEquipamentos, salvarEquipamento } from '@/services/equipamentosService'
-import { dataBR, hojeISO } from '@/utils/formato'
+import { chaveDoCargo } from '@/domain/obras'
+import { quemSentaNosPostos } from '@/domain/planta'
+import { apagarEquipamento, carregarEquipamentos } from '@/services/equipamentosService'
+import { carregarSalas } from '@/services/plantaService'
+import DetalhesEquipamento from './DetalhesEquipamento'
+import ModalEquipamento from './ModalEquipamento'
+import Planta from './Planta'
 import './Equipamentos.css'
-
-const VAZIO = {
-  tipo: 'notebook',
-  situacao: 'em_uso',
-  marca: '',
-  modelo: '',
-  patrimonio: '',
-  numeroSerie: '',
-  processador: '',
-  memoria: '',
-  armazenamento: '',
-  sistema: '',
-  responsavelId: '',
-  local: '',
-  aquisicao: '',
-  garantiaAte: '',
-  observacao: '',
-}
 
 const semAcento = (t) =>
   String(t ?? '')
@@ -44,13 +35,20 @@ const semAcento = (t) =>
  * NOTEBOOKS E PCS (atualizacao 59) — na Area da excelencia.
  *
  * O mapeamento dos equipamentos de informatica: o que a empresa tem (tipo,
- * marca, modelo, patrimonio, configuracao), com quem esta, onde e em que
- * situacao. Filtra por tipo e situacao e procura por patrimonio, modelo ou
- * pessoa. Cadastrar, editar e apagar e de quem tem `editar_equipamentos`.
+ * TAG — a coluna patrimonio —, marca, configuracao), com quem esta, em que
+ * filial e em que situacao. Filtra por tipo e situacao e procura por TAG,
+ * marca, local ou pessoa. Cadastrar, editar e apagar e de quem tem `editar_equipamentos`.
+ *
+ * A PLANTA do escritorio (atualizacao 65, `ver_planta`) e a outra vista da
+ * mesma tela (?ver=planta): as salas, os postos e os itens de cada um
+ * (Planta.jsx). A lista de equipamentos e uma so, carregada aqui.
  */
 export default function Equipamentos() {
-  const { pode, equipe } = useDados()
+  const { pode, equipe, cargos, cargoPorChave, corDoCargo } = useDados()
   const edita = pode('editar_equipamentos')
+  const vePlanta = pode('ver_planta') || pode('editar_planta')
+  const [parametros, setParametros] = useSearchParams()
+  const naPlanta = vePlanta && parametros.get('ver') === 'planta'
   const [lista, setLista] = useState(null)
   const [erro, setErro] = useState('')
   const [tipo, setTipo] = useState('todos')
@@ -58,6 +56,7 @@ export default function Equipamentos() {
   const [busca, setBusca] = useState('')
   const [editando, setEditando] = useState(null) // {} = novo; o equipamento = editar
   const [apagando, setApagando] = useState(null)
+  const [vendo, setVendo] = useState(null) // o item aberto no pop-up do clique no card
   const [recado, setRecado] = useState('')
 
   const ler = useCallback(async () => {
@@ -73,6 +72,56 @@ export default function Equipamentos() {
   useEffect(() => {
     ler()
   }, [ler])
+
+  /* as salas da planta: quem senta no posto onde o item esta (a foto do
+     card) e o nome da sala (no local). Recarrega ao voltar da Planta */
+  const [salas, setSalas] = useState([])
+  useEffect(() => {
+    if (!vePlanta || naPlanta) return undefined
+    let vivo = true
+    carregarSalas()
+      .then((lidas) => vivo && setSalas(lidas))
+      .catch(() => vivo && setSalas([]))
+    return () => {
+      vivo = false
+    }
+  }, [vePlanta, naPlanta])
+  const sentados = useMemo(() => quemSentaNosPostos(salas), [salas])
+  const nomeDaSala = useMemo(() => new Map(salas.map((s) => [String(s.id), s.nome])), [salas])
+
+  const pessoa = useCallback((id) => equipe.find((p) => String(p.id) === String(id)) ?? null, [equipe])
+  /* o setor escrito a mao (de quem nao tem cadastro) vira o cargo de mesmo nome */
+  const chaveDoSetorEscrito = useCallback(
+    (texto) => {
+      const alvo = semAcento(String(texto ?? '').trim())
+      if (!alvo) return null
+      return (cargos ?? []).find((c) => semAcento(c.nome) === alvo || semAcento(c.chave) === alvo)?.chave ?? null
+    },
+    [cargos],
+  )
+
+  /**
+   * Quem esta com o item: a pessoa da equipe, o nome escrito de quem nao
+   * tem cadastro ou quem senta no posto da planta onde ele esta. Com o
+   * setor (a chave do cargo), que pinta o card. null = ninguem.
+   */
+  const usoDoItem = useCallback(
+    (e) => {
+      if (e.responsavelId) {
+        const p = pessoa(e.responsavelId)
+        const nome = p?.nome ?? String(e.responsavelNome ?? '').trim()
+        return nome ? { nome, foto: p?.foto ?? null, setor: chaveDoCargo(p) } : null
+      }
+      const escrito = String(e.quemUsa ?? '').trim()
+      if (escrito) return { nome: escrito, foto: null, setor: chaveDoSetorEscrito(e.quemUsaSetor) }
+      const sentado = e.plantaSalaId && e.plantaPosto ? sentados.get(`${e.plantaSalaId}|${e.plantaPosto}`) : null
+      if (!sentado) return null
+      const p = sentado.usuarioId ? pessoa(sentado.usuarioId) : null
+      const nome = p?.nome ?? sentado.apelido
+      return nome ? { nome, foto: p?.foto ?? null, setor: (p ? chaveDoCargo(p) : null) || sentado.setor || null } : null
+    },
+    [pessoa, chaveDoSetorEscrito, sentados],
+  )
 
   const contagem = useMemo(() => {
     const c = { todos: 0 }
@@ -91,10 +140,24 @@ export default function Equipamentos() {
       if (situacao === 'ativos' ? e.situacao === 'baixado' : situacao !== 'todas' && e.situacao !== situacao) return false
       if (!alvo) return true
       return semAcento(
-        [e.patrimonio, e.numeroSerie, e.marca, e.modelo, e.responsavelNome, e.local].filter(Boolean).join(' '),
+        [
+          rotuloDoTipo(e.tipo),
+          e.patrimonio,
+          e.numeroSerie,
+          e.marca,
+          e.modelo,
+          e.responsavelNome,
+          e.quemUsa,
+          e.quemUsaSetor,
+          usoDoItem(e)?.nome,
+          e.local,
+          e.plantaSalaId ? nomeDaSala.get(String(e.plantaSalaId)) : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
       ).includes(alvo)
     })
-  }, [lista, tipo, situacao, busca])
+  }, [lista, tipo, situacao, busca, usoDoItem, nomeDaSala])
 
   const apagar = async () => {
     const alvo = apagando
@@ -108,22 +171,50 @@ export default function Equipamentos() {
     }
   }
 
-  const pessoa = (id) => equipe.find((p) => String(p.id) === String(id)) ?? null
-  const hoje = hojeISO()
+  /* a cor do setor de quem usa (ja ajustada ao tema); sem setor com cor, o card fica neutro */
+  const corDoUso = (uso) => (uso?.setor && cargoPorChave(uso.setor)?.cor ? corDoCargo(uso.setor) : null)
+  /* o item do pop-up: quem usa (com o nome do setor), a cor e a sala da planta */
+  const usoVisto = vendo ? usoDoItem(vendo) : null
+  const setorVisto = vendo
+    ? (usoVisto?.setor ? cargoPorChave(usoVisto.setor)?.nome : '') || (usoVisto && !vendo.responsavelId ? String(vendo.quemUsaSetor ?? '').trim() : '')
+    : ''
 
   return (
     <AppShell>
-      <section className="equip">
+      <section className={`equip ${naPlanta ? 'equip--planta' : ''}`.trim()}>
         <header className="equip__topo">
           <div>
-            <h1 className="tela__titulo">Notebooks e PCs</h1>
-            <p className="tela__lead">Os equipamentos de informática da empresa: com quem está cada um, onde e em que situação.</p>
+            <h1 className="tela__titulo">Inventário</h1>
+            {!naPlanta && (
+              <p className="tela__lead">Os equipamentos de informática da empresa: com quem está cada um, onde e em que situação.</p>
+            )}
           </div>
-          {edita && (
-            <Button type="button" onClick={() => setEditando({})}>
-              Novo equipamento
-            </Button>
-          )}
+          <div className="equip__acoestopo">
+            {vePlanta && (
+              <div className="equip__vistas" role="tablist" aria-label="Vista">
+                {[
+                  ['lista', 'Lista'],
+                  ['planta', 'Planta'],
+                ].map(([id, rotulo]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={(id === 'planta') === naPlanta}
+                    className={(id === 'planta') === naPlanta ? 'is-atual' : ''}
+                    onClick={() => setParametros(id === 'planta' ? { ver: 'planta' } : {}, { replace: true })}
+                  >
+                    {rotulo}
+                  </button>
+                ))}
+              </div>
+            )}
+            {edita && !naPlanta && (
+              <Button type="button" onClick={() => setEditando({})}>
+                Novo equipamento
+              </Button>
+            )}
+          </div>
         </header>
 
         {recado && (
@@ -135,17 +226,25 @@ export default function Equipamentos() {
           </p>
         )}
 
+        {naPlanta ? (
+          <Planta equipamentos={lista} aoMudarEquipamentos={setLista} />
+        ) : (
+        <>
         <div className="equip__filtros">
           <label className="procura">
             <input
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              placeholder="Buscar por patrimônio, modelo ou pessoa..."
+              placeholder="Buscar por TAG, marca, local ou pessoa..."
               aria-label="Buscar equipamento"
             />
           </label>
           <div className="equip__chips" role="group" aria-label="Tipo">
-            {[{ id: 'todos', rotulo: 'Todos' }, ...TIPOS_EQUIPAMENTO].map((t) => (
+            {/* os tipos de sempre e os que tem algum cadastrado (sao doze) */}
+            {[
+              { id: 'todos', rotulo: 'Todos' },
+              ...TIPOS_EQUIPAMENTO.filter((t) => TIPOS_DE_SEMPRE.includes(t.id) || contagem[t.id] || tipo === t.id),
+            ].map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -184,7 +283,7 @@ export default function Equipamentos() {
             <span>
               {lista.length === 0
                 ? edita
-                  ? 'Use "Novo equipamento" para mapear os notebooks e PCs da empresa.'
+                  ? 'Use "Novo equipamento" para montar o inventário da empresa.'
                   : 'Quando alguém cadastrar os equipamentos, eles aparecem aqui.'
                 : 'Mude o tipo, a situação ou a busca.'}
             </span>
@@ -192,62 +291,109 @@ export default function Equipamentos() {
         ) : (
           <ul className="equip__grade">
             {visiveis.map((e) => {
-              const dono = e.responsavelId ? pessoa(e.responsavelId) : null
-              const config = [e.processador, e.memoria, e.armazenamento, e.sistema].filter(Boolean).join(' · ')
-              const garantiaVencida = e.garantiaAte && e.garantiaAte < hoje
+              const uso = usoDoItem(e)
+              const cor = corDoUso(uso)
+              const marca = marcaDoEquipamento(e)
+              const nome = [rotuloDoTipo(e.tipo), marca].filter(Boolean).join(' ')
+              const tag = String(e.patrimonio ?? '').trim()
+              /* o local escrito e a sala da planta, sem repetir */
+              const local = [e.local, e.plantaSalaId ? nomeDaSala.get(String(e.plantaSalaId)) : '']
+                .map((t) => String(t ?? '').trim())
+                .filter((t, i, todos) => t && todos.findIndex((o) => semAcento(o) === semAcento(t)) === i)
+                .join(' · ')
               return (
-                <li key={e.id} className="equipcard" data-situacao={e.situacao}>
-                  <div className="equipcard__topo">
-                    <span className="equipcard__tipo">{rotuloDoTipo(e.tipo)}</span>
-                    <span className="equipcard__situacao" data-situacao={e.situacao}>
-                      {rotuloDaSituacao(e.situacao)}
-                    </span>
-                  </div>
-                  <strong className="equipcard__nome">{[e.marca, e.modelo].filter(Boolean).join(' ') || 'Sem modelo'}</strong>
-                  <p className="equipcard__ids">
-                    {e.patrimonio ? `Patrimônio ${e.patrimonio}` : 'Sem patrimônio'}
-                    {e.numeroSerie ? ` · Série ${e.numeroSerie}` : ''}
-                  </p>
-                  {config && <p className="equipcard__config">{config}</p>}
-                  <p className="equipcard__dono">
-                    {e.responsavelId ? (
-                      <>
-                        <Avatar nome={e.responsavelNome} foto={dono?.foto} tamanho={22} />
-                        <span>{e.responsavelNome}</span>
-                      </>
-                    ) : (
-                      <span className="equipcard__sem">Sem responsável</span>
-                    )}
-                    {e.local && <em>{e.local}</em>}
-                  </p>
-                  {(e.aquisicao || e.garantiaAte) && (
-                    <p className="equipcard__datas">
-                      {e.aquisicao ? `Compra ${dataBR(e.aquisicao)}` : ''}
-                      {e.aquisicao && e.garantiaAte ? ' · ' : ''}
-                      {e.garantiaAte && (
-                        <span className={garantiaVencida ? 'equipcard__vencida' : ''}>
-                          {garantiaVencida ? 'Garantia vencida em' : 'Garantia até'} {dataBR(e.garantiaAte)}
-                        </span>
+                <li
+                  key={e.id}
+                  className={`equipcard ${cor ? 'equipcard--setor' : ''} ${local ? 'equipcard--local' : ''}`.replace(/s+/g, ' ').trim()}
+                  data-situacao={e.situacao}
+                  style={cor ? { '--setor-cor': cor } : undefined}
+                  onClick={() => setVendo(e)}
+                >
+                  {/* o tipo com a marca na frente ("PC (desktop) Dell") e a TAG embaixo.
+                      E um botao: o clique (ou o Enter) no card abre o que esta cadastrado */}
+                  <button type="button" className="equipcard__abrir" aria-label={`Ver ${nome}${tag ? ` (${tag})` : ''}`}>
+                    <strong className="equipcard__nome" title={nome}>
+                      {rotuloDoTipo(e.tipo)}
+                      {marca && <span className="equipcard__marca"> {marca}</span>}
+                    </strong>
+                    <span className={`equipcard__tag ${tag ? '' : 'is-sem'}`.trim()}>{tag || 'Sem TAG'}</span>
+                  </button>
+                  {/* no canto: a situacao e, embaixo, a foto de quem usa (o nome na dica).
+                      Editar e apagar aparecem ao lado da situacao ao passar o mouse;
+                      a foto fica parada no canto direito */}
+                  <div className="equipcard__lado">
+                    <div className="equipcard__linha">
+                      <span className="equipcard__situacao" data-situacao={e.situacao}>
+                        {rotuloDaSituacao(e.situacao)}
+                      </span>
+                      {edita && (
+                        <div className="equipcard__acoes">
+                          <button
+                            type="button"
+                            className="equipcard__icone"
+                            onClick={(evento) => {
+                              evento.stopPropagation()
+                              setEditando(e)
+                            }}
+                            aria-label={`Editar ${nome}${tag ? ` (${tag})` : ''}`}
+                            title="Editar"
+                          >
+                            <Pencil size={14} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="equipcard__icone equipcard__icone--apagar"
+                            onClick={(evento) => {
+                              evento.stopPropagation()
+                              setApagando(e)
+                            }}
+                            aria-label={`Apagar ${nome}${tag ? ` (${tag})` : ''}`}
+                            title="Apagar"
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                          </button>
+                        </div>
                       )}
-                    </p>
-                  )}
-                  {e.observacao && <p className="equipcard__obs">{e.observacao}</p>}
-                  {edita && (
-                    <div className="equipcard__acoes">
-                      <button type="button" className="acao acao--fraca" onClick={() => setEditando(e)}>
-                        Editar
-                      </button>
-                      <button type="button" className="acao acao--fraca equipcard__apagar" onClick={() => setApagando(e)}>
-                        Apagar
-                      </button>
                     </div>
+                    {uso && (
+                      <Dica as="span" texto={uso.nome} className="equipcard__quem" role="img" aria-label={uso.nome}>
+                        <Avatar nome={uso.nome} foto={uso.foto} tamanho={26} titulo="" />
+                      </Dica>
+                    )}
+                  </div>
+                  {/* o local: abre embaixo do card, da mesma largura, ao passar o mouse */}
+                  {local && (
+                    <p className="equipcard__local">
+                      <MapPin size={13} aria-hidden="true" />
+                      <span>{local}</span>
+                    </p>
                   )}
                 </li>
               )
             })}
           </ul>
         )}
+        </>
+        )}
       </section>
+
+      <DetalhesEquipamento
+        item={vendo}
+        uso={usoVisto}
+        setor={setorVisto}
+        cor={corDoUso(usoVisto)}
+        sala={vendo?.plantaSalaId ? nomeDaSala.get(String(vendo.plantaSalaId)) ?? '' : ''}
+        edita={edita}
+        aoEditar={() => {
+          setEditando(vendo)
+          setVendo(null)
+        }}
+        aoApagar={() => {
+          setApagando(vendo)
+          setVendo(null)
+        }}
+        aoFechar={() => setVendo(null)}
+      />
 
       <ModalEquipamento
         alvo={editando}
@@ -263,7 +409,7 @@ export default function Equipamentos() {
         titulo="Apagar equipamento"
         mensagem={
           apagando
-            ? `${[apagando.marca, apagando.modelo].filter(Boolean).join(' ') || 'O equipamento'}${apagando.patrimonio ? ` (patrimônio ${apagando.patrimonio})` : ''} sai do mapeamento. Para guardar o histórico, prefira a situação "Baixado".`
+            ? `${marcaDoEquipamento(apagando) || 'O equipamento'}${apagando.patrimonio ? ` (TAG ${apagando.patrimonio})` : ''} sai do mapeamento. Para guardar o histórico, prefira a situação "Baixado".`
             : ''
         }
         rotuloConfirmar="Apagar"
@@ -271,115 +417,5 @@ export default function Equipamentos() {
         aoFechar={() => setApagando(null)}
       />
     </AppShell>
-  )
-}
-
-/** O cadastro: tipo, identificacao, configuracao, com quem esta e as datas. */
-function ModalEquipamento({ alvo, aoFechar, aoSalvo }) {
-  const { equipe } = useDados()
-  const [form, setForm] = useState(VAZIO)
-  const [erros, setErros] = useState({})
-  const [salvando, setSalvando] = useState(false)
-  const novo = !alvo?.id
-
-  useEffect(() => {
-    if (!alvo) return
-    setForm({ ...VAZIO, ...Object.fromEntries(Object.entries(alvo).map(([k, v]) => [k, v ?? ''])) })
-    setErros({})
-  }, [alvo])
-
-  const pessoas = useMemo(
-    () =>
-      equipe
-        .filter((p) => p.ativo !== false || String(p.id) === String(form.responsavelId))
-        .map((p) => ({ valor: String(p.id), rotulo: p.nome }))
-        .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR')),
-    [equipe, form.responsavelId],
-  )
-
-  const mudar = (campo) => (e) => {
-    setForm((atual) => ({ ...atual, [campo]: e.target.value }))
-    setErros({})
-  }
-
-  const enviar = async (e) => {
-    e.preventDefault()
-    if (!form.marca.trim() && !form.modelo.trim()) return setErros({ marca: 'Informe ao menos a marca ou o modelo.' })
-    setSalvando(true)
-    try {
-      const salvo = await salvarEquipamento(alvo.id ?? null, { ...form, responsavelId: form.responsavelId || null })
-      aoSalvo(salvo, novo)
-      aoFechar()
-    } catch (falha) {
-      setErros({ [falha.campo ?? 'geral']: falha.message })
-    } finally {
-      setSalvando(false)
-    }
-  }
-
-  return (
-    <Modal
-      aberto={Boolean(alvo)}
-      aoFechar={aoFechar}
-      titulo={novo ? 'Novo equipamento' : 'Editar equipamento'}
-      subtitulo="Notebooks e PCs"
-      largura={620}
-    >
-      <form className="equipform" onSubmit={enviar} noValidate>
-        <CampoSelecao
-          rotulo="Tipo"
-          opcoes={TIPOS_EQUIPAMENTO.map((t) => ({ valor: t.id, rotulo: t.rotulo }))}
-          value={form.tipo}
-          onChange={mudar('tipo')}
-          erro={erros.tipo}
-        />
-        <CampoSelecao
-          rotulo="Situação"
-          opcoes={SITUACOES_EQUIPAMENTO.map((s) => ({ valor: s.id, rotulo: s.rotulo }))}
-          value={form.situacao}
-          onChange={mudar('situacao')}
-          erro={erros.situacao}
-        />
-        <CampoTexto rotulo="Marca" maxLength={60} placeholder="Ex.: Dell" value={form.marca} onChange={mudar('marca')} erro={erros.marca} />
-        <CampoTexto rotulo="Modelo" maxLength={80} placeholder="Ex.: Latitude 5440" value={form.modelo} onChange={mudar('modelo')} erro={erros.modelo} />
-        <CampoTexto rotulo="Patrimônio" maxLength={40} placeholder="Ex.: LWN-0142" value={form.patrimonio} onChange={mudar('patrimonio')} erro={erros.patrimonio} />
-        <CampoTexto rotulo="Número de série" maxLength={80} placeholder="Ex.: 7HX2K93" value={form.numeroSerie} onChange={mudar('numeroSerie')} erro={erros.numeroSerie} />
-        <CampoTexto rotulo="Processador" maxLength={80} placeholder="Ex.: Intel Core i5-1335U" value={form.processador} onChange={mudar('processador')} erro={erros.processador} />
-        <CampoTexto rotulo="Memória" maxLength={40} placeholder="Ex.: 16 GB" value={form.memoria} onChange={mudar('memoria')} erro={erros.memoria} />
-        <CampoTexto rotulo="Armazenamento" maxLength={60} placeholder="Ex.: 512 GB SSD" value={form.armazenamento} onChange={mudar('armazenamento')} erro={erros.armazenamento} />
-        <CampoTexto rotulo="Sistema" maxLength={60} placeholder="Ex.: Windows 11 Pro" value={form.sistema} onChange={mudar('sistema')} erro={erros.sistema} />
-        <CampoSelecao
-          rotulo="Com quem está"
-          vazio="Sem responsável"
-          opcoes={[{ valor: '', rotulo: 'Sem responsável' }, ...pessoas]}
-          value={form.responsavelId}
-          onChange={mudar('responsavelId')}
-          erro={erros.responsavelId}
-        />
-        <CampoTexto rotulo="Local" maxLength={80} placeholder="Ex.: Escritório SP, home office" value={form.local} onChange={mudar('local')} erro={erros.local} />
-        <CampoTexto rotulo="Data da compra" type="date" value={form.aquisicao} onChange={mudar('aquisicao')} />
-        <CampoTexto rotulo="Garantia até" type="date" value={form.garantiaAte} onChange={mudar('garantiaAte')} />
-        <CampoArea
-          rotulo="Observação"
-          largo
-          linhas={2}
-          maxLength={500}
-          placeholder="Ex.: tela com risco, carregador reserva com a TI"
-          value={form.observacao}
-          onChange={mudar('observacao')}
-          erro={erros.observacao}
-        />
-        {erros.geral && (
-          <p className="equip__erro" role="alert">
-            {erros.geral}
-          </p>
-        )}
-        <footer className="equipform__rodape">
-          <Button type="submit" loading={salvando}>
-            {novo ? 'Cadastrar' : 'Salvar'}
-          </Button>
-        </footer>
-      </form>
-    </Modal>
   )
 }

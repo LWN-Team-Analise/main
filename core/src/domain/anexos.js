@@ -18,6 +18,11 @@ export const TIPO_LINK = 'text/uri-list'
 export const LINK_MAXIMO = 2000
 export const NOME_MAXIMO = 200
 
+/* o anexo da proposta tecnica (o check da 1a etapa, ver obras.js) comeca
+   com este nome. Mora aqui porque o servidor tambem le (as propostas no
+   SharePoint, server/acessoSharePoint.js) */
+export const PREFIXO_PROPOSTA = 'Proposta técnica - '
+
 /** true para o anexo que e link (o arquivo mora em outra nuvem). */
 export const ehLink = (anexo) => anexo?.tipo === TIPO_LINK
 

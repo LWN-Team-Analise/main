@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import { Router } from 'express'
 import { query } from '../db.js'
 import { exigeSessao, meuCargo, tratar } from '../sessao.js'
@@ -10,20 +11,26 @@ import {
   PLANILHA_REEMBOLSO,
   bytesDoDataUrl,
   guardarAnexoDaObra,
+  nomeDaPastaDaObra,
   sharepointConfigurado,
 } from '../sharepoint.js'
+import { acertarTodas, registrarAnexoNoSharePoint } from '../acessoSharePoint.js'
 import { atualizarPlanilhaNoSharePoint } from './despesas.js'
 
 /* ============================================================
    /api/sharepoint — os arquivos do sistema no SharePoint
    (server/sharepoint.js)
 
-     GET    /           { configurado, anexosNoBanco, pastas }
-     POST   /anexos     leva para o SharePoint os anexos de obra que
-                        ainda estao no banco (os de antes), e cada um
-                        vira o link do arquivo (so acesso total)
-     POST   /reembolso  grava agora a planilha do reembolso (so acesso
-                        total) — ela ja se atualiza sozinha a cada envio
+     GET    /               { configurado, anexosNoBanco, pastas }
+     POST   /anexos         leva para o SharePoint os anexos de obra que
+                            ainda estao no banco (os de antes), e cada um
+                            vira o link do arquivo (so acesso total)
+     POST   /reembolso      grava agora a planilha do reembolso (so acesso
+                            total) — ela ja se atualiza sozinha a cada envio
+     POST   /acessos        acerta agora quem ve as pastas das obras e as
+                            propostas tecnicas (so acesso total; ~45 s por
+                            vez, devolve quantas obras restam)
+     GET    /acessos/cron   o mesmo, pelo cron da Vercel (CRON_SECRET)
    ============================================================ */
 
 const router = Router()
@@ -74,7 +81,7 @@ router.post('/anexos', exigeSessao, soAcessoTotal, async (req, res) => {
       if (!arquivo) continue
       try {
         const salvo = await guardarAnexoDaObra({
-          obraNome: [a.cliente, a.proposta].filter(Boolean).join(' - ') || `Obra ${a.obra_id}`,
+          obraNome: nomeDaPastaDaObra(a.cliente, a.proposta, a.obra_id),
           obraCriadaEm: a.criado_em,
           nome: a.nome,
           tipo: a.tipo || arquivo.tipo,
@@ -86,6 +93,8 @@ router.post('/anexos', exigeSessao, soAcessoTotal, async (req, res) => {
           salvo.webUrl,
           salvo.tamanho,
         ])
+        /* o acesso a pasta vem no proximo acerto (cron ou /acessos) */
+        await registrarAnexoNoSharePoint(a.obra_id, { ...salvo, nomeNoBanco: a.nome })
         movidos += 1
       } catch (erro) {
         logger.error('sharepoint/mover', `anexo ${a.id}: ${erro.message}`)
@@ -114,5 +123,46 @@ router.post('/reembolso', exigeSessao, soAcessoTotal, async (_req, res) => {
   if (!url) return res.status(502).json({ erro: 'Não foi possível gravar a planilha no SharePoint. Tente de novo em instantes.' })
   return res.json({ url })
 })
+
+/* ------------------------------------------------------------
+   Quem ve as pastas das obras e as propostas tecnicas
+   (server/acessoSharePoint.js, atualizacao 64)
+
+   Entrar e sair da obra ja acerta a pasta na hora. Isto e o resto: quem
+   ganhou ou perdeu `incluir_membro_obra`, quem saiu da equipe, e as
+   pastas de antes da atualizacao. A Vercel corta em 60 s: cada chamada
+   anda o que cabe e diz quantas obras restam (o cron continua no dia
+   seguinte; o npm run sharepoint:acessos faz tudo de uma vez).
+   ------------------------------------------------------------ */
+const PRAZO_DOS_ACESSOS = 45 * 1000
+
+async function responderAcessos(res) {
+  if (!sharepointConfigurado()) return res.status(503).json({ erro: 'O SharePoint ainda não foi configurado no servidor.' })
+  try {
+    const resumo = await acertarTodas({ prazo: PRAZO_DOS_ACESSOS })
+    if (resumo.semAtualizacao) {
+      return res.status(503).json({ erro: 'Falta rodar a atualização 64 no banco (npm run db:atualizar).' })
+    }
+    return res.json(resumo)
+  } catch (e) {
+    return tratar(e, res, 'sharepoint/acessos')
+  }
+}
+
+router.post('/acessos', exigeSessao, soAcessoTotal, (_req, res) => responderAcessos(res))
+
+router.get('/acessos/cron', (req, res) => {
+  if (!cronConfere(req.headers.authorization)) return res.status(401).json({ erro: 'Sem permissão.' })
+  return responderAcessos(res)
+})
+
+/* o cron da Vercel manda o CRON_SECRET no cabecalho */
+function cronConfere(cabecalho) {
+  const segredo = process.env.CRON_SECRET
+  if (!segredo) return false
+  const a = crypto.createHash('sha256').update(String(cabecalho ?? '')).digest()
+  const b = crypto.createHash('sha256').update(`Bearer ${segredo}`).digest()
+  return crypto.timingSafeEqual(a, b)
+}
 
 export default router

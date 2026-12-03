@@ -50,6 +50,18 @@ export const gasesPage = {
       text: 'Support from specialized technicians to solve a wide variety of problems in noble gas and compressed air networks, with protocols tailored to each client’s needs.',
     },
   ],
+  // The Fluxo Móvel (mobile flow) leaflet by LWN Team Análise: sampling equipment taken to the point of use.
+  mobileFlow: {
+    title: 'Fluxo Móvel: sampling goes wherever the line is.',
+    text: 'Developed by LWN Team Análise, the Fluxo Móvel takes sampling to the points of use, even in hard-to-reach areas, with a flow certified and validated for the purpose of each test.',
+    features: [
+      { title: 'Easy to move', text: 'A wheeled frame for sampling in hard-to-reach areas.' },
+      { title: 'Representative sampling', text: 'Only what is present in the line is sampled.' },
+      { title: 'Certified flow', text: 'Certified and validated for its intended use, with no cross-contamination.' },
+    ],
+    image: { src: '/assets/gases/fluxo-movel-1040.webp', small: '/assets/gases/fluxo-movel-600.webp', width: 1043, height: 1474 },
+    alt: 'Leaflet (in Portuguese) for the Fluxo Móvel by LWN Team Análise: the wheeled sampling equipment, easy to move for sampling in hard-to-reach areas, representative sampling (only what is present in the line is sampled) and a flow certified and validated for its intended use. Below, what only LWN offers: a tailored schedule, constant renewal, safety with no cross-contamination, high-tech materials and direct access to the specialist, with phone (11) 4116-9210, site gases.lwnengenharia.com.br and address R. Voluntários da Pátria, 654, São Paulo.',
+  },
   sectors: {
     title: 'We Serve the Main Sectors of Industry',
     lead:

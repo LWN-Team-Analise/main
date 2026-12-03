@@ -1,0 +1,184 @@
+import 'dotenv/config'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { fileURLToPath } from 'node:url'
+import express from 'express'
+import api from './app.js'
+import { checarConexao } from './db.js'
+import { agendarTarefas } from './tarefas.js'
+import { logger } from './logger.js'
+
+/* o logger esconde INFO em producao; o que o processo do NAS conta tem que
+   aparecer no log do container, entao vai direto para a saida */
+const contar = (modulo, texto) => console.log(`[${new Date().toISOString()}] [${modulo}] ${texto}`)
+
+/**
+ * O ATMOSFERA INTEIRO NUM PROCESSO SO — o jeito de rodar no NAS da empresa
+ * (nas/docker-compose.yml, passo a passo em nas/LEIA-ME.md):
+ *
+ *   npm run build && npm start
+ *
+ * Faz aqui o que a Vercel fazia la:
+ *
+ *   - a API (server/app.js, a mesma de sempre) em /api;
+ *   - as telas ja montadas (dist/, do `npm run build`), com os desvios e
+ *     os cabecalhos de seguranca do vercel.json — lidos de la, para os
+ *     dois lugares nao ficarem diferentes;
+ *   - as tarefas do dia (os `crons` do vercel.json, server/tarefas.js),
+ *     so com TAREFAS_DIARIAS=sim: enquanto a Vercel ainda roda as dela,
+ *     ligar aqui mandaria cada aviso duas vezes;
+ *   - com ATUALIZAR_A_CADA_MIN, olha o GitHub de tempos em tempos e, se o
+ *     ramo (RAMO) tiver commit novo, sai — o container sobe de novo, e o
+ *     nas/iniciar.sh traz o codigo novo, monta e liga. E o "deploy".
+ *
+ * So o Atmosfera mora aqui (/core, /almoxarife e /api). A vitrine continua
+ * na Vercel: endereco dela que chegar aqui vai para o SITE_PRINCIPAL.
+ */
+
+const RAIZ = fileURLToPath(new URL('../../', import.meta.url))
+const DIST = path.join(RAIZ, 'dist')
+const PORTA = Number(process.env.PORT ?? 8080)
+const SITE_PRINCIPAL = (process.env.SITE_PRINCIPAL || 'https://www.lwnengenharia.com.br').replace(/\/+$/, '')
+const vercel = JSON.parse(fs.readFileSync(path.join(RAIZ, 'vercel.json'), 'utf8'))
+
+if (!fs.existsSync(path.join(DIST, 'core', 'index.html'))) {
+  logger.error('servidor', `nao achei as telas em ${DIST}: rode "npm run build" antes`)
+  process.exit(1)
+}
+
+/* as rotas de cron conferem o CRON_SECRET; sem um configurado, um
+   sorteado agora serve — so este processo precisa saber */
+if (!process.env.CRON_SECRET) process.env.CRON_SECRET = crypto.randomBytes(24).toString('hex')
+
+/* ------------------------------------------------------------
+   O vercel.json lido aqui
+
+   `source` e um caminho com trechos de expressao regular ("/core/(.*)")
+   ou parametros (":path*"); vira uma RegExp do caminho inteiro.
+   ------------------------------------------------------------ */
+export function regraDoCaminho(source) {
+  const corpo = String(source)
+    /* "/core/:path*" vale tambem para "/core" (a barra vai junto com o parametro) */
+    .replace(/\/:[A-Za-z_]\w*\*/g, '(?:/(.*))?')
+    .replace(/:[A-Za-z_]\w*\*/g, '(.*)')
+    .replace(/:[A-Za-z_]\w*\+/g, '(.+)')
+    .replace(/:[A-Za-z_]\w*/g, '([^/]+)')
+  return new RegExp(`^${corpo}$`)
+}
+
+/* has / missing so com { type: 'query', key } — o unico que usamos */
+const condicaoConfere = (req, { has = [], missing = [] }) =>
+  has.every((c) => c.type === 'query' && req.query[c.key] !== undefined) &&
+  missing.every((c) => c.type === 'query' && req.query[c.key] === undefined)
+
+const regrasDeCabecalho = (vercel.headers ?? []).map((r) => ({ ...r, regra: regraDoCaminho(r.source) }))
+const desvios = (vercel.rewrites ?? [])
+  .filter((r) => !String(r.destination).startsWith('/api'))
+  .map((r) => ({ ...r, regra: regraDoCaminho(r.source) }))
+
+/** Os cabecalhos do vercel.json, pelo caminho que chegou (antes de qualquer desvio). */
+function cabecalhos(req, res, next) {
+  for (const r of regrasDeCabecalho) {
+    if (r.regra.test(req.path) && condicaoConfere(req, r)) {
+      for (const { key, value } of r.headers) res.setHeader(key, value)
+    }
+  }
+  next()
+}
+
+/* arquivo com o hash no nome (dist/assets) nunca muda: guarda por um ano.
+   O resto (as paginas, o sw.js, o manifest) confere a cada visita. */
+const comCache = (res, arquivo) => {
+  const relativo = path.relative(DIST, arquivo).split(path.sep).join('/')
+  res.setHeader('Cache-Control', /(^|\/)assets\/.+-[\w-]{8,}\./.test(relativo) ? 'public, max-age=31536000, immutable' : 'no-cache')
+}
+
+const site = express()
+site.disable('x-powered-by')
+
+/* (o healthcheck do container usa o /api/health da API) */
+site.use(cabecalhos)
+site.use(api)
+site.use('/api', (_req, res) => res.status(404).json({ erro: 'Rota não encontrada.' }))
+
+/* a raiz do endereco do Atmosfera e o proprio Atmosfera */
+site.get('/', (_req, res) => res.redirect(302, '/core'))
+
+site.use(express.static(DIST, { index: false, redirect: false, setHeaders: comCache }))
+
+/* os desvios do vercel.json: /core/... abre o Atmosfera, /core/app/control o
+   Almoxarife. O que la cai na vitrine (/index.html) aqui vai para ela. */
+site.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next()
+  const desvio = desvios.find((r) => r.regra.test(req.path) && condicaoConfere(req, r))
+  if (!desvio) return next()
+  if (desvio.destination === '/index.html') return res.redirect(302, `${SITE_PRINCIPAL}${req.originalUrl}`)
+  const arquivo = path.join(DIST, desvio.destination)
+  if (!arquivo.startsWith(DIST) || !fs.existsSync(arquivo)) return next()
+  res.setHeader('Cache-Control', 'no-cache')
+  return res.sendFile(arquivo)
+})
+
+site.use((_req, res) => res.status(404).type('text').send('Página não encontrada.'))
+
+/* ------------------------------------------------------------
+   A atualizacao sozinha (o "deploy" do NAS)
+   ------------------------------------------------------------ */
+const git = promisify(execFile)
+
+async function vigiarAtualizacoes() {
+  const minutos = Number(process.env.ATUALIZAR_A_CADA_MIN ?? 0)
+  if (!minutos) return
+  const ramo = process.env.RAMO || 'main'
+  let atual
+  try {
+    atual = (await git('git', ['rev-parse', 'HEAD'], { cwd: RAIZ })).stdout.trim()
+  } catch {
+    logger.warn('atualizacao', 'esta pasta nao e um clone do git: a atualizacao sozinha fica desligada')
+    return
+  }
+  contar('atualizacao', `versao ${atual.slice(0, 7)}; olhando o ramo ${ramo} a cada ${minutos} min`)
+  const olhar = async () => {
+    try {
+      const { stdout } = await git('git', ['ls-remote', 'origin', `refs/heads/${ramo}`], { cwd: RAIZ, timeout: 60_000 })
+      const remoto = stdout.split(/\s+/)[0]
+      /* a versao que ja falhou ao montar (nas/iniciar.sh) nao e tentada de novo */
+      const falhou = fs.existsSync(path.join(RAIZ, '.falhou')) ? fs.readFileSync(path.join(RAIZ, '.falhou'), 'utf8').trim() : ''
+      if (remoto && remoto !== atual && remoto !== falhou) {
+        contar('atualizacao', `versao nova no GitHub (${remoto.slice(0, 7)}): reiniciando para atualizar`)
+        servidor.close()
+        setTimeout(() => process.exit(0), 3000).unref()
+      }
+    } catch (erro) {
+      logger.warn('atualizacao', `nao consegui olhar o GitHub agora: ${erro.message}`)
+    }
+  }
+  setInterval(olhar, minutos * 60_000).unref()
+}
+
+const servidor = site.listen(PORTA, async () => {
+  contar('servidor', `Atmosfera ouvindo na porta ${PORTA}`)
+  try {
+    const info = await checarConexao()
+    contar('servidor', `banco "${info.banco}" conectado${info.tem_tabela ? '' : ' — mas VAZIO (sem a tabela usuario)'}`)
+  } catch (erro) {
+    logger.error('servidor', `o banco nao respondeu: ${erro.message}`)
+  }
+  if (process.env.TAREFAS_DIARIAS === 'sim') {
+    for (const t of agendarTarefas(vercel.crons, PORTA)) {
+      contar('tarefas', `${t.rota} todo dia as ${String(t.horario.hora).padStart(2, '0')}:${String(t.horario.minuto).padStart(2, '0')} UTC`)
+    }
+  } else {
+    contar('tarefas', 'tarefas do dia DESLIGADAS (TAREFAS_DIARIAS=sim liga, so depois da virada)')
+  }
+  vigiarAtualizacoes()
+})
+
+/* o container para com SIGTERM: fecha as conexoes antes de sair */
+process.on('SIGTERM', () => {
+  servidor.close(() => process.exit(0))
+  setTimeout(() => process.exit(0), 5000).unref()
+})

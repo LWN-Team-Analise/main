@@ -1,5 +1,6 @@
 /**
- * Aplica no banco os arquivos de ATUALIZACAO de db/, na ordem.
+ * Aplica no banco as ATUALIZACOES de db/atualizacoes.sql.txt (todas num
+ * arquivo so, cada uma com o nome de quando era um arquivo), na ordem.
  *
  *   npm run db:atualizar
  *
@@ -108,6 +109,25 @@ const ARQUIVOS = [
   /* os pedidos da supervisora de 18/11, uma parte por assunto (roda de novo
      sem problema quando uma parte nova entra) */
   'db/atualizacao-59.sql.txt',
+  /* as notificacoes do site (o sino e o pop-up do primeiro login do dia)
+     e os varios pontos de encontro na mesma data (o grupo) */
+  'db/atualizacao-60.sql.txt',
+  /* a refeicao automatica do turno na obra (despesa_envio.automatica) */
+  'db/atualizacao-61.sql.txt',
+  /* a linha e a ordem de cada pessoa no organograma (usuario.org_y/org_x) */
+  'db/atualizacao-62.sql.txt',
+  /* "Incluir usuarios na obra" (incluir_membro_obra) e as permissoes
+     especificas de um cargo ou de uma pessoa (permissoes_extras) */
+  'db/atualizacao-63.sql.txt',
+  /* quem ve as pastas das obras no SharePoint: o que o sistema deu de
+     acesso (sharepoint_item, sharepoint_acesso) */
+  'db/atualizacao-64.sql.txt',
+  /* a planta do escritorio (planta_sala, o posto de cada item, os tipos
+     novos do inventario e ver_planta / editar_planta) */
+  'db/atualizacao-65.sql.txt',
+  /* quem usa o equipamento sem ter cadastro: o nome e o setor escritos a
+     mao (equipamento_ti.quem_usa, quem_usa_setor) */
+  'db/atualizacao-66.sql.txt',
 ]
 
 /**
@@ -316,13 +336,30 @@ const CONFERENCIA = [
   ['veiculo_ocorrencia (problema do carro)', "SELECT to_regclass('public.veiculo_ocorrencia') IS NOT NULL AS ok"],
   ['veiculo_manutencao (custo da manutencao)', "SELECT to_regclass('public.veiculo_manutencao') IS NOT NULL AS ok"],
   ['manutencao_frota no acesso total', permissaoNoAcessoTotal('manutencao_frota')],
-  ['equipamento_ti (notebooks e PCs)', "SELECT to_regclass('public.equipamento_ti') IS NOT NULL AS ok"],
+  ['equipamento_ti (inventario)', "SELECT to_regclass('public.equipamento_ti') IS NOT NULL AS ok"],
   ['ver_equipamentos no acesso total', permissaoNoAcessoTotal('ver_equipamentos')],
   ['cargo.lider_id (organograma)', col('cargo', 'lider_id')],
   ['editar_organograma no acesso total', permissaoNoAcessoTotal('editar_organograma')],
   ['agenda_evento.tipo (tipo do evento)', col('agenda_evento', 'tipo')],
   ['turno.teams_id (turnos do Teams)', col('turno', 'teams_id')],
   ['cronograma.teams_grupo_id (turnos do Teams)', col('cronograma', 'teams_grupo_id')],
+  ['notificacao (sino do site)', "SELECT to_regclass('public.notificacao') IS NOT NULL AS ok"],
+  ['usuario.notificacoes_vistas_em', col('usuario', 'notificacoes_vistas_em')],
+  ['obra_horario.grupo (varios pontos no dia)', col('obra_horario', 'grupo')],
+  ['despesa_envio.automatica (refeicao do turno)', col('despesa_envio', 'automatica')],
+  ['usuario.org_x (ordem no organograma)', col('usuario', 'org_x')],
+  ['usuario.org_y (linha no organograma)', col('usuario', 'org_y')],
+  ['incluir_membro_obra no acesso total', permissaoNoAcessoTotal('incluir_membro_obra')],
+  ['usuario.permissoes_extras (permissoes especificas)', col('usuario', 'permissoes_extras')],
+  ['cargo_titulo.permissoes_extras (permissoes especificas)', col('cargo_titulo', 'permissoes_extras')],
+  ['sharepoint_item (pastas das obras no SharePoint)', "SELECT to_regclass('public.sharepoint_item') IS NOT NULL AS ok"],
+  ['sharepoint_acesso (acesso dado no SharePoint)', "SELECT to_regclass('public.sharepoint_acesso') IS NOT NULL AS ok"],
+  ['planta_sala (planta do escritorio)', "SELECT to_regclass('public.planta_sala') IS NOT NULL AS ok"],
+  ['equipamento_ti.planta_posto (posto do item)', col('equipamento_ti', 'planta_posto')],
+  ['ver_planta no acesso total', permissaoNoAcessoTotal('ver_planta')],
+  ['editar_planta no acesso total', permissaoNoAcessoTotal('editar_planta')],
+  ['equipamento_ti.quem_usa (quem esta usando)', col('equipamento_ti', 'quem_usa')],
+  ['equipamento_ti.quem_usa_setor (o setor de quem usa)', col('equipamento_ti', 'quem_usa_setor')],
 ]
 
 function col(tabela, coluna) {
@@ -341,6 +378,24 @@ function nulavel(tabela, coluna) {
             WHERE table_schema='public' AND table_name='${tabela}' AND column_name='${coluna}'), false) AS ok`
 }
 
+/* Todas as atualizacoes moram num arquivo so, db/atualizacoes.sql.txt, uma
+   depois da outra; cada uma comeca na linha "-- @@@ db/atualizacao-N.sql.txt @@@"
+   (o nome que ela tinha quando era um arquivo separado — e o nome usado em
+   ARQUIVOS). Um arquivo separado com esse nome, se existir, tambem vale: e o
+   que acontece se alguem criar a proxima do jeito antigo. */
+const TODAS = naPasta('db/atualizacoes.sql.txt')
+const PARTES = new Map()
+if (fs.existsSync(TODAS)) {
+  const texto = fs.readFileSync(TODAS, 'utf8')
+  const marcas = [...texto.matchAll(/^-- @@@ (\S+) @@@[ \t]*\r?$/gm)]
+  marcas.forEach((marca, i) => {
+    const fim = i + 1 < marcas.length ? marcas[i + 1].index : texto.length
+    PARTES.set(marca[1], texto.slice(marca.index + marca[0].length, fim))
+  })
+}
+const sqlDe = (arquivo) =>
+  PARTES.get(arquivo) ?? (fs.existsSync(naPasta(arquivo)) ? fs.readFileSync(naPasta(arquivo), 'utf8') : null)
+
 /* os numeros pedidos na linha de comando (nenhum = todos) */
 const PEDIDOS = process.argv.slice(2).filter((a) => /^\d+$/.test(a))
 const numeroDe = (arquivo) => (arquivo.match(/atualizacao-(\d+)\.sql\.txt$/) || [])[1]
@@ -358,12 +413,13 @@ try {
   console.log(`\nBanco: ${rows[0].banco}\n`)
 
   for (const arquivo of AQUI) {
-    if (!fs.existsSync(naPasta(arquivo))) {
-      console.log(`  pulado  ${arquivo} (arquivo nao encontrado)`)
+    const sql = sqlDe(arquivo)
+    if (sql === null) {
+      console.log(`  pulado  ${arquivo} (nao esta em db/atualizacoes.sql.txt nem em arquivo separado)`)
       continue
     }
     try {
-      await query(fs.readFileSync(naPasta(arquivo), 'utf8'))
+      await query(sql)
       console.log(`  ok      ${arquivo}`)
     } catch (erro) {
       falhou = true

@@ -98,7 +98,7 @@ export const VISUALIZACAO = [
   { chave: 'ver_turnos', rotulo: 'Turnos', rota: '/app/turnos' },
   { chave: 'ver_avaliacoes', rotulo: 'Avaliações', rota: '/app/avaliacoes' },
   /* os notebooks e PCs da empresa, na Area da excelencia (atualizacao 59) */
-  { chave: 'ver_equipamentos', rotulo: 'Notebooks e PCs', rota: '/app/equipamentos' },
+  { chave: 'ver_equipamentos', rotulo: 'Inventário', rota: '/app/equipamentos' },
   /* a aba Usuarios: ver a equipe (os cards, o setor, o cargo, o contato).
      Cadastrar, editar e excluir continuam nas alteracoes de baixo */
   { chave: 'ver_usuarios', rotulo: 'Usuários', rota: '/app/usuarios' },
@@ -143,7 +143,17 @@ export const ALTERACAO = [
      atualizacao 55 */
   { chave: 'gerenciar_ponto', rotulo: 'Ver a folha de ponto de todos e importar', dependeDe: 'ver_ponto' },
   { chave: 'editar_avaliacoes', rotulo: 'Adicionar / editar avaliações', dependeDe: 'ver_avaliacoes' },
-  { chave: 'editar_equipamentos', rotulo: 'Adicionar / editar notebooks e PCs', dependeDe: 'ver_equipamentos' },
+  { chave: 'editar_equipamentos', rotulo: 'Adicionar / editar o inventário', dependeDe: 'ver_equipamentos' },
+  /* a PLANTA do escritorio, dentro do Inventario (atualizacao 65): as salas,
+     as mesas e cadeiras, os postos, quem senta em cada um e os itens que
+     estao la. A 65 deu a primeira a quem ve o inventario e a segunda a quem
+     edita */
+  { chave: 'ver_planta', rotulo: 'Ver a planta do escritório', dependeDe: 'ver_equipamentos' },
+  {
+    chave: 'editar_planta',
+    rotulo: 'Editar a planta (salas, mesas, cadeiras, postos e os itens deles)',
+    dependeDe: 'ver_equipamentos',
+  },
   { chave: 'editar_clientes', rotulo: 'Adicionar / editar clientes', dependeDe: 'ver_clientes' },
   /* a planilha do Excel com o cadastro inteiro (Clientes > Exportar) */
   { chave: 'exportar_clientes', rotulo: 'Exportar clientes (Excel)', dependeDe: 'ver_clientes' },
@@ -190,18 +200,21 @@ export const ALTERACAO = [
   /* o catalogo de ensaios de onde o Planejamento de ensaios escolhe */
   { chave: 'gerenciar_ensaios', rotulo: 'Adicionar / editar ensaios', dependeDe: 'ver_obras' },
   /* membro parcial: quem foi a obra sem marcar check e foi incluido a
-     mao (atualizacao 30). Incluir qualquer um pode — a pessoa aceita
-     ou recusa; TIRAR da obra depois e so com esta */
+     mao (atualizacao 30). INCLUIR (o "Incluir membro" da tela de Membros)
+     e a primeira — antes qualquer um que via Obras incluia; a atualizacao
+     63 deu a todo setor que ve Obras. A pessoa incluida aceita ou recusa;
+     TIRAR da obra depois e a segunda */
+  { chave: 'incluir_membro_obra', rotulo: 'Incluir usuários na obra', dependeDe: 'ver_obras' },
   { chave: 'excluir_membro_parcial', rotulo: 'Excluir membro parcial da obra', dependeDe: 'ver_obras' },
   /* o aviso de pendencia dentro da obra (o sininho dos setores). O quadro
      de avisos e a agenda da pagina inicial sao da PESSOA (PESSOAIS) */
   { chave: 'enviar_avisos', rotulo: 'Enviar avisos de pendência nas obras', dependeDe: 'ver_avisos' },
-  /* Despesas: ver a aba (e os proprios envios) e `ver_despesas`;
-     ENVIAR despesa, refeicao ou bonus e `alterar_despesas`; abrir os
-     envios dos OUTROS (Administrativo > Reembolso) e `revisar_despesa_geral`;
-     EXCLUIR um lancamento e a ultima — os proprios, ou os de qualquer um
-     quando o setor tambem revisa. */
-  { chave: 'alterar_despesas', rotulo: 'Alterar despesas', dependeDe: 'ver_despesas' },
+  /* Despesas: ver a aba Reembolsos (`ver_despesas`) ja e ENVIAR as proprias
+     despesas, refeicoes e bonus e ver os proprios envios, como o Meu ponto.
+     A `alterar_despesas` (enviar) saiu em 02/12: setor que so tinha a aba
+     via os envios e nao conseguia enviar. Abrir os envios dos OUTROS e
+     `revisar_despesa_geral`; EXCLUIR um lancamento e a ultima — os proprios,
+     ou os de qualquer um quando o setor tambem revisa. */
   { chave: 'revisar_despesa_geral', rotulo: 'Revisar despesa geral', dependeDe: 'ver_despesas' },
   { chave: 'excluir_despesas', rotulo: 'Excluir lançamento de despesa', dependeDe: 'ver_despesas' },
   /* os valores pre-definidos do reembolso (almoco, janta, bonus
@@ -305,6 +318,163 @@ export const TODAS = [...VISUALIZACAO, ...ALTERACAO]
 
 /** So as chaves, na ordem — e o que vai para o banco. */
 export const CHAVES = TODAS.map((p) => p.chave)
+
+/* ------------------------------------------------------------
+   O QUADRO DE PERMISSOES POR AREA (tela do setor e Permissoes
+   especificas)
+
+   As permissoes aparecem como o MENU: uma aba por area (Atmosfera, Seu
+   espaco, Admin, Almoxarife, Comercial...) e, dentro dela, uma sub-aba por
+   tela do menu, cada uma com a caixa que abre a tela (`chave`) e as que
+   mexem ali dentro (`alteracoes`). A area com `chave` (o Almoxarife) tem
+   uma caixa propria, que abre o menu dela inteiro.
+
+   E so a arrumacao da tela: a regra continua a de `dependeDe` (e uma tela
+   cuja caixa e alteracao — o Ponto da equipe, que depende do Ponto — fica
+   travada sem a aba dela, como sempre). Chave que nao estiver em tela
+   nenhuma cai em "Outras", no fim, para nada sumir da tela.
+   ------------------------------------------------------------ */
+
+/** As alteracoes de uma aba, menos as que moram em outra tela do menu. */
+const dentroDe = (aba, ...fora) =>
+  ALTERACAO.filter((p) => p.dependeDe === aba && !fora.includes(p.chave)).map((p) => p.chave)
+
+const AREAS_DO_MENU = [
+  {
+    id: 'atmosfera',
+    rotulo: 'Atmosfera',
+    telas: [
+      { id: 'inicio', rotulo: 'Página inicial', chave: 'ver_inicio', alteracoes: dentroDe('ver_inicio', 'ver_dashboard') },
+      { id: 'obras', rotulo: 'Obras', chave: 'ver_obras', alteracoes: dentroDe('ver_obras') },
+      { id: 'concluidas', rotulo: 'Concluídas', chave: 'ver_concluidas', alteracoes: dentroDe('ver_concluidas') },
+      { id: 'avisos', rotulo: 'Avisos nas obras', chave: 'ver_avisos', alteracoes: dentroDe('ver_avisos') },
+      { id: 'turnos', rotulo: 'Turnos', chave: 'ver_turnos', alteracoes: dentroDe('ver_turnos') },
+    ],
+  },
+  {
+    id: 'espaco',
+    rotulo: 'Seu espaço',
+    telas: [
+      { id: 'meu-ponto', rotulo: 'Meu ponto', chave: 'ver_ponto', alteracoes: dentroDe('ver_ponto', 'gerenciar_ponto') },
+      {
+        id: 'meus-reembolsos',
+        rotulo: 'Reembolsos',
+        chave: 'ver_despesas',
+        alteracoes: dentroDe('ver_despesas', 'revisar_despesa_geral'),
+      },
+      { id: 'pedir-insumos', rotulo: 'Pedir insumos', chave: 'ver_insumos', alteracoes: dentroDe('ver_insumos', 'gerenciar_insumos') },
+    ],
+  },
+  {
+    id: 'admin',
+    rotulo: 'Admin',
+    telas: [
+      { id: 'ponto-equipe', rotulo: 'Ponto da equipe', chave: 'gerenciar_ponto', alteracoes: [] },
+      { id: 'envios-gerais', rotulo: 'Dashboard de reembolso', chave: 'revisar_despesa_geral', alteracoes: [] },
+      { id: 'insumos', rotulo: 'Insumos', chave: 'gerenciar_insumos', alteracoes: [] },
+      {
+        id: 'organograma',
+        rotulo: 'Organograma',
+        chave: null,
+        nota: 'Quem vê Usuários já vê o organograma',
+        alteracoes: ['editar_organograma'],
+      },
+    ],
+  },
+  {
+    id: 'almoxarife',
+    rotulo: 'Almoxarife',
+    /* a caixa da area: sem ela, nenhuma aba do Almoxarife abre */
+    chave: 'ver_almoxarife',
+    telas: ALMOX_SUBABAS.map((sub) => ({
+      id: sub.chave ?? 'almox-geral',
+      rotulo: sub.rotulo,
+      chave: sub.chave,
+      alteracoes: sub.alteracoes,
+    })),
+  },
+  {
+    id: 'comercial',
+    rotulo: 'Comercial',
+    telas: [
+      { id: 'comercial', rotulo: 'Comercial', chave: 'ver_comercial', alteracoes: dentroDe('ver_comercial') },
+      { id: 'clientes', rotulo: 'Clientes', chave: 'ver_clientes', alteracoes: dentroDe('ver_clientes') },
+    ],
+  },
+  {
+    id: 'qualidade',
+    rotulo: 'Qualidade',
+    telas: [
+      {
+        id: 'documentos',
+        rotulo: 'Acompanhamento dos documentos',
+        chave: 'ver_documentos',
+        alteracoes: dentroDe('ver_documentos'),
+      },
+      { id: 'correio', rotulo: 'Solicitação de correio', chave: 'ver_correio', alteracoes: dentroDe('ver_correio') },
+    ],
+  },
+  {
+    id: 'tecnica',
+    rotulo: 'Técnica',
+    telas: [
+      { id: 'encontros', rotulo: 'Ponto de encontro', chave: 'ver_encontros', alteracoes: dentroDe('ver_encontros') },
+      { id: 'frotas', rotulo: 'Frota', chave: 'ver_frotas', alteracoes: dentroDe('ver_frotas') },
+    ],
+  },
+  {
+    id: 'excelencia',
+    rotulo: 'Excelência',
+    telas: [
+      { id: 'avaliacoes', rotulo: 'Avaliações', chave: 'ver_avaliacoes', alteracoes: dentroDe('ver_avaliacoes') },
+      { id: 'usuarios', rotulo: 'Usuários', chave: 'ver_usuarios', alteracoes: dentroDe('ver_usuarios', 'editar_organograma') },
+      {
+        id: 'inventario',
+        rotulo: 'Inventário',
+        chave: 'ver_equipamentos',
+        alteracoes: dentroDe('ver_equipamentos', 'ver_planta', 'editar_planta'),
+      },
+      { id: 'planta', rotulo: 'Planta do escritório', chave: 'ver_planta', alteracoes: ['editar_planta'] },
+    ],
+  },
+  {
+    id: 'diretoria',
+    rotulo: 'Diretoria',
+    telas: [{ id: 'dashboard', rotulo: 'Dashboard', chave: 'ver_dashboard', alteracoes: [] }],
+  },
+]
+
+/** As areas do quadro, com "Outras" no fim quando sobra alguma chave. */
+export const AREAS_PERMISSAO = (() => {
+  const usadas = new Set(
+    AREAS_DO_MENU.flatMap((a) => [a.chave, ...a.telas.flatMap((t) => [t.chave, ...t.alteracoes])]).filter(Boolean),
+  )
+  const soltas = CHAVES.filter((c) => !usadas.has(c))
+  const areas = AREAS_DO_MENU.map((a) => ({
+    ...a,
+    /* todas as chaves da area, para a contagem da aba */
+    chaves: [a.chave, ...a.telas.flatMap((t) => [t.chave, ...t.alteracoes])].filter(Boolean),
+  }))
+  if (soltas.length) {
+    areas.push({
+      id: 'outras',
+      rotulo: 'Outras',
+      chaves: soltas,
+      telas: [{ id: 'outras', rotulo: 'Outras', chave: null, alteracoes: soltas }],
+    })
+  }
+  return areas
+})()
+
+/** Onde uma chave mora no quadro: { area, tela }, ou null. */
+export function ondeNoQuadro(chave) {
+  for (const area of AREAS_PERMISSAO) {
+    if (area.chave === chave) return { area, tela: null }
+    const tela = area.telas.find((t) => t.chave === chave || t.alteracoes.includes(chave))
+    if (tela) return { area, tela }
+  }
+  return null
+}
 
 const PARA_ROTA = Object.fromEntries(
   VISUALIZACAO.filter((p) => p.rota).map((p) => [p.rota, p.chave]),
@@ -450,6 +620,39 @@ export const CHAVES_PESSOAIS = PESSOAIS.map((p) => p.chave)
 /** So as chaves pessoais que existem, na ordem. */
 export const normalizarPessoais = (lista) =>
   CHAVES_PESSOAIS.filter((c) => (Array.isArray(lista) ? lista : []).includes(c))
+
+/* ------------------------------------------------------------
+   As permissoes ESPECIFICAS (atualizacao 63)
+
+   Uma permissao a mais para UM cargo (cargo_titulo.permissoes_extras)
+   ou para UMA pessoa (usuario.permissoes_extras), sem mexer no setor.
+   O que a pessoa pode e a soma — setor + cargo + pessoa —, com a mesma
+   regra de sempre: a alteracao so vale com a aba (`normalizar`). Quem
+   cuida e quem edita setor (Usuarios > Permissoes especificas).
+   ------------------------------------------------------------ */
+
+/** O que vale para a pessoa: o setor somado as especificas do cargo e dela. */
+export function juntarPermissoes(setor, ...especificas) {
+  return normalizar([...(setor ?? []), ...especificas.flatMap((l) => (Array.isArray(l) ? l : []))])
+}
+
+/**
+ * A lista especifica limpa: so chave que existe, na ordem de CHAVES (e
+ * assim que o servidor grava). Com `base` (o que a pessoa ja tem pelo
+ * setor — a tela passa), cada alteracao leva a aba junto quando a aba nao
+ * esta na base: senao a alteracao marcada nao valeria.
+ */
+export function normalizarEspecificas(lista, base = null) {
+  const marcadas = new Set((Array.isArray(lista) ? lista : []).filter((c) => CHAVES.includes(c)))
+  if (Array.isArray(base)) {
+    const tem = new Set(base)
+    ;[...marcadas].forEach((c) => {
+      const aba = DEPENDENCIA[c]
+      if (aba && !tem.has(aba)) marcadas.add(aba)
+    })
+  }
+  return CHAVES.filter((c) => marcadas.has(c))
+}
 
 /* ------------------------------------------------------------
    Leitura no resto do sistema

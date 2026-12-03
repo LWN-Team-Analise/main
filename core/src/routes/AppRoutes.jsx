@@ -13,6 +13,7 @@ import Localizacao from '@/pages/Frotas/Localizacao'
 import Avaliacoes from '@/pages/Avaliacoes/Avaliacoes'
 import Usuarios from '@/pages/Usuarios/Usuarios'
 import SetorPagina from '@/pages/Usuarios/SetorPagina'
+import PermissoesEspecificas from '@/pages/Usuarios/PermissoesEspecificas'
 import Configuracoes from '@/pages/Configuracoes/Configuracoes'
 import Despesas from '@/pages/Despesas/Despesas'
 import MeusEnvios from '@/pages/Despesas/MeusEnvios'
@@ -297,6 +298,15 @@ export default function AppRoutes() {
         element={
           <Interna permissao="editar_cargo">
             <SetorPagina />
+          </Interna>
+        }
+      />
+      {/* as permissoes a mais de um cargo ou de uma pessoa (atualizacao 63) */}
+      <Route
+        path="/app/usuarios/permissoes-especificas"
+        element={
+          <Interna permissao="editar_cargo">
+            <PermissoesEspecificas />
           </Interna>
         }
       />

@@ -1,12 +1,15 @@
 import { Router } from 'express'
+import crypto from 'node:crypto'
 import bcrypt from 'bcryptjs'
-import { query } from '../db.js'
+import { emTransacao, query } from '../db.js'
 import { cargoPode, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import {
   CHAVES_PAINEL,
+  TODAS,
   VISUALIZACAO,
   limparGuardadas,
   normalizar,
+  normalizarEspecificas,
   normalizarPessoais,
   painelPorChave,
 } from '../../src/domain/permissoes.js'
@@ -207,6 +210,13 @@ router.put('/cargos/:id/organograma', exigeSessao, exige('editar_organograma'), 
     }
     const { rows } = await query('UPDATE cargo SET lider_id = $2 WHERE id = $1 RETURNING *', [id, liderId])
     if (!rows[0]) return res.status(404).json({ erro: 'Setor não encontrado.' })
+    /* o topo escolhido aqui vale mais que uma linha arrastada antes: sem
+       a linha guardada, a pessoa sobe para o topo do time */
+    if (liderId) {
+      await query('UPDATE usuario SET org_y = NULL WHERE id = $1', [liderId]).catch((erro) => {
+        if (erro.code !== '42703') throw erro
+      })
+    }
     await registrarAtividade(req, {
       acao: 'setor.organograma',
       categoria: 'equipe',
@@ -220,6 +230,154 @@ router.put('/cargos/:id/organograma', exigeSessao, exige('editar_organograma'), 
       return res.status(503).json({ erro: 'O banco ainda não tem o organograma (atualização 59 em core/db).' })
     }
     return tratar(erro, res, 'equipe/organograma')
+  }
+})
+
+/* ------------------------------------------------------------
+   O LUGAR de cada pessoa dentro do time no organograma
+
+   Usa as duas colunas da atualizacao 62 (sem atualizacao nova):
+
+     usuario.org_y  a LINHA da pessoa no time, na mesma escala do nivel
+                    do cargo (src/domain/organograma.js: gestor 10,
+                    supervisor 20, tecnico 4 = 36...). NULL = o cargo
+                    decide. Arrastar para uma linha que ja existe grava
+                    o numero dela; para o meio de duas, um numero entre
+                    as duas — e quem entra depois, sem linha guardada,
+                    cai no lugar certo pelo cargo.
+     usuario.org_x  a ORDEM da pessoa dentro da linha (0, 1, 2...).
+                    NULL = pelo nome, depois de quem tem ordem.
+
+   O organograma livre de antes guardava pixels nelas (y de 173 para
+   cima): linha fora de -150..150 e ignorada na leitura.
+
+   So muda o desenho: o setor da pessoa nao muda por aqui (arrastar
+   para outro time nao vale, nem na tela).
+   ------------------------------------------------------------ */
+const LINHA_MAXIMA = 140
+
+/**
+ * PUT /api/equipe/organograma — { pessoas: [{ id, linha?, ordem? }] }.
+ * So os campos que vierem mudam; null devolve a decisao ao cargo (linha)
+ * ou ao nome (ordem). Tudo numa transacao. Quem mexe e `editar_organograma`.
+ */
+router.put('/organograma', exigeSessao, exige('editar_organograma'), async (req, res) => {
+  const lista = Array.isArray(req.body?.pessoas) ? req.body.pessoas : []
+  if (lista.length === 0 || lista.length > 300) return res.status(400).json({ erro: 'Nada para alterar.' })
+
+  const porId = new Map()
+  for (const item of lista) {
+    const id = String(item?.id ?? '')
+    if (!/^\d{1,15}$/.test(id)) return res.status(400).json({ erro: 'Pessoa inválida.' })
+    const entrada = porId.get(id) ?? { id }
+    if (item && 'linha' in item) {
+      const linha = item.linha === null ? null : Number(item.linha)
+      if (linha !== null && (!Number.isFinite(linha) || Math.abs(linha) > LINHA_MAXIMA)) {
+        return res.status(400).json({ erro: 'Posição inválida.' })
+      }
+      entrada.linha = linha
+    }
+    if (item && 'ordem' in item) {
+      const ordem = item.ordem === null ? null : Number(item.ordem)
+      if (ordem !== null && (!Number.isInteger(ordem) || ordem < 0 || ordem > 999)) {
+        return res.status(400).json({ erro: 'Posição inválida.' })
+      }
+      entrada.ordem = ordem
+    }
+    if ('linha' in entrada || 'ordem' in entrada) porId.set(id, entrada)
+  }
+  const itens = [...porId.values()]
+  if (itens.length === 0) return res.status(400).json({ erro: 'Nada para alterar.' })
+
+  try {
+    const { rows } = await query('SELECT id FROM usuario WHERE id = ANY($1::bigint[])', [itens.map((i) => i.id)])
+    if (rows.length !== itens.length) {
+      return res.status(404).json({ erro: 'Alguém da lista não está mais na equipe. Recarregue a página.' })
+    }
+    await emTransacao(async (db) => {
+      for (const item of itens) {
+        const campos = []
+        const valores = []
+        if ('linha' in item) {
+          valores.push(item.linha)
+          campos.push(`org_y = $${valores.length}`)
+        }
+        if ('ordem' in item) {
+          valores.push(item.ordem)
+          campos.push(`org_x = $${valores.length}`)
+        }
+        valores.push(item.id)
+        await db.query(`UPDATE usuario SET ${campos.join(', ')} WHERE id = $${valores.length}`, valores)
+      }
+    })
+    await registrarAtividade(req, {
+      acao: 'organograma.ordem',
+      categoria: 'equipe',
+      entidade: ['usuario', itens[0].id],
+      descricao: 'Ordem do organograma atualizada',
+      detalhes: { pessoas: itens.length },
+    })
+    return res.json({ ok: true })
+  } catch (erro) {
+    if (erro.code === '42703') {
+      return res.status(503).json({ erro: 'O banco ainda não tem as posições do organograma (atualização 62 em core/db).' })
+    }
+    return tratar(erro, res, 'equipe/organograma-ordem')
+  }
+})
+
+/**
+ * PUT /api/equipe/usuarios/:id/organograma — o CARGO da pessoa, trocado
+ * na propria folha: { cargoTituloId } (um do cadastro) ou { cargoTitulo }
+ * (o nome: o que ja existe e usado, o que nao existe vira cargo novo).
+ * Os dois vazios tiram o cargo. Os outros que tem o cargo de antes nao
+ * mudam. Quem mexe e `editar_organograma`.
+ */
+router.put('/usuarios/:id/organograma', exigeSessao, exige('editar_organograma'), async (req, res) => {
+  const id = String(req.params.id)
+  if (!/^\d{1,15}$/.test(id)) return res.status(404).json({ erro: 'Pessoa não encontrada.' })
+
+  try {
+    const { rows: alvo } = await query('SELECT id, name FROM usuario WHERE id = $1', [id])
+    if (!alvo[0]) return res.status(404).json({ erro: 'Pessoa não encontrada.' })
+
+    let titulo = null
+    const tituloId = texto(req.body?.cargoTituloId)
+    const nome = texto(req.body?.cargoTitulo).slice(0, 80)
+    if (tituloId) {
+      titulo = await acharTitulo(tituloId)
+      if (!titulo) return res.status(400).json({ erro: 'Esse cargo não existe mais. Recarregue a página.' })
+    } else if (nome) {
+      titulo = await acharTitulo(null, nome)
+      if (!titulo) {
+        try {
+          titulo = (await query('INSERT INTO cargo_titulo (nome) VALUES ($1) RETURNING id, nome', [nome])).rows[0]
+        } catch (erro) {
+          /* alguem criou o mesmo nome no meio do caminho: usa o dele */
+          if (erro.code !== '23505') throw erro
+          titulo = await acharTitulo(null, nome)
+        }
+      }
+    }
+
+    await query('UPDATE usuario SET cargo_titulo_id = $1, cargo_titulo = $2 WHERE id = $3', [
+      titulo?.id ?? null,
+      titulo?.nome ?? null,
+      id,
+    ])
+    await registrarAtividade(req, {
+      acao: 'usuario.cargo',
+      categoria: 'equipe',
+      entidade: ['usuario', id],
+      descricao: 'Cargo alterado no organograma',
+      detalhes: { pessoa: alvo[0].name, cargo: titulo?.nome ?? 'sem cargo' },
+    })
+    return res.json({ ok: true })
+  } catch (erro) {
+    if (erro.code === '42P01' || erro.code === '42703') {
+      return res.status(503).json({ erro: 'O banco ainda não tem o cadastro de cargos (atualização 4 em core/db).' })
+    }
+    return tratar(erro, res, 'equipe/organograma-cargo')
   }
 })
 
@@ -457,16 +615,26 @@ router.delete('/cargos/:id', exigeSessao, exige('editar_cargo'), async (req, res
     }
     /* daqui para baixo "cargo" e a TABELA: na tela ela se chama Setor */
 
-    const emUso = await query('SELECT count(*)::int AS n FROM usuario WHERE cargo_id = $1', [
-      req.params.id,
-    ])
+    /* So quem esta na equipe conta. O colaborador EXCLUIDO continua no
+       banco (o historico aponta para ele) com o setor que tinha: contar
+       ele travava o setor que a tela mostra vazio ("Há 1 usuário(s)" no
+       Admin, sem ninguem nele). Os excluidos ficam sem setor e o setor sai. */
+    const emUso = await query(
+      'SELECT count(*)::int AS n FROM usuario WHERE cargo_id = $1 AND coalesce(ativo, true)',
+      [req.params.id],
+    )
     if (emUso.rows[0].n > 0) {
       return res
         .status(409)
         .json({ erro: `Há ${emUso.rows[0].n} usuário(s) nesse setor. Troque o setor deles antes.` })
     }
 
-    await query('DELETE FROM cargo WHERE id = $1', [req.params.id])
+    await emTransacao(async (db) => {
+      await db.query('UPDATE usuario SET cargo_id = NULL WHERE cargo_id = $1 AND NOT coalesce(ativo, true)', [
+        req.params.id,
+      ])
+      await db.query('DELETE FROM cargo WHERE id = $1', [req.params.id])
+    })
     await registrarAtividade(req, {
       acao: 'setor.excluido',
       categoria: 'equipe',
@@ -477,7 +645,7 @@ router.delete('/cargos/:id', exigeSessao, exige('editar_cargo'), async (req, res
     return res.status(204).end()
   } catch (erro) {
     if (erro.code === '23503') {
-      return res.status(409).json({ erro: 'Esse cargo está em uso e não pode ser apagado.' })
+      return res.status(409).json({ erro: 'Esse setor ainda está em uso nas tarefas antigas das obras e não pode ser apagado.' })
     }
     return tratar(erro, res, 'equipe/cargos-apagar')
   }
@@ -597,8 +765,10 @@ router.patch('/titulos/:id', exigeSessao, exige('editar_cargo_titulo'), async (r
 
 router.delete('/titulos/:id', exigeSessao, exige('editar_cargo_titulo'), async (req, res) => {
   try {
+    /* so quem esta na equipe conta: o colaborador excluido fica sem o
+       cargo sozinho (cargo_titulo_id e ON DELETE SET NULL) */
     const emUso = await query(
-      'SELECT count(*)::int AS n FROM usuario WHERE cargo_titulo_id = $1',
+      'SELECT count(*)::int AS n FROM usuario WHERE cargo_titulo_id = $1 AND coalesce(ativo, true)',
       [req.params.id],
     )
     if (emUso.rows[0].n > 0) {
@@ -623,6 +793,107 @@ router.delete('/titulos/:id', exigeSessao, exige('editar_cargo_titulo'), async (
     return tratar(erro, res, 'equipe/titulos-apagar')
   }
 })
+
+/* ------------------------------------------------------------
+   PERMISSOES ESPECIFICAS (atualizacao 63) — Usuarios > Permissoes
+   especificas
+
+     GET /permissoes-especificas              quem tem: { usuarios, cargos },
+                                              cada um { id, permissoes }
+     PUT /permissoes-especificas/usuarios/:id { permissoes } de UMA pessoa
+     PUT /permissoes-especificas/cargos/:id   { permissoes } de UM cargo
+
+   Uma permissao a mais para a pessoa (ou para quem tem o cargo), sem
+   mexer no setor — o resto do setor continua como esta. Vale a soma
+   setor + cargo + pessoa (meuCargo, em sessao.js). Lista vazia tira tudo.
+
+   Quem cuida e quem edita setor (`editar_cargo`), com a mesma trava da
+   tela do setor: as SUAS permissoes (e as do seu cargo) so mudam por quem
+   tem acesso total — senao "editar setor" virava "me dar o que eu quiser".
+   ------------------------------------------------------------ */
+
+const SEM_ESPECIFICAS =
+  'O banco ainda não tem as permissões específicas (atualização 63). Rode npm run db:atualizar.'
+
+const ROTULO_DA_PERMISSAO = Object.fromEntries(TODAS.map((p) => [p.chave, p.rotulo]))
+
+router.get('/permissoes-especificas', exigeSessao, exige('ver_usuarios'), async (_req, res) => {
+  try {
+    const [usuarios, cargos] = await Promise.all([
+      query("SELECT id, permissoes_extras FROM usuario WHERE coalesce(ativo, true) AND permissoes_extras <> '{}'"),
+      query("SELECT id, permissoes_extras FROM cargo_titulo WHERE permissoes_extras <> '{}'"),
+    ])
+    const limpa = (l) => ({ id: String(l.id), permissoes: normalizarEspecificas(l.permissoes_extras) })
+    return res.json({
+      disponivel: true,
+      usuarios: usuarios.rows.map(limpa).filter((l) => l.permissoes.length),
+      cargos: cargos.rows.map(limpa).filter((l) => l.permissoes.length),
+    })
+  } catch (erro) {
+    /* banco sem a atualizacao 63: a tela abre com o recado */
+    if (erro.code === '42703') return res.json({ disponivel: false, usuarios: [], cargos: [] })
+    return tratar(erro, res, 'equipe/especificas')
+  }
+})
+
+async function gravarEspecificas(req, res, tipo) {
+  const id = String(req.params.id ?? '')
+  const daPessoa = tipo === 'usuario'
+  if (!/^\d{1,15}$/.test(id)) {
+    return res.status(404).json({ erro: daPessoa ? 'Usuário não encontrado.' : 'Cargo não encontrado.' })
+  }
+  if (!Array.isArray(req.body?.permissoes)) return res.status(400).json({ erro: 'Envie a lista de permissões.' })
+  const lista = normalizarEspecificas(req.body.permissoes)
+
+  try {
+    const alvo = await query(
+      daPessoa
+        ? 'SELECT name AS nome, permissoes_extras FROM usuario WHERE id = $1 AND coalesce(ativo, true)'
+        : 'SELECT nome, permissoes_extras FROM cargo_titulo WHERE id = $1',
+      [id],
+    )
+    if (!alvo.rows[0]) {
+      return res.status(404).json({ erro: daPessoa ? 'Usuário não encontrado.' : 'Cargo não encontrado.' })
+    }
+    const antes = normalizarEspecificas(alvo.rows[0].permissoes_extras)
+    if (antes.join('|') === lista.join('|')) return res.json({ id, permissoes: lista })
+
+    if (!req.cargo?.acessoTotal) {
+      const { rows: eu } = await query('SELECT cargo_titulo_id FROM usuario WHERE id = $1', [req.dono.sub])
+      const minha = daPessoa ? id === String(req.dono.sub) : id === String(eu[0]?.cargo_titulo_id ?? '')
+      if (minha) {
+        return res.status(403).json({
+          erro: daPessoa
+            ? 'Você não pode mudar as suas próprias permissões específicas.'
+            : 'Você não pode mudar as permissões específicas do seu próprio cargo.',
+        })
+      }
+    }
+
+    await query(`UPDATE ${daPessoa ? 'usuario' : 'cargo_titulo'} SET permissoes_extras = $1 WHERE id = $2`, [lista, id])
+    await registrarAtividade(req, {
+      acao: 'permissoes.especificas',
+      categoria: 'equipe',
+      entidade: [daPessoa ? 'usuario' : 'cargo_titulo', id],
+      descricao: lista.length ? 'Permissões específicas alteradas' : 'Permissões específicas retiradas',
+      detalhes: {
+        [daPessoa ? 'pessoa' : 'cargo']: alvo.rows[0].nome,
+        permissoes: lista.length ? lista.map((c) => ROTULO_DA_PERMISSAO[c] ?? c).join(', ') : 'nenhuma',
+      },
+    })
+    return res.json({ id, permissoes: lista })
+  } catch (erro) {
+    if (erro.code === '42703') return res.status(503).json({ erro: SEM_ESPECIFICAS })
+    return tratar(erro, res, 'equipe/especificas-gravar')
+  }
+}
+
+router.put('/permissoes-especificas/usuarios/:id', exigeSessao, exige('editar_cargo'), (req, res) =>
+  gravarEspecificas(req, res, 'usuario'),
+)
+router.put('/permissoes-especificas/cargos/:id', exigeSessao, exige('editar_cargo'), (req, res) =>
+  gravarEspecificas(req, res, 'cargo'),
+)
 
 /* ------------------------------------------------------------
    Usuarios — com o cargo e a media das obras avaliadas
@@ -676,6 +947,37 @@ const comPessoais = (pessoais) => (u) => ({
   ...u,
   permissoesPessoais: pessoais ? pessoais.get(String(u.id)) ?? [] : null,
 })
+
+/* O LUGAR de cada um no organograma (org_y = linha, org_x = ordem; ver
+   PUT /organograma): lido a parte, como as pessoais — a consulta de cima
+   continua a mesma em banco sem as colunas. null = banco antigo. A linha
+   fora de -150..150 e pixel do organograma livre de antes: ignorada. */
+async function posicoesDoOrg() {
+  try {
+    const { rows } = await query('SELECT id, org_x, org_y FROM usuario WHERE org_x IS NOT NULL OR org_y IS NOT NULL')
+    return new Map(
+      rows.map((l) => {
+        const linha = l.org_y === null ? null : Number(l.org_y)
+        const ordem = l.org_x === null ? null : Number(l.org_x)
+        return [
+          String(l.id),
+          {
+            linha: Number.isFinite(linha) && Math.abs(linha) < 150 ? linha : null,
+            ordem: Number.isInteger(ordem) && ordem >= 0 && ordem < 1000 ? ordem : null,
+          },
+        ]
+      }),
+    )
+  } catch (erro) {
+    if (erro.code === '42703') return null
+    throw erro
+  }
+}
+
+const comPosicoes = (posicoes) => (u) => {
+  const pos = posicoes?.get(String(u.id))
+  return { ...u, orgLinha: pos?.linha ?? null, orgOrdem: pos?.ordem ?? null }
+}
 
 const paraUsuario = (l) => ({
   id: String(l.id),
@@ -755,12 +1057,20 @@ function recortarPessoal(usuario, meu, meuId) {
   }
 }
 
+/* Quem SAIU da equipe (excluido ou desativado): so o id, o nome e o cargo,
+   para o historico (checks, mensagens, turnos que passaram...) continuar
+   dizendo quem foi. Nenhum outro dado. */
+async function lerAntigos() {
+  const { rows } = await query('SELECT id, name, cargo_titulo FROM usuario WHERE NOT coalesce(ativo, true) ORDER BY name')
+  return rows.map((l) => ({ id: String(l.id), nome: l.name, cargoTitulo: l.cargo_titulo ?? '' }))
+}
+
 /**
  * Os cargos, os titulos e a equipe de uma vez — o pedaco "equipe" da
  * carga (server/carga.js). `imagens: false` deixa as fotos de fora.
  */
 export async function lerEquipe(usuarioId, { imagens = true } = {}) {
-  const [cargos, titulos, usuarios, meu, pessoais] = await Promise.all([
+  const [cargos, titulos, usuarios, meu, pessoais, posicoes, antigos] = await Promise.all([
     query('SELECT * FROM cargo ORDER BY ordem, nome'),
     query('SELECT * FROM cargo_titulo ORDER BY ordem, nome').catch((erro) => {
       if (erro.code === '42P01') return { rows: [] }
@@ -769,23 +1079,35 @@ export async function lerEquipe(usuarioId, { imagens = true } = {}) {
     query(`${consultaUsuarios(imagens)} ORDER BY c.ordem NULLS LAST, u.name`),
     meuCargo(usuarioId),
     pessoaisDaEquipe(),
+    posicoesDoOrg(),
+    lerAntigos(),
   ])
   return {
     cargos: cargos.rows.map(paraCargo),
     titulos: titulos.rows.map(paraTitulo),
-    usuarios: usuarios.rows.map(paraUsuario).map(comPessoais(pessoais)).map((u) => recortarPessoal(u, meu, usuarioId)),
+    usuarios: usuarios.rows
+      .map(paraUsuario)
+      .map(comPessoais(pessoais))
+      .map(comPosicoes(posicoes))
+      .map((u) => recortarPessoal(u, meu, usuarioId)),
+    antigos,
   }
 }
 
 router.get('/usuarios', exigeSessao, async (req, res) => {
   try {
-    const [{ rows }, meu, pessoais] = await Promise.all([
+    const [{ rows }, meu, pessoais, posicoes] = await Promise.all([
       query(`${CONSULTA_USUARIOS} ORDER BY c.ordem NULLS LAST, u.name`),
       meuCargo(req.dono.sub),
       pessoaisDaEquipe(),
+      posicoesDoOrg(),
     ])
     return res.json({
-      usuarios: rows.map(paraUsuario).map(comPessoais(pessoais)).map((u) => recortarPessoal(u, meu, req.dono.sub)),
+      usuarios: rows
+        .map(paraUsuario)
+        .map(comPessoais(pessoais))
+        .map(comPosicoes(posicoes))
+        .map((u) => recortarPessoal(u, meu, req.dono.sub)),
     })
   } catch (erro) {
     return tratar(erro, res, 'equipe/usuarios')
@@ -1206,35 +1528,145 @@ router.post('/usuarios/:id/senha-provisoria', exigeSessao, exige('editar_usuario
   }
 })
 
+/* ------------------------------------------------------------
+   EXCLUIR um colaborador — de vez
+
+   Some tudo o que e da pessoa: e-mail, CPF, telefone, nascimento, foto,
+   senha, a conta do Outlook, as permissoes, as notificacoes, os aparelhos
+   do celular, os cronogramas, os turnos de amanha em diante, o lugar no
+   organograma e nas obras em andamento. Ela sai de todas as listas, nao
+   entra mais (a sessao aberta cai na hora: sessao.js recusa conta
+   inativa) e nao tem como voltar — cadastrar de novo e uma pessoa nova.
+
+   Fica so o HISTORICO, com o NOME dela: os checks que marcou, as
+   mensagens, as despesas, o ponto, os turnos que ja passaram, o
+   historico de atividade, as obras concluidas. Por isso a linha do
+   usuario continua no banco so com o nome (as dezenas de tabelas do
+   historico apontam para ela), sem nada que identifique ou de acesso.
+   Na tela, o nome de quem saiu vem em `antigos` (lerEquipe).
+   ------------------------------------------------------------ */
+
+/* o que e apagado da linha do usuario; coluna que o banco ainda nao tem
+   fica de fora (lida do information_schema na hora) */
+const APAGAR_DO_USUARIO = {
+  email: null,
+  cpf: null,
+  telefone: null,
+  data_nascimento: null,
+  foto: null,
+  foto_original: null,
+  recorte_foto: null,
+  senha_temporaria: false,
+  outlook: false,
+  outlook_email: null,
+  outlook_id: null,
+  outlook_em: null,
+  permissoes: [],
+  permissoes_pessoais: [],
+  permissoes_extras: [],
+  avisos_email: false,
+  org_x: null,
+  org_y: null,
+}
+
+/* o que e so da pessoa e nao e historico: sai junto */
+const APAGAR_DAS_TABELAS = [
+  ['push_inscricao', 'usuario_id = $1'],
+  ['senha_codigo', 'usuario_id = $1'],
+  ['notificacao', 'usuario_id = $1'],
+  ['presenca', 'usuario_id = $1'],
+  ['aviso_leitura', 'usuario_id = $1'],
+  ['chat_site_leitura', 'usuario_id = $1'],
+  ['chat_site_mencao', 'usuario_id = $1'],
+  ['chat_site_oculta', 'usuario_id = $1'],
+  ['obra_chat_mencao', 'usuario_id = $1'],
+  ['obra_chat_oculta', 'usuario_id = $1'],
+  ['cronograma_membro', 'usuario_id = $1'],
+  /* os turnos de AMANHA em diante; os de hoje para tras sao historico */
+  ['turno', 'usuario_id = $1 AND data_inicio > $2'],
+  /* o check com horario dos proximos dias */
+  ['obra_horario_membro', 'usuario_id = $1 AND dia > $2'],
+  /* a equipe das obras em andamento; nas concluidas ela continua */
+  ['obra_membro', 'usuario_id = $1 AND obra_id IN (SELECT id FROM obra WHERE concluida_em IS NULL)'],
+  ['obra_membro_parcial', 'usuario_id = $1 AND obra_id IN (SELECT id FROM obra WHERE concluida_em IS NULL)'],
+]
+
+/** 'AAAA-MM-DD' de hoje em Brasilia. */
+const hojeEmBrasilia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
+
+/* Dentro da transacao, um comando que pode falhar so por o banco ainda nao
+   ter a tabela/coluna (banco antigo) nao derruba o resto. */
+async function seExistir(db, sql, valores) {
+  await db.query('SAVEPOINT talvez')
+  try {
+    await db.query(sql, valores)
+    await db.query('RELEASE SAVEPOINT talvez')
+  } catch (erro) {
+    await db.query('ROLLBACK TO SAVEPOINT talvez')
+    if (erro.code !== '42P01' && erro.code !== '42703') throw erro
+  }
+}
+
+/** Apaga a pessoa `id` deixando so o nome dela (ver o comentario acima). */
+export async function excluirDeVez(id) {
+  const senhaInutil = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)
+  const hoje = hojeEmBrasilia()
+  await emTransacao(async (db) => {
+    for (const [tabela, onde] of APAGAR_DAS_TABELAS) {
+      const valores = onde.includes('$2') ? [id, hoje] : [id]
+      await seExistir(db, `DELETE FROM ${tabela} WHERE ${onde}`, valores)
+    }
+    await seExistir(db, 'UPDATE cargo SET lider_id = NULL WHERE lider_id = $1', [id])
+
+    const { rows: colunas } = await db.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'usuario'",
+    )
+    const existe = new Set(colunas.map((c) => c.column_name))
+    const campos = ['ativo = false', 'senha_hash = $2']
+    const valores = [id, senhaInutil]
+    for (const [coluna, valor] of Object.entries(APAGAR_DO_USUARIO)) {
+      if (!existe.has(coluna)) continue
+      valores.push(valor)
+      campos.push(`${coluna} = $${valores.length}`)
+    }
+    await db.query(`UPDATE usuario SET ${campos.join(', ')} WHERE id = $1`, valores)
+  })
+}
+
 /**
- * DELETE /api/equipe/usuarios/:id — tira o colaborador da equipe.
- *
- * Desativa em vez de apagar: as obras em que a pessoa participou
- * continuam com o historico dela (quem marcou o que, e quando).
+ * DELETE /api/equipe/usuarios/:id — exclui o colaborador de vez, deixando
+ * so o historico (ver excluirDeVez). Pede `editar_usuario`, menos para o
+ * proprio cadastro; quem tem acesso total so sai por quem tambem tem.
  */
 router.delete('/usuarios/:id', exigeSessao, async (req, res) => {
+  const id = String(req.params.id)
+  if (!/^\d{1,15}$/.test(id)) return res.status(404).json({ erro: 'Usuário não encontrado.' })
   try {
     const meu = await meuCargo(req.dono.sub)
-    const souEu = String(req.dono.sub) === String(req.params.id)
+    const souEu = String(req.dono.sub) === id
     if (!cargoPode(meu, 'editar_usuario') && !souEu) {
       return res.status(403).json({ erro: 'Seu setor não pode excluir colaboradores.' })
     }
-    if (!souEu && !meu.acessoTotal && (await temAcessoTotal(req.params.id))) {
+    if (!souEu && !meu.acessoTotal && (await temAcessoTotal(id))) {
       return res.status(403).json({ erro: SO_ACESSO_TOTAL_MEXE })
     }
 
-    const { rows } = await query(
-      'UPDATE usuario SET ativo = false WHERE id = $1 RETURNING id, name',
-      [req.params.id],
-    )
+    const { rows } = await query('SELECT id, name, protegido FROM usuario WHERE id = $1 AND ativo', [id])
     if (!rows[0]) return res.status(404).json({ erro: 'Usuário não encontrado.' })
-    await registrarAtividade(req, {
-      acao: 'usuario.desativado',
-      categoria: 'equipe',
-      entidade: ['usuario', req.params.id],
-      descricao: 'Colaborador removido da equipe',
-      detalhes: { pessoa: rows[0].name },
-    })
+    if (rows[0].protegido) {
+      return res.status(409).json({ erro: 'Este usuário está protegido no banco e não pode ser excluído pela tela.' })
+    }
+
+    const anotar = () =>
+      registrarAtividade(req, {
+        acao: 'usuario.excluido',
+        categoria: 'equipe',
+        entidade: ['usuario', id],
+        descricao: 'Colaborador excluído do sistema',
+        detalhes: { pessoa: rows[0].name },
+      })
+    await excluirDeVez(id)
+    await anotar()
     return res.status(204).end()
   } catch (erro) {
     if (erro.message?.includes('protegido')) {

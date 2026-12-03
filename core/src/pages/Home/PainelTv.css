@@ -1,0 +1,183 @@
+/* ============================================================
+   A TELA DA TV (PainelTv.jsx): duas linhas de tres cards na altura da
+   televisao, cada card com o conteudo descendo por dentro (Rolante), e
+   o aviso verde de quem concluiu uma tarefa.
+   ============================================================ */
+
+.paineltv {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.paineltv__grade {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  min-height: 0;
+}
+
+/* cada card ocupa a celula inteira; quem desce e o corpo, por dentro */
+.paineltv__grade > .pcard {
+  min-height: 0;
+  height: 100%;
+  gap: 12px;
+  padding: 16px 18px 14px;
+}
+
+.paineltv__grade .pcard__corpo {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* os tons dos cards de tarefas (a "atenção" usa o ambar do Panorama) */
+.pcard[data-tom='ciano'] {
+  --tom: #13b7c7;
+  --tom-2: #0b7f8c;
+}
+
+.pcard[data-tom='vermelho'] {
+  --tom: #ef4444;
+  --tom-2: #b91c1c;
+  --tom-claro: #f87171;
+}
+
+/* ---- o que desce ---- */
+
+.rolante {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.rolante__trilho {
+  will-change: transform;
+}
+
+/* na TV os aniversariantes quebram em linhas; a fileira nao rola de lado */
+.rolante .panivs {
+  overflow: visible;
+}
+
+/* a lista dos avisos inteira, sem o limite do "Ver todos" */
+.rolante .pavisos {
+  max-height: none;
+  overflow: visible;
+}
+
+/* ---- as tarefas: um card por obra, empilhados ---- */
+
+.paineltv__obras {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 2px 2px 4px;
+}
+
+.paineltv__obras .tcard {
+  box-shadow: none;
+  transition: none;
+  cursor: default;
+}
+
+.paineltv__conta {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  height: 26px;
+  margin-left: auto;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--tom) 16%, transparent);
+  color: var(--text-strong);
+  font-size: 0.86rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.paineltv__vazio {
+  margin: auto 0;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+/* ---- o aviso verde: "Fulano concluiu uma tarefa" (30 s) ---- */
+
+.paineltv__concluidos {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  max-width: min(560px, calc(100vw - 44px));
+  pointer-events: none;
+}
+
+.paineltv__concluido {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px 14px 14px;
+  border-radius: 18px;
+  background: #15803d;
+  color: #fff;
+  box-shadow: 0 18px 40px -18px rgba(5, 60, 25, 0.75);
+  animation: paineltv-entra 450ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.paineltv__ok {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.paineltv__texto {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.paineltv__texto strong {
+  font-size: 1.08rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.paineltv__texto span {
+  overflow: hidden;
+  font-size: 0.86rem;
+  line-height: 1.3;
+  opacity: 0.92;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes paineltv-entra {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+}
+
+/* tela estreita (nao e a TV de verdade): uma coluna, cada card com a
+   altura dele */
+@media (max-width: 900px) {
+  .paineltv__grade {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: minmax(300px, 46vh);
+  }
+}

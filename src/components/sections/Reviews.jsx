@@ -66,7 +66,7 @@ function ReviewCard({ review }) {
 export default function Reviews() {
   const t = useStrings();
   return (
-    <section className="reviews" data-theme="light" aria-labelledby="avaliacoes-title">
+    <section id="avaliacoes" className="reviews" data-theme="light" aria-labelledby="avaliacoes-title">
       {/* Heading and cards share the header's width, so the carousel never runs to the screen edges. */}
       <div className="reviews__inner">
         <Reveal className="reviews__head">

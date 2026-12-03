@@ -666,15 +666,17 @@ export default function Turnos() {
   }, [recarregar])
 
   /* OS TURNOS DO TEAMS (atualizacao 59): com a integracao ligada, a aba le
-     de novo a cada minuto enquanto esta na tela — e a leitura que traz o
-     que mudou no Teams. "Atualizar" forca na hora */
+     de novo a cada 3 minutos enquanto esta na tela — e a leitura que traz o
+     que mudou no Teams. O servidor so sincroniza com o Teams a cada 3 min,
+     entao ler mais vezes so trazia o mesmo periodo de novo do banco.
+     "Atualizar" forca na hora */
   const teamsLigado = Boolean(dados?.teams?.configurada)
   const [sincronizando, setSincronizando] = useState(false)
   useEffect(() => {
     if (!teamsLigado) return undefined
     const relogio = setInterval(() => {
       if (document.visibilityState === 'visible') recarregar({ silencioso: true })
-    }, 60000)
+    }, 180000)
     return () => clearInterval(relogio)
   }, [teamsLigado, recarregar])
 
@@ -1025,13 +1027,22 @@ export default function Turnos() {
     async (grupoId, usuarioId, novoLugar) => {
       const grupo = dados?.cronogramas?.find((c) => c.id === grupoId)
       if (!grupo) return
-      const lista = [...grupo.membros]
+      /* quem saiu da equipe (excluido) vem no fim so com o historico: nao
+         entra na ordem (o servidor confere so quem esta na equipe) e fica
+         sempre embaixo */
+      const sairam = grupo.membros.filter((id) => pessoaPorId(id)?.excluido)
+      const lista = grupo.membros.filter((id) => !sairam.includes(id))
       const de = lista.indexOf(usuarioId)
       const para = Math.max(0, Math.min(lista.length - 1, novoLugar))
       if (de === -1 || de === para) return
       lista.splice(para, 0, ...lista.splice(de, 1))
       setDados((atual) =>
-        atual ? { ...atual, cronogramas: atual.cronogramas.map((c) => (c.id === grupoId ? { ...c, membros: lista } : c)) } : atual,
+        atual
+          ? {
+              ...atual,
+              cronogramas: atual.cronogramas.map((c) => (c.id === grupoId ? { ...c, membros: [...lista, ...sairam] } : c)),
+            }
+          : atual,
       )
       try {
         await turnosApi.ordenarCronograma(grupoId, lista)
@@ -1040,7 +1051,7 @@ export default function Turnos() {
         recarregar()
       }
     },
-    [dados, recarregar],
+    [dados, recarregar, pessoaPorId],
   )
   const { arrasto, comecar: comecarArrasto } = useArrastoDePessoas((grupoId, usuarioId, posicao) => {
     const grupo = dados?.cronogramas?.find((c) => c.id === grupoId)
@@ -1480,6 +1491,8 @@ export default function Turnos() {
                         )}
                         {pessoas.map((p, i) => {
                           const pessoa = pessoaPorId(p.id)
+                          /* excluida do sistema: a linha so mostra os turnos que ja tinha */
+                          const saiu = Boolean(pessoa?.excluido)
                           const nesteGrupo = arrasto?.grupo === g.id
                           const marca = !nesteGrupo
                             ? ''
@@ -1498,7 +1511,7 @@ export default function Turnos() {
                               atributos={arrastaPessoas ? { 'data-arrasto-grupo': g.id, 'data-arrasto-id': p.id } : undefined}
                               quem={
                                 <span className="turnos__quem">
-                                  {arrastaPessoas && pessoas.length > 1 && (
+                                  {arrastaPessoas && pessoas.length > 1 && !saiu && (
                                     <button
                                       type="button"
                                       className="turnos__alca"
@@ -1518,14 +1531,14 @@ export default function Turnos() {
                                   <Avatar nome={pessoa?.nome} foto={pessoa?.foto} tamanho={34} titulo={pessoa?.nome} />
                                   <span className="turnos__nome">
                                     <strong title={pessoa?.nome}>{pessoa?.nome ?? 'Pessoa'}</strong>
-                                    <em>{emHoras(p.minutos)}</em>
+                                    <em>{saiu ? `excluído · ${emHoras(p.minutos)}` : emHoras(p.minutos)}</em>
                                   </span>
                                 </span>
                               }
                               linha={`${g.id}|${p.id}`}
                               turnos={p.turnos}
                               parados={g.parados}
-                              aoCelula={edita ? (dia) => clicarCelula(g.id, p.id, dia) : undefined}
+                              aoCelula={edita && !saiu ? (dia) => clicarCelula(g.id, p.id, dia) : undefined}
                             />
                           )
                         })}

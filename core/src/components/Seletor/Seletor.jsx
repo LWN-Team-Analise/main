@@ -284,6 +284,7 @@ export function SeletorMulti({
   vazio = 'Selecione...',
   largo = false,
   desabilitado = false,
+  mostrarSelecionados = true,
   'aria-label': rotuloAria,
 }) {
   const id = useId()
@@ -312,7 +313,7 @@ export function SeletorMulti({
         type="button"
         id={id}
         className={`sel__botao sel__botao--multi ${aberto ? 'is-aberto' : ''} ${
-          escolhidas.length ? '' : 'is-vazio'
+          escolhidas.length && mostrarSelecionados ? '' : 'is-vazio'
         }`.trim()}
         onClick={() => setAberto((v) => !v)}
         disabled={desabilitado}
@@ -320,7 +321,7 @@ export function SeletorMulti({
         aria-expanded={aberto}
         aria-label={rotuloAria}
       >
-        {escolhidas.length === 0 ? (
+        {escolhidas.length === 0 || !mostrarSelecionados ? (
           <span className="sel__valor">{vazio}</span>
         ) : (
           <span className="sel__pastilhas">

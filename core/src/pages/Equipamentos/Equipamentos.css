@@ -29,6 +29,49 @@
   width: auto;
 }
 
+/* a planta pede a largura toda */
+.equip--planta {
+  max-width: 1560px;
+}
+
+.equip__acoestopo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Lista | Planta */
+.equip__vistas {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+}
+
+.equip__vistas button {
+  padding: 6px 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.equip__vistas button:hover {
+  color: var(--text-strong);
+}
+
+.equip__vistas button.is-atual {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text-strong);
+}
+
 .equip__filtros {
   display: flex;
   flex-wrap: wrap;
@@ -86,40 +129,124 @@
 
 .equip__grade {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/*
+ * O CARD DO ITEM, compacto: o tipo com a marca e a TAG a esquerda; no
+ * canto, a situacao e a foto de quem usa. A cor e a do setor de quem usa,
+ * bem clarinha (o fundo continua o do site por baixo, opaco: o local que
+ * abre embaixo cobre o card de baixo sem deixar ver atraves).
+ */
 .equipcard {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 14px 16px;
-  border: 1px solid var(--glass-border);
+  --equip-borda: var(--glass-border);
+  --equip-fundo: var(--surface);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 10px;
+  padding: 11px 12px 11px 14px;
+  border: 1px solid var(--equip-borda);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--equip-fundo);
+  cursor: pointer;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+
+/* o foco do teclado no botao do card contorna o card inteiro */
+.equipcard:has(.equipcard__abrir:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.equipcard--setor {
+  --equip-tinta: color-mix(in srgb, var(--setor-cor) 11%, transparent);
+  --equip-borda: color-mix(in srgb, var(--setor-cor) 40%, var(--glass-border));
+  --equip-fundo: linear-gradient(var(--equip-tinta), var(--equip-tinta)), var(--surface);
+}
+
+:root[data-theme='dark'] .equipcard--setor {
+  --equip-tinta: color-mix(in srgb, var(--setor-cor) 15%, transparent);
 }
 
 .equipcard[data-situacao='baixado'] {
   opacity: 0.6;
 }
 
-.equipcard__topo {
+/* o tipo, a marca e a TAG: o botao que abre o pop-up do item */
+.equipcard__abrir {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.equipcard__tipo {
-  color: var(--text-muted);
-  font-size: 0.72rem;
+.equipcard__abrir:focus-visible {
+  outline: none;
+}
+
+/* uma linha so: o tipo forte e a marca na frente; o que nao cabe vira reticencias */
+.equipcard__nome {
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: 0.9rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.equipcard__marca {
+  color: var(--text-base);
+  font-weight: 500;
+}
+
+.equipcard__tag {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.equipcard__tag.is-sem {
+  font-weight: 500;
+  font-style: italic;
+  letter-spacing: 0;
+  opacity: 0.75;
+}
+
+/* a linha da situacao (com editar e apagar) e, embaixo, a foto de quem
+   usa, sempre no canto direito: os icones nao empurram a foto */
+.equipcard__lado {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.equipcard__linha {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
 }
 
 .equipcard__situacao {
@@ -127,8 +254,10 @@
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--success) 14%, transparent);
   color: var(--success);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .equipcard__situacao[data-situacao='disponivel'] {
@@ -146,66 +275,299 @@
   color: var(--text-muted);
 }
 
-.equipcard__nome {
-  color: var(--text-strong);
-  font-size: 0.98rem;
-  overflow-wrap: anywhere;
+.equipcard__quem {
+  display: inline-flex;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--surface);
 }
 
-.equipcard__ids,
-.equipcard__config,
-.equipcard__datas,
-.equipcard__obs {
-  margin: 0;
+.equipcard__quem:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* editar e apagar: icones ao lado da situacao */
+.equipcard__acoes {
+  display: flex;
+  gap: 1px;
+  margin-left: 4px;
+}
+
+.equipcard__icone {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
   color: var(--text-muted);
-  font-size: 0.8rem;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.equipcard__icone:hover {
+  background: var(--control-bg-hover);
+  color: var(--text-strong);
+}
+
+.equipcard__icone--apagar:hover {
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
+  color: var(--danger);
+}
+
+.equipcard__icone:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* o local: no celular fica sempre embaixo, dentro do card */
+.equipcard__local {
+  position: relative;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding-top: 8px;
+  color: var(--text-base);
+  font-size: 0.78rem;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
-.equipcard__config {
-  color: var(--text-base);
+.equipcard__local::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--equip-borda);
 }
 
-.equipcard__obs {
-  font-style: italic;
+.equipcard__local svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--setor-cor, var(--accent));
 }
 
-.equipcard__dono {
+/*
+ * COM MOUSE: os icones e o local so aparecem ao passar o mouse (ou ao
+ * chegar pelo Tab). O local abre embaixo POR CIMA do card de baixo, sem
+ * empurrar a grade, como uma aba que continua o card.
+ */
+@media (hover: hover) and (pointer: fine) {
+  .equipcard:hover,
+  .equipcard:focus-within {
+    z-index: 3;
+    --equip-borda: color-mix(in srgb, var(--accent) 34%, var(--glass-border));
+    box-shadow: 0 14px 28px -20px rgba(0, 0, 0, 0.5);
+  }
+
+  .equipcard--setor:hover,
+  .equipcard--setor:focus-within {
+    --equip-borda: color-mix(in srgb, var(--setor-cor) 62%, var(--glass-border));
+  }
+
+  .equipcard__acoes {
+    max-width: 0;
+    margin-left: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      max-width var(--dur-fast) var(--ease-out),
+      margin-left var(--dur-fast) var(--ease-out),
+      opacity var(--dur-fast) var(--ease-out);
+  }
+
+  .equipcard:hover .equipcard__acoes,
+  .equipcard:focus-within .equipcard__acoes {
+    max-width: 56px;
+    margin-left: 4px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* grid-column: auto — preso a coluna da grade, o local ficava da largura
+     do conteudo (sem o respiro dos lados); solto, ele pega o card inteiro */
+  .equipcard__local {
+    grid-column: auto;
+    position: absolute;
+    top: 100%;
+    left: -1px;
+    right: -1px;
+    margin: 0;
+    padding: 8px 12px 10px 14px;
+    border: 1px solid var(--equip-borda);
+    border-top: 0;
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+    background: var(--equip-fundo);
+    box-shadow: 0 16px 24px -18px rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-4px);
+    pointer-events: none;
+  }
+
+  .equipcard__local::before {
+    left: 14px;
+    right: 12px;
+  }
+
+  .equipcard:hover .equipcard__local,
+  .equipcard:focus-within .equipcard__local {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    pointer-events: auto;
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out);
+  }
+
+  /* o card e o local viram uma peca so: sem a borda e os cantos de baixo */
+  .equipcard--local:hover,
+  .equipcard--local:focus-within {
+    border-bottom-color: transparent;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+}
+
+/* O POP-UP DO ITEM (DetalhesEquipamento) */
+.equipver {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  margin: 2px 0 0;
-  color: var(--text-strong);
-  font-size: 0.84rem;
+  flex-direction: column;
+  gap: 16px;
 }
 
-.equipcard__dono em {
+.equipver__topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+}
+
+.equipver__topo--setor {
+  border-color: color-mix(in srgb, var(--setor-cor) 40%, var(--glass-border));
+  background: color-mix(in srgb, var(--setor-cor) 11%, transparent);
+}
+
+.equipver__quem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.equipver__pessoa {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.equipver__pessoa strong {
+  color: var(--text-strong);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.equipver__pessoa small {
   color: var(--text-muted);
   font-size: 0.78rem;
 }
 
-.equipcard__sem {
+.equipver__ninguem {
   color: var(--text-muted);
+  font-size: 0.86rem;
 }
 
-.equipcard__vencida {
+.equipver__dados {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 18px;
+  margin: 0;
+}
+
+.equipver__dados > div {
+  min-width: 0;
+}
+
+.equipver__dados .equipver__largo {
+  grid-column: 1 / -1;
+}
+
+.equipver__dados dt {
+  margin-bottom: 2px;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.equipver__dados dd {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 0.88rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.equipver__vencida {
   color: var(--danger);
   font-weight: 700;
 }
 
-.equipcard__acoes {
+/* editar e apagar: icones no canto de baixo, a esquerda */
+.equipver__rodape {
   display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-top: auto;
-  padding-top: 8px;
+  justify-content: flex-start;
+  gap: 8px;
+  padding-top: 14px;
   border-top: 1px solid var(--glass-border);
 }
 
-.acao.equipcard__apagar {
+.equipver__icone {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 50%;
+  background: var(--control-bg);
+  color: var(--text-base);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.equipver__icone:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.equipver__icone--apagar:hover {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
   color: var(--danger);
+}
+
+.equipver__icone:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .equipform {
@@ -225,9 +587,62 @@
   justify-content: flex-end;
 }
 
+/* "Com quem esta": a lista da equipe com o + ao lado; com o +, o nome e o
+   setor escritos de quem nao tem cadastro, e o botao volta para a lista */
+.equipform > .equipform__quem {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.equipform__quem > .campo {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.equipform__alternar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid var(--vidro-borda);
+  border-radius: 50%;
+  background: var(--vidro-fundo);
+  box-shadow: var(--vidro-realce);
+  color: var(--accent);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.equipform__alternar:hover {
+  border-color: var(--accent);
+}
+
+.equipform__alternar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 @media (max-width: 600px) {
-  .equipform {
+  .equipform,
+  .equipver__dados {
     grid-template-columns: 1fr;
+  }
+
+  /* o nome e o setor um embaixo do outro; o botao no fim, a direita */
+  .equipform__quem--escrito {
+    flex-wrap: wrap;
+  }
+
+  .equipform__quem--escrito > .campo {
+    flex-basis: 100%;
+  }
+
+  .equipform__quem--escrito > .equipform__alternar {
+    margin-left: auto;
   }
 
   .equip__filtros .campo {

@@ -10,12 +10,6 @@ html.embutida body::after {
   display: none;
 }
 
-/* o aviso de cookies e do site, e nao desta tela: dentro do Control ele
-   nao repete */
-html.embutida .cookie {
-  display: none;
-}
-
 .config-embutida {
   padding: 2px 2px 24px;
 }

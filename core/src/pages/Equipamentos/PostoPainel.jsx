@@ -1,0 +1,347 @@
+import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Archive, Armchair, ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react'
+import Avatar from '@/components/Avatar/Avatar'
+import Seletor from '@/components/Seletor/Seletor'
+import { detalheDoEquipamento, marcaDoEquipamento, quemUsaOEquipamento, rotuloDaSituacao, rotuloDoTipo, setorDeQuemUsa, tituloDoEquipamento } from '@/domain/equipamentos'
+import { dataBR } from '@/utils/formato'
+import Aparelho, { aparelhoPrincipal } from './Aparelho'
+
+const semAcento = (t) =>
+  String(t ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+
+/* "Notebook · Dell" — embaixo da TAG, que e o titulo ("Notebook · Sem TAG" sem ela) */
+const subtitulo = (item) => [rotuloDoTipo(item.tipo), detalheDoEquipamento(item)].filter(Boolean).join(' · ')
+
+/**
+ * O POSTO aberto, como o Buscar do iPhone: o cartao com a lista dos itens
+ * que estao ali (o icone redondo, o nome e a setinha); tocar num item abre
+ * as informacoes dele, com Trocar, Alterar e Retirar. Em cima, quem senta
+ * ali (a cadeira) — escolhido na lista da equipe.
+ *
+ * No computador e um painel a direita; no celular, a folha que sobe de
+ * baixo. Nao grava nada sozinho: cada gesto chama a Planta.
+ */
+export default function PostoPainel({
+  posto,
+  sala,
+  itens,
+  todos,
+  equipe,
+  rotulo,
+  podeEditar,
+  podeEditarItem,
+  aoFechar,
+  aoMudarPessoa,
+  aoPor,
+  aoRetirar,
+  aoAlterarItem,
+  aoNovoItem,
+}) {
+  const [tela, setTela] = useState({ nome: 'lista' })
+  const [busca, setBusca] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState('')
+
+  /* outro posto: volta para a lista */
+  useEffect(() => {
+    setTela({ nome: 'lista' })
+    setBusca('')
+    setErro('')
+  }, [posto?.id])
+
+  useEffect(() => {
+    if (!posto) return undefined
+    const tecla = (e) => {
+      /* com um pop-up aberto por cima (o Alterar), o Esc e dele */
+      if (e.key !== 'Escape' || document.querySelector('.modal [aria-modal="true"]')) return
+      aoFechar()
+    }
+    document.addEventListener('keydown', tecla)
+    return () => document.removeEventListener('keydown', tecla)
+  }, [posto, aoFechar])
+
+  const pessoas = useMemo(
+    () =>
+      [
+        { valor: '', rotulo: 'Ninguém' },
+        ...equipe
+          .filter((p) => p.ativo !== false)
+          .map((p) => ({ valor: String(p.id), rotulo: p.nome }))
+          .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR')),
+      ],
+    [equipe],
+  )
+
+  /* o que se pode colocar aqui: so o item que nao esta em posto nenhum (em
+     uso ou nao). O que ja esta numa mesa ou posto nao aparece — para mudar
+     de lugar, retira-se de la primeiro (a API confere o mesmo) */
+  const candidatos = useMemo(() => {
+    if (tela.nome !== 'escolher') return []
+    const alvo = semAcento(busca.trim())
+    return todos
+      .filter((i) => i.situacao !== 'baixado' && !i.plantaPosto)
+      .filter(
+        (i) =>
+          !alvo ||
+          semAcento([i.marca, i.modelo, i.patrimonio, i.numeroSerie, rotuloDoTipo(i.tipo), i.responsavelNome, i.quemUsa, i.quemUsaSetor].filter(Boolean).join(' ')).includes(alvo),
+      )
+      .sort((a, b) => tituloDoEquipamento(a).localeCompare(tituloDoEquipamento(b), 'pt-BR'))
+  }, [tela.nome, todos, busca])
+
+  if (!posto) return null
+
+  const fazer = async (acao, depois) => {
+    setOcupado(true)
+    setErro('')
+    try {
+      await acao()
+      depois?.()
+    } catch (falha) {
+      setErro(falha.message)
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  const ehCadeira = posto.tipo === 'cadeira'
+  const principal = aparelhoPrincipal(itens)
+  const usuarioId = ehCadeira ? posto.usuarioId ?? '' : ''
+  const pessoa = usuarioId ? equipe.find((p) => String(p.id) === String(usuarioId)) : null
+  const item = tela.nome === 'item' ? itens.find((i) => i.id === tela.id) ?? todos.find((i) => i.id === tela.id) : null
+
+  const titulo =
+    tela.nome === 'item' && item
+      ? tituloDoEquipamento(item)
+      : tela.nome === 'escolher'
+        ? tela.trocaCom
+          ? 'Trocar por'
+          : 'Colocar item'
+        : rotulo
+
+  const conteudo = (
+    <>
+      <button type="button" className="postoveu" aria-label="Fechar o posto" onClick={aoFechar} />
+      <aside className="posto" role="dialog" aria-label={`Posto ${rotulo}`}>
+        <span className="posto__puxador" aria-hidden="true" />
+        <header className="posto__topo">
+          {tela.nome !== 'lista' ? (
+            <button
+              type="button"
+              className="posto__voltar"
+              onClick={() => setTela(tela.nome === 'escolher' && tela.trocaCom ? { nome: 'item', id: tela.trocaCom } : { nome: 'lista' })}
+            >
+              <ChevronLeft size={18} aria-hidden="true" />
+              {tela.nome === 'escolher' && tela.trocaCom ? 'Item' : 'Itens'}
+            </button>
+          ) : (
+            <span className="posto__selo" aria-hidden="true">
+              {/* o aparelho principal do posto, como a foto do item no Buscar */}
+              {principal ? <Aparelho tipo={principal.tipo} tamanho={34} /> : posto.tipo === 'bloco' ? <Archive size={20} strokeWidth={1.8} /> : <Armchair size={20} strokeWidth={1.8} />}
+            </span>
+          )}
+          <div className="posto__titulos">
+            <h2>{titulo}</h2>
+            <p>
+              {sala.nome} · {ehCadeira ? 'Assento' : posto.tipo === 'bloco' ? 'Armário / móvel' : 'Assento avulso'}
+            </p>
+          </div>
+          <button type="button" className="posto__fechar" onClick={aoFechar} aria-label="Fechar">
+            <X size={18} aria-hidden="true" />
+          </button>
+        </header>
+
+        {erro && (
+          <p className="posto__erro" role="alert">
+            {erro}
+          </p>
+        )}
+
+        <div className="posto__corpo">
+          {tela.nome === 'lista' && (
+            <>
+              {ehCadeira && (
+                <section className="posto__cartao posto__quem">
+                  <Avatar nome={pessoa?.nome ?? (posto.apelido || '?')} foto={pessoa?.foto} tamanho={36} />
+                  <div className="posto__quemtexto">
+                    <span className="posto__rotulo">Quem senta aqui</span>
+                    {podeEditar ? (
+                      <Seletor
+                        /* sem pessoa, o seletor mostra o nome do PDF ("Luis (escolha a pessoa)") */
+                        valor={usuarioId || null}
+                        aoMudar={(valor) => fazer(() => aoMudarPessoa(valor || null))}
+                        opcoes={pessoas}
+                        vazio={posto.apelido ? `${posto.apelido} (escolha a pessoa)` : 'Ninguém'}
+                        desabilitado={ocupado}
+                        largo
+                        aria-label="Quem senta aqui"
+                      />
+                    ) : (
+                      <strong>{pessoa?.nome ?? (posto.apelido || 'Ninguém')}</strong>
+                    )}
+                  </div>
+                </section>
+              )}
+
+              <section className="posto__secao">
+                <h3>
+                  Itens <span>{itens.length}</span>
+                </h3>
+                {itens.length === 0 ? (
+                  <p className="posto__vazio">Nenhum item do inventário aqui.</p>
+                ) : (
+                  <ul className="posto__lista posto__cartao">
+                    {itens.map((i) => (
+                      <li key={i.id}>
+                        <button type="button" className="posto__linha" onClick={() => setTela({ nome: 'item', id: i.id })}>
+                          <span className="posto__icone" data-tipo={i.tipo}>
+                            <Aparelho tipo={i.tipo} tamanho={34} />
+                          </span>
+                          <span className="posto__textos">
+                            <strong>{tituloDoEquipamento(i)}</strong>
+                            <small>{subtitulo(i)}</small>
+                          </span>
+                          <ChevronRight size={16} className="posto__seta" aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {podeEditar && (
+                  <button type="button" className="posto__mais" onClick={() => setTela({ nome: 'escolher', trocaCom: null })}>
+                    <Plus size={16} aria-hidden="true" />
+                    Colocar item aqui
+                  </button>
+                )}
+              </section>
+            </>
+          )}
+
+          {tela.nome === 'item' && item && (
+            <>
+              <section className="posto__cartao posto__ficha">
+                <span className="posto__icone posto__icone--grande" data-tipo={item.tipo}>
+                  <Aparelho tipo={item.tipo} tamanho={84} />
+                </span>
+                <strong>{tituloDoEquipamento(item)}</strong>
+                <span className="posto__onde">
+                  {rotulo} · {sala.nome}
+                </span>
+                <span className="posto__situacao" data-situacao={item.situacao}>
+                  {rotuloDaSituacao(item.situacao)}
+                </span>
+              </section>
+
+              <dl className="posto__cartao posto__dados">
+                {[
+                  ['Tipo', rotuloDoTipo(item.tipo)],
+                  ['TAG', item.patrimonio],
+                  ['Marca', marcaDoEquipamento(item)],
+                  ['Nº de série', item.numeroSerie],
+                  ['Processador', item.processador],
+                  ['Memória', item.memoria],
+                  ['Armazenamento', item.armazenamento],
+                  ['Sistema', item.sistema],
+                  /* alguem da equipe, ou o nome e o setor de quem nao tem cadastro */
+                  ['Com quem está', quemUsaOEquipamento(item)],
+                  ['Setor', setorDeQuemUsa(item, (id) => equipe.find((p) => String(p.id) === String(id))?.cargoNome)],
+                  ['Local', item.local],
+                  ['Compra', item.aquisicao && dataBR(item.aquisicao)],
+                  ['Garantia até', item.garantiaAte && dataBR(item.garantiaAte)],
+                  ['Observação', item.observacao],
+                ]
+                  .filter(([, valor]) => valor)
+                  .map(([nome, valor]) => (
+                    <div key={nome} className="posto__dado">
+                      <dt>{nome}</dt>
+                      <dd>{valor}</dd>
+                    </div>
+                  ))}
+              </dl>
+
+              {(podeEditar || podeEditarItem) && (
+                <div className="posto__acoes posto__cartao">
+                  {podeEditar && (
+                    <button type="button" onClick={() => setTela({ nome: 'escolher', trocaCom: item.id })} disabled={ocupado}>
+                      <span>Trocar por outro item</span>
+                      <ChevronRight size={16} aria-hidden="true" />
+                    </button>
+                  )}
+                  {podeEditarItem && (
+                    <button type="button" onClick={() => aoAlterarItem(item)} disabled={ocupado}>
+                      <span>Alterar as informações</span>
+                      <ChevronRight size={16} aria-hidden="true" />
+                    </button>
+                  )}
+                  {podeEditar && (
+                    <button
+                      type="button"
+                      className="is-perigo"
+                      onClick={() => fazer(() => aoRetirar(item.id), () => setTela({ nome: 'lista' }))}
+                      disabled={ocupado}
+                    >
+                      <span>Retirar daqui</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+
+          {tela.nome === 'escolher' && (
+            <>
+              <label className="posto__busca">
+                <Search size={16} aria-hidden="true" />
+                <input
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                  placeholder="Buscar por TAG, marca ou tipo"
+                  aria-label="Buscar item do inventário"
+                  autoFocus
+                />
+              </label>
+              {podeEditarItem && (
+                <button type="button" className="posto__mais" onClick={() => aoNovoItem(tela.trocaCom)}>
+                  <Plus size={16} aria-hidden="true" />
+                  Cadastrar um item novo aqui
+                </button>
+              )}
+              {candidatos.length === 0 ? (
+                <p className="posto__vazio">
+                  {busca ? 'Nada com essa busca.' : 'Todos os itens do inventário já estão em algum lugar da planta.'}
+                </p>
+              ) : (
+                <ul className="posto__lista posto__cartao">
+                  {candidatos.map((i) => (
+                    <li key={i.id}>
+                      <button
+                        type="button"
+                        className="posto__linha"
+                        disabled={ocupado}
+                        onClick={() => fazer(() => aoPor(i.id, tela.trocaCom), () => setTela({ nome: 'lista' }))}
+                      >
+                        <span className="posto__icone" data-tipo={i.tipo}>
+                          <Aparelho tipo={i.tipo} tamanho={34} />
+                        </span>
+                        <span className="posto__textos">
+                          <strong>{tituloDoEquipamento(i)}</strong>
+                          <small>{subtitulo(i)}</small>
+                        </span>
+                        <Plus size={16} className="posto__seta" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </div>
+      </aside>
+    </>
+  )
+
+  return createPortal(conteudo, document.body)
+}

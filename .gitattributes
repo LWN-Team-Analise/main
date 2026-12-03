@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# script que roda no Linux do NAS: sempre com quebra de linha LF
+*.sh text eol=lf

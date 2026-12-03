@@ -11,11 +11,13 @@ import Confirma from '@/components/Confirma/Confirma'
 import Estrelas from '@/components/Estrelas/Estrelas'
 import ModalAvisoGeral from '@/components/AvisoGeral/ModalAvisoGeral'
 import AvisoEntrada from '@/components/AvisoEntrada/AvisoEntrada'
+import NotificacoesPopup from '@/components/NotificacoesPopup/NotificacoesPopup'
 import { ModalEvento } from '@/pages/Home/ModalAgenda'
 import ModalSolicitarOS from '@/pages/Obras/ModalSolicitarOS'
 import { ehAplicativo } from '@/utils/dispositivo'
 import useNaoLidasChat from '@/hooks/useNaoLidasChat'
 import { useNotificacoesAutomaticas } from '@/hooks/useNotificacoesCelular'
+import * as notifApi from '@/services/notificacoesService'
 import { primeiroNome, saudacao } from '@/utils/pessoa'
 import { dataHora } from '@/utils/formato'
 import { painelPorChave } from '@/domain/permissoes'
@@ -326,7 +328,7 @@ const MENU = [
    quarto item, porque nada indica que ha um quarto item.
 
    Entao ficam as tres do dia a dia — Pagina inicial, Obras e o
-   Reembolso (Meus reembolsos, um ATALHO: no computador ele mora no
+   Reembolso (o Reembolsos do Seu espaco, um ATALHO: no computador ele mora no
    Seu espaco) — e, na ponta direita, o Menu (o hamburguer), que abre
    o MENU LATERAL pela direita com o resto, area por area.
    ------------------------------------------------------------ */
@@ -457,7 +459,7 @@ const AREAS = [
       {
         id: 'meus-reembolsos',
         icone: 'despesas',
-        rotulo: 'Meus reembolsos',
+        rotulo: 'Reembolsos',
         rota: '/app/despesas',
         exato: true,
         permissao: 'ver_despesas',
@@ -563,7 +565,7 @@ const AREAS = [
       { id: 'avaliacoes', rotulo: 'Avaliações', rota: '/app/avaliacoes', permissao: 'ver_avaliacoes' },
       { id: 'usuarios', rotulo: 'Usuários', rota: '/app/usuarios', permissao: 'ver_usuarios' },
       /* os notebooks e PCs da empresa (atualizacao 59) */
-      { id: 'equipamentos', icone: 'painel', rotulo: 'Notebooks e PCs', rota: '/app/equipamentos', permissao: 'ver_equipamentos' },
+      { id: 'equipamentos', icone: 'painel', rotulo: 'Inventário', rota: '/app/equipamentos', permissao: 'ver_equipamentos' },
     ],
   },
   {
@@ -844,6 +846,7 @@ function MenuUsuario({ naBarra = false }) {
  */
 function Notificacoes() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const {
     minhasNotificacoes,
     naoLidas,
@@ -853,6 +856,32 @@ function Notificacoes() {
     cargoPorChave,
     rotuloEtapa,
   } = useDados()
+
+  /* as notificacoes do site (atualizacao 60): pedidos de insumo,
+     pontos de encontro — as que pedem atencao ate se resolver. O
+     selo conta as pendentes; abrir o painel nao as dispensa. */
+  const [novidades, setNovidades] = useState({ total: 0, notificacoes: [] })
+  useEffect(() => {
+    let vivo = true
+    /* aba escondida (outra aba na frente, celular bloqueado) nao le:
+       ninguem esta vendo o selo, e cada aba esquecida aberta lia o banco
+       a cada minuto o dia inteiro. Ao voltar a aparecer, le na hora */
+    const ler = () => {
+      if (document.visibilityState !== 'visible') return
+      notifApi
+        .carregarNotificacoes()
+        .then((r) => vivo && setNovidades(r))
+        .catch(() => {})
+    }
+    ler()
+    const intervalo = setInterval(ler, 60000)
+    document.addEventListener('visibilitychange', ler)
+    return () => {
+      vivo = false
+      clearInterval(intervalo)
+      document.removeEventListener('visibilitychange', ler)
+    }
+  }, [pathname])
 
   const [aberto, setAberto] = useState(false)
   const caixa = useRef(null)
@@ -883,8 +912,10 @@ function Notificacoes() {
 
   const lista = minhasNotificacoes.slice(0, 20)
   const pedidos = minhasSolicitacoes ?? []
-  /* o selo conta o que nao foi lido e o que espera resposta */
-  const selo = naoLidas + pedidos.length
+  const avisos = novidades.notificacoes ?? []
+  /* o selo conta o que nao foi lido, o que espera resposta e o que
+     pede atencao ate se resolver */
+  const selo = naoLidas + pedidos.length + novidades.total
 
   return (
     <div className="sininho" ref={caixa}>
@@ -899,6 +930,7 @@ function Notificacoes() {
             ? `Notificações — ${[
                 naoLidas > 0 && `${naoLidas} não lidas`,
                 pedidos.length > 0 && `${pedidos.length} ${pedidos.length === 1 ? 'solicitação' : 'solicitações'}`,
+                novidades.total > 0 && `${novidades.total} ${novidades.total === 1 ? 'aviso' : 'avisos'}`,
               ]
                 .filter(Boolean)
                 .join(', ')}`
@@ -918,7 +950,7 @@ function Notificacoes() {
         <div className="sininho__painel" role="menu">
           <header className="sininho__topo">
             <h2>Notificações</h2>
-            <span>{minhasNotificacoes.length + pedidos.length}</span>
+            <span>{minhasNotificacoes.length + pedidos.length + avisos.length}</span>
           </header>
 
           {/* as inclusoes em obra que esperam resposta: no alto */}
@@ -949,8 +981,42 @@ function Notificacoes() {
             </ul>
           )}
 
+          {/* os avisos do site (insumo esperando decisao, ponto de
+              encontro): ficam ate a situacao se resolver */}
+          {avisos.length > 0 && (
+            <ul className="sininho__lista sininho__avisos" aria-label="Avisos">
+              {avisos.map((aviso) => (
+                <li key={aviso.id}>
+                  <button
+                    type="button"
+                    className={`sininho__item ${aviso.lida ? '' : 'is-nova'}`.trim()}
+                    onClick={() => {
+                      setAberto(false)
+                      notifApi.marcarLida(aviso.id).catch(() => {})
+                      setNovidades((atual) => ({
+                        ...atual,
+                        notificacoes: atual.notificacoes.map((n) => (n.id === aviso.id ? { ...n, lida: true } : n)),
+                      }))
+                      if (aviso.url) navigate(aviso.url)
+                    }}
+                  >
+                    <span className="sininho__corpo">
+                      <strong>{aviso.titulo}</strong>
+                      {aviso.corpo && <span className="sininho__texto">{aviso.corpo}</span>}
+                      <span className="sininho__meta">
+                        <em>{dataHora(aviso.criadaEm)}</em>
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
           {lista.length === 0 ? (
-            pedidos.length === 0 && <p className="sininho__vazio">Nenhuma notificação pendente.</p>
+            pedidos.length === 0 && avisos.length === 0 && (
+              <p className="sininho__vazio">Nenhuma notificação pendente.</p>
+            )
           ) : (
             <ul className="sininho__lista">
               {lista.map((aviso) => {
@@ -1165,43 +1231,71 @@ function MenuCompleto({ aberto, aoFechar, aoSolicitar }) {
           </div>
         </header>
 
+        {/* No celular, cara de menu de app de banco: o titulo da secao com um
+            icone pequeno, as telas em linhas finas num cartao so, separadas
+            por um fio, e a setinha na ponta. O icone e a setinha so aparecem
+            no celular (AppShell.css); no computador o menu fica como era. */}
         <nav className="menutudo__secoes" aria-label="Todas as telas">
-          {secoes.map((secao) => (
-            <section key={secao.id} className="menutudo__secao" aria-labelledby={`menutudo-${secao.id}`}>
-              <h2 id={`menutudo-${secao.id}`} className="menutudo__titulo">
-                {secao.titulo}
-              </h2>
-              <ul className="menutudo__lista">
-                {secao.itens.map((item) => (
-                  <li key={item.id}>
-                    {item.acao === ACAO_SOLICITAR ? (
-                      <button type="button" className="menutudo__item" onClick={aoSolicitar} tabIndex={fora}>
-                        {item.rotulo}
-                      </button>
-                    ) : item.href ? (
-                      <a href={item.href} className="menutudo__item" tabIndex={fora}>
-                        {item.rotulo}
-                      </a>
-                    ) : (
-                      <NavLink to={item.rota} end={item.exato} className={classe} onClick={aoFechar} tabIndex={fora}>
-                        {item.rotulo}
-                      </NavLink>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+          {secoes.map((secao) => {
+            const Glifo = Icone[secao.id] ?? Icone.painel
+            return (
+              <section key={secao.id} className="menutudo__secao" aria-labelledby={`menutudo-${secao.id}`}>
+                <h2 id={`menutudo-${secao.id}`} className="menutudo__titulo">
+                  <span className="menutudo__icone" aria-hidden="true">
+                    <Glifo />
+                  </span>
+                  {secao.titulo}
+                </h2>
+                <ul className="menutudo__lista">
+                  {secao.itens.map((item) => {
+                    const miolo = (
+                      <>
+                        <span className="menutudo__rotulo">{item.rotulo}</span>
+                        <SetaDaLinha />
+                      </>
+                    )
+                    return (
+                      <li key={item.id}>
+                        {item.acao === ACAO_SOLICITAR ? (
+                          <button type="button" className="menutudo__item" onClick={aoSolicitar} tabIndex={fora}>
+                            {miolo}
+                          </button>
+                        ) : item.href ? (
+                          <a href={item.href} className="menutudo__item" tabIndex={fora}>
+                            {miolo}
+                          </a>
+                        ) : (
+                          <NavLink to={item.rota} end={item.exato} className={classe} onClick={aoFechar} tabIndex={fora}>
+                            {miolo}
+                          </NavLink>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            )
+          })}
         </nav>
 
         <footer className="menutudo__rodape">
           <NavLink to="/app/configuracoes" className={classe} onClick={aoFechar} tabIndex={fora}>
             <Icone.config />
-            Configurações
+            <span className="menutudo__rotulo">Configurações</span>
+            <SetaDaLinha />
           </NavLink>
         </footer>
       </aside>
     </div>
+  )
+}
+
+/* a setinha na ponta de cada linha do menu completo (so no celular) */
+function SetaDaLinha() {
+  return (
+    <svg className="menutudo__seta" viewBox="0 0 24 24" width="15" height="15" {...traco} strokeWidth="2" aria-hidden="true">
+      <path d="m9 6 6 6-6 6" />
+    </svg>
   )
 }
 
@@ -1740,6 +1834,28 @@ export default function AppShell({
     return () => observador.disconnect()
   }, [mostrado, linhas, noAtalho])
 
+  /* A TV da empresa (setor "Painel TV") so ve a pagina inicial: sem o
+     menu do lado, a logo, a barra de cima (a saudacao e a busca), o sino,
+     a foto, o botao + e os avisos de entrada — a tela inteira e dos cards
+     (pages/Home/PainelTv.jsx). */
+  if (user?.painelTv) {
+    return (
+      <div className="shell shell--tv">
+        <div className="shell__coluna">
+          {erro && (
+            <p className="shell__erro" role="alert">
+              {erro}
+              <button type="button" onClick={limparErro} aria-label="Fechar aviso">
+                ×
+              </button>
+            </p>
+          )}
+          <main className="shell__conteudo">{children}</main>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div
       className={`shell ${avisoDeSenha ? 'tem-ilha' : ''} ${gaveta ? 'tem-gaveta' : ''} ${largo ? 'tem-menu-largo' : ''}`
@@ -2030,6 +2146,9 @@ export default function AppShell({
 
       {/* senha padrao e cadastro incompleto: uma vez a cada entrada no site */}
       <AvisoEntrada />
+
+      {/* as notificacoes novas: uma vez por dia, no primeiro acesso */}
+      <NotificacoesPopup />
 
       {/* ---------------- a senha ainda e a padrao ----------------
 

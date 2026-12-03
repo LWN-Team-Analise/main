@@ -7,6 +7,7 @@ import HomePage from './pages/HomePage';
 // Secondary pages load on demand so the home page ships as little JS as possible.
 const ClientsPage = lazy(() => import('./pages/ClientsPage'));
 const GasesPage = lazy(() => import('./pages/GasesPage'));
+const SmokeTestPage = lazy(() => import('./pages/SmokeTestPage'));
 const BlogPage = lazy(() => import('./pages/BlogPage'));
 const ArticlePage = lazy(() => import('./pages/ArticlePage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
@@ -32,6 +33,14 @@ export default function App() {
           element={
             <Suspense fallback={<div className="page-loading" />}>
               <GasesPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="smoke-test"
+          element={
+            <Suspense fallback={<div className="page-loading" />}>
+              <SmokeTestPage />
             </Suspense>
           }
         />

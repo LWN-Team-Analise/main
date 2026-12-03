@@ -114,11 +114,21 @@ const ATALHOS = [
   {
     id: 'tela-equipamentos',
     grupo: 'Telas',
-    titulo: 'Notebooks e PCs',
+    titulo: 'Inventário',
     detalhe: 'Os equipamentos de informática da empresa e com quem está cada um (Área da excelência)',
     rota: '/app/equipamentos',
     permissao: 'ver_equipamentos',
-    termos: 'notebook notebooks pc pcs computador computadores desktop monitor equipamento patrimonio informatica ti',
+    termos: 'inventario inventário notebook notebooks pc pcs computador computadores desktop monitor equipamento patrimonio tag informatica ti mouse teclado headset roteador',
+  },
+  /* a planta do escritorio, dentro do Inventario (atualizacao 65) */
+  {
+    id: 'tela-planta',
+    grupo: 'Telas',
+    titulo: 'Planta do escritório',
+    detalhe: 'As salas, os assentos, quem senta em cada um e os itens que estão lá (Inventário)',
+    rota: '/app/equipamentos?ver=planta',
+    permissao: 'ver_planta',
+    termos: 'planta escritorio escritório sala salas mesa mesas cadeira assento assentos posto postos lugar onde senta deco roteador mapa layout',
   },
   {
     id: 'tela-insumos-pedidos',
@@ -197,7 +207,7 @@ const ATALHOS = [
   {
     id: 'tela-despesas',
     grupo: 'Telas',
-    titulo: 'Meus reembolsos',
+    titulo: 'Reembolsos',
     detalhe: 'Enviar despesa, refeição ou bônus (Seu espaço)',
     rota: '/app/despesas',
     permissao: 'ver_despesas',

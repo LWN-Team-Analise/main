@@ -18,6 +18,7 @@
  * Nada aqui derruba quem chamou: o aviso que falhar fica no log.
  */
 import { query } from './db.js'
+import { idsComPermissaoEspecifica } from './sessao.js'
 import { descreverObra, registrarAtividade } from './atividade.js'
 import { logger } from './logger.js'
 import { linkDoSite, mandarNoTeams } from './teams.js'
@@ -290,7 +291,8 @@ async function quemRecebe(chave) {
       WHERE coalesce(u.ativo, true) AND $1 = ANY (c.permissoes)`,
     [chave],
   )
-  return rows.map((l) => String(l.id))
+  /* o setor com a chave e quem a tem como permissao especifica (atualizacao 63) */
+  return [...new Set([...rows.map((l) => String(l.id)), ...(await idsComPermissaoEspecifica(chave))])]
 }
 
 /** '2026-11-24' -> '24/11' */
@@ -415,10 +417,12 @@ export async function avisarAvaliacaoPendente(obraId) {
           AND NOT coalesce((to_jsonb(c) ->> 'painel_tv')::boolean, false)
           AND (c.acesso_total OR 'editar_avaliacoes' = ANY (c.permissoes))`,
     )
-    if (!rows.length) return
+    /* o setor com a chave e quem a tem como permissao especifica (atualizacao 63) */
+    const ids = [...new Set([...rows.map((l) => String(l.id)), ...(await idsComPermissaoEspecifica('editar_avaliacoes'))])]
+    if (!ids.length) return
     const obra = await nomeDaObra(obraId)
     await mandarNoTeams(
-      rows.map((l) => String(l.id)),
+      ids,
       {
         titulo: 'Obra concluída: avalie',
         linhas: [

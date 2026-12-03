@@ -1,8 +1,13 @@
+import { useState } from 'react'
 import Modal from '@/components/Modal/Modal'
 import Avatar from '@/components/Avatar/Avatar'
 import { useDados } from '@/context/DadosContext'
-import { cardConcluido, nomeProprioDaEtapa, tituloDaObra } from '@/domain/obras'
+import { cardConcluido, nomeProprioDaEtapa, PRIORIDADE_PESO, tituloDaObra } from '@/domain/obras'
 import './ModalMembros.css'
+
+/* quantas obras cada pessoa mostra de cara: as primeiras sao as mais
+   importantes (a ordem em que a carga entrega); o resto abre no "mais" */
+const VISIVEIS = 5
 
 /**
  * Quem esta em quais obras. Abre ao clicar na fila de avatares do
@@ -11,6 +16,8 @@ import './ModalMembros.css'
  */
 export default function ModalMembros({ aberto, aoFechar, pessoas = [] }) {
   const { obrasDaPessoa, cargoPorChave, roteiroDaObra, etapaDaObra, rotuloEtapa } = useDados()
+  /* quem esta com a lista de obras aberta (id da pessoa -> true) */
+  const [abertas, setAbertas] = useState({})
 
   return (
     <Modal
@@ -26,7 +33,16 @@ export default function ModalMembros({ aberto, aoFechar, pessoas = [] }) {
 
         {pessoas.map((pessoa) => {
           const cargo = cargoPorChave(pessoa.cargo)
-          const participacoes = obrasDaPessoa(pessoa.id)
+          /* as mais importantes primeiro: prioridade (como o quadro),
+             depois a que comeca antes */
+          const participacoes = obrasDaPessoa(pessoa.id).sort(
+            (a, b) =>
+              (PRIORIDADE_PESO[b.obra.prioridade] ?? 0) - (PRIORIDADE_PESO[a.obra.prioridade] ?? 0) ||
+              String(a.obra.dataInicio ?? '9999').localeCompare(String(b.obra.dataInicio ?? '9999')),
+          )
+          const aberta = abertas[pessoa.id] === true
+          const visiveis = aberta ? participacoes : participacoes.slice(0, VISIVEIS)
+          const escondidas = participacoes.length - visiveis.length
 
           return (
             <article key={pessoa.id} className="membros__pessoa">
@@ -50,7 +66,7 @@ export default function ModalMembros({ aberto, aoFechar, pessoas = [] }) {
                 <p className="membros__semobra">Sem obra em andamento no momento.</p>
               ) : (
                 <ul className="membros__obras">
-                  {participacoes.map(({ obra, cliente }) => {
+                  {visiveis.map(({ obra, cliente }) => {
                     const numero = etapaDaObra(obra)
                     /* cada obra le o roteiro que ela mesma tem */
                     const modelo = roteiroDaObra(obra).find((e) => e.numero === numero)
@@ -94,6 +110,16 @@ export default function ModalMembros({ aberto, aoFechar, pessoas = [] }) {
                     )
                   })}
                 </ul>
+              )}
+              {participacoes.length > VISIVEIS && (
+                <button
+                  type="button"
+                  className="membros__mais"
+                  onClick={() => setAbertas((atual) => ({ ...atual, [pessoa.id]: !aberta }))}
+                  aria-expanded={aberta}
+                >
+                  {aberta ? 'Mostrar menos' : `Ver mais ${escondidas} obra${escondidas === 1 ? '' : 's'}`}
+                </button>
               )}
             </article>
           )

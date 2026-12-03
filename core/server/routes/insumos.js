@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { query } from '../db.js'
 import { cargoPode, exige, exigeSessao, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
+import { avisar, concluir, pessoasComPermissao } from '../notificacoes.js'
 
 /* ============================================================
    /api/insumos — os pedidos de insumos (db/atualizacao-57.sql.txt)
@@ -124,6 +125,7 @@ router.post('/', exigeSessao, exige(VER), async (req, res) => {
        RETURNING id`,
       [req.dono.sub, campos.item, campos.quantidade, campos.observacao],
     )
+    const pedido = await lerUm(rows[0].id)
     await registrarAtividade(req, {
       acao: 'insumos.pedido_criado',
       categoria: 'insumos',
@@ -131,7 +133,21 @@ router.post('/', exigeSessao, exige(VER), async (req, res) => {
       descricao: 'Pedido de insumo enviado',
       detalhes: { item: campos.item, quantidade: campos.quantidade },
     })
-    return res.status(201).json({ pedido: await lerUm(rows[0].id) })
+    /* o selo de quem aprova e reprova acende ate a decisao */
+    const alvos = await pessoasComPermissao(GERENCIAR)
+    await avisar(
+      alvos,
+      {
+        tipo: 'insumo_pedido',
+        chave: `insumo_pedido:${pedido.id}`,
+        titulo: `Pedido de insumo de ${pedido.usuarioNome}`,
+        corpo: `${pedido.item}${pedido.quantidade > 1 ? ` (${pedido.quantidade} un.)` : ''} — esperando aprovação.`,
+        url: '/app/insumos/pedidos',
+        detalhes: { pedidoId: pedido.id, situacao: 'pendente' },
+      },
+      { exceto: req.dono.sub },
+    )
+    return res.status(201).json({ pedido })
   } catch (erro) {
     return falhou(erro, res, 'insumos/criar')
   }
@@ -169,6 +185,41 @@ router.patch('/:id', exigeSessao, exige(GERENCIAR), async (req, res) => {
       descricao: pendente ? 'Pedido de insumo reaberto' : `Pedido de insumo ${PALAVRA[situacao]}`,
       detalhes: { item: pedido.item, de: pedido.usuarioNome },
     })
+
+    if (pendente) {
+      /* reaberto: o selo de quem aprova acende de novo */
+      const alvos = await pessoasComPermissao(GERENCIAR)
+      await avisar(
+        alvos,
+        {
+          tipo: 'insumo_pedido',
+          chave: `insumo_pedido:${pedido.id}`,
+          titulo: `Pedido de insumo de ${pedido.usuarioNome}`,
+          corpo: `${pedido.item}${pedido.quantidade > 1 ? ` (${pedido.quantidade} un.)` : ''} — esperando aprovação.`,
+          url: '/app/insumos/pedidos',
+          detalhes: { pedidoId: pedido.id, situacao: 'pendente' },
+        },
+        { exceto: req.dono.sub },
+      )
+    } else {
+      /* decidido: o pedido sai do selo de quem aprova e vira recado
+         para quem pediu — este nasce concluido, e so aviso */
+      await concluir(`insumo_pedido:${pedido.id}`)
+      const palavra = PALAVRA[situacao]
+      await avisar(
+        [pedido.usuarioId],
+        {
+          tipo: 'insumo_resposta',
+          chave: `insumo_resposta:${pedido.id}:${situacao}`,
+          titulo: `Seu pedido de insumo foi ${palavra}`,
+          corpo: `${pedido.item}${pedido.resposta ? ` — ${pedido.resposta}` : ''}`,
+          url: '/app/insumos',
+          detalhes: { pedidoId: pedido.id, situacao },
+          concluida: true,
+        },
+        { exceto: req.dono.sub },
+      )
+    }
     return res.json({ pedido })
   } catch (erro) {
     return falhou(erro, res, 'insumos/responder')
@@ -195,6 +246,7 @@ router.delete('/:id', exigeSessao, exige(VER), async (req, res) => {
       return res.status(409).json({ erro: 'Este pedido já foi respondido e não pode mais ser cancelado.' })
     }
     await query('DELETE FROM insumo_pedido WHERE id = $1', [req.params.id])
+    await concluir(`insumo_pedido:${req.params.id}`)
     const cancelou = proprio && pedido.situacao === 'pendente'
     await registrarAtividade(req, {
       acao: cancelou ? 'insumos.pedido_cancelado' : 'insumos.pedido_excluido',

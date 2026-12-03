@@ -220,17 +220,21 @@ router.get('/', exigeSessao, exige(VER), async (req, res) => {
           ORDER BY t.data_inicio, t.hora_inicio NULLS FIRST, t.id`,
         [de, ate, edita],
       ),
-      /* o check com horario das obras: cada pessoa de cada data */
+      /* o check com horario das obras: cada pessoa de cada data — e de
+         cada ponto de encontro da data (o grupo, atualizacao 60) */
       query(
         `SELECT h.obra_id, h.check_id, to_char(h.dia, 'YYYY-MM-DD') AS dia, to_char(h.hora, 'HH24:MI') AS hora,
+                COALESCE((to_jsonb(h) ->> 'grupo')::int, 0) AS grupo,
                 m.usuario_id, o.proposta, cl.nome AS cliente, ck.titulo AS check_titulo
            FROM obra_horario h
-           JOIN obra_horario_membro m ON m.obra_id = h.obra_id AND m.check_id = h.check_id AND m.dia = h.dia
+           JOIN obra_horario_membro m
+             ON m.obra_id = h.obra_id AND m.check_id = h.check_id AND m.dia = h.dia
+            AND COALESCE((to_jsonb(m) ->> 'grupo')::int, 0) = COALESCE((to_jsonb(h) ->> 'grupo')::int, 0)
            JOIN obra o                ON o.id = h.obra_id
            LEFT JOIN cliente cl       ON cl.id = o.cliente_id
            JOIN etapa_check ck        ON ck.id = h.check_id
           WHERE h.dia BETWEEN $1 AND $2
-          ORDER BY h.dia, h.hora`,
+          ORDER BY h.dia, h.hora, grupo`,
         [de, ate],
       ),
       query(
@@ -325,18 +329,44 @@ router.get('/', exigeSessao, exige(VER), async (req, res) => {
     const pessoasDo = {}
     membros.rows.forEach((l) => (pessoasDo[l.cronograma_id] ??= []).push(String(l.usuario_id)))
 
+    /* Quem SAIU da equipe (excluido) continua na grade so com os turnos que
+       ja tinha no periodo: e o historico. Vem no fim do cronograma, por
+       nome; a tela mostra a linha sem deixar lancar turno novo. */
+    const saiuDo = {}
+    const semLinha = [
+      ...new Set(
+        turnos.rows
+          .filter((t) => t.usuario_id !== null && !(pessoasDo[t.cronograma_id] ?? []).includes(String(t.usuario_id)))
+          .map((t) => String(t.usuario_id)),
+      ),
+    ]
+    if (semLinha.length > 0) {
+      const { rows: sairam } = await query(
+        'SELECT id, name FROM usuario WHERE id = ANY($1::bigint[]) AND NOT coalesce(ativo, true) ORDER BY lower(name)',
+        [semLinha],
+      )
+      const ordemDoNome = new Map(sairam.map((l, i) => [String(l.id), i]))
+      turnos.rows.forEach((t) => {
+        const quem = String(t.usuario_id)
+        if (!ordemDoNome.has(quem)) return
+        const lista = (saiuDo[t.cronograma_id] ??= [])
+        if (!lista.includes(quem)) lista.push(quem)
+      })
+      Object.values(saiuDo).forEach((lista) => lista.sort((a, b) => ordemDoNome.get(a) - ordemDoNome.get(b)))
+    }
+
     return res.json({
       teams,
       cronogramas: cronogramas.rows.map((c) => ({
         id: String(c.id),
         nome: c.nome,
         ordem: c.ordem,
-        membros: naOrdem(pessoasDo[c.id] ?? [], ordens[String(c.id)]),
+        membros: [...naOrdem(pessoasDo[c.id] ?? [], ordens[String(c.id)]), ...(saiuDo[c.id] ?? [])],
       })),
       turnos: [
         ...turnos.rows.map(paraTurno),
         ...daObra.rows.map((l) => ({
-          id: `obra-${l.obra_id}-${l.check_id}-${l.dia}-${l.usuario_id}`,
+          id: `obra-${l.obra_id}-${l.check_id}-${l.dia}-${l.grupo}-${l.usuario_id}`,
           origem: 'obra',
           /* sem cronograma: aparece na linha da pessoa em todo cronograma dela */
           cronogramaId: null,
@@ -788,9 +818,13 @@ router.put('/cronogramas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
             [req.params.id, pessoas],
           )
         }
-        /* quem saiu do cronograma leva junto os turnos que tinha nele */
+        /* quem saiu do cronograma leva junto os turnos que tinha nele — menos
+           quem foi excluido do sistema: os turnos que sobraram dele sao
+           historico e ficam */
         await db.query(
-          'DELETE FROM turno WHERE cronograma_id = $1 AND usuario_id IS NOT NULL AND NOT (usuario_id = ANY($2::bigint[]))',
+          `DELETE FROM turno
+            WHERE cronograma_id = $1 AND usuario_id IS NOT NULL AND NOT (usuario_id = ANY($2::bigint[]))
+              AND usuario_id IN (SELECT id FROM usuario WHERE coalesce(ativo, true))`,
           [req.params.id, pessoas],
         )
       }
@@ -831,15 +865,29 @@ router.put('/cronogramas/:id/ordem', exigeSessao, exige(ORDENAR), async (req, re
       [req.params.id],
     )
     const atuais = new Set(rows.map((l) => String(l.usuario_id)))
-    if (atuais.size !== ordem.length || ordem.some((id) => !atuais.has(id))) {
+    /* quem saiu da equipe (excluido) aparece no fim da grade so com o
+       historico (o GET acrescenta): se vier na lista, nao conta e nao entra
+       na ordem. O que sobra tem de ser exatamente quem esta no cronograma */
+    const fora = ordem.filter((id) => !atuais.has(id))
+    if (fora.length > 0) {
+      const { rows: naEquipe } = await query(
+        'SELECT id FROM usuario WHERE id = ANY($1::bigint[]) AND coalesce(ativo, true)',
+        [fora],
+      )
+      if (naEquipe.length > 0) {
+        return res.status(409).json({ erro: 'As pessoas deste cronograma mudaram enquanto a tela estava aberta. Recarregue e arraste de novo.' })
+      }
+    }
+    const daEquipe = ordem.filter((id) => atuais.has(id))
+    if (daEquipe.length !== atuais.size) {
       return res.status(409).json({ erro: 'As pessoas deste cronograma mudaram enquanto a tela estava aberta. Recarregue e arraste de novo.' })
     }
     await query(
       `INSERT INTO configuracao (chave, valor, atualizado_em, atualizado_por) VALUES ($1, $2, now(), $3)
        ON CONFLICT (chave) DO UPDATE SET valor = EXCLUDED.valor, atualizado_em = now(), atualizado_por = EXCLUDED.atualizado_por`,
-      [chaveDaOrdem(req.params.id), JSON.stringify(ordem), req.dono.sub],
+      [chaveDaOrdem(req.params.id), JSON.stringify(daEquipe), req.dono.sub],
     )
-    return res.json({ ok: true, membros: ordem })
+    return res.json({ ok: true, membros: daEquipe })
   } catch (erro) {
     return falhou(erro, res, 'turnos/cronograma-ordem')
   }

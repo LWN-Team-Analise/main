@@ -1,47 +1,23 @@
 import crypto from 'node:crypto'
+import { erroDaSenha } from '../../src/domain/senha.js'
 
 /**
- * Validação de força de senha.
+ * Validação de força da senha NOVA (troca em Configurações, "Esqueci minha
+ * senha" e o painel da TV). A regra é a de src/domain/senha.js, a mesma
+ * que a tela mostra: mais de 6 caracteres e, no mínimo, uma letra
+ * maiúscula, uma minúscula, um número e um caractere especial.
  *
- * Requisitos:
- * - Mínimo de 8 caracteres
- * - Pelo menos uma letra maiúscula
- * - Pelo menos uma letra minúscula
- * - Pelo menos um número
- * - Pelo menos um caractere especial
- */
-
-/**
- * Valida se a senha atende aos requisitos mínimos de segurança.
  * @param {string} senha - A senha a ser validada
- * @returns {object} { valido: boolean, erros: string[] }
+ * @returns {object} { valido: boolean, erros: string[] } — cada erro já é uma frase para a tela
  */
 export function validarForcaSenha(senha) {
-  const erros = []
-
   if (!senha || typeof senha !== 'string') {
     return { valido: false, erros: ['A senha é obrigatória.'] }
   }
 
-  if (senha.length < 8) {
-    erros.push('A senha precisa ter pelo menos 8 caracteres.')
-  }
-
-  if (!/[A-Z]/.test(senha)) {
-    erros.push('A senha precisa ter pelo menos uma letra maiúscula.')
-  }
-
-  if (!/[a-z]/.test(senha)) {
-    erros.push('A senha precisa ter pelo menos uma letra minúscula.')
-  }
-
-  if (!/[0-9]/.test(senha)) {
-    erros.push('A senha precisa ter pelo menos um número.')
-  }
-
-  if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(senha)) {
-    erros.push('A senha precisa ter pelo menos um caractere especial (!@#$%^&* etc).')
-  }
+  const erros = []
+  const falta = erroDaSenha(senha)
+  if (falta) erros.push(falta)
 
   // Verifica senhas comuns e fracas
   const senhasComuns = [

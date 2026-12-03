@@ -34,7 +34,7 @@ export default function Header() {
   let activeId = pathname === '/' ? activeSection : null;
   if (pathname.startsWith('/blog')) activeId = 'blog';
   else if (pathname.startsWith('/clientes')) activeId = 'clientes';
-  else if (pathname.startsWith('/gases')) activeId = 'servicos';
+  else if (pathname.startsWith('/gases') || pathname.startsWith('/smoke-test')) activeId = 'servicos';
 
   const close = useCallback(() => setOpen(false), []);
 

@@ -7,7 +7,7 @@ export default function Commitment() {
   const { commitment } = useSite();
   const t = useStrings();
   return (
-    <section className="commitment" data-theme="dark" aria-labelledby="compromisso-title">
+    <section id="compromisso" className="commitment" data-theme="dark" aria-labelledby="compromisso-title">
       <div className="container">
         <Reveal>
           <p className="eyebrow eyebrow--dark">

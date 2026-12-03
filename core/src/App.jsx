@@ -4,7 +4,6 @@ import { AuthProvider, useAuth } from '@/context/AuthContext'
 import { DadosProvider } from '@/context/DadosContext'
 import Barreira from '@/components/Barreira/Barreira'
 import LiquidGlassDefs from '@/components/LiquidGlass/LiquidGlassDefs'
-import CookieConsent from '@/components/CookieConsent/CookieConsent'
 import AppRoutes from '@/routes/AppRoutes'
 import usePresenca from '@/hooks/usePresenca'
 import { BASE } from '@/base'
@@ -39,7 +38,6 @@ export default function App() {
               <Barreira>
                 <AppRoutes />
               </Barreira>
-              <CookieConsent />
             </DadosProvider>
           </AuthProvider>
         </BrowserRouter>

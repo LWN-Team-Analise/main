@@ -1,0 +1,1898 @@
+/* ============================================================
+   A PLANTA DO ESCRITORIO (Planta.jsx, PlantaDesenho.jsx,
+   PostoPainel.jsx e Aparelho.jsx) — atualizacao 65
+
+   O desenho e o chao da sala, com sombra, sobre um fundo pontilhado;
+   paredes grossas, comodos em cinza, mesas arredondadas com sombra e
+   os nomes com contorno da cor do chao. Os postos com itens sao os
+   pinos do Buscar do iPhone: a bolha cinza com o aparelho.
+   ============================================================ */
+
+.planta {
+  --pl-fora: #eceef2;
+  --pl-pontinhos: rgba(15, 23, 42, 0.1);
+  --pl-chao: #fcfbf9;
+  --pl-parede: #353b44;
+  --pl-bloco: #ebeae6;
+  --pl-bloco-texto: #6f7680;
+  --pl-cadeira: #d9dde3;
+  --pl-cadeira-borda: #a6adb7;
+  --pl-encosto: #9ba2ad;
+  --pl-texto: #4b525c;
+  --pl-nome: #1f2630;
+  --pl-ponto: #3a3a3c;
+  --pl-pino: #4b4b50;
+  --pl-pino-forte: #3a3a3e;
+  --pl-grade: rgba(30, 41, 59, 0.07);
+  --pl-sala: #f3f1ec;
+  --pl-porta: #d9c2a0;
+  --pl-cadeira-base: #5b6270;
+  --pl-cadeira-braco: #6b7280;
+  --pl-tampo-brilho: rgba(255, 255, 255, 0.55);
+  --pl-etiqueta: #ffffff;
+  --pl-etiqueta-borda: rgba(15, 23, 42, 0.14);
+  --pl-guia: #ec4899;
+
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+:root[data-theme='dark'] .planta {
+  --pl-fora: #0c1117;
+  --pl-pontinhos: rgba(226, 232, 240, 0.08);
+  --pl-chao: #19202a;
+  --pl-parede: #c4cbd5;
+  --pl-bloco: #222a35;
+  --pl-bloco-texto: #8f98a5;
+  --pl-cadeira: #4a5362;
+  --pl-cadeira-borda: #6c7686;
+  --pl-encosto: #394150;
+  --pl-texto: #b8c0cb;
+  --pl-nome: #eef2f7;
+  --pl-ponto: #e9edf2;
+  --pl-pino: #55555b;
+  --pl-pino-forte: #66666d;
+  --pl-grade: rgba(226, 232, 240, 0.06);
+  --pl-sala: #1e2631;
+  --pl-porta: #8a7356;
+  --pl-cadeira-base: #8b93a1;
+  --pl-cadeira-braco: #7b8494;
+  --pl-tampo-brilho: rgba(255, 255, 255, 0.22);
+  --pl-etiqueta: #232c38;
+  --pl-etiqueta-borda: rgba(226, 232, 240, 0.16);
+  --pl-guia: #f472b6;
+}
+
+/* ---------------- os botoes e campos da planta ---------------- */
+
+.planta__botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.planta__botao:hover:not(:disabled) {
+  background: var(--control-bg-hover);
+}
+
+.planta__botao:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.planta__botao--forte {
+  border-color: transparent;
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.planta__botao--forte:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 86%, #000);
+}
+
+.planta__botao--perigo {
+  color: var(--danger);
+}
+
+.planta__redondo {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 50%;
+  background: var(--control-bg);
+  color: var(--text-strong);
+  cursor: pointer;
+}
+
+.planta__redondo:hover:not(:disabled) {
+  background: var(--control-bg-hover);
+}
+
+.planta__redondo:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.planta__redondo.is-atual {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+/* o botao que mostra a area (m²) dos comodos */
+.planta__m2 {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.planta__espaco {
+  flex: 1;
+}
+
+/* ---------------- a barra de cima ---------------- */
+
+.planta__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.planta__salas {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.planta__select {
+  min-width: 210px;
+}
+
+.planta__resumo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.planta__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+button.planta__chip:not(:disabled) {
+  cursor: pointer;
+}
+
+button.planta__chip:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--control-bg));
+}
+
+.planta__chip:disabled {
+  opacity: 1;
+}
+
+.planta__chip svg {
+  color: var(--text-muted);
+}
+
+.planta__chip .planta__chiplapis {
+  color: var(--accent);
+}
+
+.planta__chip--info {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.planta__zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+}
+
+.planta__zoom button {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-strong);
+  cursor: pointer;
+}
+
+.planta__zoom button:hover:not(:disabled) {
+  background: var(--control-bg-hover);
+}
+
+.planta__zoom button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.planta__zoomvalor {
+  min-width: 46px;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.planta__acoes {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---------------- as ferramentas da edicao ---------------- */
+
+.planta__ferramentas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--accent) 5%, var(--control-bg));
+}
+
+.planta__ferramentas .btn {
+  width: auto;
+}
+
+.planta__ferrtitulo {
+  padding: 0 6px 0 4px;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.planta__ferr {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 58px;
+  padding: 6px 8px 5px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.planta__ferr svg {
+  color: var(--accent);
+}
+
+.planta__ferr:hover,
+.planta__ferr.is-aberto {
+  border-color: var(--control-border);
+  background: var(--control-bg);
+}
+
+/* a mesa e o pilar: o menu das formas */
+.planta__ferrmenu {
+  position: relative;
+  display: inline-flex;
+}
+
+.planta__ferr .planta__ferrseta {
+  margin-left: 1px;
+  vertical-align: -1px;
+  color: var(--text-muted);
+}
+
+.planta__formas {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 176px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--vidro-menu, var(--surface));
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.2);
+  backdrop-filter: blur(18px);
+  animation: planta-menu 160ms var(--ease-out);
+}
+
+.planta__formas button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.planta__formas button svg {
+  color: var(--accent);
+}
+
+.planta__formas button:hover,
+.planta__formas button:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+
+@keyframes planta-menu {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+.planta__aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--pri-media);
+  border-radius: 12px;
+  background: var(--pri-media-suave);
+  color: var(--text-base);
+  font-size: 0.8rem;
+}
+
+.planta__aviso--pequeno {
+  padding: 7px 10px;
+  font-size: 0.74rem;
+}
+
+.planta__recado {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.planta__dica {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
+
+/* ---------------- o desenho ---------------- */
+
+.planta__corpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.planta__corpo.is-editando {
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+
+.pl {
+  position: relative;
+  max-height: min(82vh, 980px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background-color: var(--pl-fora);
+  background-image: radial-gradient(var(--pl-pontinhos) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+  /* sem overscroll-behavior: contain — com o mouse em cima da planta, a
+     roda rola a pagina (e, com zoom, a planta ate a borda e depois a pagina) */
+}
+
+.pl__svg {
+  display: block;
+  /* uma regra geral limita o svg a 100%: aqui o zoom tem de passar da
+     caixa (e a caixa rola), senao o desenho e os pinos encolhem */
+  max-width: none;
+  max-height: none;
+  margin: 0 auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* editando, o toque arrasta o elemento (e nao rola a tela) */
+.pl.is-editando .pl__svg {
+  touch-action: none;
+}
+
+.pl__chao {
+  fill: var(--pl-chao);
+}
+
+.pl__contorno {
+  fill: none;
+  stroke: var(--pl-parede);
+  stroke-linejoin: miter;
+}
+
+.pl__grade {
+  fill: none;
+  stroke: var(--pl-grade);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__mesa {
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+:root[data-theme='dark'] .pl__mesa {
+  opacity: 0.9;
+}
+
+/* o brilho do tampo da mesa: a borda clara por dentro */
+.pl__tampo {
+  fill: none;
+  stroke: var(--pl-tampo-brilho);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+/* o movel (armario, estante): o corpo, a tampa e a divisao das portas */
+.pl__movel {
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  transition: stroke var(--dur-fast) var(--ease-out);
+}
+
+.pl__movel-tampa {
+  fill: none;
+  stroke: var(--pl-tampo-brilho);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.pl__movel-porta {
+  stroke: rgba(15, 23, 42, 0.28);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+/* o armario que guarda itens: clicar abre o que tem */
+.pl__el.is-clicavel {
+  cursor: pointer;
+}
+
+.pl__el.is-clicavel:focus {
+  outline: none;
+}
+
+.pl__el--bloco.is-clicavel:hover .pl__movel,
+.pl__el--bloco.is-clicavel:focus-visible .pl__movel,
+.pl__el--bloco.is-aceso .pl__movel {
+  stroke: var(--accent) !important;
+  stroke-width: 2.5;
+}
+
+.pl__el--cadeira.is-clicavel:hover .pl__assento,
+.pl__el--cadeira.is-clicavel:focus-visible .pl__assento,
+.pl__el--cadeira.is-aceso .pl__assento {
+  stroke: var(--accent) !important;
+  stroke-width: 2.5;
+}
+
+/* a sala (comodo): o chao um pouco mais escuro e as paredes */
+.pl__sala {
+  fill: var(--pl-sala);
+  stroke: var(--pl-parede);
+  stroke-linejoin: miter;
+}
+
+/* o pilar: cheio, com a hachura */
+.pl__pilar {
+  fill: var(--pl-parede);
+  stroke: var(--pl-parede);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__pilar-hachura {
+  stroke: none;
+  pointer-events: none;
+}
+
+.pl__hachura {
+  stroke: rgba(255, 255, 255, 0.24);
+}
+
+:root[data-theme='dark'] .pl__hachura {
+  stroke: rgba(15, 23, 42, 0.35);
+}
+
+.pl__parede {
+  fill: var(--pl-parede);
+}
+
+.pl__vao {
+  fill: transparent;
+}
+
+/* a porta: o vao corta a parede, os batentes, a folha e o arco */
+.pl__corte {
+  fill: var(--pl-chao);
+}
+
+.pl__batente {
+  stroke: var(--pl-parede);
+  stroke-width: 2;
+  stroke-linecap: square;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__abertura {
+  fill: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.pl__arco {
+  fill: none;
+  stroke: var(--pl-bloco-texto);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__folha {
+  fill: var(--pl-porta);
+  stroke: var(--pl-parede);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+/* a cadeira de escritorio: a base de cinco rodinhas, o assento, os bracos e o encosto */
+.pl__cadeira-base line {
+  stroke: var(--pl-cadeira-base);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+}
+
+.pl__cadeira-base circle {
+  fill: var(--pl-cadeira-base);
+}
+
+.pl__assento {
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  transition: stroke var(--dur-fast) var(--ease-out);
+}
+
+.pl__assento-costura {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.42);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+:root[data-theme='dark'] .pl__assento-costura {
+  stroke: rgba(255, 255, 255, 0.14);
+}
+
+.pl__braco {
+  fill: var(--pl-cadeira-braco);
+}
+
+.pl__encosto {
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+/* as linhas-guia do ima */
+.pl__guias line {
+  stroke: var(--pl-guia);
+  stroke-width: 1.2;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__texto,
+.pl__rotulo,
+.pl__etiqueta-texto,
+.pl__pino-conta text,
+.pl__medida text {
+  text-anchor: middle;
+  dominant-baseline: central;
+  font-family: inherit;
+  pointer-events: none;
+}
+
+.pl__texto {
+  fill: var(--pl-texto);
+  font-weight: 750;
+  letter-spacing: 0.02em;
+}
+
+/* o nome dentro da mesa: escuro sobre as cores, nos dois temas */
+.pl__rotulo {
+  fill: #2a2f37;
+  font-weight: 700;
+}
+
+/* o nome da sala (comodo): mais leve e espacado, com a area embaixo */
+.pl__rotulo--sala {
+  fill: var(--pl-bloco-texto);
+  font-weight: 750;
+  letter-spacing: 0.05em;
+}
+
+.pl__rotulo-sub {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  opacity: 0.75;
+}
+
+.pl__rotulo--movel {
+  fill: #3b3127;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+}
+
+/* os nomes: a pilula com a bolinha da cor do setor */
+.pl__etiqueta-fundo {
+  fill: var(--pl-etiqueta);
+  stroke: var(--pl-etiqueta-borda);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__etiqueta-cor {
+  stroke: rgba(15, 23, 42, 0.18);
+  stroke-width: 0.8;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__etiqueta-texto {
+  fill: var(--pl-nome);
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+/* o nome que veio do PDF, ate escolherem a pessoa: tracejado e apagado */
+.pl__etiqueta.is-fraca .pl__etiqueta-fundo {
+  fill: color-mix(in srgb, var(--pl-etiqueta) 70%, transparent);
+  stroke-dasharray: 3 2;
+}
+
+.pl__etiqueta.is-fraca .pl__etiqueta-texto {
+  fill: var(--pl-bloco-texto);
+  font-style: italic;
+}
+
+.pl__porta-nome .pl__etiqueta-texto {
+  fill: var(--pl-bloco-texto);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.pl.is-editando .pl__el,
+.pl.is-editando .pl__texto {
+  cursor: move;
+}
+
+.pl.is-editando .pl__texto {
+  pointer-events: auto;
+}
+
+/* o ponto do posto */
+.pl__toque {
+  fill: transparent;
+}
+
+.pl__ponto {
+  fill: var(--pl-ponto);
+  stroke: var(--pl-chao);
+}
+
+.pl__posto.is-clicavel {
+  cursor: pointer;
+}
+
+.pl__ponto {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    fill var(--dur-fast) var(--ease-out);
+}
+
+.pl__posto.is-clicavel:hover .pl__ponto,
+.pl__posto.is-aceso .pl__ponto {
+  fill: var(--accent);
+}
+
+.pl__posto.is-clicavel:hover .pl__ponto {
+  transform: scale(1.5);
+}
+
+.pl__posto:focus,
+.pl__pino:focus {
+  outline: none;
+}
+
+.pl.is-editando .pl__posto {
+  cursor: move;
+}
+
+/* o pino do Buscar: entra com um pulinho (um depois do outro) e, sob o
+   mouse, a bolha cresce com mola a partir da ponta, o aparelho balanca e
+   uma onda sai do ponto. O posto aberto fica com a onda pulsando */
+.pl__pino {
+  cursor: pointer;
+}
+
+.pl__pino-corpo {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: pl-pino-entra 620ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  animation-delay: var(--atraso, 0ms);
+}
+
+.pl__pino:hover .pl__pino-corpo,
+.pl__pino:focus-visible .pl__pino-corpo {
+  transform: translateY(-4%) scale(1.16);
+}
+
+.pl__pino:active .pl__pino-corpo {
+  transform: scale(0.94);
+  transition-duration: 120ms;
+}
+
+.pl__pino-bolha {
+  fill: var(--pl-pino);
+  transition: fill var(--dur-fast) var(--ease-out);
+}
+
+.pl__pino:hover .pl__pino-bolha,
+.pl__pino:focus-visible .pl__pino-bolha {
+  fill: var(--pl-pino-forte);
+}
+
+.pl__pino.is-aceso circle.pl__pino-bolha {
+  stroke: var(--accent);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__pino-brilho {
+  pointer-events: none;
+}
+
+.pl__pino-icone {
+  transform-box: fill-box;
+  transform-origin: 50% 70%;
+}
+
+.pl__pino:hover .pl__pino-icone,
+.pl__pino:focus-visible .pl__pino-icone {
+  animation: pl-pino-balanca 700ms ease-in-out;
+}
+
+.pl__pino-onda {
+  fill: none;
+  stroke: var(--accent);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  pointer-events: none;
+}
+
+.pl__pino:hover .pl__pino-onda,
+.pl__pino:focus-visible .pl__pino-onda {
+  animation: pl-pino-onda 1.1s ease-out infinite;
+}
+
+.pl__pino.is-aceso .pl__pino-onda {
+  animation: pl-pino-onda 1.8s ease-out infinite;
+}
+
+@keyframes pl-pino-entra {
+  0% {
+    transform: translateY(-30%) scale(0.2);
+    opacity: 0;
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes pl-pino-balanca {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25% {
+    transform: rotate(-9deg) scale(1.06);
+  }
+  55% {
+    transform: rotate(6deg);
+  }
+  80% {
+    transform: rotate(-2deg);
+  }
+}
+
+@keyframes pl-pino-onda {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pl__pino-corpo,
+  .pl__ponto {
+    animation: none;
+    transition: none;
+  }
+
+  .pl__pino:hover .pl__pino-icone,
+  .pl__pino:hover .pl__pino-onda,
+  .pl__pino.is-aceso .pl__pino-onda {
+    animation: none;
+  }
+}
+
+.pl__pino-conta circle {
+  fill: #ffffff;
+  stroke: var(--pl-pino);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__pino-conta text {
+  fill: #1c1c1e;
+  font-weight: 800;
+}
+
+/* a selecao na edicao */
+.pl__selecao {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+/* varios escolhidos: a caixa que junta o grupo */
+.pl__selecao--grupo {
+  stroke-width: 1.2;
+  stroke-dasharray: 3 4;
+  opacity: 0.7;
+}
+
+/* a area sendo escolhida (arrastando no chao) */
+.pl__area {
+  fill: color-mix(in srgb, var(--accent) 10%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__alca {
+  fill: #ffffff;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+  cursor: nwse-resize;
+}
+
+.pl__alca--nesw {
+  cursor: nesw-resize;
+}
+
+.pl__alca--ew {
+  cursor: ew-resize;
+}
+
+.pl__alca--ns {
+  cursor: ns-resize;
+}
+
+.pl__alca--girar {
+  cursor: grab;
+}
+
+/* as bordas da sala: as barrinhas azuis que arrastam */
+.pl__borda {
+  fill: var(--accent);
+  stroke: #ffffff;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__borda--e,
+.pl__borda--w {
+  cursor: ew-resize;
+}
+
+.pl__borda--n,
+.pl__borda--s {
+  cursor: ns-resize;
+}
+
+.pl__borda--se {
+  cursor: nwse-resize;
+}
+
+.pl__medida line {
+  stroke: var(--accent);
+  stroke-width: 1.3;
+  vector-effect: non-scaling-stroke;
+}
+
+.pl__medida-fundo {
+  fill: var(--accent);
+}
+
+.pl__medida text {
+  fill: #ffffff;
+  font-weight: 750;
+}
+
+/* a previa do posto (passar o mouse no pino). Vai num portal, por cima de
+   tudo e em coordenadas da tela (Previa, em Planta.jsx): a caixa da planta
+   nao a corta. Fora do .planta, traz a cor do chao com ela */
+.planta__previa {
+  --pl-chao: #fcfbf9;
+
+  position: fixed;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 200px;
+  max-width: 270px;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--control-bg) 30%, var(--pl-chao));
+  box-shadow: 0 16px 36px -14px rgba(0, 0, 0, 0.45);
+  color: var(--text-base);
+  font-size: 0.78rem;
+  pointer-events: none;
+}
+
+:root[data-theme='dark'] .planta__previa {
+  --pl-chao: #19202a;
+}
+
+.planta__previa strong {
+  color: var(--text-strong);
+  font-size: 0.86rem;
+}
+
+.planta__previanomes {
+  margin-top: -4px;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.planta__previa ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.planta__previa li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.planta__previa li > span:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.planta__previa small {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+
+.planta__previaicone {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-strong) 8%, transparent);
+}
+
+.planta__previavazia,
+.planta__previamais {
+  color: var(--text-faint);
+}
+
+/* ---------------- o painel da direita na edicao ---------------- */
+
+.planta__inspetor {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.planta__cartao {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--control-bg);
+}
+
+.planta__cartaotitulo {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 0.88rem;
+  font-weight: 750;
+}
+
+.planta__cartaotitulo svg {
+  color: var(--accent);
+}
+
+.planta__campo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.planta__campo > span {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 650;
+}
+
+.planta__campo input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--pl-chao);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.planta__campo input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.planta__tamanho {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.planta__vezes {
+  padding-bottom: 9px;
+  color: var(--text-faint);
+  font-weight: 700;
+}
+
+.planta__giro {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.planta__cores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.planta__cores button {
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.planta__cores button.is-atual {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.planta__check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: var(--text-base);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.planta__check input {
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  accent-color: var(--accent);
+}
+
+.planta__botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* os botoes de escolher um (forma, bloco/sala/pilar, a porta) */
+.planta__escolha {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--control-border);
+  border-radius: 11px;
+  background: var(--pl-chao);
+}
+
+.planta__escolha button {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.planta__escolha button:hover {
+  color: var(--text-strong);
+}
+
+.planta__escolha button.is-atual {
+  background: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2);
+}
+
+/* o menos / numero / mais (mesas juntas, pontas) */
+.planta__contador {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--control-border);
+  border-radius: 11px;
+  background: var(--pl-chao);
+}
+
+.planta__contador button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-strong);
+  cursor: pointer;
+}
+
+.planta__contador button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.planta__contador button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.planta__contador strong {
+  min-width: 30px;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* o setor de cada mesa da fila */
+.planta__partes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.planta__parte {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.planta__parte > small {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 750;
+}
+
+.planta__parte > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.planta__link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.planta__link:hover {
+  text-decoration: underline;
+}
+
+/* "nao salvo" ao lado do Salvar */
+.planta__naosalvo {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+.planta__excluirsala {
+  align-self: flex-start;
+}
+
+.planta__novasala {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (max-width: 1000px) {
+  .planta__corpo.is-editando {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .planta__inspetor {
+    position: static;
+  }
+}
+
+@media (max-width: 600px) {
+  .planta__salas {
+    flex: 1 1 100%;
+  }
+
+  .planta__select {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .planta__ferr,
+  .planta__ferrmenu {
+    min-width: 0;
+    flex: 1 1 22%;
+  }
+
+  .planta__ferrmenu .planta__ferr {
+    flex: 1;
+  }
+
+  .pl {
+    border-radius: 16px;
+  }
+}
+
+/* ============================================================
+   O POSTO aberto (PostoPainel.jsx), como o Buscar do iPhone
+
+   No computador, um painel a direita; no celular, a folha que sobe
+   de baixo, com o puxador. Fica num portal (document.body).
+   ============================================================ */
+
+.postoveu {
+  display: none;
+}
+
+.posto {
+  --posto-fundo: rgba(242, 242, 247, 0.97);
+  --posto-cartao: #ffffff;
+  --posto-circulo: #e9e9ee;
+
+  position: fixed;
+  z-index: 60;
+  top: 88px;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  width: min(390px, calc(100vw - 40px));
+  border: 1px solid var(--glass-border);
+  border-radius: 24px;
+  background: var(--posto-fundo);
+  box-shadow: 0 28px 70px -24px rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  overflow: hidden;
+  animation: posto-entra 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+:root[data-theme='dark'] .posto {
+  --posto-fundo: rgba(20, 22, 27, 0.97);
+  --posto-cartao: rgba(255, 255, 255, 0.06);
+  --posto-circulo: rgba(255, 255, 255, 0.1);
+}
+
+@keyframes posto-entra {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+.posto__puxador {
+  display: none;
+}
+
+.posto__topo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 12px;
+}
+
+.posto__selo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--posto-circulo);
+  color: var(--text-muted);
+}
+
+.posto__voltar {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  padding: 6px 8px 6px 2px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.posto__titulos {
+  flex: 1;
+  min-width: 0;
+}
+
+.posto__titulos h2 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: 1.12rem;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.posto__titulos p {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.posto__fechar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--posto-circulo);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.posto__erro {
+  margin: 0 16px 6px;
+  color: var(--danger);
+  font-size: 0.78rem;
+}
+
+.posto__corpo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  padding: 2px 16px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* os cartoes brancos (a lista, a ficha) sobre o fundo cinza claro */
+.posto__cartao {
+  border-radius: 14px;
+  background: var(--posto-cartao);
+}
+
+.posto__quem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+}
+
+.posto__quemtexto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.posto__rotulo {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.posto__quemtexto strong {
+  color: var(--text-strong);
+}
+
+.posto__secao {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.posto__secao h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 4px;
+  color: var(--text-strong);
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.posto__secao h3 span {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--posto-circulo);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.posto__lista {
+  margin: 0;
+  padding: 0 0 0 12px;
+  list-style: none;
+  overflow: hidden;
+}
+
+.posto__lista > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.posto__linha {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 9px 12px 9px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.posto__linha:active {
+  opacity: 0.6;
+}
+
+.posto__linha:disabled {
+  cursor: progress;
+}
+
+/* o circulo cinza com o desenho do aparelho, como no Buscar */
+.posto__icone {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--posto-circulo);
+}
+
+.posto__icone--grande {
+  width: 118px;
+  height: 118px;
+}
+
+.posto__textos {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.posto__textos strong {
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: 0.92rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.posto__textos small {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.posto__seta {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.posto__vazio {
+  margin: 0;
+  padding: 18px 8px;
+  border-radius: 14px;
+  background: var(--posto-cartao);
+  color: var(--text-faint);
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.posto__mais {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--posto-cartao);
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.posto__mais:hover {
+  background: color-mix(in srgb, var(--accent) 8%, var(--posto-cartao));
+}
+
+/* a ficha do item */
+.posto__ficha {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 20px 14px 18px;
+  text-align: center;
+}
+
+.posto__ficha strong {
+  margin-top: 6px;
+  color: var(--text-strong);
+  font-size: 1.12rem;
+  font-weight: 800;
+}
+
+.posto__onde {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.posto__situacao {
+  margin-top: 4px;
+  padding: 3px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--posto-circulo);
+  color: var(--text-base);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.posto__situacao[data-situacao='em_uso'] {
+  background: color-mix(in srgb, #16a34a 16%, transparent);
+  color: #15803d;
+}
+
+.posto__situacao[data-situacao='manutencao'] {
+  background: var(--pri-media-suave);
+  color: var(--pri-media);
+}
+
+.posto__situacao[data-situacao='baixado'] {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.posto__dados {
+  margin: 0;
+  padding: 0 0 0 14px;
+}
+
+.posto__dado {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px 11px 0;
+}
+
+.posto__dado + .posto__dado {
+  border-top: 1px solid var(--line);
+}
+
+.posto__dado dt {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.posto__dado dd {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* as acoes do item: linhas num cartao, como no Buscar */
+.posto__acoes {
+  display: flex;
+  flex-direction: column;
+  padding-left: 14px;
+  overflow: hidden;
+}
+
+.posto__acoes button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 14px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.posto__acoes button + button {
+  border-top: 1px solid var(--line);
+}
+
+.posto__acoes button svg {
+  color: var(--text-faint);
+}
+
+.posto__acoes button.is-perigo {
+  color: var(--danger);
+}
+
+.posto__acoes button:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.posto__busca {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--posto-circulo);
+  color: var(--text-faint);
+}
+
+.posto__busca input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.posto__busca input:focus {
+  outline: none;
+}
+
+/* no celular: a folha que sobe de baixo, com o veu atras */
+@media (max-width: 860px) {
+  .postoveu {
+    position: fixed;
+    z-index: 59;
+    inset: 0;
+    display: block;
+    padding: 0;
+    border: 0;
+    background: var(--modal-veu, rgba(0, 0, 0, 0.35));
+    animation: postoveu-entra 0.25s ease-out;
+  }
+
+  @keyframes postoveu-entra {
+    from {
+      opacity: 0;
+    }
+  }
+
+  .posto {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-height: 84vh;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-bottom: 0;
+    border-radius: 24px 24px 0 0;
+    animation-name: posto-sobe;
+  }
+
+  @keyframes posto-sobe {
+    from {
+      transform: translateY(100%);
+    }
+  }
+
+  .posto__puxador {
+    display: block;
+    width: 38px;
+    height: 5px;
+    margin: 8px auto 0;
+    border-radius: 3px;
+    background: var(--control-border);
+  }
+
+  .posto__topo {
+    padding-top: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .posto,
+  .postoveu {
+    animation: none;
+  }
+}

@@ -14,7 +14,7 @@ const officeState = (i, step) => (i === step.active ? 'active' : i < step.reache
 export default function Locations({ ref, step }) {
   const t = useStrings();
   return (
-    <section ref={ref} className="locations" data-theme="light" aria-labelledby="unidades-title">
+    <section ref={ref} id="onde-encontrar" className="locations" data-theme="light" aria-labelledby="unidades-title">
       <div className="locations__stage">
         <div className="locations__main">
           <Reveal className="locations__copy">
