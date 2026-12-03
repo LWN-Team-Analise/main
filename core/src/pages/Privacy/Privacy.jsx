@@ -140,8 +140,7 @@ export default function Privacy() {
           <h2>5. Armazenamento no navegador e cookies</h2>
           <p>
             A sua sessão fica guardada no armazenamento local do navegador, para que você continue conectado quando
-            escolher &ldquo;Manter conectado&rdquo;. Também guardamos ali preferências como tema, filtros e o
-            registro de que você viu o aviso de cookies. Esses dados ficam só no seu dispositivo: a sessão é apagada quando você sai
+            escolher &ldquo;Manter conectado&rdquo;. Também guardamos ali preferências como tema e filtros. Esses dados ficam só no seu dispositivo: a sessão é apagada quando você sai
             do sistema, e todo o resto pode ser apagado limpando os dados do site no navegador.
           </p>
           <p>

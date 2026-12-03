@@ -1,21 +1,51 @@
-/* No canto esquerdo: o direito e do BAL. Nao bloqueia a pagina. */
+/* Centralizado no pe da tela, com folga dos dois lados para o BAL (canto
+   direito). Nao bloqueia a pagina. */
 .cookie-notice {
   position: fixed;
-  left: max(18px, env(safe-area-inset-left));
+  left: 50%;
   bottom: max(18px, env(safe-area-inset-bottom));
   z-index: 80;
   display: flex;
   align-items: center;
-  gap: 1rem;
-  width: min(32rem, calc(100vw - 110px));
-  padding: 0.85rem 1rem;
+  gap: 0.9rem;
+  width: min(42rem, calc(100vw - 176px));
+  padding: 0.75rem 0.75rem 0.75rem 0.85rem;
   border: 1px solid var(--c-line-strong);
   border-radius: var(--radius-lg);
-  background: var(--c-surface);
-  box-shadow: var(--shadow-card);
+  background: color-mix(in srgb, var(--c-surface) 92%, transparent);
+  box-shadow:
+    0 2px 6px rgba(8, 22, 52, 0.06),
+    0 24px 48px -24px rgba(8, 22, 52, 0.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
   color: var(--c-text);
   font-size: 0.84rem;
   line-height: 1.45;
+  transform: translateX(-50%);
+  animation: cookie-notice-entra 0.6s var(--ease-out) both;
+}
+
+@keyframes cookie-notice-entra {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+}
+
+.cookie-notice__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--c-sky-100);
+  color: var(--c-blue-600);
+}
+
+.cookie-notice__text {
+  flex: 1;
+  min-width: 0;
 }
 
 .cookie-notice a {
@@ -28,18 +58,38 @@
 .cookie-notice .cookie-notice__ok {
   flex: none;
   height: 40px;
-  padding: 0 1.1rem;
+  padding: 0 1.2rem;
   font-size: 0.84rem;
 }
 
-/* Celular: o texto em cima e o botao embaixo, sem encostar no BAL. */
+@media (prefers-reduced-motion: reduce) {
+  .cookie-notice {
+    animation: none;
+  }
+}
+
+/* Celular: a largura toda, logo acima do BAL; o texto ao lado do icone e o
+   botao embaixo, a direita. */
 @media (max-width: 639px) {
   .cookie-notice {
-    left: 12px;
-    bottom: max(12px, env(safe-area-inset-bottom));
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.6rem;
-    width: calc(100vw - 88px);
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 74px);
+    flex-wrap: wrap;
+    gap: 0.6rem 0.75rem;
+    width: calc(100vw - 24px);
+    padding: 0.85rem;
+  }
+
+  .cookie-notice__icon {
+    align-self: flex-start;
+    width: 32px;
+    height: 32px;
+  }
+
+  .cookie-notice__text {
+    flex-basis: calc(100% - 44px);
+  }
+
+  .cookie-notice .cookie-notice__ok {
+    margin-left: auto;
   }
 }
