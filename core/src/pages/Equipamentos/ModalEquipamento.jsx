@@ -5,12 +5,23 @@ import Button from '@/components/Button/Button'
 import { CampoArea, CampoSelecao, CampoTexto } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
 import { filiaisDaLWN } from '@/domain/clientes'
-import { CAMPOS_CONFIGURACAO, SITUACOES_EQUIPAMENTO, TIPOS_EQUIPAMENTO, temConfiguracao } from '@/domain/equipamentos'
+import {
+  CAMPOS_CONFIGURACAO,
+  SITUACAO_AUTOMATICA,
+  SITUACOES_A_MAO,
+  TIPOS_EQUIPAMENTO,
+  estaComAlguem,
+  rotuloDaSituacao,
+  situacaoEAutomatica,
+  temConfiguracao,
+} from '@/domain/equipamentos'
 import { salvarEquipamento } from '@/services/equipamentosService'
 
 const VAZIO = {
   tipo: 'notebook',
-  situacao: 'em_uso',
+  /* em uso / disponivel e automatico (com alguem ou nao): a mao, so
+     manutencao e baixado */
+  situacao: SITUACAO_AUTOMATICA,
   marca: '',
   /* o modelo e o numero de serie sairam da tela, mas o que ja foi
      cadastrado volta como veio: editar o equipamento nao apaga os de antes */
@@ -59,7 +70,8 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
 
   useEffect(() => {
     if (!alvo) return
-    setForm({ ...VAZIO, ...Object.fromEntries(CAMPOS.filter((k) => k in alvo).map((k) => [k, alvo[k] ?? ''])) })
+    const lido = { ...VAZIO, ...Object.fromEntries(CAMPOS.filter((k) => k in alvo).map((k) => [k, alvo[k] ?? ''])) }
+    setForm({ ...lido, situacao: situacaoEAutomatica(lido.situacao) ? SITUACAO_AUTOMATICA : lido.situacao })
     setSemCadastro(!alvo.responsavelId && Boolean(String(alvo.quemUsa ?? '').trim()))
     setFocarNome(false)
     setErros({})
@@ -86,6 +98,20 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
     setForm((atual) => ({ ...atual, quemUsa: '', quemUsaSetor: '' }))
     setErros({})
   }
+
+  /* o que a situacao automatica vai dar: em uso com alguem (a pessoa
+     escolhida, o nome escrito ou quem senta no posto da planta onde o
+     item esta), disponivel sem ninguem. O posto com gente se ve pelo item
+     que hoje esta em uso so por estar nele */
+  const noPostoComGente = Boolean(alvo?.plantaPosto) && alvo?.situacao === 'em_uso' && !estaComAlguem(alvo)
+  const comAlguem = semCadastro ? Boolean(form.quemUsa.trim()) : Boolean(form.responsavelId)
+  const situacoes = [
+    {
+      valor: SITUACAO_AUTOMATICA,
+      rotulo: `${rotuloDaSituacao(comAlguem || noPostoComGente ? 'em_uso' : 'disponivel')} (automático)`,
+    },
+    ...SITUACOES_A_MAO.map((id) => ({ valor: id, rotulo: rotuloDaSituacao(id) })),
+  ]
 
   /* as filiais da LWN em Clientes; o local de antes que nao e uma delas
      (escrito a mao, ou de uma filial renomeada) continua na lista */
@@ -144,7 +170,8 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
         />
         <CampoSelecao
           rotulo="Situação"
-          opcoes={SITUACOES_EQUIPAMENTO.map((s) => ({ valor: s.id, rotulo: s.rotulo }))}
+          dica="Em uso com alguém (ou no posto de alguém na planta); disponível sem ninguém."
+          opcoes={situacoes}
           value={form.situacao}
           onChange={mudar('situacao')}
           erro={erros.situacao}

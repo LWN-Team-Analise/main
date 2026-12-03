@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { pool, query } from '../db.js'
 import { cargoPode, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
+import { acertarSituacoes } from '../situacaoDosItens.js'
 import { SALAS_INICIAIS, SALA_MAXIMA, SALA_MINIMA, ehPosto, limparElementos } from '../../src/domain/planta.js'
 import { nomeDoEquipamento } from '../../src/domain/equipamentos.js'
 
@@ -160,11 +161,14 @@ router.put('/salas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
     )
     /* o posto que saiu do desenho leva os itens para "sem posto" */
     const postos = elementos.filter(ehPosto).map((e) => e.id)
-    await query(
+    const { rows: soltos } = await query(
       `UPDATE equipamento_ti SET planta_sala_id = NULL, planta_posto = NULL, atualizado_em = now(), atualizado_por = $3
-        WHERE planta_sala_id = $1 AND NOT (planta_posto = ANY ($2))`,
+        WHERE planta_sala_id = $1 AND NOT (planta_posto = ANY ($2))
+        RETURNING id`,
       [req.params.id, postos, req.dono.sub],
     )
+    /* a pessoa do posto mudou (ou o posto saiu): em uso / disponivel dos itens */
+    await acertarSituacoes({ sala: req.params.id, itens: soltos.map((l) => l.id) })
     const { rows } = await query(`${CONSULTA} WHERE s.id = $1`, [req.params.id])
     await registrarAtividade(req, {
       acao: 'planta.sala_salva',
@@ -182,11 +186,14 @@ router.put('/salas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
 router.delete('/salas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
   if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Sala não encontrada.' })
   try {
-    await query('UPDATE equipamento_ti SET planta_sala_id = NULL, planta_posto = NULL WHERE planta_sala_id = $1', [
-      req.params.id,
-    ])
+    const { rows: soltos } = await query(
+      'UPDATE equipamento_ti SET planta_sala_id = NULL, planta_posto = NULL WHERE planta_sala_id = $1 RETURNING id',
+      [req.params.id],
+    )
     const { rows } = await query('DELETE FROM planta_sala WHERE id = $1 RETURNING nome', [req.params.id])
     if (!rows[0]) return res.status(404).json({ erro: 'Sala não encontrada.' })
+    /* sem posto, o item sem dono fica disponivel */
+    await acertarSituacoes({ itens: soltos.map((l) => l.id) })
     await registrarAtividade(req, {
       acao: 'planta.sala_excluida',
       categoria: 'equipamento',
@@ -200,11 +207,13 @@ router.delete('/salas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
   }
 })
 
-/* o item como a lista do inventario o mostra, so com o que muda aqui */
+/* o item como a lista do inventario o mostra, so com o que muda aqui
+   (a situacao: em uso no posto com pessoa, disponivel sem ninguem) */
 const paraPosto = (l) => ({
   id: String(l.id),
   plantaSalaId: l.planta_sala_id ? String(l.planta_sala_id) : null,
   plantaPosto: l.planta_posto ?? null,
+  situacao: l.situacao,
 })
 
 router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
@@ -237,7 +246,7 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       const { rows } = await cliente.query(
         `UPDATE equipamento_ti SET planta_sala_id = NULL, planta_posto = NULL, atualizado_em = now(), atualizado_por = $4
           WHERE id = $1 AND planta_sala_id = $2 AND planta_posto = $3
-          RETURNING id, planta_sala_id, planta_posto, tipo, marca, modelo`,
+          RETURNING id, planta_sala_id, planta_posto, situacao, tipo, marca, modelo`,
         [trocaCom, salaId, postoId, req.dono.sub],
       )
       if (!rows[0]) {
@@ -253,7 +262,7 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       `UPDATE equipamento_ti SET planta_sala_id = $2, planta_posto = $3, atualizado_em = now(), atualizado_por = $4
         WHERE id = $1
           AND ($2::bigint IS NULL OR planta_sala_id IS NULL OR (planta_sala_id = $2::bigint AND planta_posto = $3))
-        RETURNING id, planta_sala_id, planta_posto, tipo, marca, modelo`,
+        RETURNING id, planta_sala_id, planta_posto, situacao, tipo, marca, modelo`,
       [req.params.id, salaId, postoId, req.dono.sub],
     )
     if (!rows[0]) {
@@ -269,6 +278,10 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
     }
     mudados.push(rows[0])
     await cliente.query('COMMIT')
+    for (const { id, situacao } of await acertarSituacoes({ itens: mudados.map((m) => m.id) })) {
+      const item = mudados.find((m) => String(m.id) === id)
+      if (item) item.situacao = situacao
+    }
 
     const ondeFica = posto ? `${nomeDaSala} · ${posto.tipo === 'posto' ? posto.nome : posto.posto?.apelido || 'posto'}` : null
     await registrarAtividade(req, {

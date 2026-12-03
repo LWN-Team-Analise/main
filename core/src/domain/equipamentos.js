@@ -72,6 +72,26 @@ export const SITUACOES_EQUIPAMENTO = [
   { id: 'baixado', rotulo: 'Baixado' },
 ]
 
+/*
+ * A SITUACAO E AUTOMATICA. Em uso e disponivel ninguem escolhe: com
+ * alguem, o item esta em uso; sem ninguem, disponivel. "Com alguem" e
+ * a pessoa da equipe (responsavelId), o nome escrito de quem nao tem
+ * cadastro (quemUsa) ou quem senta no posto da planta onde o item esta
+ * — o item num posto sem pessoa continua disponivel. So manutencao e
+ * baixado sao escolhidos a mao, e ai ficam ate alguem tirar.
+ */
+export const SITUACOES_A_MAO = ['manutencao', 'baixado']
+export const SITUACAO_AUTOMATICA = 'automatica'
+export const situacaoEAutomatica = (situacao) => !SITUACOES_A_MAO.includes(situacao)
+
+/** O item esta com alguem? `postoTemPessoa`: alguem senta no posto onde ele esta. */
+export const estaComAlguem = (e, postoTemPessoa = false) =>
+  Boolean(e?.responsavelId) || Boolean(String(e?.quemUsa ?? '').trim()) || Boolean(postoTemPessoa)
+
+/** A situacao certa: manutencao e baixado ficam; o resto e em uso com alguem e disponivel sem ninguem. */
+export const situacaoDoEquipamento = (e, postoTemPessoa = false) =>
+  SITUACOES_A_MAO.includes(e?.situacao) ? e.situacao : estaComAlguem(e, postoTemPessoa) ? 'em_uso' : 'disponivel'
+
 /* os campos de texto e o tamanho de cada um (o banco confere igual) */
 export const CAMPOS_EQUIPAMENTO = {
   marca: 60,

@@ -26,7 +26,7 @@ import Modal from '@/components/Modal/Modal'
 import Seletor from '@/components/Seletor/Seletor'
 import { CampoTexto } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
-import { detalheDoEquipamento, rotuloDoTipo, tituloDoEquipamento } from '@/domain/equipamentos'
+import { detalheDoEquipamento, rotuloDoTipo, situacaoDoEquipamento, tituloDoEquipamento } from '@/domain/equipamentos'
 import { chaveDoCargo } from '@/domain/obras'
 import {
   FERRAMENTAS,
@@ -44,6 +44,7 @@ import {
   limparElementos,
   metros,
   novoId,
+  postoTemPessoa,
   tamanhoDaForma,
   temTamanho,
 } from '@/domain/planta'
@@ -375,13 +376,19 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     return () => window.removeEventListener('beforeunload', avisar)
   }, [mexida])
 
-  /* o que o servidor fez com os itens: o posto que saiu leva os itens junto */
+  /* o que o servidor fez com os itens: o posto que saiu leva os itens
+     junto, e a situacao segue quem senta no posto (em uso com pessoa,
+     disponivel sem ninguem — a mesma conta de server/situacaoDosItens.js) */
   const conferirItens = (gravada) => {
-    const postos = new Set(gravada.elementos.filter(ehPosto).map((e) => e.id))
+    const postos = new Map(gravada.elementos.filter(ehPosto).map((e) => [e.id, e]))
     aoMudarEquipamentos((lista) =>
-      (lista ?? []).map((e) =>
-        e.plantaSalaId === gravada.id && !postos.has(e.plantaPosto) ? { ...e, plantaSalaId: null, plantaPosto: null } : e,
-      ),
+      (lista ?? []).map((e) => {
+        if (e.plantaSalaId !== gravada.id) return e
+        const noPosto = postos.get(e.plantaPosto)
+        const novo = noPosto ? e : { ...e, plantaSalaId: null, plantaPosto: null }
+        const situacao = situacaoDoEquipamento(novo, Boolean(noPosto) && postoTemPessoa(noPosto))
+        return situacao === novo.situacao ? novo : { ...novo, situacao }
+      }),
     )
   }
 
@@ -439,7 +446,11 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       setHistorico([])
       setSelecionado(null)
       aoMudarEquipamentos((lista) =>
-        (lista ?? []).map((e) => (e.plantaSalaId === alvo.id ? { ...e, plantaSalaId: null, plantaPosto: null } : e)),
+        (lista ?? []).map((e) => {
+          if (e.plantaSalaId !== alvo.id) return e
+          const solto = { ...e, plantaSalaId: null, plantaPosto: null }
+          return { ...solto, situacao: situacaoDoEquipamento(solto) }
+        }),
       )
       setRecado(`Sala ${alvo.nome} excluída. Os itens dela ficaram sem posto.`)
     } catch (falha) {
@@ -454,7 +465,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     aoMudarEquipamentos((lista) =>
       (lista ?? []).map((e) => {
         const m = mudados.find((x) => x.id === e.id)
-        return m ? { ...e, plantaSalaId: m.plantaSalaId, plantaPosto: m.plantaPosto } : e
+        return m ? { ...e, plantaSalaId: m.plantaSalaId, plantaPosto: m.plantaPosto, situacao: m.situacao ?? e.situacao } : e
       }),
     )
 
@@ -463,6 +474,8 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     try {
       const gravada = normalizarSala(await salvarSala({ ...salaAtual, elementos }))
       setSalas((lista) => lista.map((s) => (s.id === gravada.id ? gravada : s)))
+      /* com a pessoa, os itens do posto ficam em uso; sem, disponiveis */
+      conferirItens(gravada)
     } catch (falha) {
       if (falha.campo === 'versao') {
         await ler()

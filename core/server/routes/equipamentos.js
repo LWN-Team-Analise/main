@@ -2,11 +2,14 @@ import { Router } from 'express'
 import { query } from '../db.js'
 import { exige, exigeSessao, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
+import { acertarSituacoes } from '../situacaoDosItens.js'
 import {
   CAMPOS_EQUIPAMENTO,
+  SITUACAO_AUTOMATICA,
   SITUACOES_EQUIPAMENTO,
   TIPOS_EQUIPAMENTO,
   rotuloDoTipo,
+  situacaoDoEquipamento,
 } from '../../src/domain/equipamentos.js'
 
 /* ============================================================
@@ -19,6 +22,10 @@ import {
 
    Ver e `ver_equipamentos`; cadastrar, editar e apagar e
    `editar_equipamentos` (a Area da excelencia).
+
+   A situacao em uso / disponivel e automatica (server/situacaoDosItens.js):
+   o corpo so escolhe manutencao ou baixado; qualquer outra coisa
+   ('automatica', 'em_uso'...) vira a conta de quem esta com o item.
    ============================================================ */
 
 const router = Router()
@@ -95,9 +102,11 @@ const CONSULTA = `
 /** O corpo do cadastro, conferido — ou { erro, campo }. */
 function lerEquipamento(corpo) {
   const tipo = texto(corpo?.tipo)
-  const situacao = texto(corpo?.situacao) || 'em_uso'
+  const escolhida = texto(corpo?.situacao) || SITUACAO_AUTOMATICA
   if (!TIPOS_EQUIPAMENTO.some((t) => t.id === tipo)) return { erro: 'Escolha o tipo.', campo: 'tipo' }
-  if (!SITUACOES_EQUIPAMENTO.some((s) => s.id === situacao)) return { erro: 'Escolha a situação.', campo: 'situacao' }
+  if (escolhida !== SITUACAO_AUTOMATICA && !SITUACOES_EQUIPAMENTO.some((s) => s.id === escolhida)) {
+    return { erro: 'Escolha a situação.', campo: 'situacao' }
+  }
   const campos = {}
   for (const [campo, maximo] of Object.entries(CAMPOS_EQUIPAMENTO)) {
     const valor = texto(corpo?.[campo])
@@ -113,6 +122,8 @@ function lerEquipamento(corpo) {
   } else if (campos.quemUsaSetor && !campos.quemUsa) {
     return { erro: 'Escreva o nome de quem usa.', campo: 'quemUsa' }
   }
+  /* sem o posto da planta: a rota acerta depois de gravar (acertarSituacoes) */
+  const situacao = situacaoDoEquipamento({ situacao: escolhida, responsavelId, quemUsa: campos.quemUsa })
   return { tipo, situacao, campos, responsavelId, aquisicao: dataOuNula(corpo?.aquisicao), garantiaAte: dataOuNula(corpo?.garantiaAte) }
 }
 
@@ -143,6 +154,7 @@ router.post('/', exigeSessao, exige(EDITAR), async (req, res) => {
        RETURNING id`,
       [lido.tipo, lido.situacao, ...colunas.map((c) => lido.campos[c]), lido.responsavelId, lido.aquisicao, lido.garantiaAte, req.dono.sub],
     )
+    await acertarSituacoes({ itens: [rows[0].id] })
     const equipamento = await lerUm(rows[0].id)
     await registrarAtividade(req, {
       acao: 'equipamento.cadastrado',
@@ -182,6 +194,8 @@ router.put('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       ],
     )
     if (!rowCount) return res.status(404).json({ erro: 'Equipamento não encontrado.' })
+    /* no posto de alguem da planta, o item sem dono continua em uso */
+    await acertarSituacoes({ itens: [req.params.id] })
     const equipamento = await lerUm(req.params.id)
     await registrarAtividade(req, {
       acao: 'equipamento.editado',

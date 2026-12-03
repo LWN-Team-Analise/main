@@ -107,6 +107,28 @@ export const ehPosto = (el) =>
   (el?.tipo === 'cadeira' && Boolean(el.posto)) ||
   (el?.tipo === 'bloco' && (el.variante ?? 'bloco') === 'bloco' && Boolean(el.guarda))
 
+/**
+ * Alguem senta no posto? A pessoa escolhida ou, na cadeira, o nome que
+ * veio do PDF ainda sem pessoa. O armario (bloco que guarda) nao tem
+ * ninguem. E o que deixa os itens do posto "em uso" (domain/equipamentos).
+ */
+export const postoTemPessoa = (el) =>
+  ehPosto(el) &&
+  (Boolean(idPessoa(el.tipo === 'cadeira' && el.posto ? el.posto.usuarioId : el.usuarioId)) ||
+    (el.tipo === 'cadeira' && Boolean(textoCurto(el.apelido || el.posto?.apelido, 40))))
+
+/**
+ * Os postos com gente de cada sala, como `${salaId}|${postoId}` — para
+ * saber de uma vez se o posto de um item tem pessoa.
+ */
+export function postosComPessoa(salas) {
+  const ocupados = new Set()
+  for (const sala of salas ?? []) {
+    for (const el of limparElementos(sala?.elementos)) if (postoTemPessoa(el)) ocupados.add(`${sala.id}|${el.id}`)
+  }
+  return ocupados
+}
+
 export const SALA_MINIMA = 100
 export const SALA_MAXIMA = 10000
 export const ELEMENTOS_MAXIMOS = 600
