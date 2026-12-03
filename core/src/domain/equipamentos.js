@@ -52,6 +52,19 @@ export const tituloDoEquipamento = (e) => tagDe(e) || nomeDoEquipamento(e)
 /** A linha de baixo do titulo: a marca quando o titulo e a TAG; "Sem TAG" quando nao ha. */
 export const detalheDoEquipamento = (e) => (tagDe(e) ? marcaDoEquipamento(e) : 'Sem TAG')
 
+/**
+ * Com quem esta: alguem da equipe (responsavelId) ou, para quem nao tem
+ * cadastro no sistema, o nome escrito a mao (atualizacao 66). '' = ninguem.
+ */
+export const quemUsaOEquipamento = (e) => String(e?.responsavelNome ?? '').trim() || String(e?.quemUsa ?? '').trim()
+
+/**
+ * O setor de quem usa: o da pessoa da equipe (`setorDaPessoa(id)`, que a
+ * tela tira da equipe) ou o escrito a mao.
+ */
+export const setorDeQuemUsa = (e, setorDaPessoa) =>
+  e?.responsavelId ? String(setorDaPessoa?.(e.responsavelId) ?? '').trim() : String(e?.quemUsaSetor ?? '').trim()
+
 export const SITUACOES_EQUIPAMENTO = [
   { id: 'em_uso', rotulo: 'Em uso' },
   { id: 'disponivel', rotulo: 'Disponível' },
@@ -71,6 +84,9 @@ export const CAMPOS_EQUIPAMENTO = {
   sistema: 60,
   local: 80,
   observacao: 500,
+  /* quem esta usando: o nome e o setor escritos a mao (atualizacao 66) */
+  quemUsa: 80,
+  quemUsaSetor: 60,
 }
 
 export const rotuloDoTipo = (id) => TIPOS_EQUIPAMENTO.find((t) => t.id === id)?.rotulo ?? id

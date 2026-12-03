@@ -325,6 +325,7 @@ O schema esta em **quatro arquivos, nesta ordem**:
 | `db/atualizacao-63.sql.txt` | a permissao **Incluir usuarios na obra** (`incluir_membro_obra`, dada uma vez a todo setor que ve Obras) e as **permissoes especificas** de um cargo ou de uma pessoa (`cargo_titulo.permissoes_extras`, `usuario.permissoes_extras`); a view `almox.usuarios` passa a somar as especificas |
 | `db/atualizacao-64.sql.txt` | quem ve as pastas das obras no SharePoint: `sharepoint_item` (a pasta de cada obra e as propostas tecnicas dela) e `sharepoint_acesso` (o acesso de leitura que o sistema deu, o unico que ele tira) |
 | `db/atualizacao-65.sql.txt` | a **planta do escritorio**: `planta_sala` (as salas e os elementos desenhados), o posto de cada item (`equipamento_ti.planta_sala_id`, `planta_posto`), os tipos novos do inventario e as permissoes `ver_planta` / `editar_planta` |
+| `db/atualizacao-66.sql.txt` | quem usa o equipamento **sem ter cadastro** no sistema (o botao + do "Com quem esta"): `equipamento_ti.quem_usa` (o nome) e `quem_usa_setor` (o setor), escritos a mao |
 | `db/atualizacao-51.sql.txt` | a aba Ponto: `ponto_dia` (o Calculo Diario importado) e `ponto_assinatura` (a conferencia assinada). Tambem aposenta a 48 (a obra criada em Obras nao vira mais negocio) |
 | `db/ensaios-lwn.sql.txt`    | o catalogo de ensaios da LWN (HVAC e Gases); roda de novo sem duplicar |
 

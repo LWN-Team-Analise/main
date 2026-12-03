@@ -45,9 +45,16 @@ const COLUNA = {
   sistema: 'sistema',
   local: 'local',
   observacao: 'observacao',
+  /* quem usa sem ter cadastro no sistema: o nome e o setor escritos a mao
+     (o botao + do cadastro, atualizacao 66). E isso OU o responsavel_id */
+  quemUsa: 'quem_usa',
+  quemUsaSetor: 'quem_usa_setor',
 }
 
 function falhou(erro, res, onde) {
+  if (erro.code === '42703' && String(erro.message ?? '').includes('quem_usa')) {
+    return res.status(503).json({ erro: 'O banco ainda não tem quem usa sem cadastro (falta rodar a atualização 66 em core/db).' })
+  }
   if (erro.code === '42P01' || erro.code === '42703') {
     return res.status(503).json({ erro: 'O banco ainda não tem o inventário (atualização 59 em core/db).' })
   }
@@ -99,6 +106,13 @@ function lerEquipamento(corpo) {
   }
   if (!campos.marca && !campos.modelo) return { erro: 'Informe a marca.', campo: 'marca' }
   const responsavelId = idValido(corpo?.responsavelId) ? String(corpo.responsavelId) : null
+  /* alguem da equipe OU o nome e o setor escritos de quem nao tem cadastro */
+  if (responsavelId) {
+    campos.quemUsa = null
+    campos.quemUsaSetor = null
+  } else if (campos.quemUsaSetor && !campos.quemUsa) {
+    return { erro: 'Escreva o nome de quem usa.', campo: 'quemUsa' }
+  }
   return { tipo, situacao, campos, responsavelId, aquisicao: dataOuNula(corpo?.aquisicao), garantiaAte: dataOuNula(corpo?.garantiaAte) }
 }
 
@@ -174,7 +188,12 @@ router.put('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       categoria: 'equipamento',
       entidade: ['equipamento', req.params.id],
       descricao: 'Equipamento editado',
-      detalhes: { tipo: rotuloDoTipo(lido.tipo), patrimonio: lido.campos.patrimonio, responsavel: equipamento?.responsavelNome ?? null },
+      detalhes: {
+        tipo: rotuloDoTipo(lido.tipo),
+        patrimonio: lido.campos.patrimonio,
+        /* alguem da equipe, ou o nome e o setor de quem nao tem cadastro */
+        quem_usa: equipamento?.responsavelNome ?? ([lido.campos.quemUsa, lido.campos.quemUsaSetor].filter(Boolean).join(' · ') || null),
+      },
     })
     return res.json({ equipamento })
   } catch (erro) {

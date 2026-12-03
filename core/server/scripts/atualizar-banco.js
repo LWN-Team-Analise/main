@@ -125,6 +125,9 @@ const ARQUIVOS = [
   /* a planta do escritorio (planta_sala, o posto de cada item, os tipos
      novos do inventario e ver_planta / editar_planta) */
   'db/atualizacao-65.sql.txt',
+  /* quem usa o equipamento sem ter cadastro: o nome e o setor escritos a
+     mao (equipamento_ti.quem_usa, quem_usa_setor) */
+  'db/atualizacao-66.sql.txt',
 ]
 
 /**
@@ -355,6 +358,8 @@ const CONFERENCIA = [
   ['equipamento_ti.planta_posto (posto do item)', col('equipamento_ti', 'planta_posto')],
   ['ver_planta no acesso total', permissaoNoAcessoTotal('ver_planta')],
   ['editar_planta no acesso total', permissaoNoAcessoTotal('editar_planta')],
+  ['equipamento_ti.quem_usa (quem esta usando)', col('equipamento_ti', 'quem_usa')],
+  ['equipamento_ti.quem_usa_setor (o setor de quem usa)', col('equipamento_ti', 'quem_usa_setor')],
 ]
 
 function col(tabela, coluna) {

@@ -12,8 +12,10 @@ import {
   TIPOS_EQUIPAMENTO,
   detalheDoEquipamento,
   marcaDoEquipamento,
+  quemUsaOEquipamento,
   rotuloDaSituacao,
   rotuloDoTipo,
+  setorDeQuemUsa,
   tituloDoEquipamento,
 } from '@/domain/equipamentos'
 import { apagarEquipamento, carregarEquipamentos } from '@/services/equipamentosService'
@@ -41,7 +43,7 @@ const semAcento = (t) =>
  * (Planta.jsx). A lista de equipamentos e uma so, carregada aqui.
  */
 export default function Equipamentos() {
-  const { pode, equipe } = useDados()
+  const { pode, equipe, cargoPorChave } = useDados()
   const edita = pode('editar_equipamentos')
   const vePlanta = pode('ver_planta') || pode('editar_planta')
   const [parametros, setParametros] = useSearchParams()
@@ -86,7 +88,7 @@ export default function Equipamentos() {
       if (situacao === 'ativos' ? e.situacao === 'baixado' : situacao !== 'todas' && e.situacao !== situacao) return false
       if (!alvo) return true
       return semAcento(
-        [e.patrimonio, e.numeroSerie, e.marca, e.modelo, e.responsavelNome, e.local].filter(Boolean).join(' '),
+        [e.patrimonio, e.numeroSerie, e.marca, e.modelo, e.responsavelNome, e.quemUsa, e.quemUsaSetor, e.local].filter(Boolean).join(' '),
       ).includes(alvo)
     })
   }, [lista, tipo, situacao, busca])
@@ -104,6 +106,11 @@ export default function Equipamentos() {
   }
 
   const pessoa = (id) => equipe.find((p) => String(p.id) === String(id)) ?? null
+  /* o setor de quem usa: o da pessoa da equipe, ou o escrito de quem nao tem cadastro */
+  const setorDaPessoa = (id) => {
+    const p = pessoa(id)
+    return p ? cargoPorChave(p.cargo)?.nome ?? p.cargoNome ?? '' : ''
+  }
   const hoje = hojeISO()
 
   return (
@@ -221,6 +228,8 @@ export default function Equipamentos() {
           <ul className="equip__grade">
             {visiveis.map((e) => {
               const dono = e.responsavelId ? pessoa(e.responsavelId) : null
+              const quem = quemUsaOEquipamento(e)
+              const setor = setorDeQuemUsa(e, setorDaPessoa)
               const config = [e.processador, e.memoria, e.armazenamento, e.sistema].filter(Boolean).join(' · ')
               const garantiaVencida = e.garantiaAte && e.garantiaAte < hoje
               return (
@@ -239,10 +248,11 @@ export default function Equipamentos() {
                   </p>
                   {config && <p className="equipcard__config">{config}</p>}
                   <p className="equipcard__dono">
-                    {e.responsavelId ? (
+                    {/* alguem da equipe (com a foto) ou quem nao tem cadastro (nome e setor escritos) */}
+                    {quem ? (
                       <>
-                        <Avatar nome={e.responsavelNome} foto={dono?.foto} tamanho={22} />
-                        <span>{e.responsavelNome}</span>
+                        <Avatar nome={quem} foto={dono?.foto} tamanho={22} />
+                        <span>{setor ? `${quem} · ${setor}` : quem}</span>
                       </>
                     ) : (
                       <span className="equipcard__sem">Sem responsável</span>

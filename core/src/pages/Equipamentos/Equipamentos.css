@@ -268,9 +268,61 @@
   justify-content: flex-end;
 }
 
+/* "Com quem esta": a lista da equipe com o + ao lado; com o +, o nome e o
+   setor escritos de quem nao tem cadastro, e o botao volta para a lista */
+.equipform > .equipform__quem {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.equipform__quem > .campo {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.equipform__alternar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid var(--vidro-borda);
+  border-radius: 50%;
+  background: var(--vidro-fundo);
+  box-shadow: var(--vidro-realce);
+  color: var(--accent);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.equipform__alternar:hover {
+  border-color: var(--accent);
+}
+
+.equipform__alternar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 @media (max-width: 600px) {
   .equipform {
     grid-template-columns: 1fr;
+  }
+
+  /* o nome e o setor um embaixo do outro; o botao no fim, a direita */
+  .equipform__quem--escrito {
+    flex-wrap: wrap;
+  }
+
+  .equipform__quem--escrito > .campo {
+    flex-basis: 100%;
+  }
+
+  .equipform__quem--escrito > .equipform__alternar {
+    margin-left: auto;
   }
 
   .equip__filtros .campo {

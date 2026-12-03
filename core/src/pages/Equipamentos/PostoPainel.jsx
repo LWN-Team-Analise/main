@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Armchair, ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react'
 import Avatar from '@/components/Avatar/Avatar'
 import Seletor from '@/components/Seletor/Seletor'
-import { detalheDoEquipamento, marcaDoEquipamento, rotuloDaSituacao, rotuloDoTipo, tituloDoEquipamento } from '@/domain/equipamentos'
+import { detalheDoEquipamento, marcaDoEquipamento, quemUsaOEquipamento, rotuloDaSituacao, rotuloDoTipo, setorDeQuemUsa, tituloDoEquipamento } from '@/domain/equipamentos'
 import { dataBR } from '@/utils/formato'
 import Aparelho, { aparelhoPrincipal } from './Aparelho'
 
@@ -86,7 +86,7 @@ export default function PostoPainel({
       .filter(
         (i) =>
           !alvo ||
-          semAcento([i.marca, i.modelo, i.patrimonio, i.numeroSerie, rotuloDoTipo(i.tipo), i.responsavelNome].filter(Boolean).join(' ')).includes(alvo),
+          semAcento([i.marca, i.modelo, i.patrimonio, i.numeroSerie, rotuloDoTipo(i.tipo), i.responsavelNome, i.quemUsa, i.quemUsaSetor].filter(Boolean).join(' ')).includes(alvo),
       )
       .sort((a, b) => Number(Boolean(a.plantaPosto)) - Number(Boolean(b.plantaPosto)) || tituloDoEquipamento(a).localeCompare(tituloDoEquipamento(b), 'pt-BR'))
   }, [tela.nome, itens, todos, busca])
@@ -244,7 +244,9 @@ export default function PostoPainel({
                   ['Memória', item.memoria],
                   ['Armazenamento', item.armazenamento],
                   ['Sistema', item.sistema],
-                  ['Com quem está', item.responsavelNome],
+                  /* alguem da equipe, ou o nome e o setor de quem nao tem cadastro */
+                  ['Com quem está', quemUsaOEquipamento(item)],
+                  ['Setor', setorDeQuemUsa(item, (id) => equipe.find((p) => String(p.id) === String(id))?.cargoNome)],
                   ['Local', item.local],
                   ['Compra', item.aquisicao && dataBR(item.aquisicao)],
                   ['Garantia até', item.garantiaAte && dataBR(item.garantiaAte)],

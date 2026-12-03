@@ -7362,3 +7362,52 @@ UNION ALL SELECT 'equipamento_ti.planta_posto',
                 WHERE table_name = 'equipamento_ti' AND column_name = 'planta_posto')
 UNION ALL SELECT 'ver_planta no acesso total',
        NOT EXISTS (SELECT 1 FROM public.cargo WHERE acesso_total AND NOT ('ver_planta' = ANY (permissoes)));
+
+
+-- @@@ db/atualizacao-66.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 66 — QUEM USA O EQUIPAMENTO SEM TER CADASTRO (Inventario)
+--
+--  O "Com quem esta" continua sendo a escolha de alguem da equipe
+--  (responsavel_id). Para quem nao tem (e nao vai ter) cadastro no
+--  sistema, o botao + do cadastro deixa escrever o NOME e o SETOR:
+--
+--    equipamento_ti.quem_usa        o nome (ate 80 letras)
+--    equipamento_ti.quem_usa_setor  o setor (ate 60 letras)
+--
+--  E um ou outro: com alguem da equipe escolhido, os dois ficam NULL (a
+--  API cuida disso).
+--
+--  So acrescenta: nenhuma linha se perde. Rodar de novo nao muda nada.
+--  SQL simples, sem bloco DO: roda igual no psql, no
+--  `npm run db:atualizar` e no editor de SQL do Neon.
+-- ============================================================
+
+BEGIN;
+
+ALTER TABLE public.equipamento_ti
+    ADD COLUMN IF NOT EXISTS quem_usa       text,
+    ADD COLUMN IF NOT EXISTS quem_usa_setor text;
+
+ALTER TABLE public.equipamento_ti DROP CONSTRAINT IF EXISTS equipamento_ti_quem_usa_ok;
+ALTER TABLE public.equipamento_ti ADD CONSTRAINT equipamento_ti_quem_usa_ok CHECK (
+    coalesce(char_length(quem_usa), 0) <= 80 AND coalesce(char_length(quem_usa_setor), 0) <= 60);
+
+COMMENT ON COLUMN public.equipamento_ti.quem_usa IS
+    'Quem usa o equipamento sem ter cadastro no sistema, escrito a mao (o botao + do cadastro). NULL = ninguem, ou alguem da equipe (responsavel_id).';
+COMMENT ON COLUMN public.equipamento_ti.quem_usa_setor IS
+    'O setor de quem usa o equipamento sem ter cadastro, escrito a mao.';
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'equipamento_ti.quem_usa' AS item,
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_name = 'equipamento_ti' AND column_name = 'quem_usa') AS ok
+UNION ALL SELECT 'equipamento_ti.quem_usa_setor',
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_name = 'equipamento_ti' AND column_name = 'quem_usa_setor');

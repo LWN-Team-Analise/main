@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Plus, Users } from 'lucide-react'
 import Modal from '@/components/Modal/Modal'
 import Button from '@/components/Button/Button'
 import { CampoArea, CampoSelecao, CampoTexto } from '@/components/Campo/Campo'
@@ -20,7 +21,11 @@ const VAZIO = {
   memoria: '',
   armazenamento: '',
   sistema: '',
+  /* com quem esta: alguem da equipe OU, pelo botao +, o nome e o setor
+     escritos de quem nao tem (e nao vai ter) cadastro (atualizacao 66) */
   responsavelId: '',
+  quemUsa: '',
+  quemUsaSetor: '',
   /* o nome da filial da LWN escolhida (um cliente: LWN Santana, LWN
      Anapolis...). E o mesmo texto de antes no banco: a lista, a busca e a
      planta continuam lendo `local` */
@@ -47,9 +52,16 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
   /* processador, memoria, armazenamento e sistema: so notebook e PC */
   const comConfiguracao = temConfiguracao(form.tipo)
 
+  /* true = o botao + foi usado: escreve-se o nome e o setor de quem nao
+     tem cadastro, no lugar da lista da equipe */
+  const [semCadastro, setSemCadastro] = useState(false)
+  const [focarNome, setFocarNome] = useState(false)
+
   useEffect(() => {
     if (!alvo) return
     setForm({ ...VAZIO, ...Object.fromEntries(CAMPOS.filter((k) => k in alvo).map((k) => [k, alvo[k] ?? ''])) })
+    setSemCadastro(!alvo.responsavelId && Boolean(String(alvo.quemUsa ?? '').trim()))
+    setFocarNome(false)
     setErros({})
   }, [alvo])
 
@@ -61,6 +73,19 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
         .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR')),
     [equipe, form.responsavelId],
   )
+
+  const escreverSemCadastro = () => {
+    setSemCadastro(true)
+    setFocarNome(true)
+    setForm((atual) => ({ ...atual, responsavelId: '' }))
+    setErros({})
+  }
+
+  const voltarParaEquipe = () => {
+    setSemCadastro(false)
+    setForm((atual) => ({ ...atual, quemUsa: '', quemUsaSetor: '' }))
+    setErros({})
+  }
 
   /* as filiais da LWN em Clientes; o local de antes que nao e uma delas
      (escrito a mao, ou de uma filial renomeada) continua na lista */
@@ -80,12 +105,17 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
     e.preventDefault()
     /* o equipamento antigo que so tinha o modelo segue valendo (a API confere marca ou modelo) */
     if (!form.marca.trim() && !form.modelo.trim()) return setErros({ marca: 'Informe a marca.' })
+    if (semCadastro && !form.quemUsa.trim() && form.quemUsaSetor.trim()) return setErros({ quemUsa: 'Escreva o nome de quem usa.' })
     /* tipo sem configuracao: o que se digitou antes de trocar o tipo nao
        vai junto, e o que o equipamento ja tinha fica como estava */
     const configuracao = comConfiguracao ? {} : Object.fromEntries(CAMPOS_CONFIGURACAO.map((k) => [k, alvo?.[k] ?? '']))
+    /* um ou outro: alguem da equipe, ou o nome e o setor escritos */
+    const quem = semCadastro
+      ? { responsavelId: null }
+      : { responsavelId: form.responsavelId || null, quemUsa: '', quemUsaSetor: '' }
     setSalvando(true)
     try {
-      const salvo = await salvarEquipamento(alvo.id ?? null, { ...form, ...configuracao, responsavelId: form.responsavelId || null })
+      const salvo = await salvarEquipamento(alvo.id ?? null, { ...form, ...configuracao, ...quem })
       aoSalvo(salvo, novo)
       aoFechar()
     } catch (falha) {
@@ -129,15 +159,58 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
             <CampoTexto rotulo="Sistema (opcional)" maxLength={60} placeholder="Ex.: Windows 11 Pro" value={form.sistema} onChange={mudar('sistema')} erro={erros.sistema} />
           </>
         )}
+        {semCadastro ? (
+          <div className="equipform__quem equipform__quem--escrito" role="group" aria-label="Com quem está, sem cadastro no sistema">
+            <CampoTexto
+              rotulo="Com quem está (sem cadastro)"
+              maxLength={80}
+              placeholder="Nome de quem usa"
+              value={form.quemUsa}
+              onChange={mudar('quemUsa')}
+              erro={erros.quemUsa}
+              autoFocus={focarNome}
+            />
+            <CampoTexto
+              rotulo="Setor"
+              maxLength={60}
+              placeholder="Ex.: Financeiro"
+              value={form.quemUsaSetor}
+              onChange={mudar('quemUsaSetor')}
+              erro={erros.quemUsaSetor}
+            />
+            <button
+              type="button"
+              className="equipform__alternar"
+              onClick={voltarParaEquipe}
+              title="Escolher alguém da equipe"
+              aria-label="Escolher alguém da equipe"
+            >
+              <Users size={18} aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
+          <div className="equipform__quem">
+            <CampoSelecao
+              rotulo="Com quem está"
+              vazio="Sem responsável"
+              opcoes={[{ valor: '', rotulo: 'Sem responsável' }, ...pessoas]}
+              value={form.responsavelId}
+              onChange={mudar('responsavelId')}
+              erro={erros.responsavelId}
+            />
+            <button
+              type="button"
+              className="equipform__alternar"
+              onClick={escreverSemCadastro}
+              title="Quem não tem cadastro: escrever o nome e o setor"
+              aria-label="Quem não tem cadastro: escrever o nome e o setor"
+            >
+              <Plus size={18} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         <CampoSelecao
-          rotulo="Com quem está"
-          vazio="Sem responsável"
-          opcoes={[{ valor: '', rotulo: 'Sem responsável' }, ...pessoas]}
-          value={form.responsavelId}
-          onChange={mudar('responsavelId')}
-          erro={erros.responsavelId}
-        />
-        <CampoSelecao
+          largo
           rotulo="Local"
           vazio="Sem local"
           opcoes={[{ valor: '', rotulo: 'Sem local' }, ...locais]}
