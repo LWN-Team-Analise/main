@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Armchair, ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react'
+import { Archive, Armchair, ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react'
 import Avatar from '@/components/Avatar/Avatar'
 import Seletor from '@/components/Seletor/Seletor'
 import { detalheDoEquipamento, marcaDoEquipamento, quemUsaOEquipamento, rotuloDaSituacao, rotuloDoTipo, setorDeQuemUsa, tituloDoEquipamento } from '@/domain/equipamentos'
@@ -108,7 +108,7 @@ export default function PostoPainel({
 
   const ehCadeira = posto.tipo === 'cadeira'
   const principal = aparelhoPrincipal(itens)
-  const usuarioId = ehCadeira ? posto.posto?.usuarioId ?? '' : ''
+  const usuarioId = ehCadeira ? posto.usuarioId ?? '' : ''
   const pessoa = usuarioId ? equipe.find((p) => String(p.id) === String(usuarioId)) : null
   const item = tela.nome === 'item' ? itens.find((i) => i.id === tela.id) ?? todos.find((i) => i.id === tela.id) : null
 
@@ -139,13 +139,13 @@ export default function PostoPainel({
           ) : (
             <span className="posto__selo" aria-hidden="true">
               {/* o aparelho principal do posto, como a foto do item no Buscar */}
-              {principal ? <Aparelho tipo={principal.tipo} tamanho={34} /> : <Armchair size={20} strokeWidth={1.8} />}
+              {principal ? <Aparelho tipo={principal.tipo} tamanho={34} /> : posto.tipo === 'bloco' ? <Archive size={20} strokeWidth={1.8} /> : <Armchair size={20} strokeWidth={1.8} />}
             </span>
           )}
           <div className="posto__titulos">
             <h2>{titulo}</h2>
             <p>
-              {sala.nome} · {ehCadeira ? 'Posto' : 'Posto avulso'}
+              {sala.nome} · {ehCadeira ? 'Posto' : posto.tipo === 'bloco' ? 'Armário / móvel' : 'Posto avulso'}
             </p>
           </div>
           <button type="button" className="posto__fechar" onClick={aoFechar} aria-label="Fechar">
@@ -164,7 +164,7 @@ export default function PostoPainel({
             <>
               {ehCadeira && (
                 <section className="posto__cartao posto__quem">
-                  <Avatar nome={pessoa?.nome ?? posto.posto?.apelido ?? '?'} foto={pessoa?.foto} tamanho={36} />
+                  <Avatar nome={pessoa?.nome ?? (posto.apelido || '?')} foto={pessoa?.foto} tamanho={36} />
                   <div className="posto__quemtexto">
                     <span className="posto__rotulo">Quem senta aqui</span>
                     {podeEditar ? (
@@ -173,13 +173,13 @@ export default function PostoPainel({
                         valor={usuarioId || null}
                         aoMudar={(valor) => fazer(() => aoMudarPessoa(valor || null))}
                         opcoes={pessoas}
-                        vazio={posto.posto?.apelido ? `${posto.posto.apelido} (escolha a pessoa)` : 'Ninguém'}
+                        vazio={posto.apelido ? `${posto.apelido} (escolha a pessoa)` : 'Ninguém'}
                         desabilitado={ocupado}
                         largo
                         aria-label="Quem senta aqui"
                       />
                     ) : (
-                      <strong>{pessoa?.nome ?? posto.posto?.apelido ?? 'Ninguém'}</strong>
+                      <strong>{pessoa?.nome ?? (posto.apelido || 'Ninguém')}</strong>
                     )}
                   </div>
                 </section>

@@ -224,7 +224,8 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
     if (salaId) {
       const { rows } = await cliente.query('SELECT nome, elementos FROM planta_sala WHERE id = $1', [salaId])
       if (!rows[0]) return res.status(404).json({ erro: 'Sala não encontrada.' })
-      posto = (Array.isArray(rows[0].elementos) ? rows[0].elementos : []).find((e) => e.id === postoId && ehPosto(e))
+      /* limpos: o armario antigo (bloco sem variante) ja vale como posto */
+      posto = limparElementos(rows[0].elementos).find((e) => e.id === postoId && ehPosto(e))
       if (!posto) return res.status(404).json({ erro: 'Esse posto não existe mais na planta. Recarregue a tela.' })
       nomeDaSala = rows[0].nome
     }

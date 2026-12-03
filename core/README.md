@@ -1974,17 +1974,37 @@ reuniao) nascem na primeira vez que alguem abre (`SALAS_INICIAIS` em
 
 - Cada sala (`planta_sala`) tem o tamanho em cm e os **elementos** num jsonb:
   mesa, bloco, parede, porta, texto, cadeira e posto avulso, cada um com o
-  centro, o giro e o espelho (`limparElementos` limpa igual na tela e na API).
-- O **posto** e a cadeira com o ponto preto (`cadeira.posto`: o nome do PDF
-  ate escolherem a pessoa, e `usuarioId`) ou o **posto avulso** (o DECO, o
-  roteador ao lado da porta do Comercial). O posto com itens vira o **pino do
-  Buscar do iPhone**: a bolha cinza com o desenho do aparelho principal
-  (`Aparelho.jsx`: notebook, PC, monitor, mouse, teclado, Deco...), o numero de
-  itens e a pontinha ate o ponto, com o nome embaixo; postos juntos demais para
-  a escala viram uma bolha so, e o clique nela aproxima. O mouse por cima mostra
-  a previa; o clique abre o posto (`PostoPainel.jsx`): quem senta ali (a lista da equipe) e os itens,
-  cada um com a ficha e **Trocar**, **Alterar** (o cadastro do inventario) e
-  **Retirar do posto**.
+  centro, o giro e o espelho (`limparElementos` limpa igual na tela e na API;
+  a tela limpa ao ler, o que poe as plantas antigas no formato novo).
+  - **Mesa**: `forma` retangular, quadrada, redonda ou com pontas (`lados`);
+    a retangular e a quadrada com `qtd` mesas juntas, e cada uma (`partes`)
+    com o **setor** (o cargo do quadro: a cor dele, clara) ou uma cor fixa.
+    "Por cadeiras em volta" cria as cadeiras de frente para a mesa, com o
+    setor da mesa delas.
+  - **Bloco**, pela `variante`: o **bloco** (movel; com `guarda`, e um posto:
+    clicar mostra os itens guardados, como no Armario e no Inventario), a
+    **sala** (comodo: paredes, o nome no meio e a area) e o **pilar** (com
+    `forma`, como a mesa). Sala e pilar sao blocos para a planta continuar
+    valida para a versao antiga; o bloco antigo, sem variante, vira uma delas
+    pelo nome.
+  - **Porta**: o vao corta a parede (a linha de baixo do quadrado w x h), com
+    o nome (`rotulo`) do lado de fora; `estilo` com abertura (espelhar abre
+    para a direita) ou so a porta. Arrastada, encosta na parede mais perto (da
+    sala, de um comodo ou parede solta) e vira sozinha.
+  - **Cadeira**: a cadeira de escritorio vista de cima, na cor do `setor`;
+    quem senta e `usuarioId` (o `posto` leva uma copia, para a versao antiga)
+    e o nome aparece embaixo numa etiqueta com a bolinha do setor.
+- O **posto** e a cadeira com o ponto preto (`cadeira.posto`), o **posto
+  avulso** (o DECO, o roteador ao lado da porta do Comercial) ou o bloco que
+  guarda itens. O posto com itens vira o **pino do Buscar do iPhone**: a bolha
+  com o desenho do aparelho principal (`Aparelho.jsx`: notebook, PC, monitor,
+  mouse, teclado, Deco...), o numero de itens e a pontinha ate o ponto; os
+  pinos entram com um pulinho e, sob o mouse, crescem como bolha, com uma onda
+  saindo do ponto. Postos juntos demais para a escala viram uma bolha so, e o
+  clique nela aproxima. O mouse por cima mostra a previa; o clique (no pino, na
+  cadeira do posto ou no armario) abre o posto (`PostoPainel.jsx`): quem senta
+  ali (a lista da equipe) e os itens, cada um com a ficha e **Trocar**,
+  **Alterar** (o cadastro do inventario) e **Retirar do posto**.
 - O item fica no posto pelo proprio item: `equipamento_ti.planta_sala_id` +
   `planta_posto` (`PUT /api/planta/itens/:id`, com `trocaCom` para a troca
   num gesto so). O posto que sai do desenho, e a sala que e excluida, deixam
@@ -1992,10 +2012,16 @@ reuniao) nascem na primeira vez que alguem abre (`SALAS_INICIAIS` em
 - **Editar planta**: o painel da direita mostra sempre a **sala** (nome,
   largura e altura em metros) e as quatro **bordas da sala arrastam** no
   desenho, com a medida aparecendo (a da esquerda e a de cima empurram o
-  desenho junto); incluir, mover, redimensionar (cantos), girar (a bolinha de
-  cima, de 15 em 15 graus), espelhar, duplicar e excluir; **Desfazer** (Ctrl+Z).
-  Grade de 5 cm (Alt solta). So o Salvar grava; se outra pessoa salvou
-  a sala no meio (`atualizadoEm`), a tela pergunta se recarrega ou salva por cima.
+  desenho junto); incluir (a mesa e o pilar com o menu das formas), mover com
+  **ima** (as bordas e o meio encostam nos dos outros e nas paredes, com a
+  linha-guia rosa), redimensionar pelos cantos e lados com o lado oposto
+  parado, girar (a bolinha de cima, de 15 em 15 graus), espelhar, duplicar ao
+  lado (Ctrl+D) e excluir; **Desfazer** (Ctrl+Z). Grade de 5 cm (Alt solta a
+  grade e o ima). O inspetor (`PlantaInspetor.jsx`) escolhe quem senta, o
+  setor da cadeira, a forma e as mesas juntas, o setor de cada mesa, bloco /
+  sala / pilar e o jeito da porta. So o Salvar grava ("Alteracoes nao salvas"
+  ao lado, e o navegador pergunta antes de sair); se outra pessoa salvou a
+  sala no meio (`atualizadoEm`), a tela pergunta se recarrega ou salva por cima.
 
 A 65 tambem amplia os tipos do inventario (mouse, teclado, headset, webcam,
 dock, roteador, impressora e telefone) e cria `ver_planta` e `editar_planta`

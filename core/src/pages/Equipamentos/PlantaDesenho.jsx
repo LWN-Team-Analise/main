@@ -1,21 +1,26 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import { SALA_MAXIMA, SALA_MINIMA, ehPosto, metros, temTamanho } from '@/domain/planta'
+import { SALA_MAXIMA, SALA_MINIMA, clarear, ehPosto, girar, metros, partesDaMesa, regraDoTamanho, temTamanho } from '@/domain/planta'
 import { AparelhoNoSvg, aparelhoPrincipal, emDestaque } from './Aparelho'
 
 /**
  * O DESENHO de uma sala da planta (SVG, em cm).
  *
  * Fora da edicao, os postos com itens viram PINOS como os do Buscar do
- * iPhone: a bolha cinza com o desenho do aparelho principal (o numero diz
- * quantos itens ha) e a pontinha descendo ate o ponto do posto. Postos
- * muito juntos para a escala viram uma bolha so; clicar nela aproxima.
- * Clicar no pino (ou no ponto de um posto vazio) abre o posto.
+ * iPhone: a bolha com o desenho do aparelho principal (o numero diz
+ * quantos itens ha) e a pontinha descendo ate o ponto do posto. Os pinos
+ * entram com um pulinho e crescem como bolha sob o mouse. Postos muito
+ * juntos para a escala viram uma bolha so; clicar nela aproxima. Clicar
+ * no pino, na cadeira do posto ou no armario (bloco que guarda itens)
+ * abre o posto.
  *
- * Na edicao: clicar escolhe; arrastar move; os cantos mudam o tamanho; a
- * bolinha de cima gira (de 15 em 15 graus; com Alt, livre). As BORDAS DA
- * SALA tambem arrastam (as quatro e o canto), com a medida aparecendo. A
- * grade e de 5 cm (com Alt, 1 cm). Nada aqui grava: cada passo volta para
- * a Planta por `aoMudar` / `aoMudarSala`.
+ * Na edicao: clicar escolhe; arrastar move, com IMA: as bordas e o meio
+ * encostam nos dos outros elementos e nas paredes, com a linha-guia (Alt
+ * solta). A porta encosta na parede mais perto (da sala ou de um comodo)
+ * e vira sozinha para ela. Os cantos e os lados mudam o tamanho com o
+ * lado oposto parado; a bolinha de cima gira (de 15 em 15 graus; com Alt,
+ * livre). As BORDAS DA SALA tambem arrastam, com a medida aparecendo. A
+ * grade e de 5 cm (com Alt, 1 cm). Nada aqui grava: cada passo volta
+ * para a Planta por `aoMudar` / `aoMudarSala`.
  */
 
 const GRADE = 5
@@ -26,12 +31,9 @@ const MARGEM = 46
 /* o pino, em pixels de tela */
 const PINO_RAIO = 28
 const PINO_ALTURA = 58
-
-/* gira (x, y) pelo angulo (graus, sentido do relogio, como o SVG) */
-function girar(x, y, graus) {
-  const r = (graus * Math.PI) / 180
-  return { x: x * Math.cos(r) - y * Math.sin(r), y: x * Math.sin(r) + y * Math.cos(r) }
-}
+/* o ima, em pixels de tela: a borda encosta na outra a esta distancia; a porta, na parede */
+const IMA = 8
+const IMA_PORTA = 28
 
 /* o espelho da cadeira troca a frente pelas costas; o do resto, os lados */
 const escalaDoEspelho = (el) => (el.espelho ? (el.tipo === 'cadeira' ? ' scale(1 -1)' : ' scale(-1 1)') : '')
@@ -48,9 +50,22 @@ function noMundo(el, lx, ly) {
   return { x: el.x + g.x, y: el.y + g.y }
 }
 
-/** O ponto do posto: o avulso e ele mesmo; o da cadeira, na frente dela (na mesa). */
+/* o retangulo que o texto ocupa (para a selecao), aproximado pela fonte */
+const caixaDoTexto = (el) => ({ w: Math.max(20, String(el.rotulo ?? '').length * el.tam * 0.58), h: el.tam * 1.3 })
+
+/** A caixa do elemento no desenho (alinhada aos eixos, ja girada). */
+function caixaDe(el) {
+  const t = el.tipo === 'texto' ? caixaDoTexto(el) : temTamanho(el.tipo) ? { w: el.w, h: el.h } : { w: 0, h: 0 }
+  const r = ((el.rot ?? 0) * Math.PI) / 180
+  const cw = Math.abs(t.w * Math.cos(r)) + Math.abs(t.h * Math.sin(r))
+  const ch = Math.abs(t.w * Math.sin(r)) + Math.abs(t.h * Math.cos(r))
+  return { x0: el.x - cw / 2, x1: el.x + cw / 2, cx: el.x, y0: el.y - ch / 2, y1: el.y + ch / 2, cy: el.y }
+}
+
+/** O ponto do posto: o avulso e ele mesmo; o da cadeira, na frente dela (na mesa); o do armario, em cima dele. */
 export function pontoDoPosto(el) {
   if (el.tipo === 'posto') return { x: el.x, y: el.y }
+  if (el.tipo === 'bloco') return { x: el.x, y: caixaDe(el).y0 }
   return noMundo(el, 0, -(el.h / 2 + Math.max(10, el.h * 0.3)))
 }
 
@@ -61,6 +76,20 @@ function escurecer(hex, quanto = 0.28) {
   const n = parseInt(m[1], 16)
   const c = (d) => Math.round(((n >> d) & 255) * (1 - quanto))
   return `rgb(${c(16)}, ${c(8)}, ${c(0)})`
+}
+
+/* a largura do texto em "em" (medida no canvas, com a fonte da pagina) */
+let pincel = null
+let familia = 'system-ui, sans-serif'
+function larguraDoTexto(texto, peso = 650) {
+  if (typeof document === 'undefined') return String(texto).length * 0.6
+  if (!pincel) {
+    pincel = document.createElement('canvas').getContext('2d')
+    familia = getComputedStyle(document.body).fontFamily || familia
+  }
+  if (!pincel) return String(texto).length * 0.6
+  pincel.font = `${peso} 100px ${familia}`
+  return pincel.measureText(String(texto)).width / 100
 }
 
 /* quebra o rotulo em linhas que cabem na largura (fonte em cm) */
@@ -78,21 +107,180 @@ function linhas(texto, largura, fonte) {
 
 /* deitado (90 ou 270 graus): a largura que o texto ve e a altura */
 const deitado = (el) => Math.round(((el.rot ?? 0) % 180) / 90) % 2 === 1
+const redondo = (el) => el.forma === 'redonda' || el.forma === 'poligono'
 
-/* o tamanho do rotulo de mesa e bloco: pelo retangulo, e a palavra mais
-   longa sempre cabe na largura */
-function fonteDoRotulo(el) {
+/* o tamanho do rotulo: pelo retangulo, e a palavra mais longa sempre cabe na largura */
+function fonteDoRotulo(el, maximo = 22) {
   const maior = Math.max(...String(el.rotulo ?? '').split(/\s+/).map((p) => p.length), 1)
-  const largura = deitado(el) ? el.h : el.w
-  const altura = deitado(el) ? el.w : el.h
-  return Math.max(4, Math.min(22, altura * 0.36, largura * 0.2, (largura * 0.86) / (maior * 0.6)))
+  const fator = redondo(el) ? 0.72 : 1
+  const largura = (deitado(el) ? el.h : el.w) * fator
+  const altura = (deitado(el) ? el.w : el.h) * fator
+  return Math.max(4, Math.min(maximo, altura * 0.36, largura * 0.2, (largura * 0.86) / (maior * 0.6)))
 }
 
-/* o retangulo que o texto ocupa (para a selecao), aproximado pela fonte */
-const caixaDoTexto = (el) => ({ w: Math.max(20, String(el.rotulo ?? '').length * el.tam * 0.58), h: el.tam * 1.3 })
+/* o caminho do retangulo com cada canto no seu raio (cima-esq, cima-dir, baixo-dir, baixo-esq) */
+function retangulo(x, y, w, h, [a, b, c, d]) {
+  return `M ${x + a} ${y} H ${x + w - b} A ${b} ${b} 0 0 1 ${x + w} ${y + b} V ${y + h - c} A ${c} ${c} 0 0 1 ${x + w - c} ${y + h} H ${x + d} A ${d} ${d} 0 0 1 ${x} ${y + h - d} V ${y + a} A ${a} ${a} 0 0 1 ${x + a} ${y} Z`
+}
 
-/* a ordem de desenho: comodos e paredes embaixo, textos por cima */
-const CAMADA = { bloco: 0, parede: 1, porta: 1, mesa: 2, cadeira: 3, texto: 4, posto: 5 }
+/* os vertices do poligono regular (o lado de cima reto) */
+function pontosDoPoligono(w, h, lados) {
+  const n = Math.max(3, lados ?? 6)
+  const inicio = -90 + 180 / n
+  return Array.from({ length: n }, (_, k) => {
+    const a = ((inicio + (k * 360) / n) * Math.PI) / 180
+    return `${((w / 2) * Math.cos(a)).toFixed(2)},${((h / 2) * Math.sin(a)).toFixed(2)}`
+  }).join(' ')
+}
+
+/** O contorno pela forma: retangulo (com raio), elipse ou poligono, centrado. */
+function Contorno({ forma, w, h, lados, raio = 0, ...resto }) {
+  if (forma === 'redonda') return <ellipse cx="0" cy="0" rx={w / 2} ry={h / 2} {...resto} />
+  if (forma === 'poligono') return <polygon points={pontosDoPoligono(w, h, lados)} {...resto} />
+  return <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={raio} {...resto} />
+}
+
+/* a ordem de desenho: comodos embaixo, depois paredes, cadeiras (que
+   entram um pouco embaixo da mesa), moveis, mesas, pilares e os textos.
+   As portas vem depois da parede de fora (o vao corta a parede) */
+function camada(el) {
+  if (el.tipo === 'bloco') return el.variante === 'sala' ? 0 : el.variante === 'pilar' ? 2.5 : 1.8
+  return { parede: 1, cadeira: 1.6, mesa: 2, texto: 4 }[el.tipo] ?? 9
+}
+
+/* os alvos do ima: as bordas e o meio de cada elemento e da sala */
+function alvosDe(elementos, semId, W, H) {
+  const xs = [0, W / 2, W]
+  const ys = [0, H / 2, H]
+  for (const e of elementos) {
+    if (e.id === semId || e.tipo === 'texto' || e.tipo === 'posto' || e.tipo === 'porta') continue
+    const c = caixaDe(e)
+    xs.push(c.x0, c.cx, c.x1)
+    ys.push(c.y0, c.cy, c.y1)
+  }
+  return { xs, ys }
+}
+
+/* o melhor encaixe de qualquer um dos `meus` valores num dos `alvos` */
+function encaixe(meus, alvos, limite) {
+  let melhor = null
+  for (const v of meus) {
+    for (const t of alvos) {
+      const d = t - v
+      if (Math.abs(d) <= limite && (!melhor || Math.abs(d) < Math.abs(melhor.d))) melhor = { d, t }
+    }
+  }
+  return melhor
+}
+
+/* as paredes onde a porta encosta: as quatro da sala, as dos comodos e as paredes soltas */
+function paredesDe(elementos, semId, W, H) {
+  const centro = { x: W / 2, y: H / 2 }
+  const lista = [
+    { a: { x: 0, y: 0 }, b: { x: W, y: 0 }, dentro: centro },
+    { a: { x: W, y: 0 }, b: { x: W, y: H }, dentro: centro },
+    { a: { x: W, y: H }, b: { x: 0, y: H }, dentro: centro },
+    { a: { x: 0, y: H }, b: { x: 0, y: 0 }, dentro: centro },
+  ]
+  for (const e of elementos) {
+    if (e.id === semId) continue
+    if (e.tipo === 'bloco' && e.variante === 'sala') {
+      const c = [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ].map(([sx, sy]) => noMundo(e, (sx * e.w) / 2, (sy * e.h) / 2))
+      for (let i = 0; i < 4; i++) lista.push({ a: c[i], b: c[(i + 1) % 4], reserva: { x: e.x, y: e.y } })
+    } else if (e.tipo === 'parede') {
+      const longa = e.w >= e.h
+      lista.push({
+        a: noMundo(e, longa ? -e.w / 2 : 0, longa ? 0 : -e.h / 2),
+        b: noMundo(e, longa ? e.w / 2 : 0, longa ? 0 : e.h / 2),
+        reserva: centro,
+      })
+    }
+  }
+  return lista
+}
+
+/**
+ * A porta encostada na parede mais perto: o meio do vao (o lado de baixo
+ * do quadrado dela) vai para a linha da parede, e ela vira para abrir
+ * para dentro (na parede da sala) ou para o lado de onde veio.
+ */
+function encostarNaParede(el, paredes, limite) {
+  const m = noMundo(el, 0, el.h / 2)
+  let melhor = null
+  for (const s of paredes) {
+    const dx = s.b.x - s.a.x
+    const dy = s.b.y - s.a.y
+    const L = Math.hypot(dx, dy)
+    if (L < 1) continue
+    const ux = dx / L
+    const uy = dy / L
+    let t = (m.x - s.a.x) * ux + (m.y - s.a.y) * uy
+    t = L >= el.w ? Math.min(L - el.w / 2, Math.max(el.w / 2, t)) : L / 2
+    const q = { x: s.a.x + ux * t, y: s.a.y + uy * t }
+    const d = Math.hypot(m.x - q.x, m.y - q.y)
+    if (d <= limite && (!melhor || d < melhor.d)) melhor = { d, q, ux, uy, s }
+  }
+  if (!melhor) return null
+  const { q, ux, uy, s } = melhor
+  /* a folha abre para o -y da porta: a normal (sen, -cos) do angulo da parede */
+  const n = { x: uy, y: -ux }
+  const lado = (p) => (p.x - q.x) * n.x + (p.y - q.y) * n.y
+  let quanto = lado(s.dentro ?? m)
+  if (Math.abs(quanto) < 0.5 && s.reserva) quanto = lado(s.reserva)
+  let graus = (Math.atan2(uy, ux) * 180) / Math.PI
+  if (quanto < 0) graus += 180
+  const rot = Math.round(((((graus % 360) + 360) % 360) * 10)) / 10
+  const meio = girar(0, el.h / 2, rot)
+  return { x: Math.round((q.x - meio.x) * 10) / 10, y: Math.round((q.y - meio.y) * 10) / 10, rot }
+}
+
+/**
+ * O tamanho novo puxando um canto (ou um lado): o lado oposto fica parado.
+ * `canto` [sx, sy] e o canto pego (0 = o lado). A porta mantem a linha da parede.
+ */
+function redimensionar(o, p, [sx, sy], passo) {
+  const enc = (v) => Math.round(v / passo) * passo
+  const minimo = passo * 2
+  const rot = o.rot ?? 0
+  const local = girar(p.x - o.x, p.y - o.y, -rot)
+  const ax = (-sx * o.w) / 2
+  const ay = (-sy * o.h) / 2
+  let w = sx ? Math.max(minimo, enc(sx * (local.x - ax))) : o.w
+  let h = sy ? Math.max(minimo, enc(sy * (local.y - ay))) : o.h
+  const regra = regraDoTamanho(o)
+  if (regra === 'quadrado') w = h = sx && sy ? Math.max(w, h) : sx ? w : h
+  if (regra === 'fila') {
+    const q = o.qtd ?? 1
+    h = Math.max(minimo, Math.round(sx && sy ? Math.max(h, w / q) : sx ? w / q : h))
+    w = h * q
+  }
+  const cx = sx ? ax + (sx * w) / 2 : 0
+  let cy = sy ? ay + (sy * h) / 2 : 0
+  if (o.tipo === 'porta') cy = o.h / 2 - h / 2
+  const g = girar(cx, cy, rot)
+  return { w, h, x: Math.round((o.x + g.x) * 10) / 10, y: Math.round((o.y + g.y) * 10) / 10 }
+}
+
+/* as etiquetas de nome sem uma cobrir a outra: a que bate desce uma linha */
+function arrumarEtiquetas(lista, folga) {
+  const postas = []
+  for (const e of lista) {
+    for (let tentativa = 0; tentativa < 4; tentativa++) {
+      const bate = postas.some(
+        (o) => Math.abs(o.x - e.x) < (o.largura + e.largura) / 2 + folga && Math.abs(o.y - e.y) < (o.altura + e.altura) / 2 + folga / 2,
+      )
+      if (!bate) break
+      e.y += e.altura + folga
+    }
+    postas.push(e)
+  }
+  return postas
+}
 
 export default function PlantaDesenho({
   sala,
@@ -105,7 +293,8 @@ export default function PlantaDesenho({
   aoAbrirPosto,
   aoPrevia,
   itensDoPosto,
-  rotuloDoPosto,
+  nomeCurto,
+  corDoSetor,
   postoAberto,
   zoom = 1,
   aoZoom,
@@ -120,6 +309,8 @@ export default function PlantaDesenho({
   /* a escala fica parada enquanto uma borda da sala e arrastada: senao o
      desenho se reajusta a cada passo e a alca foge do cursor */
   const [escalaParada, setEscalaParada] = useState(null)
+  /* as linhas-guia do ima, enquanto arrasta */
+  const [guias, setGuias] = useState(null)
 
   useLayoutEffect(() => {
     const alvo = caixa.current
@@ -169,7 +360,7 @@ export default function PlantaDesenho({
     return p.matrixTransform(svg.current.getScreenCTM().inverse())
   }
 
-  const comecar = (evento, el, modo) => {
+  const comecar = (evento, el, modo, canto = null) => {
     if (!editando) return
     evento.stopPropagation()
     evento.preventDefault()
@@ -177,10 +368,13 @@ export default function PlantaDesenho({
     aoComecarMudanca?.()
     arrasto.current = {
       modo,
+      canto,
       id: el?.id,
       inicio: ponto(evento),
       orig: el ? { ...el } : null,
       sala: { largura: W, altura: H, elementos: sala.elementos },
+      alvos: el && (modo === 'mover' || modo === 'tamanho') ? alvosDe(sala.elementos, el.id, W, H) : null,
+      paredes: el?.tipo === 'porta' && modo === 'mover' ? paredesDe(sala.elementos, el.id, W, H) : null,
     }
     if (modo.startsWith('sala-')) setEscalaParada(escalaBase)
     svg.current.setPointerCapture?.(evento.pointerId)
@@ -190,17 +384,42 @@ export default function PlantaDesenho({
     const a = arrasto.current
     if (!a) return
     const p = ponto(evento)
-    const passo = evento.altKey ? 1 : GRADE
+    const livre = evento.altKey
+    const passo = livre ? 1 : GRADE
     const enc = (v) => Math.round(v / passo) * passo
     const o = a.orig
     if (a.modo === 'mover') {
-      aoMudar(a.id, { x: o.x + enc(p.x - a.inicio.x), y: o.y + enc(p.y - a.inicio.y) })
+      let x = o.x + enc(p.x - a.inicio.x)
+      let y = o.y + enc(p.y - a.inicio.y)
+      let rot = o.rot ?? 0
+      let novasGuias = null
+      if (!livre && o.tipo === 'porta') {
+        const encostada = encostarNaParede({ ...o, x, y }, a.paredes, IMA_PORTA / escala)
+        if (encostada) ({ x, y, rot } = encostada)
+      } else if (!livre) {
+        const c = caixaDe({ ...o, x, y })
+        const ex = encaixe([c.x0, c.cx, c.x1], a.alvos.xs, IMA / escala)
+        const ey = encaixe([c.y0, c.cy, c.y1], a.alvos.ys, IMA / escala)
+        if (ex) x = Math.round((x + ex.d) * 10) / 10
+        if (ey) y = Math.round((y + ey.d) * 10) / 10
+        if (ex || ey) novasGuias = { x: ex?.t ?? null, y: ey?.t ?? null }
+      }
+      aoMudar(a.id, o.tipo === 'porta' ? { x, y, rot } : { x, y })
+      setGuias(novasGuias)
     } else if (a.modo === 'tamanho') {
-      const local = girar(p.x - o.x, p.y - o.y, -(o.rot ?? 0))
-      let w = Math.max(passo * 2, enc(Math.abs(local.x) * 2))
-      let h = Math.max(passo * 2, enc(Math.abs(local.y) * 2))
-      if (o.tipo === 'porta') w = h = Math.max(w, h)
-      aoMudar(a.id, { w, h })
+      let alvo = p
+      let novasGuias = null
+      /* o canto puxado encosta nas bordas dos outros (so de 90 em 90 graus) */
+      if (!livre && Math.round(o.rot ?? 0) % 90 === 0) {
+        const virado = Math.round(o.rot ?? 0) % 180 !== 0
+        const ex = (virado ? a.canto[1] : a.canto[0]) ? encaixe([p.x], a.alvos.xs, IMA / escala) : null
+        const ey = (virado ? a.canto[0] : a.canto[1]) ? encaixe([p.y], a.alvos.ys, IMA / escala) : null
+        alvo = { x: p.x + (ex?.d ?? 0), y: p.y + (ey?.d ?? 0) }
+        if (ex || ey) novasGuias = { x: ex?.t ?? null, y: ey?.t ?? null }
+      }
+      /* encostada, a borda fica exatamente no alvo (sem a grade) */
+      aoMudar(a.id, redimensionar(o, alvo, a.canto, novasGuias ? 0.1 : passo))
+      setGuias(novasGuias)
     } else if (a.modo === 'girar') {
       const graus = (Math.atan2(p.y - o.y, p.x - o.x) * 180) / Math.PI + 90
       const passoGiro = evento.altKey ? 1 : 15
@@ -239,6 +458,7 @@ export default function PlantaDesenho({
     if (!arrasto.current) return
     arrasto.current = null
     setEscalaParada(null)
+    setGuias(null)
     svg.current.releasePointerCapture?.(evento.pointerId)
   }
 
@@ -255,9 +475,22 @@ export default function PlantaDesenho({
   }
 
   /* os nomes e os pontos com o mesmo tamanho na tela em qualquer zoom */
-  const fonteNome = px(Math.min(12.5, Math.max(9, 50 * escala * 0.42)))
+  const fonteNome = px(Math.min(12, Math.max(10, 50 * escala * 0.4)))
   const raioPonto = px(4.5)
   const parede = px(Math.min(8, Math.max(3, 10 * escala)))
+
+  const corDaCadeira = (el) => (el.setor ? corDoSetor?.(el.setor) : null) ?? (el.cor || null)
+  const ctx = {
+    filtroMesa: `url(#${id}mesa)`,
+    hachura: `url(#${id}hachura)`,
+    paredeFina: Math.max(px(2.5), parede * 0.55),
+    corte: parede + px(2),
+    corDaParte: (p) => {
+      const s = p.setor ? corDoSetor?.(p.setor) : null
+      return s ? clarear(s, 0.5) : p.cor || '#fce9a4'
+    },
+    corDaCadeira,
+  }
 
   const postos = sala.elementos.filter(ehPosto)
 
@@ -287,7 +520,71 @@ export default function PlantaDesenho({
   })()
   const noPino = new Set(pinos.flatMap((g) => g.membros.map((m) => m.el.id)))
 
-  const ordem = [...sala.elementos].sort((a, b) => (CAMADA[a.tipo] ?? 9) - (CAMADA[b.tipo] ?? 9))
+  const ordem = sala.elementos.filter((e) => e.tipo !== 'porta').sort((a, b) => camada(a) - camada(b))
+  const portas = sala.elementos.filter((e) => e.tipo === 'porta')
+
+  /* o que cada elemento faz com o ponteiro: na edicao arrasta; fora, a
+     cadeira do posto e o armario abrem o posto */
+  const abreSozinho = (el) => !editando && ehPosto(el) && el.tipo !== 'posto'
+  const eventosDe = (el) => {
+    if (editando) return { onPointerDown: (evento) => comecar(evento, el, 'mover') }
+    if (!abreSozinho(el)) return {}
+    return {
+      onClick: () => aoAbrirPosto(el.id),
+      onPointerEnter: (evento) => mostrarPrevia(evento, [el.id]),
+      onPointerLeave: () => aoPrevia?.(null),
+      role: 'button',
+      tabIndex: 0,
+      'aria-label': `Abrir ${nomeCurto(el).texto || (el.tipo === 'bloco' ? 'o armário' : 'o posto')} (${itensDoPosto(el.id).length} item(ns))`,
+      onKeyDown: (evento) => {
+        if (evento.key === 'Enter' || evento.key === ' ') {
+          evento.preventDefault()
+          aoAbrirPosto(el.id)
+        }
+      },
+    }
+  }
+
+  /* as etiquetas de nome: as legendas dos pinos primeiro, depois as das cadeiras */
+  const alturaEtiqueta = fonteNome * 1.7
+  const etiqueta = (chave, x, y, texto, { cor = null, fraca = false } = {}) => {
+    const larguraTexto = larguraDoTexto(texto) * fonteNome
+    const bolinha = cor ? fonteNome * 0.3 : 0
+    const largura = larguraTexto + fonteNome * 1.3 + (cor ? bolinha * 2 + fonteNome * 0.4 : 0)
+    return { chave, x, y, texto, cor, fraca, largura, altura: alturaEtiqueta, larguraTexto, bolinha }
+  }
+  const etiquetas = arrumarEtiquetas(
+        [
+          ...pinos.flatMap((g) => {
+            const nomes = g.membros
+              .filter((m) => m.el.tipo !== 'bloco')
+              .map((m) => nomeCurto(m.el).texto)
+              .filter(Boolean)
+            if (!nomes.length) return []
+            const texto = nomes.length <= 2 ? nomes.join(' · ') : `${nomes.slice(0, 2).join(' · ')} +${nomes.length - 2}`
+            const membro = g.membros.find((m) => m.el.tipo === 'cadeira')?.el
+            return [
+              etiqueta(`l${g.membros[0].el.id}`, g.p.x, Math.max(...g.membros.map((m) => m.p.y)) + px(6) + alturaEtiqueta / 2, texto, {
+                cor: g.membros.length === 1 && membro ? corDaCadeira(membro) : null,
+              }),
+            ]
+          }),
+          ...postos
+            .filter((el) => el.tipo === 'posto' && !noPino.has(el.id))
+            .map((el) => etiqueta(`n${el.id}`, el.x, el.y + px(8) + alturaEtiqueta / 2, nomeCurto(el).texto)),
+          ...sala.elementos.flatMap((el) => {
+            if (el.tipo !== 'cadeira' || noPino.has(el.id)) return []
+            const { texto, fraco } = nomeCurto(el)
+            if (!texto) return []
+            const c = caixaDe(el)
+            const frente = noMundo(el, 0, -1)
+            const olhaParaBaixo = frente.y - el.y > 0.5
+            const y = olhaParaBaixo ? c.y0 - alturaEtiqueta / 2 - px(3) : c.y1 + alturaEtiqueta / 2 + px(3)
+            return [etiqueta(`n${el.id}`, el.x, y, texto, { cor: corDaCadeira(el), fraca: fraco })]
+          }),
+        ],
+        px(3),
+      )
 
   return (
     <div className={`pl ${editando ? 'is-editando' : ''}`.trim()} ref={caixa}>
@@ -309,13 +606,21 @@ export default function PlantaDesenho({
             <feDropShadow dx="0" dy={px(6)} stdDeviation={px(10)} floodColor="#0f172a" floodOpacity="0.16" />
           </filter>
           <filter id={`${id}mesa`} x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy={px(1.2)} stdDeviation={px(1.4)} floodColor="#0f172a" floodOpacity="0.22" />
+            <feDropShadow dx="0" dy={px(1.5)} stdDeviation={px(1.8)} floodColor="#0f172a" floodOpacity="0.2" />
           </filter>
           <filter id={`${id}pino`} x="-50%" y="-50%" width="200%" height="200%">
             <feDropShadow dx="0" dy={px(3)} stdDeviation={px(4)} floodColor="#000000" floodOpacity="0.35" />
           </filter>
+          <radialGradient id={`${id}brilho`} cx="34%" cy="28%" r="70%">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.32" />
+            <stop offset="55%" stopColor="#ffffff" stopOpacity="0.05" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          </radialGradient>
           <pattern id={`${id}grade`} width="50" height="50" patternUnits="userSpaceOnUse">
             <path d="M 50 0 L 0 0 0 50" className="pl__grade" />
+          </pattern>
+          <pattern id={`${id}hachura`} width={px(7)} height={px(7)} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2={px(7)} className="pl__hachura" strokeWidth={px(1.6)} />
           </pattern>
         </defs>
 
@@ -326,8 +631,12 @@ export default function PlantaDesenho({
         {ordem.map((el) => {
           const sel = editando && el.id === selecionado
           return (
-            <g key={el.id} className={`pl__el pl__el--${el.tipo} ${sel ? 'is-sel' : ''}`.trim()}>
-              <Forma el={el} filtroMesa={`url(#${id}mesa)`} aoApertar={editando ? (evento) => comecar(evento, el, 'mover') : undefined} />
+            <g
+              key={el.id}
+              className={`pl__el pl__el--${el.tipo} ${sel ? 'is-sel' : ''} ${abreSozinho(el) ? 'is-clicavel' : ''} ${postoAberto === el.id ? 'is-aceso' : ''}`.trim()}
+              {...eventosDe(el)}
+            >
+              <Forma el={el} ctx={ctx} />
             </g>
           )
         })}
@@ -343,74 +652,80 @@ export default function PlantaDesenho({
           pointerEvents="none"
         />
 
-        {/* os nomes de quem senta (com o contorno da cor do chao, para ler por
-            cima de tudo). O posto que virou pino leva o nome embaixo do ponto,
-            como legenda do pino: na cadeira ele ficaria escondido pela bolha */}
-        {sala.elementos.map((el) => {
-          if (el.tipo !== 'cadeira' || noPino.has(el.id)) return null
-          const texto = el.posto ? rotuloDoPosto(el) : el.apelido
-          if (!texto) return null
-          return <NomeDaCadeira key={`n${el.id}`} el={el} texto={texto} fonte={fonteNome} halo={px(3)} fraco={!el.posto} />
-        })}
-        {pinos.map((g) => {
-          const nomes = g.membros.map((m) => rotuloDoPosto(m.el))
-          const texto = nomes.length <= 2 ? nomes.join(' · ') : `${nomes.slice(0, 2).join(' · ')} +${nomes.length - 2}`
-          return (
-            <text
-              key={`l${g.membros[0].el.id}`}
-              x={g.p.x}
-              y={Math.max(...g.membros.map((m) => m.p.y)) + px(15)}
-              className="pl__nome pl__nome--pino"
-              fontSize={fonteNome}
-              strokeWidth={px(3.5)}
-            >
-              {texto}
-            </text>
-          )
-        })}
-        {postos
-          .filter((el) => el.tipo === 'posto' && !noPino.has(el.id))
-          .map((el) => (
-            <text key={`n${el.id}`} x={el.x} y={el.y + px(14)} className="pl__nome" fontSize={fonteNome} strokeWidth={px(3)}>
-              {rotuloDoPosto(el)}
-            </text>
-          ))}
+        {/* as portas, por cima da parede (o vao corta a linha) */}
+        {portas.map((el) => (
+          <g key={el.id} className={`pl__el pl__el--porta ${editando && el.id === selecionado ? 'is-sel' : ''}`.trim()} {...eventosDe(el)}>
+            <Porta el={el} ctx={ctx} />
+          </g>
+        ))}
 
-        {/* o ponto de cada posto */}
-        {postos.map((el) => {
-          const p = pontoDoPosto(el)
-          const aceso = postoAberto === el.id || (editando && selecionado === el.id)
-          return (
-            <g
-              key={`p${el.id}`}
-              className={`pl__posto ${aceso ? 'is-aceso' : ''} ${editando ? '' : 'is-clicavel'}`.trim()}
-              onPointerDown={(evento) => editando && comecar(evento, el, 'mover')}
-              onClick={() => !editando && aoAbrirPosto(el.id)}
-              onPointerEnter={(evento) => mostrarPrevia(evento, [el.id])}
-              onPointerLeave={() => aoPrevia?.(null)}
-              role={editando ? undefined : 'button'}
-              tabIndex={editando ? undefined : 0}
-              aria-label={editando ? undefined : `Posto ${rotuloDoPosto(el)}: ${itensDoPosto(el.id).length} item(ns)`}
-              onKeyDown={(evento) => {
-                if (!editando && (evento.key === 'Enter' || evento.key === ' ')) {
-                  evento.preventDefault()
-                  aoAbrirPosto(el.id)
-                }
-              }}
-            >
-              <circle cx={p.x} cy={p.y} r={px(14)} className="pl__toque" />
-              <circle cx={p.x} cy={p.y} r={raioPonto * (itensDoPosto(el.id).length ? 1 : 1.35)} className="pl__ponto" strokeWidth={px(1.6)} />
-            </g>
-          )
-        })}
+        {/* as linhas-guia do ima */}
+        {editando && guias && (
+          <g className="pl__guias" pointerEvents="none">
+            {guias.x !== null && <line x1={guias.x} y1={-px(14)} x2={guias.x} y2={H + px(14)} />}
+            {guias.y !== null && <line x1={-px(14)} y1={guias.y} x2={W + px(14)} y2={guias.y} />}
+          </g>
+        )}
+
+        {/* o nome das portas, do lado de fora do vao */}
+        {portas
+          .filter((el) => el.rotulo)
+          .map((el) => {
+            const p = noMundo(el, 0, el.h / 2 + ctx.corte / 2 + alturaEtiqueta * 0.62)
+            let giro = ((el.rot ?? 0) % 360 + 360) % 360
+            if (giro > 90 && giro <= 270) giro -= 180
+            const e = etiqueta(`p${el.id}`, p.x, p.y, el.rotulo)
+            return (
+              <g key={e.chave} transform={`rotate(${giro} ${p.x} ${p.y})`} className="pl__porta-nome">
+                <Etiqueta e={e} fonte={fonteNome * 0.95} />
+              </g>
+            )
+          })}
+
+        {/* os nomes de quem senta: etiquetas com a cor do setor */}
+        {etiquetas.map((e) => (
+          <Etiqueta key={e.chave} e={e} fonte={fonteNome} />
+        ))}
+
+        {/* o ponto de cada posto (o armario nao tem: e ele mesmo que abre) */}
+        {postos
+          .filter((el) => el.tipo !== 'bloco')
+          .map((el) => {
+            const p = pontoDoPosto(el)
+            const aceso = postoAberto === el.id || (editando && selecionado === el.id)
+            return (
+              <g
+                key={`p${el.id}`}
+                className={`pl__posto ${aceso ? 'is-aceso' : ''} ${editando ? '' : 'is-clicavel'}`.trim()}
+                onPointerDown={(evento) => editando && comecar(evento, el, 'mover')}
+                onClick={() => !editando && aoAbrirPosto(el.id)}
+                onPointerEnter={(evento) => mostrarPrevia(evento, [el.id])}
+                onPointerLeave={() => aoPrevia?.(null)}
+                role={editando ? undefined : 'button'}
+                tabIndex={editando ? undefined : 0}
+                aria-label={editando ? undefined : `Posto ${nomeCurto(el).texto || ''}: ${itensDoPosto(el.id).length} item(ns)`}
+                onKeyDown={(evento) => {
+                  if (!editando && (evento.key === 'Enter' || evento.key === ' ')) {
+                    evento.preventDefault()
+                    aoAbrirPosto(el.id)
+                  }
+                }}
+              >
+                <circle cx={p.x} cy={p.y} r={px(14)} className="pl__toque" />
+                <circle cx={p.x} cy={p.y} r={raioPonto * (itensDoPosto(el.id).length ? 1 : 1.35)} className="pl__ponto" strokeWidth={px(1.6)} />
+              </g>
+            )
+          })}
 
         {/* os pinos, como no Buscar */}
-        {pinos.map((g) => (
+        {pinos.map((g, i) => (
           <Pino
             key={g.membros.map((m) => m.el.id).join('-')}
             grupo={g}
+            indice={i}
             px={px}
             filtro={`url(#${id}pino)`}
+            brilho={`url(#${id}brilho)`}
             aceso={g.membros.some((m) => m.el.id === postoAberto)}
             aoClicar={() => {
               if (g.membros.length === 1) {
@@ -430,7 +745,7 @@ export default function PlantaDesenho({
         {editando &&
           (() => {
             const el = sala.elementos.find((e) => e.id === selecionado)
-            return el ? <Alcas el={el} px={px} aoApertar={(evento, modo) => comecar(evento, el, modo)} /> : null
+            return el ? <Alcas el={el} px={px} aoApertar={(evento, modo, canto) => comecar(evento, el, modo, canto)} /> : null
           })()}
 
         {/* as bordas da sala e as medidas */}
@@ -443,7 +758,7 @@ export default function PlantaDesenho({
 }
 
 /** O pino do Buscar: a bolha com o aparelho, o numero e a pontinha ate o ponto. */
-function Pino({ grupo, px, filtro, aceso, aoClicar, aoEntrar, aoSair }) {
+function Pino({ grupo, indice, px, filtro, brilho, aceso, aoClicar, aoEntrar, aoSair }) {
   const R = px(PINO_RAIO)
   const cx = grupo.p.x
   const cy = grupo.p.y - px(PINO_ALTURA)
@@ -455,6 +770,7 @@ function Pino({ grupo, px, filtro, aceso, aoClicar, aoEntrar, aoSair }) {
   return (
     <g
       className={`pl__pino ${aceso ? 'is-aceso' : ''}`.trim()}
+      style={{ '--atraso': `${Math.min(indice, 20) * 45}ms` }}
       onClick={aoClicar}
       onPointerEnter={aoEntrar}
       onPointerLeave={aoSair}
@@ -468,66 +784,105 @@ function Pino({ grupo, px, filtro, aceso, aoClicar, aoEntrar, aoSair }) {
         }
       }}
     >
-      <g filter={filtro}>
-        <path
-          d={`M ${cx - R * 0.42} ${cy + R * 0.86} Q ${cx} ${cy + R * 1.1} ${grupo.p.x} ${pontaY} Q ${cx} ${cy + R * 1.1} ${cx + R * 0.42} ${cy + R * 0.86} Z`}
-          className="pl__pino-bolha"
-        />
-        <circle cx={cx} cy={cy} r={R} className="pl__pino-bolha" />
-      </g>
-      {varios ? (
-        destaque.slice(0, 3).map((item, i, lista) => {
-          const s = px(lista.length === 1 ? 38 : 26)
-          const posicoes =
-            lista.length === 1
-              ? [[0, 0]]
-              : lista.length === 2
-                ? [
-                    [-0.42, 0],
-                    [0.42, 0],
-                  ]
-                : [
-                    [-0.42, 0.24],
-                    [0.42, 0.24],
-                    [0, -0.36],
-                  ]
-          const [ox, oy] = posicoes[i]
-          return <AparelhoNoSvg key={item.id} tipo={item.tipo} x={cx + ox * R - s / 2} y={cy + oy * R - s / 2} tamanho={s} />
-        })
-      ) : (
-        <AparelhoNoSvg tipo={principal.tipo} x={cx - px(21)} y={cy - px(21)} tamanho={px(42)} />
-      )}
-      {total > 1 && (
-        <g className="pl__pino-conta">
-          <circle cx={cx + R * 0.74} cy={cy - R * 0.74} r={px(10)} />
-          <text x={cx + R * 0.74} y={cy - R * 0.74} fontSize={px(11)}>
-            {total}
-          </text>
+      {/* a onda que sai do ponto (no mouse e no posto aberto) */}
+      <circle cx={grupo.p.x} cy={grupo.p.y} r={px(10)} className="pl__pino-onda" strokeWidth={px(2)} />
+      <g className="pl__pino-corpo">
+        <g filter={filtro}>
+          <path
+            d={`M ${cx - R * 0.42} ${cy + R * 0.86} Q ${cx} ${cy + R * 1.1} ${grupo.p.x} ${pontaY} Q ${cx} ${cy + R * 1.1} ${cx + R * 0.42} ${cy + R * 0.86} Z`}
+            className="pl__pino-bolha"
+          />
+          <circle cx={cx} cy={cy} r={R} className="pl__pino-bolha" />
         </g>
-      )}
+        <circle cx={cx} cy={cy} r={R} fill={brilho} className="pl__pino-brilho" />
+        <g className="pl__pino-icone">
+          {varios ? (
+            destaque.slice(0, 3).map((item, i, lista) => {
+              const s = px(lista.length === 1 ? 38 : 26)
+              const posicoes =
+                lista.length === 1
+                  ? [[0, 0]]
+                  : lista.length === 2
+                    ? [
+                        [-0.42, 0],
+                        [0.42, 0],
+                      ]
+                    : [
+                        [-0.42, 0.24],
+                        [0.42, 0.24],
+                        [0, -0.36],
+                      ]
+              const [ox, oy] = posicoes[i]
+              return <AparelhoNoSvg key={item.id} tipo={item.tipo} x={cx + ox * R - s / 2} y={cy + oy * R - s / 2} tamanho={s} />
+            })
+          ) : (
+            <AparelhoNoSvg tipo={principal.tipo} x={cx - px(21)} y={cy - px(21)} tamanho={px(42)} />
+          )}
+        </g>
+        {total > 1 && (
+          <g className="pl__pino-conta">
+            <circle cx={cx + R * 0.74} cy={cy - R * 0.74} r={px(10)} />
+            <text x={cx + R * 0.74} y={cy - R * 0.74} fontSize={px(11)}>
+              {total}
+            </text>
+          </g>
+        )}
+      </g>
     </g>
   )
 }
 
-/* o nome embaixo da cadeira (em cima, quando a cadeira olha para baixo) */
-function NomeDaCadeira({ el, texto, fonte, halo, fraco = false }) {
-  const frente = noMundo(el, 0, -1)
-  const olhaParaBaixo = frente.y - el.y > 0.5
-  const y = olhaParaBaixo ? el.y - el.h / 2 - fonte * 0.7 : el.y + el.h / 2 + fonte * 0.95
+/** A etiqueta do nome: a pilula com a bolinha da cor do setor. */
+function Etiqueta({ e, fonte }) {
+  const escalaFonte = fonte / (e.altura / 1.7)
+  const largura = e.largura * escalaFonte
+  const altura = e.altura * escalaFonte
+  const larguraTexto = e.larguraTexto * escalaFonte
+  const bolinha = e.bolinha * escalaFonte
+  const x0 = e.x - largura / 2
+  const inicioTexto = x0 + fonte * 0.65 + (e.cor ? bolinha * 2 + fonte * 0.4 : 0)
   return (
-    <text x={el.x} y={y} className={`pl__nome ${fraco ? 'is-fraco' : ''}`.trim()} fontSize={fonte} strokeWidth={halo}>
-      {texto}
+    <g className={`pl__etiqueta ${e.fraca ? 'is-fraca' : ''}`.trim()} pointerEvents="none">
+      <rect x={x0} y={e.y - altura / 2} width={largura} height={altura} rx={altura / 2} className="pl__etiqueta-fundo" />
+      {e.cor && <circle cx={x0 + fonte * 0.65 + bolinha} cy={e.y} r={bolinha} fill={e.cor} className="pl__etiqueta-cor" />}
+      <text x={inicioTexto + larguraTexto / 2} y={e.y} fontSize={fonte} className="pl__etiqueta-texto">
+        {e.texto}
+      </text>
+    </g>
+  )
+}
+
+/** O nome no meio da mesa, do bloco ou da sala (sem girar, sempre de pe). */
+function Rotulo({ el, classe, maximo = 22, sub = '' }) {
+  if (!el.rotulo) return null
+  const fonte = fonteDoRotulo(el, maximo)
+  const largura = (deitado(el) ? el.h : el.w) * (redondo(el) ? 0.72 : 1)
+  const altura = deitado(el) ? el.w : el.h
+  const partes = linhas(el.rotulo, largura * 0.88, fonte)
+  const comSub = sub && altura > fonte * 1.12 * (partes.length + 2)
+  const total = partes.length + (comSub ? 0.9 : 0)
+  return (
+    <text x={el.x} y={el.y - ((total - 1) * fonte * 1.12) / 2} className={classe} fontSize={fonte}>
+      {partes.map((linha, i) => (
+        <tspan key={i} x={el.x} dy={i === 0 ? 0 : fonte * 1.12}>
+          {linha}
+        </tspan>
+      ))}
+      {comSub && (
+        <tspan x={el.x} dy={fonte * 1.05} className="pl__rotulo-sub" fontSize={fonte * 0.62}>
+          {sub}
+        </tspan>
+      )}
     </text>
   )
 }
 
 /** O desenho de cada tipo, no lugar e no angulo dele. */
-function Forma({ el, aoApertar, filtroMesa }) {
+function Forma({ el, ctx }) {
   const t = `translate(${el.x} ${el.y}) rotate(${el.rot ?? 0})${escalaDoEspelho(el)}`
-  const eventos = aoApertar ? { onPointerDown: aoApertar } : {}
   if (el.tipo === 'texto') {
     return (
-      <text transform={`translate(${el.x} ${el.y}) rotate(${el.rot ?? 0})`} className="pl__texto" fontSize={el.tam} {...eventos}>
+      <text transform={`translate(${el.x} ${el.y}) rotate(${el.rot ?? 0})`} className="pl__texto" fontSize={el.tam}>
         {el.rotulo}
       </text>
     )
@@ -535,72 +890,184 @@ function Forma({ el, aoApertar, filtroMesa }) {
   /* o posto avulso e so o ponto, desenhado com os outros postos */
   if (el.tipo === 'posto') return null
   const { w, h } = el
-  if (el.tipo === 'mesa' || el.tipo === 'bloco') {
-    const mesa = el.tipo === 'mesa'
-    const fonte = el.rotulo ? fonteDoRotulo(el) : 0
-    const partes = el.rotulo ? linhas(el.rotulo, (deitado(el) ? h : w) * 0.88, fonte) : []
-    const raio = mesa ? Math.min(6, Math.min(w, h) * 0.08) : 0
+  if (el.tipo === 'mesa') return <Mesa el={el} t={t} ctx={ctx} />
+  if (el.tipo === 'bloco') return <Bloco el={el} t={t} ctx={ctx} />
+  if (el.tipo === 'parede') {
+    return (
+      <g transform={t}>
+        <rect x={-w / 2} y={-h / 2} width={w} height={h} className="pl__parede" />
+      </g>
+    )
+  }
+  return <Cadeira el={el} t={t} cor={ctx.corDaCadeira(el)} />
+}
+
+/** A mesa: a fila de mesas juntas (cada uma com a cor do setor), a redonda ou a com pontas. */
+function Mesa({ el, t, ctx }) {
+  const { w, h } = el
+  const cores = partesDaMesa(el).map(ctx.corDaParte)
+  let tampo
+  if (redondo(el)) {
+    const cor = cores[0]
+    tampo = (
+      <>
+        <g filter={ctx.filtroMesa}>
+          <Contorno forma={el.forma} w={w} h={h} lados={el.lados} className="pl__mesa" style={{ fill: cor, stroke: escurecer(cor) }} />
+        </g>
+        <Contorno forma={el.forma} w={w * 0.88} h={h * 0.88} lados={el.lados} className="pl__tampo" />
+      </>
+    )
+  } else {
+    const n = cores.length
+    const sw = w / n
+    const r = Math.min(6, Math.min(sw, h) * 0.1)
+    const folga = Math.min(3, Math.min(sw, h) * 0.07)
+    const cantos = (i, raio) => [i === 0 ? raio : 0, i === n - 1 ? raio : 0, i === n - 1 ? raio : 0, i === 0 ? raio : 0]
+    tampo = (
+      <>
+        <g filter={ctx.filtroMesa}>
+          {cores.map((cor, i) => (
+            <path key={i} d={retangulo(-w / 2 + i * sw, -h / 2, sw, h, cantos(i, r))} className="pl__mesa" style={{ fill: cor, stroke: escurecer(cor) }} />
+          ))}
+        </g>
+        {sw > folga * 4 &&
+          h > folga * 4 &&
+          cores.map((_, i) => (
+            <path
+              key={`b${i}`}
+              d={retangulo(-w / 2 + i * sw + folga, -h / 2 + folga, sw - folga * 2, h - folga * 2, cantos(i, Math.max(0, r - folga)))}
+              className="pl__tampo"
+            />
+          ))}
+      </>
+    )
+  }
+  return (
+    <>
+      <g transform={t}>{tampo}</g>
+      <Rotulo el={el} classe="pl__rotulo" />
+    </>
+  )
+}
+
+/** O bloco: o movel (armario), a sala (comodo, com paredes) ou o pilar. */
+function Bloco({ el, t, ctx }) {
+  const { w, h } = el
+  const variante = el.variante ?? 'bloco'
+  if (variante === 'pilar') {
+    return (
+      <g transform={t}>
+        <Contorno forma={el.forma ?? 'quadrada'} w={w} h={h} lados={el.lados} raio={Math.min(2, Math.min(w, h) * 0.06)} className="pl__pilar" />
+        <Contorno forma={el.forma ?? 'quadrada'} w={w} h={h} lados={el.lados} raio={Math.min(2, Math.min(w, h) * 0.06)} fill={ctx.hachura} className="pl__pilar-hachura" />
+      </g>
+    )
+  }
+  if (variante === 'sala') {
+    const branco = !el.cor || el.cor === '#ffffff'
+    const area = `${((w * h) / 10000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m²`
     return (
       <>
-        <g transform={t} {...eventos}>
+        <g transform={t}>
           <rect
             x={-w / 2}
             y={-h / 2}
             width={w}
             height={h}
-            rx={raio}
-            className={mesa ? 'pl__mesa' : 'pl__bloco'}
-            style={mesa ? { fill: el.cor, stroke: escurecer(el.cor) } : undefined}
-            filter={mesa ? filtroMesa : undefined}
+            className="pl__sala"
+            strokeWidth={ctx.paredeFina}
+            style={branco ? undefined : { fill: `color-mix(in srgb, ${el.cor} 34%, var(--pl-chao))` }}
           />
         </g>
-        {partes.length > 0 && (
-          <text
-            x={el.x}
-            y={el.y - ((partes.length - 1) * fonte * 1.12) / 2}
-            className={mesa ? 'pl__rotulo' : 'pl__rotulo pl__rotulo--bloco'}
-            fontSize={fonte}
-          >
-            {partes.map((linha, i) => (
-              <tspan key={i} x={el.x} dy={i === 0 ? 0 : fonte * 1.12}>
-                {linha}
-              </tspan>
-            ))}
-          </text>
-        )}
+        <Rotulo el={el} classe="pl__rotulo pl__rotulo--sala" maximo={26} sub={area} />
       </>
     )
   }
-  if (el.tipo === 'parede') {
-    return (
-      <g transform={t} {...eventos}>
-        <rect x={-w / 2} y={-h / 2} width={w} height={h} className="pl__parede" />
-      </g>
-    )
-  }
-  if (el.tipo === 'porta') {
-    /* a dobradica no canto de baixo a esquerda; a folha aberta para cima e
-       o arco ate o outro lado do vao */
-    return (
-      <g transform={t} {...eventos}>
-        <rect x={-w / 2} y={-h / 2} width={w} height={h} className="pl__vao" />
-        <path d={`M ${-w / 2} ${-h / 2} A ${w} ${h} 0 0 1 ${w / 2} ${h / 2} L ${-w / 2} ${h / 2} Z`} className="pl__abertura" />
-        <path d={`M ${-w / 2} ${-h / 2} A ${w} ${h} 0 0 1 ${w / 2} ${h / 2}`} className="pl__arco" />
-        <line x1={-w / 2} y1={h / 2} x2={-w / 2} y2={-h / 2} className="pl__folha" />
-      </g>
-    )
-  }
-  /* a cadeira vista de cima, com a frente para cima: o assento e o encosto */
+  const cor = el.cor || '#e7d3b5'
+  const raio = Math.min(3, Math.min(w, h) * 0.08)
+  const folga = Math.min(4, Math.min(w, h) * 0.12)
+  const comprido = w >= h
   return (
-    <g transform={t} {...eventos}>
-      <rect x={-w / 2} y={-h / 2} width={w} height={h} className="pl__vao" />
-      <rect x={-w * 0.4} y={-h * 0.44} width={w * 0.8} height={h * 0.68} rx={w * 0.2} className="pl__assento" />
-      <rect x={-w * 0.45} y={h * 0.22} width={w * 0.9} height={h * 0.24} rx={h * 0.12} className="pl__encosto" />
+    <>
+      <g transform={t}>
+        <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={raio} className="pl__movel" style={{ fill: cor, stroke: escurecer(cor, 0.34) }} filter={ctx.filtroMesa} />
+        {w > folga * 4 && h > folga * 4 && (
+          <rect x={-w / 2 + folga} y={-h / 2 + folga} width={w - folga * 2} height={h - folga * 2} rx={Math.max(0, raio - 1)} className="pl__movel-tampa" />
+        )}
+        {/* as portas do armario: a divisao no meio do comprido */}
+        {el.guarda && (comprido ? <line x1="0" y1={-h / 2 + folga} x2="0" y2={h / 2 - folga} className="pl__movel-porta" /> : <line x1={-w / 2 + folga} y1="0" x2={w / 2 - folga} y2="0" className="pl__movel-porta" />)}
+      </g>
+      <Rotulo el={el} classe="pl__rotulo pl__rotulo--movel" />
+    </>
+  )
+}
+
+/**
+ * A porta: o vao corta a parede (a linha de baixo do quadrado), com os
+ * batentes; com abertura, a folha aberta e o arco ate o outro lado; so a
+ * porta, a folha fechada no vao. Espelhar abre para a direita.
+ */
+function Porta({ el, ctx }) {
+  const { w, h } = el
+  const t = `translate(${el.x} ${el.y}) rotate(${el.rot ?? 0})${escalaDoEspelho(el)}`
+  const e = ctx.corte
+  const base = h / 2
+  const folha = Math.max(2.5, w * 0.045)
+  const simples = el.estilo === 'simples'
+  return (
+    <g transform={t}>
+      <rect x={-w / 2} y={simples ? base - e : -h / 2} width={w} height={simples ? e * 2 : h + e / 2} className="pl__vao" />
+      <rect x={-w / 2} y={base - e / 2} width={w} height={e} className="pl__corte" />
+      {simples ? (
+        <rect x={-w / 2} y={base - folha / 2} width={w} height={folha} rx={folha / 3} className="pl__folha" />
+      ) : (
+        <>
+          <path d={`M ${-w / 2} ${-h / 2} A ${w} ${h} 0 0 1 ${w / 2} ${base} L ${-w / 2} ${base} Z`} className="pl__abertura" />
+          <path d={`M ${-w / 2} ${-h / 2} A ${w} ${h} 0 0 1 ${w / 2} ${base}`} className="pl__arco" />
+          <rect x={-w / 2} y={-h / 2} width={folha} height={h} rx={folha / 3} className="pl__folha" />
+        </>
+      )}
+      <line x1={-w / 2} y1={base - e / 2} x2={-w / 2} y2={base + e / 2} className="pl__batente" />
+      <line x1={w / 2} y1={base - e / 2} x2={w / 2} y2={base + e / 2} className="pl__batente" />
     </g>
   )
 }
 
-/** A selecao: o contorno, os quatro cantos (tamanho) e a bolinha de girar. */
+/* as cinco pernas da base giratoria (graus no SVG: 90 = para tras) */
+const PERNAS = [90, 162, 234, 306, 18].map((g) => {
+  const a = (g * Math.PI) / 180
+  return { x: 46 * Math.cos(a), y: 2 + 46 * Math.sin(a) }
+})
+
+/**
+ * A cadeira de escritorio vista de cima, com a frente para cima: a base de
+ * cinco rodinhas, o assento estofado (na cor do setor), os bracos e o
+ * encosto curvo. Desenhada numa caixa de 100 x 100 e esticada ao tamanho.
+ */
+function Cadeira({ el, t, cor }) {
+  const assento = cor ?? 'var(--pl-cadeira)'
+  const encosto = cor ? escurecer(cor, 0.3) : 'var(--pl-encosto)'
+  const borda = cor ? escurecer(cor, 0.22) : 'var(--pl-cadeira-borda)'
+  return (
+    <g transform={`${t} scale(${el.w / 100} ${el.h / 100})`}>
+      <rect x="-50" y="-50" width="100" height="100" className="pl__vao" />
+      <g className="pl__cadeira-base">
+        {PERNAS.map((p, i) => (
+          <g key={i}>
+            <line x1="0" y1="2" x2={p.x} y2={p.y} />
+            <circle cx={p.x} cy={p.y} r="5.5" />
+          </g>
+        ))}
+      </g>
+      <rect x="-33" y="-40" width="66" height="64" rx="19" className="pl__assento" style={{ fill: assento, stroke: borda }} />
+      <rect x="-25" y="-32" width="50" height="46" rx="13" className="pl__assento-costura" />
+      <rect x="-42" y="-20" width="8.5" height="34" rx="4.25" className="pl__braco" />
+      <rect x="33.5" y="-20" width="8.5" height="34" rx="4.25" className="pl__braco" />
+      <path d="M -37 20 Q 0 42 37 20 L 37 30 Q 0 56 -37 30 Z" className="pl__encosto" style={{ fill: encosto, stroke: encosto }} />
+    </g>
+  )
+}
+
+/** A selecao: o contorno, os cantos e os lados (tamanho) e a bolinha de girar. */
 function Alcas({ el, px, aoApertar }) {
   const caixa = temTamanho(el.tipo) ? { w: el.w, h: el.h } : el.tipo === 'texto' ? caixaDoTexto(el) : null
   const r = px(6)
@@ -619,11 +1086,43 @@ function Alcas({ el, px, aoApertar }) {
         [-1, 1],
       ]
     : []
+  /* os lados, so quando o elemento e grande na tela (senao as alcas se amontoam) */
+  const lados =
+    temTamanho(el.tipo) && w > px(56) && h > px(56)
+      ? [
+          [0, -1],
+          [1, 0],
+          [0, 1],
+          [-1, 0],
+        ]
+      : temTamanho(el.tipo) && el.tipo === 'parede'
+        ? w >= h
+          ? [
+              [1, 0],
+              [-1, 0],
+            ]
+          : [
+              [0, 1],
+              [0, -1],
+            ]
+        : []
   return (
     <g transform={t}>
       <rect x={-w / 2 - folga} y={-h / 2 - folga} width={w + folga * 2} height={h + folga * 2} className="pl__selecao" />
       <line x1="0" y1={-h / 2 - folga} x2="0" y2={-h / 2 - px(26)} className="pl__selecao" />
       <circle cx="0" cy={-h / 2 - px(26)} r={r * 1.2} className="pl__alca pl__alca--girar" onPointerDown={(evento) => aoApertar(evento, 'girar')} />
+      {lados.map(([sx, sy]) => (
+        <rect
+          key={`l${sx}${sy}`}
+          x={(sx * (w + folga * 2)) / 2 - (sx ? r * 0.55 : r * 1.4)}
+          y={(sy * (h + folga * 2)) / 2 - (sy ? r * 0.55 : r * 1.4)}
+          width={sx ? r * 1.1 : r * 2.8}
+          height={sy ? r * 1.1 : r * 2.8}
+          rx={r * 0.55}
+          className={`pl__alca pl__alca--${sx ? 'ew' : 'ns'}`}
+          onPointerDown={(evento) => aoApertar(evento, 'tamanho', [sx, sy])}
+        />
+      ))}
       {cantos.map(([sx, sy]) => (
         <rect
           key={`${sx}${sy}`}
@@ -632,8 +1131,8 @@ function Alcas({ el, px, aoApertar }) {
           width={r * 2}
           height={r * 2}
           rx={px(2)}
-          className="pl__alca"
-          onPointerDown={(evento) => aoApertar(evento, 'tamanho')}
+          className={`pl__alca ${sx === sy ? '' : 'pl__alca--nesw'}`.trim()}
+          onPointerDown={(evento) => aoApertar(evento, 'tamanho', [sx, sy])}
         />
       ))}
     </g>
