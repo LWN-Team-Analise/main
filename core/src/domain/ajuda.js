@@ -29,7 +29,9 @@ export const ASSUNTOS = [
     titulo: 'Trocar a minha senha',
     gatilhos: ['trocar', 'mudar', 'alterar', 'senha', 'nova'],
     resposta:
-      'Em Configurações, no bloco "Senha": informe a senha atual, a nova (mínimo 6 caracteres) e repita. ' +
+      'Em Configurações, no bloco "Senha": informe a senha atual, a nova e repita. ' +
+      'A nova precisa ter mais de 6 caracteres e, no mínimo, uma letra maiúscula, uma minúscula, ' +
+      'um número e um caractere especial (! @ # $ % & *). ' +
       'Ao salvar, o aviso de senha padrão some sozinho.',
   },
   {

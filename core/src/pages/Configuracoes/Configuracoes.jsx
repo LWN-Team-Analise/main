@@ -4,9 +4,11 @@ import AppShell from '@/components/AppShell/AppShell'
 import Avatar from '@/components/Avatar/Avatar'
 import Button from '@/components/Button/Button'
 import EditorImagem from '@/components/EditorImagem/EditorImagem'
+import RegrasSenha from '@/components/RegrasSenha/RegrasSenha'
 import { CampoSelecao, CampoTexto } from '@/components/Campo/Campo'
 import { useAuth } from '@/context/AuthContext'
 import { useDados } from '@/context/DadosContext'
+import { erroDaSenha } from '@/domain/senha'
 import { useTheme } from '@/context/ThemeContext'
 import useOutlook from '@/hooks/useOutlook'
 import { carregarFotoOriginal, editarUsuario, trocarSenha } from '@/services/equipeService'
@@ -698,8 +700,10 @@ function TrocarSenha({ chamado = null }) {
       setErro('Informe a senha atual.')
       return
     }
-    if (nova.length < 6) {
-      setErro('A nova senha precisa de 6 caracteres ou mais.')
+    /* a regra da senha (src/domain/senha.js): a mesma que a API confere */
+    const fraca = erroDaSenha(nova)
+    if (fraca) {
+      setErro(fraca)
       return
     }
     if (nova === atual) {
@@ -764,7 +768,6 @@ function TrocarSenha({ chamado = null }) {
             setNova(e.target.value)
             setErro('')
           }}
-          dica="No mínimo 6 caracteres."
         />
         <CampoTexto
           rotulo="Repita a nova senha"
@@ -777,6 +780,7 @@ function TrocarSenha({ chamado = null }) {
           }}
         />
       </div>
+      <RegrasSenha senha={nova} />
 
       {erro && (
         <p className="config__recado config__recado--erro" role="alert">

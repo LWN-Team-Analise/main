@@ -364,17 +364,12 @@ router.post('/senha', async (req, res) => {
   const atual = String(req.body?.atual ?? '')
   const nova = String(req.body?.nova ?? '')
 
-  if (nova.length < 6) return res.status(400).json({ erro: 'A nova senha precisa de 6 caracteres ou mais.' })
-  if (nova === atual) return res.status(400).json({ erro: 'A nova senha precisa ser diferente da atual.' })
-
-  // Validação de força de senha
+  /* a regra da senha (src/domain/senha.js): o erro ja diz o que falta */
   const validacao = validarForcaSenha(nova)
   if (!validacao.valido) {
-    return res.status(400).json({
-      erro: 'A senha não atende aos requisitos de segurança.',
-      detalhes: validacao.erros,
-    })
+    return res.status(400).json({ erro: validacao.erros.join(' '), detalhes: validacao.erros })
   }
+  if (nova === atual) return res.status(400).json({ erro: 'A nova senha precisa ser diferente da atual.' })
 
   try {
     const dono = await donoDoToken(token)
@@ -624,17 +619,10 @@ router.post('/redefinir', async (req, res) => {
   const permissao = texto(req.body?.permissao)
   const nova = String(req.body?.nova ?? '')
 
-  if (nova.length < 6) {
-    return res.status(400).json({ erro: 'A nova senha precisa de 6 caracteres ou mais.' })
-  }
-
-  // Validação de força de senha
+  /* a regra da senha (src/domain/senha.js): o erro ja diz o que falta */
   const validacao = validarForcaSenha(nova)
   if (!validacao.valido) {
-    return res.status(400).json({
-      erro: 'A senha não atende aos requisitos de segurança.',
-      detalhes: validacao.erros,
-    })
+    return res.status(400).json({ erro: validacao.erros.join(' '), detalhes: validacao.erros })
   }
 
   try {

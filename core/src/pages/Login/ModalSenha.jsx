@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import Modal from '@/components/Modal/Modal'
 import Button from '@/components/Button/Button'
 import { CampoTexto } from '@/components/Campo/Campo'
+import RegrasSenha from '@/components/RegrasSenha/RegrasSenha'
+import { erroDaSenha } from '@/domain/senha'
 import { conferirCodigo, pedirCodigo, redefinirSenha } from '@/services/authService'
 import './ModalSenha.css'
 
@@ -106,8 +108,10 @@ export default function ModalSenha({ aberto, aoFechar, identificadorInicial = ''
 
   const gravar = async (evento) => {
     evento.preventDefault()
-    if (nova.length < 6) {
-      setErro('A nova senha precisa de 6 caracteres ou mais.')
+    /* a regra da senha (src/domain/senha.js): a mesma que a API confere */
+    const fraca = erroDaSenha(nova)
+    if (fraca) {
+      setErro(fraca)
       return
     }
     if (nova !== repetida) {
@@ -250,13 +254,13 @@ export default function ModalSenha({ aberto, aoFechar, identificadorInicial = ''
               type="password"
               autoComplete="new-password"
               autoFocus
-              dica="No mínimo 6 caracteres."
               value={nova}
               onChange={(e) => {
                 setNova(e.target.value)
                 setErro('')
               }}
             />
+            <RegrasSenha senha={nova} />
             <CampoTexto
               rotulo="Repita a nova senha"
               largo
