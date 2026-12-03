@@ -116,10 +116,10 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
         />
         <CampoTexto rotulo="Marca" maxLength={60} placeholder="Ex.: Dell" value={form.marca} onChange={mudar('marca')} erro={erros.marca} />
         <CampoTexto rotulo="Patrimônio" maxLength={40} placeholder="Ex.: LWN-0142" value={form.patrimonio} onChange={mudar('patrimonio')} erro={erros.patrimonio} />
-        <CampoTexto rotulo="Processador" maxLength={80} placeholder="Ex.: Intel Core i5-1335U" value={form.processador} onChange={mudar('processador')} erro={erros.processador} />
-        <CampoTexto rotulo="Memória" maxLength={40} placeholder="Ex.: 16 GB" value={form.memoria} onChange={mudar('memoria')} erro={erros.memoria} />
-        <CampoTexto rotulo="Armazenamento" maxLength={60} placeholder="Ex.: 512 GB SSD" value={form.armazenamento} onChange={mudar('armazenamento')} erro={erros.armazenamento} />
-        <CampoTexto rotulo="Sistema" maxLength={60} placeholder="Ex.: Windows 11 Pro" value={form.sistema} onChange={mudar('sistema')} erro={erros.sistema} />
+        <CampoTexto rotulo="Processador (opcional)" maxLength={80} placeholder="Ex.: Intel Core i5-1335U" value={form.processador} onChange={mudar('processador')} erro={erros.processador} />
+        <CampoTexto rotulo="Memória (opcional)" maxLength={40} placeholder="Ex.: 16 GB" value={form.memoria} onChange={mudar('memoria')} erro={erros.memoria} />
+        <CampoTexto rotulo="Armazenamento (opcional)" maxLength={60} placeholder="Ex.: 512 GB SSD" value={form.armazenamento} onChange={mudar('armazenamento')} erro={erros.armazenamento} />
+        <CampoTexto rotulo="Sistema (opcional)" maxLength={60} placeholder="Ex.: Windows 11 Pro" value={form.sistema} onChange={mudar('sistema')} erro={erros.sistema} />
         <CampoSelecao
           rotulo="Com quem está"
           vazio="Sem responsável"
