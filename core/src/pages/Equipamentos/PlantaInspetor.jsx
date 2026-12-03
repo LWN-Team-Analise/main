@@ -1,19 +1,25 @@
 import { useState } from 'react'
 import {
   Archive,
+  ArrowDown,
+  ArrowUp,
   Armchair,
+  BringToFront,
   Circle,
   Copy,
   Cylinder,
   FlipHorizontal2,
   Frame,
   Hexagon,
+  MapPin,
   Minus,
+  Monitor,
   Plus,
   RectangleHorizontal,
   RotateCcw,
   RotateCw,
   Ruler,
+  SendToBack,
   Square,
   Trash2,
 } from 'lucide-react'
@@ -66,6 +72,30 @@ function Escolha({ rotulo, opcoes, valor, aoMudar }) {
           >
             {o.icone}
             {o.rotulo && <span>{o.rotulo}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/* um botao redondo de cada mudanca de camada, com o atalho na dica */
+const CAMADAS = [
+  { acao: 'frente', rotulo: 'Trazer para a frente', atalho: 'Ctrl+Shift+↑', Icone: BringToFront },
+  { acao: 'subir', rotulo: 'Subir uma camada', atalho: 'Ctrl+↑', Icone: ArrowUp },
+  { acao: 'descer', rotulo: 'Descer uma camada', atalho: 'Ctrl+↓', Icone: ArrowDown },
+  { acao: 'tras', rotulo: 'Mandar para trás', atalho: 'Ctrl+Shift+↓', Icone: SendToBack },
+]
+
+/** As camadas: o que fica por cima de que. */
+function Camadas({ aoCamada }) {
+  return (
+    <div className="planta__campo">
+      <span>Camada</span>
+      <div className="planta__camadas" role="group" aria-label="Camada">
+        {CAMADAS.map(({ acao, rotulo, atalho, Icone }) => (
+          <button key={acao} type="button" className="planta__redondo" onClick={() => aoCamada(acao)} aria-label={rotulo} title={`${rotulo} (${atalho})`}>
+            <Icone size={16} />
           </button>
         ))}
       </div>
@@ -144,7 +174,7 @@ function Cores({ rotulo, valor, aoMudar }) {
 
 /**
  * O painel da direita na edicao: a sala (sempre) e o elemento escolhido.
- * Com varios escolhidos (`varios`, quantos), so duplicar e excluir.
+ * Com varios escolhidos (`varios`, quantos), so as camadas, duplicar e excluir.
  */
 export default function Inspetor({
   sala,
@@ -158,6 +188,7 @@ export default function Inspetor({
   aoGirar,
   aoDuplicar,
   aoExcluir,
+  aoCamada,
   aoExcluirSala,
   aoPorCadeiras,
   aoEscolherPessoa,
@@ -227,6 +258,7 @@ export default function Inspetor({
         {!el ? (
           <>
             <h3 className="planta__cartaotitulo">{varios} elementos escolhidos</h3>
+            <Camadas aoCamada={aoCamada} />
             <div className="planta__botoes">
               <button type="button" className="planta__botao" onClick={aoDuplicar} title="Duplicar ao lado (Ctrl+D)">
                 <Copy size={15} /> Duplicar
@@ -257,6 +289,25 @@ export default function Inspetor({
               />
             )}
 
+            {/* o assento avulso vira equipamento independente (e volta) */}
+            {el.tipo === 'posto' && (
+              <Escolha
+                rotulo="É um"
+                valor={tipo}
+                aoMudar={(v) =>
+                  aoMudarComPasso(
+                    v === 'equipamento'
+                      ? { equipamento: true, usuarioId: null, nome: !el.nome || ['Posto', 'Assento'].includes(el.nome) ? 'Equipamento' : el.nome }
+                      : { equipamento: false, nome: !el.nome || el.nome === 'Equipamento' ? 'Assento' : el.nome },
+                  )
+                }
+                opcoes={[
+                  { valor: 'posto', rotulo: 'Assento', icone: <MapPin size={15} />, dica: 'Lugar de alguém: os itens ficam em uso com a pessoa' },
+                  { valor: 'equipamento', rotulo: 'Equipamento', icone: <Monitor size={15} />, dica: 'Ligado sem ninguém usando: os itens ficam em uso' },
+                ]}
+              />
+            )}
+
             {(el.tipo === 'mesa' || el.tipo === 'texto' || tipo === 'bloco' || tipo === 'sala') && (
               <label className="planta__campo">
                 <span>{tipo === 'sala' ? 'Nome da sala' : 'Escrito no desenho'}</span>
@@ -277,8 +328,14 @@ export default function Inspetor({
             )}
             {el.tipo === 'posto' && (
               <label className="planta__campo">
-                <span>Nome do assento</span>
-                <input value={el.nome ?? ''} maxLength={60} placeholder="Ex.: DECO (roteador)" onFocus={marcar} onChange={(e) => aoMudar({ nome: e.target.value })} />
+                <span>{el.equipamento ? 'Nome do equipamento' : 'Nome do assento'}</span>
+                <input
+                  value={el.nome ?? ''}
+                  maxLength={60}
+                  placeholder={el.equipamento ? 'Ex.: Servidor, PC da recepção' : 'Ex.: DECO (roteador)'}
+                  onFocus={marcar}
+                  onChange={(e) => aoMudar({ nome: e.target.value })}
+                />
               </label>
             )}
 
@@ -476,6 +533,9 @@ export default function Inspetor({
                 <Armchair size={15} /> Pôr cadeiras em volta
               </button>
             )}
+
+            {/* a porta e o ponto do assento ficam sempre por cima: sem camada */}
+            {el.tipo !== 'porta' && el.tipo !== 'posto' && <Camadas aoCamada={aoCamada} />}
 
             <div className="planta__botoes">
               <button type="button" className="planta__botao" onClick={aoDuplicar} title="Duplicar ao lado (Ctrl+D)">

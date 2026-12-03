@@ -138,12 +138,6 @@
   color: var(--accent);
 }
 
-/* o botao que mostra a area (m²) dos comodos */
-.planta__m2 {
-  font-size: 0.8rem;
-  font-weight: 700;
-}
-
 .planta__espaco {
   flex: 1;
 }
@@ -666,7 +660,7 @@ button.planta__chip:hover:not(:disabled) {
   font-weight: 700;
 }
 
-/* o nome da sala (comodo): mais leve e espacado, com a area embaixo */
+/* o nome da sala (comodo): mais leve e espacado */
 .pl__rotulo--sala {
   fill: var(--pl-bloco-texto);
   font-weight: 750;
@@ -1030,12 +1024,6 @@ button.planta__chip:hover:not(:disabled) {
   font-size: 0.86rem;
 }
 
-.planta__previanomes {
-  margin-top: -4px;
-  color: var(--text-muted);
-  font-size: 0.72rem;
-}
-
 .planta__previa ul {
   display: flex;
   flex-direction: column;
@@ -1162,6 +1150,12 @@ button.planta__chip:hover:not(:disabled) {
 .planta__giro {
   display: flex;
   align-items: flex-end;
+  gap: 6px;
+}
+
+/* as camadas: trazer para a frente, subir, descer, mandar para tras */
+.planta__camadas {
+  display: flex;
   gap: 6px;
 }
 

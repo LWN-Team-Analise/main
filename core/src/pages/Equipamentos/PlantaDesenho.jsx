@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import { SALA_MAXIMA, SALA_MINIMA, clarear, ehPosto, girar, metros, partesDaMesa, regraDoTamanho, temTamanho } from '@/domain/planta'
+import { SALA_MAXIMA, SALA_MINIMA, clarear, ehPosto, emOrdemDeCamada, girar, metros, partesDaMesa, regraDoTamanho, temTamanho } from '@/domain/planta'
 import { AparelhoNoSvg, aparelhoPrincipal, emDestaque } from './Aparelho'
 
 /**
@@ -140,13 +140,9 @@ function Contorno({ forma, w, h, lados, raio = 0, ...resto }) {
   return <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={raio} {...resto} />
 }
 
-/* a ordem de desenho: comodos embaixo, depois paredes, cadeiras (que
-   entram um pouco embaixo da mesa), moveis, mesas, pilares e os textos.
-   As portas vem depois da parede de fora (o vao corta a parede) */
-function camada(el) {
-  if (el.tipo === 'bloco') return el.variante === 'sala' ? 0 : el.variante === 'pilar' ? 2.5 : 1.8
-  return { parede: 1, cadeira: 1.6, mesa: 2, texto: 4 }[el.tipo] ?? 9
-}
+/* a ordem de desenho e a das camadas (domain/planta: camadaPadrao, ou a
+   escolhida a mao). As portas vem depois da parede de fora (o vao corta a
+   parede) */
 
 /* os alvos do ima: as bordas e o meio de cada elemento e da sala (menos
    os que estao sendo arrastados: `sem`, os ids) */
@@ -305,7 +301,6 @@ export default function PlantaDesenho({
   aoMudar,
   aoMudarVarios,
   aoPonteiro,
-  mostrarArea = false,
   aoMudarSala,
   aoComecarMudanca,
   aoAbrirPosto,
@@ -586,7 +581,6 @@ export default function PlantaDesenho({
 
   const corDaCadeira = (el) => (el.setor ? corDoSetor?.(el.setor) : null) ?? (el.cor || null)
   const ctx = {
-    mostrarArea,
     filtroMesa: `url(#${id}mesa)`,
     hachura: `url(#${id}hachura)`,
     paredeFina: Math.max(px(2.5), parede * 0.55),
@@ -626,7 +620,8 @@ export default function PlantaDesenho({
   })()
   const noPino = new Set(pinos.flatMap((g) => g.membros.map((m) => m.el.id)))
 
-  const ordem = sala.elementos.filter((e) => e.tipo !== 'porta').sort((a, b) => camada(a) - camada(b))
+  /* de baixo para cima: a camada de cada um (a escolhida, ou a do tipo) */
+  const ordem = emOrdemDeCamada(sala.elementos.filter((e) => e.tipo !== 'porta'))
   const portas = sala.elementos.filter((e) => e.tipo === 'porta')
 
   /* o que cada elemento faz com o ponteiro: na edicao arrasta; fora, a
@@ -814,7 +809,7 @@ export default function PlantaDesenho({
                 onPointerLeave={() => aoPrevia?.(null)}
                 role={editando ? undefined : 'button'}
                 tabIndex={editando ? undefined : 0}
-                aria-label={editando ? undefined : `Assento ${nomeCurto(el).texto || ''}: ${itensDoPosto(el.id).length} item(ns)`}
+                aria-label={editando ? undefined : `${el.equipamento ? 'Equipamento' : 'Assento'} ${nomeCurto(el).texto || ''}: ${itensDoPosto(el.id).length} item(ns)`}
                 onKeyDown={(evento) => {
                   if (!editando && (evento.key === 'Enter' || evento.key === ' ')) {
                     evento.preventDefault()
@@ -823,7 +818,15 @@ export default function PlantaDesenho({
                 }}
               >
                 <circle cx={p.x} cy={p.y} r={px(14)} className="pl__toque" />
-                <circle cx={p.x} cy={p.y} r={raioPonto * (itensDoPosto(el.id).length ? 1 : 1.35)} className="pl__ponto" strokeWidth={px(1.6)} />
+                {el.equipamento ? (
+                  /* o equipamento independente: uma telinha no lugar do ponto */
+                  <g className="pl__ponto pl__ponto--equip" strokeWidth={px(1.4)}>
+                    <rect x={p.x - px(7)} y={p.y - px(6)} width={px(14)} height={px(9.5)} rx={px(1.8)} />
+                    <rect x={p.x - px(3.5)} y={p.y + px(4.4)} width={px(7)} height={px(2.4)} rx={px(1)} />
+                  </g>
+                ) : (
+                  <circle cx={p.x} cy={p.y} r={raioPonto * (itensDoPosto(el.id).length ? 1 : 1.35)} className="pl__ponto" strokeWidth={px(1.6)} />
+                )}
               </g>
             )
           })}
@@ -1100,7 +1103,6 @@ function Bloco({ el, t, ctx }) {
   }
   if (variante === 'sala') {
     const branco = !el.cor || el.cor === '#ffffff'
-    const area = `${((w * h) / 10000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m²`
     return (
       <>
         <g transform={t}>
@@ -1114,7 +1116,7 @@ function Bloco({ el, t, ctx }) {
             style={branco ? undefined : { fill: `color-mix(in srgb, ${el.cor} 34%, var(--pl-chao))` }}
           />
         </g>
-        <Rotulo el={el} classe="pl__rotulo pl__rotulo--sala" maximo={26} sub={ctx.mostrarArea ? area : ''} />
+        <Rotulo el={el} classe="pl__rotulo pl__rotulo--sala" maximo={26} />
       </>
     )
   }
