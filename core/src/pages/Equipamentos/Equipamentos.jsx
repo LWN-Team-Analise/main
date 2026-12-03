@@ -119,11 +119,9 @@ export default function Equipamentos() {
         <header className="equip__topo">
           <div>
             <h1 className="tela__titulo">Inventário</h1>
-            <p className="tela__lead">
-              {naPlanta
-                ? 'A planta do escritório: cada posto, quem senta ali e os itens que estão nele.'
-                : 'Os equipamentos de informática da empresa: com quem está cada um, onde e em que situação.'}
-            </p>
+            {!naPlanta && (
+              <p className="tela__lead">Os equipamentos de informática da empresa: com quem está cada um, onde e em que situação.</p>
+            )}
           </div>
           <div className="equip__acoestopo">
             {vePlanta && (

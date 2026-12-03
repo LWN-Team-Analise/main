@@ -102,7 +102,11 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   const [historico, setHistorico] = useState([])
   const rascunhoAgora = useRef(null)
   rascunhoAgora.current = rascunho
-  const [selecionado, setSelecionado] = useState(null)
+  /* os elementos escolhidos na edicao (Ctrl + clique ou arrastando uma
+     area no chao); com um so, o painel mostra ele inteiro */
+  const [selecao, setSelecao] = useState([])
+  const selecionado = selecao.length === 1 ? selecao[0] : null
+  const setSelecionado = useCallback((id) => setSelecao(id ? [id] : []), [])
   const [zoom, setZoom] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 700 ? 2 : 1))
   const [postoId, setPostoId] = useState(null)
   const [previa, setPrevia] = useState(null)
@@ -152,7 +156,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       if (el.tipo === 'posto') return el.nome || 'Posto'
       if (el.tipo === 'bloco') return el.rotulo || 'Armário'
       const p = el.usuarioId ? pessoaPorId(el.usuarioId) : null
-      return p?.nome ?? (el.apelido || 'Posto sem nome')
+      return p?.nome ?? (el.apelido || 'Assento sem nome')
     },
     [pessoaPorId],
   )
@@ -250,13 +254,18 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       if (!h.length) return h
       const anterior = h[h.length - 1]
       setRascunho(anterior)
-      setSelecionado((sel) => (anterior.elementos.some((e) => e.id === sel) ? sel : null))
+      setSelecao((sel) => sel.filter((id) => anterior.elementos.some((e) => e.id === id)))
       return h.slice(0, -1)
     })
   }, [])
   const mudarSala = useCallback((campos) => setRascunho((r) => r && { ...r, ...campos }), [])
   const mudarElemento = useCallback(
     (id, campos) => setRascunho((r) => r && { ...r, elementos: r.elementos.map((e) => (e.id === id ? { ...e, ...campos } : e)) }),
+    [],
+  )
+  /* varios de uma vez (o grupo arrastado): { id: campos } */
+  const mudarVarios = useCallback(
+    (mudancas) => setRascunho((r) => r && { ...r, elementos: r.elementos.map((e) => (mudancas[e.id] ? { ...e, ...mudancas[e.id] } : e)) }),
     [],
   )
   /* a mudanca de um gesto so (botao, cor, caixa): marca e muda */
@@ -296,27 +305,38 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     setRascunho((r) => ({ ...r, elementos: [...r.elementos, ...novas] }))
     setRecado(`${novas.length} cadeira${novas.length === 1 ? '' : 's'} em volta da mesa. Desfazer (Ctrl+Z) tira.`)
   }
-  const excluirElemento = useCallback(
-    (id) => {
+  /* apaga os escolhidos (um ou varios) */
+  const excluirElementos = useCallback(
+    (ids) => {
+      const fora = new Set(ids)
+      if (!fora.size) return
       marcar()
-      setRascunho((r) => r && { ...r, elementos: r.elementos.filter((e) => e.id !== id) })
-      setSelecionado(null)
+      setRascunho((r) => r && { ...r, elementos: r.elementos.filter((e) => !fora.has(e.id)) })
+      setSelecao([])
     },
     [marcar],
   )
-  const duplicar = (id) => {
-    const el = rascunho.elementos.find((e) => e.id === id)
-    if (!el) return
+  const duplicar = (ids) => {
+    const lista = rascunho.elementos.filter((e) => ids.includes(e.id))
+    if (!lista.length) return
     marcar()
-    /* a copia nasce encostada do lado direito (a mesa, o bloco, a parede);
-       a cadeira e a porta com um vao; o resto, um pouco para o lado */
-    const passo = !temTamanho(el.tipo)
-      ? { x: 20, y: 20 }
-      : girar(el.w * (el.tipo === 'cadeira' ? 1.3 : el.tipo === 'porta' ? 1.25 : 1), 0, el.rot ?? 0)
+    /* um so: a copia nasce encostada do lado direito (a mesa, o bloco, a
+       parede); a cadeira e a porta com um vao; o resto, um pouco para o
+       lado. Varios: o grupo inteiro copiado logo a direita dele */
+    let passo
+    if (lista.length === 1) {
+      const el = lista[0]
+      passo = !temTamanho(el.tipo)
+        ? { x: 20, y: 20 }
+        : girar(el.w * (el.tipo === 'cadeira' ? 1.3 : el.tipo === 'porta' ? 1.25 : 1), 0, el.rot ?? 0)
+    } else {
+      const xs = lista.flatMap((e) => (temTamanho(e.tipo) ? [e.x - Math.max(e.w, e.h) / 2, e.x + Math.max(e.w, e.h) / 2] : [e.x]))
+      passo = { x: Math.max(20, Math.max(...xs) - Math.min(...xs) + 20), y: 0 }
+    }
     /* a copia do posto nasce sem pessoa e sem itens */
-    const copia = comPessoa({ ...structuredClone(el), id: novoId(), x: um(el.x + passo.x), y: um(el.y + passo.y) }, null)
-    setRascunho((r) => ({ ...r, elementos: [...r.elementos, copia] }))
-    setSelecionado(copia.id)
+    const copias = lista.map((el) => comPessoa({ ...structuredClone(el), id: novoId(), x: um(el.x + passo.x), y: um(el.y + passo.y) }, null))
+    setRascunho((r) => ({ ...r, elementos: [...r.elementos, ...copias] }))
+    setSelecao(copias.map((c) => c.id))
   }
   const girarElemento = (id, graus) => {
     const el = rascunho.elementos.find((e) => e.id === id)
@@ -326,43 +346,52 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   const duplicarAgora = useRef(null)
   duplicarAgora.current = duplicar
 
-  /* Delete apaga; as setas empurram 1 cm (Shift: 10); Ctrl+Z desfaz; Ctrl+D duplica; Esc solta */
+  /* Delete apaga; as setas empurram 1 cm (Shift: 10); Ctrl+Z desfaz;
+     Ctrl+D duplica; Ctrl+A escolhe tudo; Esc solta. Valem para todos os escolhidos */
   useEffect(() => {
     if (!rascunho) return undefined
     const tecla = (e) => {
       if (e.target.closest?.('input, textarea, select, [contenteditable="true"], .sel, .modal')) return
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      const ctrl = e.ctrlKey || e.metaKey
+      if (ctrl && e.key.toLowerCase() === 'z') {
         e.preventDefault()
         desfazer()
         return
       }
-      if (!selecionado) return
-      if (e.key === 'Escape') {
-        setSelecionado(null)
+      if (ctrl && e.key.toLowerCase() === 'a') {
+        e.preventDefault()
+        setSelecao(rascunho.elementos.map((x) => x.id))
         return
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+      if (!selecao.length) return
+      if (e.key === 'Escape') {
+        setSelecao([])
+        return
+      }
+      if (ctrl && e.key.toLowerCase() === 'd') {
         e.preventDefault()
-        if (!e.repeat) duplicarAgora.current?.(selecionado)
+        if (!e.repeat) duplicarAgora.current?.(selecao)
         return
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
-        excluirElemento(selecionado)
+        excluirElementos(selecao)
         return
       }
       const passos = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
       if (!passos[e.key]) return
       e.preventDefault()
-      const el = rascunho.elementos.find((x) => x.id === selecionado)
-      if (!el) return
+      const [px, py] = passos[e.key].map((v) => v * (e.shiftKey ? 10 : 1))
+      const mudancas = Object.fromEntries(
+        rascunho.elementos.filter((x) => selecao.includes(x.id)).map((x) => [x.id, { x: um(x.x + px), y: um(x.y + py) }]),
+      )
+      if (!Object.keys(mudancas).length) return
       if (!e.repeat) marcar()
-      const m = e.shiftKey ? 10 : 1
-      mudarElemento(selecionado, { x: el.x + passos[e.key][0] * m, y: el.y + passos[e.key][1] * m })
+      mudarVarios(mudancas)
     }
     document.addEventListener('keydown', tecla)
     return () => document.removeEventListener('keydown', tecla)
-  }, [rascunho, selecionado, excluirElemento, mudarElemento, marcar, desfazer])
+  }, [rascunho, selecao, excluirElementos, mudarVarios, marcar, desfazer])
 
   /* sair da pagina com a planta mexida e sem salvar: o navegador pergunta */
   const mexida = Boolean(rascunho) && historico.length > 0
@@ -428,7 +457,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       setRascunho(structuredClone(sala))
       setHistorico([])
       setSelecionado(null)
-      setRecado(`Sala ${sala.nome} criada. Inclua as mesas, as cadeiras e os postos e salve.`)
+      setRecado(`Sala ${sala.nome} criada. Inclua as mesas, as cadeiras e os assentos e salve.`)
     } catch (falha) {
       setNovaSala((n) => ({ ...n, erro: falha.message }))
     }
@@ -452,7 +481,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
           return { ...solto, situacao: situacaoDoEquipamento(solto) }
         }),
       )
-      setRecado(`Sala ${alvo.nome} excluída. Os itens dela ficaram sem posto.`)
+      setRecado(`Sala ${alvo.nome} excluída. Os itens dela saíram da planta (continuam no inventário).`)
     } catch (falha) {
       setErro(falha.message)
     }
@@ -535,7 +564,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
             </button>
             <span className="planta__chip planta__chip--info">
               <MapPin size={15} />
-              {nPostos} posto{nPostos === 1 ? '' : 's'} · {nItens} ite{nItens === 1 ? 'm' : 'ns'}
+              {nPostos} assento{nPostos === 1 ? '' : 's'} · {nItens} ite{nItens === 1 ? 'm' : 'ns'}
             </span>
           </div>
         )}
@@ -582,7 +611,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
           <span className="planta__ferrtitulo">Incluir</span>
           {FERRAMENTAS.map((ferramenta) => {
             const Icone = ICONES[ferramenta]
-            const rotulo = ferramenta === 'posto' ? 'Posto' : ROTULO_ELEMENTO[ferramenta]
+            const rotulo = ferramenta === 'posto' ? 'Assento' : ROTULO_ELEMENTO[ferramenta]
             if (ferramenta === 'mesa' || ferramenta === 'pilar') {
               return <FerramentaComFormas key={ferramenta} rotulo={rotulo} Icone={Icone} aoEscolher={(forma) => incluir(ferramenta, forma)} />
             }
@@ -646,9 +675,10 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
           <PlantaDesenho
             sala={mostrada}
             editando={editando}
-            selecionado={selecionado}
-            aoSelecionar={setSelecionado}
+            selecionados={selecao}
+            aoSelecionar={setSelecao}
             aoMudar={mudarElemento}
+            aoMudarVarios={mudarVarios}
             aoMudarSala={mudarSala}
             aoComecarMudanca={marcar}
             aoAbrirPosto={(id) => {
@@ -679,14 +709,15 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
             <Inspetor
               sala={rascunho}
               el={el}
+              varios={selecao.length}
               itens={el ? itensDoPosto(el.id) : []}
               marcar={marcar}
               aoMudarSala={mudarSala}
               aoMudar={(campos) => mudarElemento(el.id, campos)}
               aoMudarComPasso={(campos) => mudarComPasso(el.id, campos)}
               aoGirar={(graus) => girarElemento(el.id, graus)}
-              aoDuplicar={() => duplicar(el.id)}
-              aoExcluir={() => excluirElemento(el.id)}
+              aoDuplicar={() => duplicar(selecao)}
+              aoExcluir={() => excluirElementos(selecao)}
               aoExcluirSala={() => setExcluindo(true)}
               aoPorCadeiras={() => porCadeiras(el.id)}
               aoEscolherPessoa={(usuarioId) => {
@@ -699,13 +730,6 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
             />
           )}
         </div>
-      )}
-
-      {mostrada && !editando && (
-        <p className="planta__dica">
-          Toque num pino, numa cadeira de posto ou num armário para ver quem senta ali e os itens. Pinos juntos viram um só: toque
-          para aproximar.
-        </p>
       )}
 
       {posto && (
@@ -781,7 +805,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       <Confirma
         aberto={excluindo}
         titulo={`Excluir a sala ${salaAtual?.nome ?? ''}?`}
-        mensagem="O desenho dela sai da planta, e os itens que estavam nos postos dela ficam sem posto (continuam no inventário)."
+        mensagem="O desenho dela sai da planta, e os itens que estavam nela saem da planta (continuam no inventário)."
         rotuloConfirmar="Excluir sala"
         aoConfirmar={apagarSala}
         aoFechar={() => setExcluindo(false)}
@@ -871,10 +895,10 @@ function Previa({ previa, nomes, itens }) {
   const estilo = lugar ? { left: lugar.left, top: lugar.top } : { left: 0, top: 0, visibility: 'hidden' }
   return createPortal(
     <div ref={caixa} className="planta__previa" style={estilo} role="tooltip">
-      <strong>{nomes.length === 1 ? nomes[0] : `${nomes.length} postos aqui`}</strong>
+      <strong>{nomes.length === 1 ? nomes[0] : `${nomes.length} assentos aqui`}</strong>
       {nomes.length > 1 && <span className="planta__previanomes">{nomes.join(', ')}</span>}
       {lista.length === 0 ? (
-        <span className="planta__previavazia">Nenhum item neste posto</span>
+        <span className="planta__previavazia">Nenhum item aqui</span>
       ) : (
         <ul>
           {lista.slice(0, 6).map((i) => (

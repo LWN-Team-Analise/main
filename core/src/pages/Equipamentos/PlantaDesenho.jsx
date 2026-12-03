@@ -148,18 +148,33 @@ function camada(el) {
   return { parede: 1, cadeira: 1.6, mesa: 2, texto: 4 }[el.tipo] ?? 9
 }
 
-/* os alvos do ima: as bordas e o meio de cada elemento e da sala */
-function alvosDe(elementos, semId, W, H) {
+/* os alvos do ima: as bordas e o meio de cada elemento e da sala (menos
+   os que estao sendo arrastados: `sem`, os ids) */
+function alvosDe(elementos, sem, W, H) {
   const xs = [0, W / 2, W]
   const ys = [0, H / 2, H]
   for (const e of elementos) {
-    if (e.id === semId || e.tipo === 'texto' || e.tipo === 'posto' || e.tipo === 'porta') continue
+    if (sem.has(e.id) || e.tipo === 'texto' || e.tipo === 'posto' || e.tipo === 'porta') continue
     const c = caixaDe(e)
     xs.push(c.x0, c.cx, c.x1)
     ys.push(c.y0, c.cy, c.y1)
   }
   return { xs, ys }
 }
+
+/* a caixa que junta varias caixas (o grupo escolhido) */
+function caixaDoGrupo(elementos) {
+  const caixas = elementos.map(caixaDe)
+  const x0 = Math.min(...caixas.map((c) => c.x0))
+  const x1 = Math.max(...caixas.map((c) => c.x1))
+  const y0 = Math.min(...caixas.map((c) => c.y0))
+  const y1 = Math.max(...caixas.map((c) => c.y1))
+  return { x0, x1, cx: (x0 + x1) / 2, y0, y1, cy: (y0 + y1) / 2 }
+}
+
+/* o comodo (o bloco "sala") e como o chao: arrastar nele escolhe a area */
+const ehComodo = (el) => el?.tipo === 'bloco' && el.variante === 'sala'
+const dezena = (v) => Math.round(v * 10) / 10
 
 /* o melhor encaixe de qualquer um dos `meus` valores num dos `alvos` */
 function encaixe(meus, alvos, limite) {
@@ -285,9 +300,10 @@ function arrumarEtiquetas(lista, folga) {
 export default function PlantaDesenho({
   sala,
   editando,
-  selecionado,
+  selecionados = [],
   aoSelecionar,
   aoMudar,
+  aoMudarVarios,
   aoMudarSala,
   aoComecarMudanca,
   aoAbrirPosto,
@@ -311,6 +327,10 @@ export default function PlantaDesenho({
   const [escalaParada, setEscalaParada] = useState(null)
   /* as linhas-guia do ima, enquanto arrasta */
   const [guias, setGuias] = useState(null)
+  /* o retangulo de escolher a area, enquanto arrasta no chao */
+  const [area, setArea] = useState(null)
+  const marcados = new Set(selecionados)
+  const unico = selecionados.length === 1 ? selecionados[0] : null
 
   useLayoutEffect(() => {
     const alvo = caixa.current
@@ -360,21 +380,54 @@ export default function PlantaDesenho({
     return p.matrixTransform(svg.current.getScreenCTM().inverse())
   }
 
-  const comecar = (evento, el, modo, canto = null) => {
-    if (!editando) return
+  /* com Ctrl (ou Shift) o clique soma a selecao em vez de trocar */
+  const somando = (evento) => evento.ctrlKey || evento.metaKey || evento.shiftKey
+
+  /* arrastar no chao (ou num comodo ainda nao escolhido) desenha a area:
+     o que fica inteiro dentro dela e escolhido. `comodo`: o clique sem
+     arrastar escolhe ele */
+  const comecarArea = (evento, comodo = null) => {
+    if (!editando || evento.button > 0) return
     evento.stopPropagation()
     evento.preventDefault()
-    if (el) aoSelecionar(el.id)
-    aoComecarMudanca?.()
+    arrasto.current = { modo: 'area', inicio: ponto(evento), comodo, somar: somando(evento), mexeu: false, ret: null }
+    svg.current.setPointerCapture?.(evento.pointerId)
+  }
+
+  const comecar = (evento, el, modo, canto = null) => {
+    if (!editando) return
+    if (el && modo === 'mover') {
+      /* Ctrl + clique: poe ou tira da selecao, um por um */
+      if (somando(evento)) {
+        evento.stopPropagation()
+        evento.preventDefault()
+        aoSelecionar(marcados.has(el.id) ? selecionados.filter((x) => x !== el.id) : [...selecionados, el.id])
+        return
+      }
+      if (ehComodo(el) && !marcados.has(el.id)) {
+        comecarArea(evento, el.id)
+        return
+      }
+    }
+    evento.stopPropagation()
+    evento.preventDefault()
+    /* pegou um dos escolhidos: vai o grupo inteiro junto */
+    const grupo =
+      el && modo === 'mover' && selecionados.length > 1 && marcados.has(el.id) ? sala.elementos.filter((e) => marcados.has(e.id)) : null
+    if (el && !grupo) aoSelecionar([el.id])
+    const sem = new Set(grupo ? grupo.map((e) => e.id) : el ? [el.id] : [])
     arrasto.current = {
-      modo,
+      modo: grupo ? 'grupo' : modo,
       canto,
       id: el?.id,
       inicio: ponto(evento),
       orig: el ? { ...el } : null,
+      origs: grupo ? grupo.map((e) => ({ ...e })) : null,
+      caixa: grupo ? caixaDoGrupo(grupo) : null,
       sala: { largura: W, altura: H, elementos: sala.elementos },
-      alvos: el && (modo === 'mover' || modo === 'tamanho') ? alvosDe(sala.elementos, el.id, W, H) : null,
-      paredes: el?.tipo === 'porta' && modo === 'mover' ? paredesDe(sala.elementos, el.id, W, H) : null,
+      alvos: el && (modo === 'mover' || modo === 'tamanho') ? alvosDe(sala.elementos, sem, W, H) : null,
+      paredes: !grupo && el?.tipo === 'porta' && modo === 'mover' ? paredesDe(sala.elementos, el.id, W, H) : null,
+      mexeu: false,
     }
     if (modo.startsWith('sala-')) setEscalaParada(escalaBase)
     svg.current.setPointerCapture?.(evento.pointerId)
@@ -384,6 +437,23 @@ export default function PlantaDesenho({
     const a = arrasto.current
     if (!a) return
     const p = ponto(evento)
+    /* so conta como arrasto depois de uns pixels: o clique parado nao
+       mexe em nada (nem vira um passo do Desfazer) */
+    if (!a.mexeu) {
+      if (Math.hypot(p.x - a.inicio.x, p.y - a.inicio.y) * escala < 3) return
+      a.mexeu = true
+      if (a.modo !== 'area') aoComecarMudanca?.()
+    }
+    if (a.modo === 'area') {
+      a.ret = {
+        x0: Math.min(a.inicio.x, p.x),
+        y0: Math.min(a.inicio.y, p.y),
+        x1: Math.max(a.inicio.x, p.x),
+        y1: Math.max(a.inicio.y, p.y),
+      }
+      setArea(a.ret)
+      return
+    }
     const livre = evento.altKey
     const passo = livre ? 1 : GRADE
     const enc = (v) => Math.round(v / passo) * passo
@@ -405,6 +475,21 @@ export default function PlantaDesenho({
         if (ex || ey) novasGuias = { x: ex?.t ?? null, y: ey?.t ?? null }
       }
       aoMudar(a.id, o.tipo === 'porta' ? { x, y, rot } : { x, y })
+      setGuias(novasGuias)
+    } else if (a.modo === 'grupo') {
+      /* o grupo anda junto; a caixa dele encosta nas bordas dos outros */
+      let dx = enc(p.x - a.inicio.x)
+      let dy = enc(p.y - a.inicio.y)
+      let novasGuias = null
+      if (!livre) {
+        const c = a.caixa
+        const ex = encaixe([c.x0 + dx, c.cx + dx, c.x1 + dx], a.alvos.xs, IMA / escala)
+        const ey = encaixe([c.y0 + dy, c.cy + dy, c.y1 + dy], a.alvos.ys, IMA / escala)
+        if (ex) dx += ex.d
+        if (ey) dy += ey.d
+        if (ex || ey) novasGuias = { x: ex?.t ?? null, y: ey?.t ?? null }
+      }
+      aoMudarVarios(Object.fromEntries(a.origs.map((e) => [e.id, { x: dezena(e.x + dx), y: dezena(e.y + dy) }])))
       setGuias(novasGuias)
     } else if (a.modo === 'tamanho') {
       let alvo = p
@@ -455,11 +540,32 @@ export default function PlantaDesenho({
   }
 
   const soltar = (evento) => {
-    if (!arrasto.current) return
+    const a = arrasto.current
+    if (!a) return
     arrasto.current = null
     setEscalaParada(null)
     setGuias(null)
+    setArea(null)
     svg.current.releasePointerCapture?.(evento.pointerId)
+    if (a.modo === 'area') {
+      if (!a.mexeu) {
+        /* o clique: no comodo, escolhe ele; no chao, solta a selecao */
+        if (a.comodo) aoSelecionar([a.comodo])
+        else if (!a.somar) aoSelecionar([])
+        return
+      }
+      const r = a.ret
+      const dentro = sala.elementos
+        .filter((e) => {
+          const c = caixaDe(e)
+          return c.x0 >= r.x0 && c.x1 <= r.x1 && c.y0 >= r.y0 && c.y1 <= r.y1
+        })
+        .map((e) => e.id)
+      aoSelecionar(a.somar ? [...new Set([...selecionados, ...dentro])] : dentro)
+      return
+    }
+    /* o clique parado num dos escolhidos: fica so ele */
+    if (a.modo === 'grupo' && !a.mexeu) aoSelecionar([a.id])
   }
 
   /* fora da edicao: a previa (so com mouse). Em coordenadas da TELA — o
@@ -532,7 +638,7 @@ export default function PlantaDesenho({
       onPointerLeave: () => aoPrevia?.(null),
       role: 'button',
       tabIndex: 0,
-      'aria-label': `Abrir ${nomeCurto(el).texto || (el.tipo === 'bloco' ? 'o armário' : 'o posto')} (${itensDoPosto(el.id).length} item(ns))`,
+      'aria-label': `Abrir ${nomeCurto(el).texto || (el.tipo === 'bloco' ? 'o armário' : 'o assento')} (${itensDoPosto(el.id).length} item(ns))`,
       onKeyDown: (evento) => {
         if (evento.key === 'Enter' || evento.key === ' ') {
           evento.preventDefault()
@@ -594,7 +700,7 @@ export default function PlantaDesenho({
         onPointerMove={mover}
         onPointerUp={soltar}
         onPointerCancel={soltar}
-        onPointerDown={() => editando && aoSelecionar(null)}
+        onPointerDown={(evento) => editando && comecarArea(evento)}
         role="img"
         aria-label={`Planta da sala ${sala.nome}`}
       >
@@ -626,7 +732,7 @@ export default function PlantaDesenho({
         {editando && <rect x="0" y="0" width={W} height={H} fill={`url(#${id}grade)`} pointerEvents="none" />}
 
         {ordem.map((el) => {
-          const sel = editando && el.id === selecionado
+          const sel = editando && marcados.has(el.id)
           return (
             <g
               key={el.id}
@@ -651,7 +757,7 @@ export default function PlantaDesenho({
 
         {/* as portas, por cima da parede (o vao corta a linha) */}
         {portas.map((el) => (
-          <g key={el.id} className={`pl__el pl__el--porta ${editando && el.id === selecionado ? 'is-sel' : ''}`.trim()} {...eventosDe(el)}>
+          <g key={el.id} className={`pl__el pl__el--porta ${editando && marcados.has(el.id) ? 'is-sel' : ''}`.trim()} {...eventosDe(el)}>
             <Porta el={el} ctx={ctx} />
           </g>
         ))}
@@ -689,7 +795,7 @@ export default function PlantaDesenho({
           .filter((el) => el.tipo !== 'bloco')
           .map((el) => {
             const p = pontoDoPosto(el)
-            const aceso = postoAberto === el.id || (editando && selecionado === el.id)
+            const aceso = postoAberto === el.id || (editando && marcados.has(el.id))
             return (
               <g
                 key={`p${el.id}`}
@@ -700,7 +806,7 @@ export default function PlantaDesenho({
                 onPointerLeave={() => aoPrevia?.(null)}
                 role={editando ? undefined : 'button'}
                 tabIndex={editando ? undefined : 0}
-                aria-label={editando ? undefined : `Posto ${nomeCurto(el).texto || ''}: ${itensDoPosto(el.id).length} item(ns)`}
+                aria-label={editando ? undefined : `Assento ${nomeCurto(el).texto || ''}: ${itensDoPosto(el.id).length} item(ns)`}
                 onKeyDown={(evento) => {
                   if (!editando && (evento.key === 'Enter' || evento.key === ' ')) {
                     evento.preventDefault()
@@ -738,12 +844,37 @@ export default function PlantaDesenho({
           />
         ))}
 
-        {/* a selecao do elemento */}
+        {/* a selecao: um elemento tem as alcas; varios, o contorno de cada um e a caixa do grupo */}
         {editando &&
           (() => {
-            const el = sala.elementos.find((e) => e.id === selecionado)
-            return el ? <Alcas el={el} px={px} aoApertar={(evento, modo, canto) => comecar(evento, el, modo, canto)} /> : null
+            if (unico) {
+              const el = sala.elementos.find((e) => e.id === unico)
+              return el ? <Alcas el={el} px={px} aoApertar={(evento, modo, canto) => comecar(evento, el, modo, canto)} /> : null
+            }
+            const grupo = sala.elementos.filter((e) => marcados.has(e.id))
+            if (grupo.length < 2) return null
+            const c = caixaDoGrupo(grupo)
+            const folga = px(10)
+            return (
+              <g pointerEvents="none">
+                {grupo.map((el) => (
+                  <Contornado key={el.id} el={el} px={px} />
+                ))}
+                <rect
+                  x={c.x0 - folga}
+                  y={c.y0 - folga}
+                  width={c.x1 - c.x0 + folga * 2}
+                  height={c.y1 - c.y0 + folga * 2}
+                  className="pl__selecao pl__selecao--grupo"
+                />
+              </g>
+            )
           })()}
+
+        {/* a area sendo escolhida */}
+        {editando && area && (
+          <rect x={area.x0} y={area.y0} width={area.x1 - area.x0} height={area.y1 - area.y0} className="pl__area" pointerEvents="none" />
+        )}
 
         {/* as bordas da sala e as medidas */}
         {editando && <BordasDaSala W={W} H={H} px={px} aoApertar={(evento, lado) => comecar(evento, null, `sala-${lado}`)} />}
@@ -773,7 +904,7 @@ function Pino({ grupo, indice, px, filtro, brilho, aceso, aoClicar, aoEntrar, ao
       onPointerLeave={aoSair}
       role="button"
       tabIndex={0}
-      aria-label={varios ? `${grupo.membros.length} postos juntos: aproximar` : `Abrir o posto (${total} item(ns))`}
+      aria-label={varios ? `${grupo.membros.length} assentos juntos: aproximar` : `Abrir o assento (${total} item(ns))`}
       onKeyDown={(evento) => {
         if (evento.key === 'Enter' || evento.key === ' ') {
           evento.preventDefault()
@@ -1061,6 +1192,23 @@ function Cadeira({ el, t, cor }) {
       <rect x="33.5" y="-20" width="8.5" height="34" rx="4.25" className="pl__braco" />
       <path d="M -37 20 Q 0 42 37 20 L 37 30 Q 0 56 -37 30 Z" className="pl__encosto" style={{ fill: encosto, stroke: encosto }} />
     </g>
+  )
+}
+
+/** O contorno de um elemento do grupo escolhido (sem alcas). */
+function Contornado({ el, px }) {
+  const caixa = temTamanho(el.tipo) ? { w: el.w, h: el.h } : el.tipo === 'texto' ? caixaDoTexto(el) : null
+  if (!caixa) return <circle cx={el.x} cy={el.y} r={px(16)} className="pl__selecao" />
+  const folga = px(4)
+  return (
+    <rect
+      x={-caixa.w / 2 - folga}
+      y={-caixa.h / 2 - folga}
+      width={caixa.w + folga * 2}
+      height={caixa.h + folga * 2}
+      transform={`translate(${el.x} ${el.y}) rotate(${el.rot ?? 0})`}
+      className="pl__selecao"
+    />
   )
 }
 

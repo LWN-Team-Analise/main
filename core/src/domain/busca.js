@@ -125,10 +125,10 @@ const ATALHOS = [
     id: 'tela-planta',
     grupo: 'Telas',
     titulo: 'Planta do escritório',
-    detalhe: 'As salas, os postos, quem senta em cada um e os itens que estão lá (Inventário)',
+    detalhe: 'As salas, os assentos, quem senta em cada um e os itens que estão lá (Inventário)',
     rota: '/app/equipamentos?ver=planta',
     permissao: 'ver_planta',
-    termos: 'planta escritorio escritório sala salas mesa mesas cadeira posto postos lugar onde senta deco roteador mapa layout',
+    termos: 'planta escritorio escritório sala salas mesa mesas cadeira assento assentos posto postos lugar onde senta deco roteador mapa layout',
   },
   {
     id: 'tela-insumos-pedidos',

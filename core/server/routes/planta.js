@@ -175,7 +175,7 @@ router.put('/salas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       categoria: 'equipamento',
       entidade: ['planta_sala', req.params.id],
       descricao: 'Planta do escritório alterada',
-      detalhes: { sala: nome, elementos: `${elementos.length} elemento(s)`, postos: `${postos.length} posto(s)` },
+      detalhes: { sala: nome, elementos: `${elementos.length} elemento(s)`, postos: `${postos.length} assento(s)` },
     })
     return res.json({ sala: paraSala(rows[0]) })
   } catch (erro) {
@@ -222,7 +222,7 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
   const postoId = salaId ? texto(req.body?.postoId) : null
   const trocaCom = req.body?.trocaCom == null ? null : String(req.body.trocaCom)
   if (salaId && (!idValido(salaId) || !/^[\w-]{1,40}$/.test(postoId))) {
-    return res.status(400).json({ erro: 'Escolha o posto.' })
+    return res.status(400).json({ erro: 'Escolha o assento.' })
   }
   if (trocaCom && (!idValido(trocaCom) || trocaCom === String(req.params.id))) {
     return res.status(400).json({ erro: 'Escolha outro item para a troca.' })
@@ -237,7 +237,7 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       if (!rows[0]) return res.status(404).json({ erro: 'Sala não encontrada.' })
       /* limpos: o armario antigo (bloco sem variante) ja vale como posto */
       posto = limparElementos(rows[0].elementos).find((e) => e.id === postoId && ehPosto(e))
-      if (!posto) return res.status(404).json({ erro: 'Esse posto não existe mais na planta. Recarregue a tela.' })
+      if (!posto) return res.status(404).json({ erro: 'Esse assento não existe mais na planta. Recarregue a tela.' })
       nomeDaSala = rows[0].nome
     }
     await cliente.query('BEGIN')
@@ -251,7 +251,7 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       )
       if (!rows[0]) {
         await cliente.query('ROLLBACK')
-        return res.status(409).json({ erro: 'O item que ia sair não está mais neste posto. Recarregue a tela.' })
+        return res.status(409).json({ erro: 'O item que ia sair não está mais neste assento. Recarregue a tela.' })
       }
       mudados.push(rows[0])
     }
@@ -273,7 +273,7 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       )
       if (!existe[0]) return res.status(404).json({ erro: 'Equipamento não encontrado.' })
       return res.status(409).json({
-        erro: `Este item já está em outro posto${existe[0].sala ? ` (${existe[0].sala})` : ''}. Retire ele de lá antes de colocar aqui.`,
+        erro: `Este item já está em outro lugar da planta${existe[0].sala ? ` (${existe[0].sala})` : ''}. Retire ele de lá antes de colocar aqui.`,
       })
     }
     mudados.push(rows[0])
@@ -288,7 +288,7 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       acao: salaId ? 'planta.item_no_posto' : 'planta.item_retirado',
       categoria: 'equipamento',
       entidade: ['equipamento', req.params.id],
-      descricao: salaId ? (trocaCom ? 'Item trocado no posto da planta' : 'Item posto na planta') : 'Item retirado do posto da planta',
+      descricao: salaId ? (trocaCom ? 'Item trocado no assento da planta' : 'Item colocado na planta') : 'Item retirado da planta',
       detalhes: {
         item: nomeDoEquipamento(rows[0]),
         ...(ondeFica ? { posto: ondeFica } : {}),

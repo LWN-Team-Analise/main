@@ -33,7 +33,6 @@ import {
   comForma,
   comQuantidade,
   comVariante,
-  ehPosto,
   partesDaMesa,
   regraDoTamanho,
   temTamanho,
@@ -143,10 +142,14 @@ function Cores({ rotulo, valor, aoMudar }) {
   )
 }
 
-/** O painel da direita na edicao: a sala (sempre) e o elemento escolhido. */
+/**
+ * O painel da direita na edicao: a sala (sempre) e o elemento escolhido.
+ * Com varios escolhidos (`varios`, quantos), so duplicar e excluir.
+ */
 export default function Inspetor({
   sala,
   el,
+  varios = 0,
   itens,
   marcar,
   aoMudarSala,
@@ -217,25 +220,27 @@ export default function Inspetor({
             aoMudar={(n) => aoMudarSala({ altura: limitarSala(n * 100) })}
           />
         </div>
-        <p className="planta__dica">Ou arraste as bordas da sala no desenho (as barrinhas azuis nas paredes e o canto).</p>
       </section>
 
+      {(el || varios > 1) && (
       <section className="planta__cartao">
         {!el ? (
           <>
-            <h3 className="planta__cartaotitulo">Elemento</h3>
-            <p className="planta__dica">
-              Clique num elemento do desenho para mudar, ou inclua um novo pela barra de cima. Arraste para mover: ele encosta
-              sozinho nas bordas e no meio dos outros e nas paredes (a linha rosa mostra; com Alt, solta). Puxe os cantos e os
-              lados para mudar o tamanho e a bolinha de cima para girar. Delete apaga; Ctrl+D duplica ao lado; as setas
-              empurram 1 cm (com Shift, 10); Ctrl+Z desfaz.
-            </p>
+            <h3 className="planta__cartaotitulo">{varios} elementos escolhidos</h3>
+            <div className="planta__botoes">
+              <button type="button" className="planta__botao" onClick={aoDuplicar} title="Duplicar ao lado (Ctrl+D)">
+                <Copy size={15} /> Duplicar
+              </button>
+              <button type="button" className="planta__botao planta__botao--perigo" onClick={aoExcluir}>
+                <Trash2 size={15} /> Excluir
+              </button>
+            </div>
           </>
         ) : (
           <>
             <h3 className="planta__cartaotitulo">
               {ROTULO_ELEMENTO[tipo]}
-              {el.tipo === 'cadeira' && el.posto ? ' com posto' : ''}
+              {el.tipo === 'cadeira' && el.posto ? ' com assento' : ''}
             </h3>
 
             {/* o bloco vira sala ou pilar (e volta) */}
@@ -272,7 +277,7 @@ export default function Inspetor({
             )}
             {el.tipo === 'posto' && (
               <label className="planta__campo">
-                <span>Nome do posto</span>
+                <span>Nome do assento</span>
                 <input value={el.nome ?? ''} maxLength={60} placeholder="Ex.: DECO (roteador)" onFocus={marcar} onChange={(e) => aoMudar({ nome: e.target.value })} />
               </label>
             )}
@@ -327,18 +332,18 @@ export default function Inspetor({
               <>
                 <label className="planta__check">
                   <input type="checkbox" checked={Boolean(el.guarda)} onChange={(e) => aoMudarComPasso({ guarda: e.target.checked })} />
-                  <span>Guarda itens do inventário (fora da edição, clicar nele mostra o que tem)</span>
+                  <span>Guarda itens do inventário</span>
                 </label>
                 {!el.guarda && itens.length > 0 && (
                   <p className="planta__aviso planta__aviso--pequeno">
-                    {itens.length === 1 ? 'O item guardado aqui fica' : `Os ${itens.length} itens guardados aqui ficam`} sem posto ao salvar.
+                    {itens.length === 1 ? 'O item guardado aqui sai' : `Os ${itens.length} itens guardados aqui saem`} da planta ao salvar.
                   </p>
                 )}
               </>
             )}
             {el.tipo === 'bloco' && tipo !== 'bloco' && itens.length > 0 && (
               <p className="planta__aviso planta__aviso--pequeno">
-                {itens.length === 1 ? 'O item guardado aqui fica' : `Os ${itens.length} itens guardados aqui ficam`} sem posto ao salvar.
+                {itens.length === 1 ? 'O item guardado aqui sai' : `Os ${itens.length} itens guardados aqui saem`} da planta ao salvar.
               </p>
             )}
 
@@ -365,10 +370,6 @@ export default function Inspetor({
                     ]}
                   />
                 )}
-                <p className="planta__dica">
-                  Arraste a porta até uma parede (da sala ou de um cômodo): ela encosta e vira sozinha. Para abrir para o outro
-                  lado da parede, gire 180°.
-                </p>
               </>
             )}
 
@@ -403,11 +404,11 @@ export default function Inspetor({
                     checked={Boolean(el.posto)}
                     onChange={(e) => aoMudarComPasso({ posto: e.target.checked ? { apelido: el.apelido ?? '', usuarioId: el.usuarioId ?? null } : null })}
                   />
-                  <span>É um posto (tem equipamento: o ponto na mesa)</span>
+                  <span>É um assento com equipamento</span>
                 </label>
                 {!el.posto && itens.length > 0 && (
                   <p className="planta__aviso planta__aviso--pequeno">
-                    {itens.length === 1 ? 'O item deste posto fica' : `Os ${itens.length} itens deste posto ficam`} sem posto ao salvar.
+                    {itens.length === 1 ? 'O item deste assento sai' : `Os ${itens.length} itens deste assento saem`} da planta ao salvar.
                   </p>
                 )}
               </>
@@ -476,12 +477,6 @@ export default function Inspetor({
               </button>
             )}
 
-            {ehPosto(el) && (
-              <p className="planta__dica">
-                {el.tipo === 'bloco' ? 'Os itens se guardam fora da edição, tocando no armário.' : 'Os itens se escolhem fora da edição, tocando no posto.'}
-              </p>
-            )}
-
             <div className="planta__botoes">
               <button type="button" className="planta__botao" onClick={aoDuplicar} title="Duplicar ao lado (Ctrl+D)">
                 <Copy size={15} /> Duplicar
@@ -490,12 +485,10 @@ export default function Inspetor({
                 <Trash2 size={15} /> Excluir
               </button>
             </div>
-            {ehPosto(el) && itens.length > 0 && (
-              <p className="planta__dica">Excluir {el.tipo === 'bloco' ? 'o armário' : 'o posto'} deixa {itens.length === 1 ? 'o item dele' : `os ${itens.length} itens dele`} sem posto.</p>
-            )}
           </>
         )}
       </section>
+      )}
 
       <button type="button" className="planta__botao planta__botao--perigo planta__excluirsala" onClick={aoExcluirSala}>
         <Trash2 size={15} /> Excluir esta sala

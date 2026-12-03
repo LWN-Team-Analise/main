@@ -37,6 +37,9 @@ const ROTULOS = {
   /* o inventario: a coluna patrimonio e a TAG na tela */
   patrimonio: 'TAG',
   quem_usa: 'Com quem está',
+  /* a planta: o posto (no banco) e o assento na tela */
+  posto: 'Assento',
+  postos: 'Assentos',
   nota: 'Nota',
   data: 'Data',
   alterado: 'Alterado',

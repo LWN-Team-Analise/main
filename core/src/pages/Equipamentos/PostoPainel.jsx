@@ -146,7 +146,7 @@ export default function PostoPainel({
           <div className="posto__titulos">
             <h2>{titulo}</h2>
             <p>
-              {sala.nome} · {ehCadeira ? 'Posto' : posto.tipo === 'bloco' ? 'Armário / móvel' : 'Posto avulso'}
+              {sala.nome} · {ehCadeira ? 'Assento' : posto.tipo === 'bloco' ? 'Armário / móvel' : 'Assento avulso'}
             </p>
           </div>
           <button type="button" className="posto__fechar" onClick={aoFechar} aria-label="Fechar">
@@ -191,7 +191,7 @@ export default function PostoPainel({
                   Itens <span>{itens.length}</span>
                 </h3>
                 {itens.length === 0 ? (
-                  <p className="posto__vazio">Nenhum item do inventário neste posto.</p>
+                  <p className="posto__vazio">Nenhum item do inventário aqui.</p>
                 ) : (
                   <ul className="posto__lista posto__cartao">
                     {itens.map((i) => (
@@ -283,7 +283,7 @@ export default function PostoPainel({
                       onClick={() => fazer(() => aoRetirar(item.id), () => setTela({ nome: 'lista' }))}
                       disabled={ocupado}
                     >
-                      <span>Retirar do posto</span>
+                      <span>Retirar daqui</span>
                     </button>
                   )}
                 </div>
@@ -311,7 +311,7 @@ export default function PostoPainel({
               )}
               {candidatos.length === 0 ? (
                 <p className="posto__vazio">
-                  {busca ? 'Nada com essa busca.' : 'Todos os itens do inventário já estão em algum posto.'}
+                  {busca ? 'Nada com essa busca.' : 'Todos os itens do inventário já estão em algum lugar da planta.'}
                 </p>
               ) : (
                 <ul className="posto__lista posto__cartao">

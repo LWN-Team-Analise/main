@@ -77,7 +77,7 @@ export const FERRAMENTAS = ['mesa', 'cadeira', 'posto', 'bloco', 'sala', 'pilar'
 export const ROTULO_ELEMENTO = {
   mesa: 'Mesa',
   cadeira: 'Cadeira',
-  posto: 'Posto avulso',
+  posto: 'Assento avulso',
   bloco: 'Bloco',
   sala: 'Sala',
   pilar: 'Pilar',
@@ -238,7 +238,7 @@ export function limparElementos(lista) {
       el.posto = postoCru ? { apelido: el.apelido, usuarioId: el.usuarioId } : null
     }
     if (cru.tipo === 'posto') {
-      el.nome = textoCurto(cru.nome, 60) || 'Posto'
+      el.nome = textoCurto(cru.nome, 60) || 'Assento'
       el.usuarioId = idPessoa(cru.usuarioId)
     }
     saida.push(el)

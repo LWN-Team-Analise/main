@@ -170,7 +170,7 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
         />
         <CampoSelecao
           rotulo="Situação"
-          dica="Em uso com alguém (ou no posto de alguém na planta); disponível sem ninguém."
+          dica="Em uso com alguém (ou no assento de alguém na planta); disponível sem ninguém."
           opcoes={situacoes}
           value={form.situacao}
           onChange={mudar('situacao')}
