@@ -8,7 +8,9 @@ import {
   FlipHorizontal2,
   Frame,
   Hexagon,
+  MapPin,
   Minus,
+  Monitor,
   Plus,
   RectangleHorizontal,
   RotateCcw,
@@ -257,6 +259,25 @@ export default function Inspetor({
               />
             )}
 
+            {/* o assento avulso vira equipamento independente (e volta) */}
+            {el.tipo === 'posto' && (
+              <Escolha
+                rotulo="É um"
+                valor={tipo}
+                aoMudar={(v) =>
+                  aoMudarComPasso(
+                    v === 'equipamento'
+                      ? { equipamento: true, usuarioId: null, nome: !el.nome || ['Posto', 'Assento'].includes(el.nome) ? 'Equipamento' : el.nome }
+                      : { equipamento: false, nome: !el.nome || el.nome === 'Equipamento' ? 'Assento' : el.nome },
+                  )
+                }
+                opcoes={[
+                  { valor: 'posto', rotulo: 'Assento', icone: <MapPin size={15} />, dica: 'Lugar de alguém: os itens ficam em uso com a pessoa' },
+                  { valor: 'equipamento', rotulo: 'Equipamento', icone: <Monitor size={15} />, dica: 'Ligado sem ninguém usando: os itens ficam em uso' },
+                ]}
+              />
+            )}
+
             {(el.tipo === 'mesa' || el.tipo === 'texto' || tipo === 'bloco' || tipo === 'sala') && (
               <label className="planta__campo">
                 <span>{tipo === 'sala' ? 'Nome da sala' : 'Escrito no desenho'}</span>
@@ -277,8 +298,14 @@ export default function Inspetor({
             )}
             {el.tipo === 'posto' && (
               <label className="planta__campo">
-                <span>Nome do assento</span>
-                <input value={el.nome ?? ''} maxLength={60} placeholder="Ex.: DECO (roteador)" onFocus={marcar} onChange={(e) => aoMudar({ nome: e.target.value })} />
+                <span>{el.equipamento ? 'Nome do equipamento' : 'Nome do assento'}</span>
+                <input
+                  value={el.nome ?? ''}
+                  maxLength={60}
+                  placeholder={el.equipamento ? 'Ex.: Servidor, PC da recepção' : 'Ex.: DECO (roteador)'}
+                  onFocus={marcar}
+                  onChange={(e) => aoMudar({ nome: e.target.value })}
+                />
               </label>
             )}
 

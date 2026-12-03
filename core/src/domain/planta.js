@@ -25,7 +25,11 @@
               cadeira. Com `posto`, ela e um POSTO: o ponto preto do PDF,
               com os itens do inventario
      posto    o posto AVULSO, que nao e cadeira (o DECO, o roteador ao
-              lado da porta do Comercial)
+              lado da porta do Comercial). Com `equipamento`, e o
+              EQUIPAMENTO INDEPENDENTE: o computador ligado que ninguem
+              usa (servidor, PC da recepcao) — sem pessoa, e os itens dele
+              ficam em uso. Para quem ainda le a versao antiga, e um
+              posto avulso comum
 
    Os itens do inventario ficam no posto pelo proprio item
    (equipamento_ti.planta_sala_id + planta_posto = o id do elemento).
@@ -63,6 +67,7 @@ export const NOVO_ELEMENTO = {
   mesa: { tipo: 'mesa', w: 120, h: 70, cor: '#fce9a4', rotulo: '', forma: 'retangular', lados: 6, qtd: 1, partes: [{ cor: '#fce9a4', setor: '' }] },
   cadeira: { tipo: 'cadeira', w: 50, h: 50, posto: null, apelido: '', usuarioId: null, setor: '', cor: '' },
   posto: { tipo: 'posto', nome: 'Posto', usuarioId: null },
+  equipamento: { tipo: 'posto', equipamento: true, nome: 'Equipamento', usuarioId: null },
   bloco: { tipo: 'bloco', variante: 'bloco', w: 120, h: 50, cor: '#e7d3b5', rotulo: 'Armário', guarda: true },
   sala: { tipo: 'bloco', variante: 'sala', w: 300, h: 250, cor: '#ffffff', rotulo: 'Sala', guarda: false },
   pilar: { tipo: 'bloco', variante: 'pilar', w: 40, h: 40, cor: '#ffffff', rotulo: '', guarda: false, forma: 'quadrada', lados: 6 },
@@ -72,12 +77,13 @@ export const NOVO_ELEMENTO = {
 }
 
 /* a ordem da barra "Incluir" */
-export const FERRAMENTAS = ['mesa', 'cadeira', 'posto', 'bloco', 'sala', 'pilar', 'parede', 'porta', 'texto']
+export const FERRAMENTAS = ['mesa', 'cadeira', 'posto', 'equipamento', 'bloco', 'sala', 'pilar', 'parede', 'porta', 'texto']
 
 export const ROTULO_ELEMENTO = {
   mesa: 'Mesa',
   cadeira: 'Cadeira',
   posto: 'Assento avulso',
+  equipamento: 'Equipamento',
   bloco: 'Bloco',
   sala: 'Sala',
   pilar: 'Pilar',
@@ -86,8 +92,15 @@ export const ROTULO_ELEMENTO = {
   texto: 'Texto',
 }
 
-/** A ferramenta que o elemento e ('sala' e 'pilar' para os blocos dessas variantes). */
-export const tipoDoElemento = (el) => (el?.tipo === 'bloco' ? (VARIANTES_BLOCO.includes(el.variante) ? el.variante : 'bloco') : el?.tipo)
+/** A ferramenta que o elemento e ('sala' e 'pilar' para os blocos dessas variantes, 'equipamento' para o posto avulso dele). */
+export const tipoDoElemento = (el) => {
+  if (el?.tipo === 'bloco') return VARIANTES_BLOCO.includes(el.variante) ? el.variante : 'bloco'
+  if (ehEquipamentoAvulso(el)) return 'equipamento'
+  return el?.tipo
+}
+
+/** O ponto do equipamento independente (o posto avulso com `equipamento`): sem pessoa, os itens ficam em uso. */
+export const ehEquipamentoAvulso = (el) => el?.tipo === 'posto' && Boolean(el.equipamento)
 
 /** O tamanho da mesa ou do pilar novo, pela forma escolhida na barra. */
 export function tamanhoDaForma(ferramenta, forma) {
@@ -118,13 +131,19 @@ export const postoTemPessoa = (el) =>
     (el.tipo === 'cadeira' && Boolean(textoCurto(el.apelido || el.posto?.apelido, 40))))
 
 /**
- * Os postos com gente de cada sala, como `${salaId}|${postoId}` — para
- * saber de uma vez se o posto de um item tem pessoa.
+ * O posto deixa os itens dele "em uso"? Com alguem sentado, ou o
+ * equipamento independente (ligado, mesmo sem ninguem).
  */
-export function postosComPessoa(salas) {
+export const postoEmUso = (el) => postoTemPessoa(el) || ehEquipamentoAvulso(el)
+
+/**
+ * Os postos em uso de cada sala, como `${salaId}|${postoId}` — para
+ * saber de uma vez se o posto de um item deixa ele em uso.
+ */
+export function postosEmUso(salas) {
   const ocupados = new Set()
   for (const sala of salas ?? []) {
-    for (const el of limparElementos(sala?.elementos)) if (postoTemPessoa(el)) ocupados.add(`${sala.id}|${el.id}`)
+    for (const el of limparElementos(sala?.elementos)) if (postoEmUso(el)) ocupados.add(`${sala.id}|${el.id}`)
   }
   return ocupados
 }
@@ -260,8 +279,10 @@ export function limparElementos(lista) {
       el.posto = postoCru ? { apelido: el.apelido, usuarioId: el.usuarioId } : null
     }
     if (cru.tipo === 'posto') {
-      el.nome = textoCurto(cru.nome, 60) || 'Assento'
-      el.usuarioId = idPessoa(cru.usuarioId)
+      /* o equipamento independente nao tem pessoa */
+      if (cru.equipamento) el.equipamento = true
+      el.nome = textoCurto(cru.nome, 60) || (el.equipamento ? 'Equipamento' : 'Assento')
+      el.usuarioId = el.equipamento ? null : idPessoa(cru.usuarioId)
     }
     saida.push(el)
   }

@@ -13,6 +13,7 @@ import {
   MapPin,
   Maximize2,
   Minus,
+  Monitor,
   Pencil,
   Plus,
   RectangleHorizontal,
@@ -45,7 +46,7 @@ import {
   limparElementos,
   metros,
   novoId,
-  postoTemPessoa,
+  postoEmUso,
   tamanhoDaForma,
   temTamanho,
 } from '@/domain/planta'
@@ -62,6 +63,7 @@ const ICONES = {
   mesa: RectangleHorizontal,
   cadeira: Armchair,
   posto: MapPin,
+  equipamento: Monitor,
   bloco: Archive,
   sala: Frame,
   pilar: Cylinder,
@@ -174,7 +176,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
      ate escolherem a pessoa) e o inteiro no painel */
   const nomeCurto = useCallback(
     (el) => {
-      if (el.tipo === 'posto') return { texto: el.nome || 'Posto', fraco: false }
+      if (el.tipo === 'posto') return { texto: el.nome || (el.equipamento ? 'Equipamento' : 'Posto'), fraco: false }
       if (el.tipo === 'bloco') return { texto: el.rotulo || 'Armário', fraco: false }
       const p = el.usuarioId ? pessoaPorId(el.usuarioId) : null
       return p ? { texto: primeiroNome(p.nome), fraco: false } : { texto: el.apelido || '', fraco: true }
@@ -183,7 +185,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   )
   const nomeDoPosto = useCallback(
     (el) => {
-      if (el.tipo === 'posto') return el.nome || 'Posto'
+      if (el.tipo === 'posto') return el.nome || (el.equipamento ? 'Equipamento' : 'Posto')
       if (el.tipo === 'bloco') return el.rotulo || 'Armário'
       const p = el.usuarioId ? pessoaPorId(el.usuarioId) : null
       return p?.nome ?? (el.apelido || 'Assento sem nome')
@@ -533,8 +535,9 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   }, [mexida])
 
   /* o que o servidor fez com os itens: o posto que saiu leva os itens
-     junto, e a situacao segue quem senta no posto (em uso com pessoa,
-     disponivel sem ninguem — a mesma conta de server/situacaoDosItens.js) */
+     junto, e a situacao segue quem senta no posto (em uso com pessoa ou
+     no equipamento independente, disponivel sem ninguem — a mesma conta
+     de server/situacaoDosItens.js) */
   const conferirItens = (gravada) => {
     const postos = new Map(gravada.elementos.filter(ehPosto).map((e) => [e.id, e]))
     aoMudarEquipamentos((lista) =>
@@ -542,7 +545,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
         if (e.plantaSalaId !== gravada.id) return e
         const noPosto = postos.get(e.plantaPosto)
         const novo = noPosto ? e : { ...e, plantaSalaId: null, plantaPosto: null }
-        const situacao = situacaoDoEquipamento(novo, Boolean(noPosto) && postoTemPessoa(noPosto))
+        const situacao = situacaoDoEquipamento(novo, Boolean(noPosto) && postoEmUso(noPosto))
         return situacao === novo.situacao ? novo : { ...novo, situacao }
       }),
     )
@@ -654,7 +657,8 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   if (salas === null) return <p className="equip__vazio">Carregando a planta...</p>
 
   const el = editando ? rascunho.elementos.find((e) => e.id === selecionado) ?? null : null
-  const nPostos = mostrada ? mostrada.elementos.filter(ehPosto).length : 0
+  const nEquip = mostrada ? mostrada.elementos.filter((e) => ehPosto(e) && e.tipo === 'posto' && e.equipamento).length : 0
+  const nPostos = mostrada ? mostrada.elementos.filter(ehPosto).length - nEquip : 0
   const nItens = [...porPosto.values()].reduce((s, l) => s + l.length, 0)
   const zoomIndice = ZOOMS.indexOf(zoom)
 
@@ -697,7 +701,8 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
             </button>
             <span className="planta__chip planta__chip--info">
               <MapPin size={15} />
-              {nPostos} assento{nPostos === 1 ? '' : 's'} · {nItens} ite{nItens === 1 ? 'm' : 'ns'}
+              {nPostos} assento{nPostos === 1 ? '' : 's'}
+              {nEquip > 0 && ` · ${nEquip} equipamento${nEquip === 1 ? '' : 's'}`} · {nItens} ite{nItens === 1 ? 'm' : 'ns'}
             </span>
           </div>
         )}

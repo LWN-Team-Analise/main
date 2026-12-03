@@ -77,7 +77,8 @@ export const SITUACOES_EQUIPAMENTO = [
  * alguem, o item esta em uso; sem ninguem, disponivel. "Com alguem" e
  * a pessoa da equipe (responsavelId), o nome escrito de quem nao tem
  * cadastro (quemUsa) ou quem senta no posto da planta onde o item esta
- * — o item num posto sem pessoa continua disponivel. So manutencao e
+ * — o item num posto sem pessoa continua disponivel, menos no
+ * equipamento independente (ligado, sem ninguem), onde fica em uso. So manutencao e
  * baixado sao escolhidos a mao, e ai ficam ate alguem tirar.
  */
 export const SITUACOES_A_MAO = ['manutencao', 'baixado']

@@ -4,7 +4,8 @@
  * Em uso e disponivel ninguem escolhe (src/domain/equipamentos.js): o item
  * com alguem — a pessoa da equipe, o nome escrito de quem nao tem
  * cadastro ou quem senta no posto da planta onde ele esta — esta em uso;
- * sem ninguem, disponivel. Manutencao e baixado ficam como estao.
+ * o item no equipamento independente da planta (ligado, sem ninguem)
+ * tambem; sem ninguem, disponivel. Manutencao e baixado ficam como estao.
  *
  * Toda rota que muda uma dessas coisas chama `acertarSituacoes` depois de
  * gravar: o cadastro do item, o item posto ou retirado de um posto, e a
@@ -20,7 +21,7 @@
 import { query } from './db.js'
 import { logger } from './logger.js'
 import { situacaoDoEquipamento } from '../src/domain/equipamentos.js'
-import { postosComPessoa } from '../src/domain/planta.js'
+import { postosEmUso } from '../src/domain/planta.js'
 
 export async function acertarSituacoes({ itens = null, sala = null } = {}) {
   const ids = (itens ?? []).map(String).filter((id) => /^\d{1,18}$/.test(id))
@@ -39,7 +40,7 @@ export async function acertarSituacoes({ itens = null, sala = null } = {}) {
     const { rows: plantas } = salas.length
       ? await query('SELECT id, elementos FROM planta_sala WHERE id = ANY ($1::bigint[])', [salas])
       : { rows: [] }
-    const ocupados = postosComPessoa(plantas)
+    const ocupados = postosEmUso(plantas)
 
     const mudar = []
     for (const l of rows) {

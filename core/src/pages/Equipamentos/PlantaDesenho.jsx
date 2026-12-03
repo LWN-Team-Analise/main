@@ -814,7 +814,7 @@ export default function PlantaDesenho({
                 onPointerLeave={() => aoPrevia?.(null)}
                 role={editando ? undefined : 'button'}
                 tabIndex={editando ? undefined : 0}
-                aria-label={editando ? undefined : `Assento ${nomeCurto(el).texto || ''}: ${itensDoPosto(el.id).length} item(ns)`}
+                aria-label={editando ? undefined : `${el.equipamento ? 'Equipamento' : 'Assento'} ${nomeCurto(el).texto || ''}: ${itensDoPosto(el.id).length} item(ns)`}
                 onKeyDown={(evento) => {
                   if (!editando && (evento.key === 'Enter' || evento.key === ' ')) {
                     evento.preventDefault()
@@ -823,7 +823,15 @@ export default function PlantaDesenho({
                 }}
               >
                 <circle cx={p.x} cy={p.y} r={px(14)} className="pl__toque" />
-                <circle cx={p.x} cy={p.y} r={raioPonto * (itensDoPosto(el.id).length ? 1 : 1.35)} className="pl__ponto" strokeWidth={px(1.6)} />
+                {el.equipamento ? (
+                  /* o equipamento independente: uma telinha no lugar do ponto */
+                  <g className="pl__ponto pl__ponto--equip" strokeWidth={px(1.4)}>
+                    <rect x={p.x - px(7)} y={p.y - px(6)} width={px(14)} height={px(9.5)} rx={px(1.8)} />
+                    <rect x={p.x - px(3.5)} y={p.y + px(4.4)} width={px(7)} height={px(2.4)} rx={px(1)} />
+                  </g>
+                ) : (
+                  <circle cx={p.x} cy={p.y} r={raioPonto * (itensDoPosto(el.id).length ? 1 : 1.35)} className="pl__ponto" strokeWidth={px(1.6)} />
+                )}
               </g>
             )
           })}
