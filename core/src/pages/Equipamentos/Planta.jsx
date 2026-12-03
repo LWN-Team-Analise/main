@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Archive,
   Armchair,
@@ -209,6 +210,19 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     },
     [salas, nomeDoPosto],
   )
+
+  /* a previa fica parada na tela (num portal): rolou a pagina ou a planta,
+     ela sai — o pino ja nao esta mais embaixo dela */
+  useEffect(() => {
+    if (!previa) return undefined
+    const sair = () => setPrevia(null)
+    window.addEventListener('scroll', sair, { capture: true, passive: true })
+    window.addEventListener('resize', sair)
+    return () => {
+      window.removeEventListener('scroll', sair, { capture: true })
+      window.removeEventListener('resize', sair)
+    }
+  }, [previa])
 
   /* ---------------- trocar de sala ---------------- */
   const indice = salas?.findIndex((s) => s.id === salaId) ?? -1
@@ -829,11 +843,34 @@ function FerramentaComFormas({ rotulo, Icone, aoEscolher }) {
   )
 }
 
-/** A previa ao passar o mouse no pino: de quem e os itens, com o desenho de cada um. */
+/**
+ * A previa ao passar o mouse no pino: de quem e os itens, com o desenho de
+ * cada um. Vai num portal, por cima de tudo, para a caixa da planta nao a
+ * cortar: fica em cima do pino e, sem espaco ali, desce para baixo dele;
+ * dos lados, nao passa da tela. `previa` traz o pino em coordenadas da tela
+ * ({ x, topo, base }, de PlantaDesenho).
+ */
 function Previa({ previa, nomes, itens }) {
   const lista = emDestaque(itens)
-  return (
-    <div className="planta__previa" style={{ left: previa.left, top: previa.top }} role="tooltip">
+  const caixa = useRef(null)
+  const [lugar, setLugar] = useState(null)
+
+  useLayoutEffect(() => {
+    const el = caixa.current
+    if (!el) return
+    const { width, height } = el.getBoundingClientRect()
+    const FOLGA = 8
+    const VAO = 12
+    const emCima = previa.topo - VAO - height
+    const top = emCima >= FOLGA ? emCima : Math.max(FOLGA, Math.min(previa.base + VAO, window.innerHeight - height - FOLGA))
+    const left = Math.max(FOLGA, Math.min(previa.x - width / 2, window.innerWidth - width - FOLGA))
+    setLugar({ left, top })
+  }, [previa, nomes.length, itens.length])
+
+  /* medida primeiro, escondida; depois no lugar */
+  const estilo = lugar ? { left: lugar.left, top: lugar.top } : { left: 0, top: 0, visibility: 'hidden' }
+  return createPortal(
+    <div ref={caixa} className="planta__previa" style={estilo} role="tooltip">
       <strong>{nomes.length === 1 ? nomes[0] : `${nomes.length} postos aqui`}</strong>
       {nomes.length > 1 && <span className="planta__previanomes">{nomes.join(', ')}</span>}
       {lista.length === 0 ? (
@@ -854,6 +891,7 @@ function Previa({ previa, nomes, itens }) {
           {lista.length > 6 && <li className="planta__previamais">e mais {lista.length - 6}</li>}
         </ul>
       )}
-    </div>
+    </div>,
+    document.body,
   )
 }

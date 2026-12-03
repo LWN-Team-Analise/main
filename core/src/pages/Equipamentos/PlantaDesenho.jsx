@@ -462,16 +462,13 @@ export default function PlantaDesenho({
     svg.current.releasePointerCapture?.(evento.pointerId)
   }
 
-  /* fora da edicao: a previa (so com mouse) */
+  /* fora da edicao: a previa (so com mouse). Em coordenadas da TELA — o
+     meio do pino, o alto e o pe dele: a previa vai por cima de tudo, e a
+     caixa da planta (que rola) nao a corta */
   const mostrarPrevia = (evento, ids) => {
-    if (editando || evento.pointerType === 'touch' || !caixa.current) return
+    if (editando || evento.pointerType === 'touch') return
     const r = evento.currentTarget.getBoundingClientRect()
-    const c = caixa.current.getBoundingClientRect()
-    aoPrevia?.({
-      ids,
-      left: r.left + r.width / 2 - c.left + caixa.current.scrollLeft,
-      top: r.top - c.top + caixa.current.scrollTop,
-    })
+    aoPrevia?.({ ids, x: r.left + r.width / 2, topo: r.top, base: r.bottom })
   }
 
   /* os nomes e os pontos com o mesmo tamanho na tela em qualquer zoom */
@@ -751,7 +748,7 @@ export default function PlantaDesenho({
         {/* as bordas da sala e as medidas */}
         {editando && <BordasDaSala W={W} H={H} px={px} aoApertar={(evento, lado) => comecar(evento, null, `sala-${lado}`)} />}
       </svg>
-      {/* a previa do posto, que rola junto com o desenho */}
+      {/* a previa do posto (ela mesma vai num portal, por cima de tudo) */}
       {children}
     </div>
   )

@@ -424,7 +424,8 @@ button.planta__chip:hover:not(:disabled) {
   background-color: var(--pl-fora);
   background-image: radial-gradient(var(--pl-pontinhos) 1px, transparent 1.2px);
   background-size: 18px 18px;
-  overscroll-behavior: contain;
+  /* sem overscroll-behavior: contain — com o mouse em cima da planta, a
+     roda rola a pagina (e, com zoom, a planta ate a borda e depois a pagina) */
 }
 
 .pl__svg {
@@ -975,10 +976,14 @@ button.planta__chip:hover:not(:disabled) {
   font-weight: 750;
 }
 
-/* a previa do posto (passar o mouse no pino) */
+/* a previa do posto (passar o mouse no pino). Vai num portal, por cima de
+   tudo e em coordenadas da tela (Previa, em Planta.jsx): a caixa da planta
+   nao a corta. Fora do .planta, traz a cor do chao com ela */
 .planta__previa {
-  position: absolute;
-  z-index: 3;
+  --pl-chao: #fcfbf9;
+
+  position: fixed;
+  z-index: 55;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -991,8 +996,11 @@ button.planta__chip:hover:not(:disabled) {
   box-shadow: 0 16px 36px -14px rgba(0, 0, 0, 0.45);
   color: var(--text-base);
   font-size: 0.78rem;
-  transform: translate(-50%, calc(-100% - 12px));
   pointer-events: none;
+}
+
+:root[data-theme='dark'] .planta__previa {
+  --pl-chao: #19202a;
 }
 
 .planta__previa strong {
