@@ -294,6 +294,20 @@
   margin-right: 0;
 }
 
+/* o icone ao lado do texto, como nos botoes do quadro */
+.setorpag__botoes .formrot__apagar,
+.setorpag__botoes .formobra__cancelar,
+.setorpag__botoes .btn__label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.setorpag__botoes .formobra__cancelar {
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+}
+
 .setorpag__botoes .btn {
   width: auto;
   min-width: 110px;

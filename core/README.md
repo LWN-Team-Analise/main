@@ -685,7 +685,7 @@ quadro em abas (`modo="abas"`).
 
 O **Salvar** so vale quando algo mudou (sem mudanca, o botao fica apagado). A
 confirmacao e larga e mostra **so o que mudou**: os dados trocados (nome, sigla, cor,
-acesso total, TV, Meu painel) e duas colunas, **Incluidas** e
+acesso total, TV e, se mudou sozinho, o Meu painel) e duas colunas, **Incluidas** e
 **Retiradas**, cada permissao com a aba dela ("Obras › Criar obra"); a retirada que fica
 guardada diz com que aba volta.
 
@@ -1757,8 +1757,9 @@ passou a depender da `ver_ponto`. Os enderecos antigos da area
 
 **Meu painel** (atualizacao 53). Cada setor pode ter UM painel (`PAINEIS`, em
 `src/domain/permissoes.js`) — hoje so o **Almoxarife** (a 55 tirou o Administrativo de
-quem tinha) —, escolhido na tela do setor, na primeira linha do quadro de permissoes
-(`PainelDoSetor.jsx`). Marcar "Meu painel" pede o painel e se ele **pode ser incluido
+quem tinha). Desde dezembro de 2026 a escolha **nao aparece** na tela do setor (era a
+primeira linha do quadro, `PainelDoSetor.jsx`, que continua no codigo): o painel de um
+setor so muda pela API, e o que estava gravado continua valendo. Marcar "Meu painel" pedia o painel e se ele **pode ser incluido
 em outros setores**: com "Nao" (`cargo.painel_exclusivo`) ele e so daquele setor, e nos
 outros fica travado ate o principal mudar (desmarcar, trocar ou liberar). So quem tem
 acesso total escolhe, e a API recusa igual (`conferirPainel`, em
@@ -2026,7 +2027,9 @@ reuniao) nascem na primeira vez que alguem abre (`SALAS_INICIAIS` em
   - **Bloco**, pela `variante`: o **bloco** (movel; com `guarda`, e um posto:
     clicar mostra os itens guardados, como no Armario e no Inventario), a
     **sala** (comodo: paredes, o nome no meio e a area) e o **pilar** (com
-    `forma`, como a mesa). Sala e pilar sao blocos para a planta continuar
+    `forma`, como a mesa, e a cor em `corPilar` — um campo so dele, para o
+    pilar que veio de um armario nao herdar a cor do movel; sem ela, a cor da
+    parede). Sala e pilar sao blocos para a planta continuar
     valida para a versao antiga; o bloco antigo, sem variante, vira uma delas
     pelo nome.
   - **Porta**: o vao corta a parede (a linha de baixo do quadrado w x h), com
@@ -2043,7 +2046,13 @@ reuniao) nascem na primeira vez que alguem abre (`SALAS_INICIAIS` em
   mouse, teclado, Deco...), o numero de itens e a pontinha ate o ponto; os
   pinos entram com um pulinho e, sob o mouse, crescem como bolha, com uma onda
   saindo do ponto. Postos juntos demais para a escala viram uma bolha so, e o
-  clique nela aproxima. O mouse por cima mostra a previa; o clique (no pino, na
+  clique nela abre os postos **em leque** ali mesmo, sem zoom. Com o leque ou um
+  posto aberto, os outros pinos, os pontos e os nomes de cima deles **somem**
+  (o foco); clicar fora (ou o Esc, no leque) fecha e tudo volta. O ponto preto
+  do posto com itens so marca o lugar: o clique e no pino (o posto vazio ainda
+  abre pelo ponto). Os textos (o nome das mesas, salas, moveis e os textos
+  soltos, o das portas e o de quem senta) ficam numa camada **por cima** dos
+  pinos, sem clique. O mouse por cima mostra a previa; o clique (no pino, na
   cadeira do posto ou no armario) abre o posto (`PostoPainel.jsx`): quem senta
   ali (a lista da equipe) e os itens, cada um com a ficha e **Trocar**,
   **Alterar** (o cadastro do inventario) e **Retirar do posto**.

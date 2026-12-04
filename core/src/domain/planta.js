@@ -64,6 +64,16 @@ export const CORES_MESA = [
   { cor: '#ffffff', nome: 'Branco' },
 ]
 
+/* as cores do pilar (`corPilar`; sem nenhuma, a cor da parede). E um
+   campo so dele: o `cor` do bloco continua guardando a cor do movel, e o
+   pilar que veio de um armario nao muda de cor sozinho */
+export const CORES_PILAR = [
+  { cor: '#9aa1aa', nome: 'Concreto' },
+  { cor: '#5b6470', nome: 'Grafite' },
+  { cor: '#b5654a', nome: 'Tijolo' },
+  ...CORES_MESA,
+]
+
 /* o elemento novo, como nasce em cada ferramenta da barra "Incluir"
    (sala e pilar sao blocos com outra variante) */
 export const NOVO_ELEMENTO = {
@@ -374,6 +384,9 @@ export function limparElementos(lista) {
       if (el.variante === 'pilar') {
         el.forma = FORMAS.includes(cru.forma) ? cru.forma : Math.abs(el.w - el.h) < 1 ? 'quadrada' : 'retangular'
         el.lados = inteiro(cru.lados, 6, LADOS_MIN, LADOS_MAX)
+        /* a cor escolhida para o pilar; sem ela, o da cor da parede */
+        const corPilar = corValida(cru.corPilar, '')
+        if (corPilar) el.corPilar = corPilar
       }
     }
     if (cru.tipo === 'porta') {

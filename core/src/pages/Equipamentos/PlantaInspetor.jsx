@@ -26,6 +26,7 @@ import {
 import Seletor from '@/components/Seletor/Seletor'
 import {
   CORES_MESA,
+  CORES_PILAR,
   FORMAS,
   LADOS_MAX,
   LADOS_MIN,
@@ -149,13 +150,27 @@ function CampoNumero({ rotulo, valor, min = 2, max = SALA_MAXIMA, passo = 1, aoM
   )
 }
 
-/** As cores fixas (a mesa sem setor, o movel, o chao da sala). */
-function Cores({ rotulo, valor, aoMudar }) {
+/**
+ * As cores fixas (a mesa sem setor, o movel, o chao da sala, o pilar).
+ * `padrao`: o nome da primeira bolinha, a de nenhuma cor (valor '') — no
+ * pilar, a cor da parede.
+ */
+function Cores({ rotulo, valor, aoMudar, cores = CORES_MESA, padrao = null }) {
   return (
     <div className="planta__campo">
       <span>{rotulo}</span>
       <div className="planta__cores" role="group" aria-label={rotulo}>
-        {CORES_MESA.map((c) => (
+        {padrao && (
+          <button
+            type="button"
+            className={`planta__cor-padrao ${!valor ? 'is-atual' : ''}`.trim()}
+            aria-label={padrao}
+            aria-pressed={!valor}
+            title={padrao}
+            onClick={() => aoMudar('')}
+          />
+        )}
+        {cores.map((c) => (
           <button
             key={c.cor}
             type="button"
@@ -384,6 +399,15 @@ export default function Inspetor({
 
             {(tipo === 'bloco' || tipo === 'sala') && (
               <Cores rotulo={tipo === 'sala' ? 'Cor do chão' : 'Cor'} valor={el.cor} aoMudar={(cor) => aoMudarComPasso({ cor })} />
+            )}
+            {tipo === 'pilar' && (
+              <Cores
+                rotulo="Cor"
+                cores={CORES_PILAR}
+                padrao="Cor da parede"
+                valor={el.corPilar ?? ''}
+                aoMudar={(corPilar) => aoMudarComPasso({ corPilar })}
+              />
             )}
             {tipo === 'bloco' && (
               <>

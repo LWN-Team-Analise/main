@@ -857,6 +857,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
               setPostoId(id)
               setPrevia(null)
             }}
+            aoFecharPosto={() => setPostoId(null)}
             aoPrevia={setPrevia}
             itensDoPosto={itensDoPosto}
             nomeCurto={nomeCurto}

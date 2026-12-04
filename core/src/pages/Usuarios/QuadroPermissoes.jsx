@@ -1,6 +1,46 @@
 import { useState } from 'react'
+import {
+  Award,
+  Boxes,
+  Briefcase,
+  Building2,
+  CalendarClock,
+  Car,
+  ChartColumn,
+  ChartLine,
+  Cloud,
+  FileCheck,
+  Handshake,
+  LayoutGrid,
+  Network,
+  Package,
+  ShieldCheck,
+  Star,
+  Trophy,
+  UserRound,
+  Wrench,
+} from 'lucide-react'
 import { areasDoQuadro, rotuloCurto } from '@/domain/permissoes'
 import './QuadroPermissoes.css'
+
+/* o icone do titulo de cada area e o desenho clarinho no canto do cartao */
+const DESENHO_DA_AREA = {
+  atmosfera: { Icone: Cloud, Fundo: Building2 },
+  espaco: { Icone: UserRound, Fundo: CalendarClock },
+  admin: { Icone: ShieldCheck, Fundo: Network },
+  almoxarife: { Icone: Package, Fundo: Boxes },
+  comercial: { Icone: Briefcase, Fundo: Handshake },
+  qualidade: { Icone: Award, Fundo: FileCheck },
+  tecnica: { Icone: Wrench, Fundo: Car },
+  excelencia: { Icone: Star, Fundo: Trophy },
+  diretoria: { Icone: ChartColumn, Fundo: ChartLine },
+}
+const DESENHO_PADRAO = { Icone: LayoutGrid, Fundo: LayoutGrid }
+
+/* a tela com mais permissoes que isto ocupa a largura do cartao, com as
+   permissoes em duas colunas ("Criar obra | Editar obras"); as outras
+   ficam duas por linha */
+const LARGA_A_PARTIR_DE = 4
 
 /**
  * O quadro de permissoes por AREA, como o menu (Atmosfera, Seu espaco,
@@ -12,7 +52,9 @@ import './QuadroPermissoes.css'
  *
  *   'grade' — todas as areas de uma vez, um cartao ao lado do outro (a
  *             tela do setor). Nada fica escondido atras de aba: bate o
- *             olho e ve o setor inteiro.
+ *             olho e ve o setor inteiro. Dentro do cartao as telas vao
+ *             duas por linha; a que tem muitas permissoes ocupa a linha
+ *             toda e mostra as permissoes em duas colunas.
  *   'abas'  — uma aba por area e uma sub-aba por tela (as Permissoes
  *             especificas, que tem pouco espaco).
  *
@@ -56,38 +98,48 @@ export default function QuadroPermissoes({ chip, contar, aviso, modo = 'abas', g
   if (modo === 'grade') {
     return (
       <div className={`permg ${soAvisos ? 'permg--avisos' : ''}`.trim()}>
-        {areas.map((area) => (
-          <section key={area.id} className="permg__area" aria-labelledby={`permg-${grupo}-${area.id}`}>
-            <header className="permg__cabeca">
-              <h4 id={`permg-${grupo}-${area.id}`}>{area.rotulo}</h4>
-              {numero(area.chaves)}
-            </header>
+        {areas.map((area) => {
+          const { Icone, Fundo } = DESENHO_DA_AREA[area.id] ?? DESENHO_PADRAO
+          return (
+            <section key={area.id} className="permg__area" aria-labelledby={`permg-${grupo}-${area.id}`}>
+              <Fundo className="permg__fundo" aria-hidden="true" strokeWidth={1.1} />
+              <header className="permg__cabeca">
+                <span className="permg__icone" aria-hidden="true">
+                  <Icone size={19} strokeWidth={2.1} />
+                </span>
+                <h4 id={`permg-${grupo}-${area.id}`}>{area.rotulo}</h4>
+                {numero(area.chaves)}
+              </header>
 
-            {area.chave && (
-              <div className="permg__areaaba">
-                {chip(area.chave, `Área ${area.rotulo.toLowerCase()}`, 'area')}
-                <span className="permq__dica">Abre a área no menu. Embaixo, cada aba de dentro dela.</span>
-              </div>
-            )}
-
-            <div className="permg__telas">
-              {area.telas.map((tela) => (
-                <div key={tela.id} className="permg__tela">
-                  <div className="permg__telatopo">{topoDaTela(tela)}</div>
-                  {tela.nota && <p className="permg__dica">{tela.nota}</p>}
-                  {tela.alteracoes.length > 0 && (
-                    <ul className="permg__alts">
-                      {tela.alteracoes.map((c) => (
-                        <li key={c}>{chipDeDentro(c)}</li>
-                      ))}
-                    </ul>
-                  )}
-                  {aviso?.(chavesDe(tela), { tela, area })}
+              {area.chave && (
+                <div className="permg__areaaba">
+                  {chip(area.chave, `Área ${area.rotulo.toLowerCase()}`, 'area')}
+                  <span className="permg__dica">Abre a área no menu. Embaixo, cada aba de dentro dela.</span>
                 </div>
-              ))}
-            </div>
-          </section>
-        ))}
+              )}
+
+              <div className="permg__telas">
+                {area.telas.map((tela) => {
+                  const larga = tela.alteracoes.length >= LARGA_A_PARTIR_DE
+                  return (
+                    <div key={tela.id} className={`permg__tela ${larga ? 'is-larga' : ''}`.trim()}>
+                      <div className="permg__telatopo">{topoDaTela(tela)}</div>
+                      {tela.nota && <p className="permg__dica">{tela.nota}</p>}
+                      {tela.alteracoes.length > 0 && (
+                        <ul className="permg__alts">
+                          {tela.alteracoes.map((c) => (
+                            <li key={c}>{chipDeDentro(c)}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {aviso?.(chavesDe(tela), { tela, area })}
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )
+        })}
       </div>
     )
   }

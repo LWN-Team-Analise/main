@@ -1,3 +1,4 @@
+import { ArrowLeft, Check, Trash2 } from 'lucide-react'
 import { Fragment, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
@@ -21,7 +22,6 @@ import {
   separar,
   travada,
 } from '@/domain/permissoes'
-import PainelDoSetor from './PainelDoSetor'
 import QuadroPermissoes from './QuadroPermissoes'
 import { CORES_SETOR } from './ModalCargos'
 import './ModalCargos.css'
@@ -480,30 +480,8 @@ export default function SetorPagina() {
                       </p>
                     )}
 
-                    {/* "Meu painel" (atualizacao 53): a area que e do setor */}
-                    {cargo.painelDisponivel && !form.painelTv && (
-                      <div className="perm__grupos">
-                        <PainelDoSetor
-                          cargo={cargo}
-                          cargos={cargos}
-                          painel={form.painel}
-                          exclusivo={form.painelExclusivo}
-                          acessoTotal={form.acessoTotal}
-                          valem={valem}
-                          souTotal={souTotal}
-                          aoMudar={(painel, exclusivo) => {
-                            setForm((atual) => ({ ...atual, painel, painelExclusivo: Boolean(painel) && exclusivo }))
-                            setErro('')
-                            setRecado('')
-                          }}
-                        />
-                      </div>
-                    )}
-
-                    <p className="perm__legenda">
-                      Cada cartão é uma área do menu. Marque a tela para ela aparecer no menu; embaixo dela fica o
-                      que o setor pode fazer lá dentro.
-                    </p>
+                    {/* o "Meu painel" (atualizacao 53) nao aparece aqui: e de um setor
+                        so (o Almoxarife) e continua gravado como estava */}
                   </>
                 ) : (
                   <p className="perm__legenda">
@@ -571,6 +549,7 @@ export default function SetorPagina() {
             {confirmando ? (
               <>
                 <button type="button" className="formrot__apagar is-confirmando" onClick={apagar} disabled={salvando}>
+                  <Trash2 size={15} aria-hidden="true" />
                   Confirmar exclusão
                 </button>
                 <button type="button" className="formobra__cancelar" onClick={() => setConfirmando(false)}>
@@ -585,13 +564,16 @@ export default function SetorPagina() {
                 disabled={salvando || cargo.fixo}
                 title={cargo.fixo ? 'Setor usado pelas etapas da obra' : undefined}
               >
+                <Trash2 size={15} aria-hidden="true" />
                 Excluir setor
               </button>
             )}
             <button type="button" className="formobra__cancelar" onClick={voltar}>
+              <ArrowLeft size={15} aria-hidden="true" />
               Voltar
             </button>
             <Button type="submit" loading={salvando} disabled={!mudou} title={mudou ? undefined : 'Nada mudou: não há o que salvar'}>
+              {!salvando && <Check size={16} strokeWidth={2.4} aria-hidden="true" />}
               Salvar
             </Button>
           </div>

@@ -548,6 +548,10 @@ button.planta__chip:hover:not(:disabled) {
   stroke: rgba(255, 255, 255, 0.24);
 }
 
+.pl__hachura--escura {
+  stroke: rgba(15, 23, 42, 0.16);
+}
+
 :root[data-theme='dark'] .pl__hachura {
   stroke: rgba(15, 23, 42, 0.35);
 }
@@ -1171,6 +1175,12 @@ button.planta__chip:hover:not(:disabled) {
   border: 1px solid rgba(0, 0, 0, 0.16);
   border-radius: 9px;
   cursor: pointer;
+}
+
+/* a bolinha de "nenhuma cor": no pilar, a cor da parede */
+.planta__cores .planta__cor-padrao {
+  background: var(--pl-parede);
+  background-image: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.24) 0 2px, transparent 2px 6px);
 }
 
 .planta__cores button.is-atual {
@@ -1915,14 +1925,22 @@ button.planta__chip:hover:not(:disabled) {
   cursor: pointer;
 }
 
-/* com um leque aberto, os outros pinos ficam em segundo plano (ainda
-   clicaveis: outra bolha troca o leque aberto) */
-.pl__pinos {
-  transition: opacity 200ms var(--ease-out);
+/* O FOCO: com um leque ou um posto aberto, os outros pinos, os pontos e
+   os nomes de cima deles somem de vez (e nao recebem clique) */
+.pl__pino.is-oculto,
+.pl__posto.is-oculto,
+.pl__etiqueta.is-oculta {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 180ms var(--ease-out),
+    visibility 0s linear 180ms;
 }
 
-.pl__pinos.is-apagado {
-  opacity: 0.32;
+/* o ponto embaixo de um pino so marca o lugar: o clique e no pino */
+.pl__posto.is-mudo {
+  cursor: default;
 }
 
 .pl__leque-fechar circle {
