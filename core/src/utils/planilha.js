@@ -575,7 +575,307 @@ export function montarPlanilha(abas) {
 
 /** Monta e entrega o arquivo para o navegador baixar. */
 export function baixarPlanilha(abas, nomeDoArquivo) {
-  const blob = new Blob([montarPlanilha(abas)], { type: TIPO_XLSX })
+  entregar(montarPlanilha(abas), nomeDoArquivo)
+}
+
+/* ------------------------------------------------------------
+   A GRADE — a aba desenhada (a escala dos Turnos)
+
+   As abas de cima sao tabelas, com meia duzia de estilos fixos. A
+   grade e o contrario: cada celula com a fonte, o fundo e a borda
+   dela, celulas juntas (o turno de varios dias), texto em partes (o
+   titulo em negrito e o horario em cinza na mesma celula), linhas
+   agrupadas que abrem e fecham no "+" do Excel (os cronogramas) e o
+   canto preso.
+
+     {
+       nome: 'Turnos',
+       larguras: [32, 16, 16, ...],        // cada coluna, em caracteres
+       linhas: { 4: { altura: 40, nivel: 1, oculta: true, recolhida: true } },
+       celulas: [{ l: 0, c: 0, valor, estilo, ate: { l, c } }],
+       congelar: { linhas: 4, colunas: 1 },
+       semGrade: true,                     // sem as linhas cinza do Excel
+       paisagem: true,                     // a impressao deitada, na largura da folha
+     }
+
+   `l` e `c` contam do zero. `valor`: texto, numero, ou as partes
+   [{ texto, negrito, italico, tamanho, cor }] (a quebra de linha vai
+   no texto, com `quebra: true` no estilo).
+
+   `estilo`: { negrito, italico, tamanho, cor, fundo, listras, borda,
+   alinhar, vertical, quebra, recuo }. As cores em '#RRGGBB'. `listras`
+   e a hachura fina por cima do `fundo` (o dia nao operacional, as
+   ausencias). `borda`: { esquerda, direita, cima, baixo }, cada uma
+   { tipo, cor }, com o tipo do Excel (thin, medium, thick, dashed,
+   mediumDashed, hair). Na celula junta o fundo vale em todas e a
+   borda so por fora — como o Excel a desenha.
+   ------------------------------------------------------------ */
+
+const argb = (hex) => `FF${String(hex).replace('#', '').toUpperCase()}`
+
+/** Fonte de texto em partes (o <rPr>) ou da celula (o <font>): a mesma ordem que o Excel grava. */
+function pedacosDaFonte(f, nomeDaFonte) {
+  return (
+    `${f.negrito ? '<b/>' : ''}${f.italico ? '<i/>' : ''}<sz val="${f.tamanho ?? 11}"/>` +
+    `${f.cor ? `<color rgb="${argb(f.cor)}"/>` : '<color theme="1"/>'}<${nomeDaFonte} val="Calibri"/><family val="2"/><scheme val="minor"/>`
+  )
+}
+
+/** Os estilos da grade: cada combinacao nova vira um <xf>, sem repetir. */
+function criarEstilosDaGrade() {
+  const fontes = [`<font>${pedacosDaFonte({}, 'name')}</font>`]
+  const fundos = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>']
+  const bordas = ['<border><left/><right/><top/><bottom/><diagonal/></border>']
+  const xfs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>']
+  const posicoes = new Map()
+  const guardar = (lista, tipo, x) => {
+    const chave = `${tipo}|${x}`
+    if (!posicoes.has(chave)) {
+      posicoes.set(chave, lista.length)
+      lista.push(x)
+    }
+    return posicoes.get(chave)
+  }
+  const lado = (nome, b) =>
+    b?.tipo ? `<${nome} style="${b.tipo}"><color rgb="${argb(b.cor ?? '#000000')}"/></${nome}>` : `<${nome}/>`
+
+  return {
+    id(e = {}) {
+      const fonte = guardar(fontes, 'f', `<font>${pedacosDaFonte(e, 'name')}</font>`)
+      let fundo = 0
+      if (e.listras) {
+        fundo = guardar(
+          fundos,
+          'p',
+          `<fill><patternFill patternType="lightUp"><fgColor rgb="${argb(e.listras)}"/><bgColor rgb="${argb(e.fundo ?? '#FFFFFF')}"/></patternFill></fill>`,
+        )
+      } else if (e.fundo) {
+        fundo = guardar(fundos, 'p', `<fill><patternFill patternType="solid"><fgColor rgb="${argb(e.fundo)}"/><bgColor indexed="64"/></patternFill></fill>`)
+      }
+      const b = e.borda ?? {}
+      const borda = guardar(
+        bordas,
+        'b',
+        `<border>${lado('left', b.esquerda)}${lado('right', b.direita)}${lado('top', b.cima)}${lado('bottom', b.baixo)}<diagonal/></border>`,
+      )
+      const alinhamento =
+        e.alinhar || e.vertical || e.quebra || e.recuo
+          ? `<alignment${e.alinhar ? ` horizontal="${e.alinhar}"` : ''}${e.vertical ? ` vertical="${e.vertical}"` : ''}${
+              e.quebra ? ' wrapText="1"' : ''
+            }${e.recuo ? ` indent="${e.recuo}"` : ''}/>`
+          : ''
+      return guardar(
+        xfs,
+        'x',
+        `<xf numFmtId="0" fontId="${fonte}" fillId="${fundo}" borderId="${borda}" xfId="0" applyFont="1" applyFill="1" applyBorder="1"${
+          alinhamento ? ` applyAlignment="1">${alinhamento}</xf>` : '/>'
+        }`,
+      )
+    },
+    xml() {
+      return (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+        '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+        `<fonts count="${fontes.length}">${fontes.join('')}</fonts>` +
+        `<fills count="${fundos.length}">${fundos.join('')}</fills>` +
+        `<borders count="${bordas.length}">${bordas.join('')}</borders>` +
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+        `<cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs>` +
+        '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+        '</styleSheet>'
+      )
+    },
+  }
+}
+
+/** Os textos da grade: o simples e o em partes (cada parte com a fonte dela). */
+function criarTextosDaGrade() {
+  const indice = new Map()
+  const lista = []
+  let usos = 0
+  const t = (texto) => {
+    const limpo = xml(texto)
+    return /^\s|\s$|\n/.test(texto) ? `<t xml:space="preserve">${limpo}</t>` : `<t>${limpo}</t>`
+  }
+  return {
+    id(valor) {
+      const chave = Array.isArray(valor) ? JSON.stringify(valor) : `"${valor}`
+      usos += 1
+      if (!indice.has(chave)) {
+        indice.set(chave, lista.length)
+        lista.push(
+          Array.isArray(valor)
+            ? `<si>${valor
+                .filter((p) => p.texto !== '' && p.texto !== null && p.texto !== undefined)
+                .map((p) => `<r><rPr>${pedacosDaFonte(p, 'rFont')}</rPr>${t(String(p.texto))}</r>`)
+                .join('')}</si>`
+            : `<si>${t(String(valor))}</si>`,
+        )
+      }
+      return indice.get(chave)
+    },
+    xml() {
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${usos}" uniqueCount="${lista.length}">${lista.join('')}</sst>`
+    },
+  }
+}
+
+const vazioDeTexto = (valor) =>
+  valor === null ||
+  valor === undefined ||
+  valor === '' ||
+  (Array.isArray(valor) && !valor.some((p) => p.texto !== '' && p.texto !== null && p.texto !== undefined))
+
+function folhaDaGrade(aba, estilos, textos, primeira) {
+  /* linha -> coluna -> o <c> */
+  const porLinha = new Map()
+  const por = (l, c, x) => {
+    if (!porLinha.has(l)) porLinha.set(l, new Map())
+    porLinha.get(l).set(c, x)
+  }
+  const juntas = []
+  let ultimaColuna = Math.max(0, (aba.larguras?.length ?? 1) - 1)
+  let ultimaLinha = 0
+
+  for (const cel of aba.celulas ?? []) {
+    const ate = cel.ate ?? { l: cel.l, c: cel.c }
+    ultimaColuna = Math.max(ultimaColuna, ate.c)
+    ultimaLinha = Math.max(ultimaLinha, ate.l)
+    const e = cel.estilo ?? {}
+    const b = e.borda ?? {}
+    for (let l = cel.l; l <= ate.l; l += 1) {
+      for (let c = cel.c; c <= ate.c; c += 1) {
+        /* na celula junta, so a borda de fora */
+        const s = estilos.id({
+          ...e,
+          borda: {
+            esquerda: c === cel.c ? b.esquerda : null,
+            direita: c === ate.c ? b.direita : null,
+            cima: l === cel.l ? b.cima : null,
+            baixo: l === ate.l ? b.baixo : null,
+          },
+        })
+        const ref = `${letraDaColuna(c)}${l + 1}`
+        const primeiraDaJunta = l === cel.l && c === cel.c
+        if (!primeiraDaJunta || vazioDeTexto(cel.valor)) por(l, c, `<c r="${ref}" s="${s}"/>`)
+        else if (typeof cel.valor === 'number') por(l, c, `<c r="${ref}" s="${s}"><v>${cel.valor}</v></c>`)
+        else por(l, c, `<c r="${ref}" s="${s}" t="s"><v>${textos.id(cel.valor)}</v></c>`)
+      }
+    }
+    if (ate.l !== cel.l || ate.c !== cel.c) juntas.push(`${letraDaColuna(cel.c)}${cel.l + 1}:${letraDaColuna(ate.c)}${ate.l + 1}`)
+  }
+
+  const linhas = aba.linhas ?? {}
+  const indices = new Set([...porLinha.keys(), ...Object.keys(linhas).map(Number)])
+  let nivelMaior = 0
+  const linhasXml = [...indices]
+    .sort((a, b) => a - b)
+    .map((l) => {
+      const p = linhas[l] ?? {}
+      nivelMaior = Math.max(nivelMaior, p.nivel ?? 0)
+      const atributos =
+        (p.altura ? ` ht="${p.altura}" customHeight="1"` : '') +
+        (p.oculta ? ' hidden="1"' : '') +
+        (p.nivel ? ` outlineLevel="${p.nivel}"` : '') +
+        (p.recolhida ? ' collapsed="1"' : '')
+      const celulas = porLinha.get(l)
+      const xmlDasCelulas = celulas ? [...celulas.entries()].sort((a, b) => a[0] - b[0]).map(([, x]) => x).join('') : ''
+      return `<row r="${l + 1}"${atributos}>${xmlDasCelulas}</row>`
+    })
+
+  const larguras = aba.larguras ?? []
+  const cols = larguras.length
+    ? `<cols>${larguras.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
+    : ''
+
+  /* o canto preso: as linhas de cima e as colunas da esquerda */
+  const fl = aba.congelar?.linhas ?? 0
+  const fc = aba.congelar?.colunas ?? 0
+  const canto = `${letraDaColuna(fc)}${fl + 1}`
+  let painel = ''
+  if (fl && fc) {
+    painel =
+      `<pane xSplit="${fc}" ySplit="${fl}" topLeftCell="${canto}" activePane="bottomRight" state="frozen"/>` +
+      `<selection pane="topRight"/><selection pane="bottomLeft"/><selection pane="bottomRight" activeCell="${canto}" sqref="${canto}"/>`
+  } else if (fl) {
+    painel = `<pane ySplit="${fl}" topLeftCell="${canto}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="${canto}" sqref="${canto}"/>`
+  } else if (fc) {
+    painel = `<pane xSplit="${fc}" topLeftCell="${canto}" activePane="topRight" state="frozen"/><selection pane="topRight" activeCell="${canto}" sqref="${canto}"/>`
+  }
+  const visao = `<sheetViews><sheetView workbookViewId="0"${aba.semGrade ? ' showGridLines="0"' : ''}${primeira ? ' tabSelected="1"' : ''}>${painel}</sheetView></sheetViews>`
+
+  /* o "+" do grupo fica na linha de cima (o titulo do cronograma), e nao embaixo */
+  const sheetPr = `<sheetPr><outlinePr summaryBelow="0"/>${aba.paisagem ? '<pageSetUpPr fitToPage="1"/>' : ''}</sheetPr>`
+
+  return (
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+    `${sheetPr}<dimension ref="A1:${letraDaColuna(ultimaColuna)}${ultimaLinha + 1}"/>${visao}` +
+    `<sheetFormatPr defaultRowHeight="15"${nivelMaior ? ` outlineLevelRow="${nivelMaior}"` : ''}/>${cols}` +
+    `<sheetData>${linhasXml.join('')}</sheetData>` +
+    (juntas.length ? `<mergeCells count="${juntas.length}">${juntas.map((r) => `<mergeCell ref="${r}"/>`).join('')}</mergeCells>` : '') +
+    '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>' +
+    (aba.paisagem ? '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' : '') +
+    '</worksheet>'
+  )
+}
+
+/** As abas desenhadas viram os arquivos do pacote (como arquivosDaPlanilha). */
+export function arquivosDaGrade(abas) {
+  const estilos = criarEstilosDaGrade()
+  const textos = criarTextosDaGrade()
+  const nomes = nomesDeAba(abas.map((a) => a.nome))
+  const arquivos = {}
+  abas.forEach((aba, i) => {
+    arquivos[`xl/worksheets/sheet${i + 1}.xml`] = folhaDaGrade(aba, estilos, textos, i === 0)
+  })
+  arquivos['xl/workbook.xml'] =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${REL}">` +
+    '<bookViews><workbookView activeTab="0"/></bookViews><sheets>' +
+    nomes.map((nome, i) => `<sheet name="${xml(nome)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') +
+    '</sheets></workbook>'
+  arquivos['xl/_rels/workbook.xml.rels'] =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    `<Relationships xmlns="${PKG_REL}">` +
+    abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') +
+    `<Relationship Id="rId${abas.length + 1}" Type="${REL}/styles" Target="styles.xml"/>` +
+    `<Relationship Id="rId${abas.length + 2}" Type="${REL}/sharedStrings" Target="sharedStrings.xml"/>` +
+    '</Relationships>'
+  /* por ultimo: as abas ja registraram os estilos e os textos delas */
+  arquivos['xl/styles.xml'] = estilos.xml()
+  arquivos['xl/sharedStrings.xml'] = textos.xml()
+  arquivos['_rels/.rels'] =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    `<Relationships xmlns="${PKG_REL}"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`
+  arquivos['[Content_Types].xml'] =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+    '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>' +
+    abas
+      .map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`)
+      .join('') +
+    '</Types>'
+  return arquivos
+}
+
+/** As abas desenhadas viram os bytes do .xlsx. */
+export function montarGrade(abas) {
+  if (!abas?.length) throw new Error('Nada para exportar.')
+  return zipar(arquivosDaGrade(abas))
+}
+
+/** Monta as abas desenhadas e entrega o .xlsx para o navegador baixar. */
+export function baixarGrade(abas, nomeDoArquivo) {
+  entregar(montarGrade(abas), nomeDoArquivo)
+}
+
+function entregar(bytes, nomeDoArquivo) {
+  const blob = new Blob([bytes], { type: TIPO_XLSX })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url

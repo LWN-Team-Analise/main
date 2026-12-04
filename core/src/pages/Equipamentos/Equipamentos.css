@@ -130,6 +130,9 @@
 .equip__grade {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  /* start: o card que abre o local cresce sozinho (os do lado ficam do
+     tamanho deles) e a linha de baixo desce junto */
+  align-items: start;
   gap: 10px;
   margin: 0;
   padding: 0;
@@ -139,8 +142,7 @@
 /*
  * O CARD DO ITEM, compacto: o tipo com a marca e a TAG a esquerda; no
  * canto, a situacao e a foto de quem usa. A cor e a do setor de quem usa,
- * bem clarinha (o fundo continua o do site por baixo, opaco: o local que
- * abre embaixo cobre o card de baixo sem deixar ver atraves).
+ * bem clarinha, por cima do fundo do site.
  */
 .equipcard {
   --equip-borda: var(--glass-border);
@@ -356,8 +358,8 @@
 
 /*
  * COM MOUSE: os icones e o local so aparecem ao passar o mouse (ou ao
- * chegar pelo Tab). O local abre embaixo POR CIMA do card de baixo, sem
- * empurrar a grade, como uma aba que continua o card.
+ * chegar pelo Tab). O local abre DENTRO do card, embaixo, e o card cresce:
+ * o card de baixo desce para dar lugar (antes o local cobria o de baixo).
  */
 @media (hover: hover) and (pointer: fine) {
   .equipcard:hover,
@@ -392,49 +394,41 @@
     pointer-events: auto;
   }
 
-  /* grid-column: auto — preso a coluna da grade, o local ficava da largura
-     do conteudo (sem o respiro dos lados); solto, ele pega o card inteiro */
-  .equipcard__local {
-    grid-column: auto;
-    position: absolute;
-    top: 100%;
-    left: -1px;
-    right: -1px;
-    margin: 0;
-    padding: 8px 12px 10px 14px;
-    border: 1px solid var(--equip-borda);
-    border-top: 0;
-    border-radius: 0 0 var(--radius-md) var(--radius-md);
-    background: var(--equip-fundo);
-    box-shadow: 0 16px 24px -18px rgba(0, 0, 0, 0.5);
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(-4px);
-    pointer-events: none;
+  /* fechado, o local nao ocupa lugar (sem o vao entre as linhas do card,
+     que ficava mesmo com ele fechado); aberto, ele cresce de 0 ate a altura
+     dele e empurra a grade (max-height para a transicao) */
+  .equipcard {
+    row-gap: 0;
   }
 
-  .equipcard__local::before {
-    left: 14px;
-    right: 12px;
+  .equipcard__local {
+    max-height: 0;
+    margin-top: 0;
+    padding-top: 0;
+    overflow: hidden;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      max-height var(--dur-fast) var(--ease-out),
+      margin-top var(--dur-fast) var(--ease-out),
+      padding-top var(--dur-fast) var(--ease-out),
+      opacity var(--dur-fast) var(--ease-out),
+      visibility 0s linear var(--dur-fast);
   }
 
   .equipcard:hover .equipcard__local,
   .equipcard:focus-within .equipcard__local {
+    max-height: 120px;
+    margin-top: 8px;
+    padding-top: 8px;
     opacity: 1;
     visibility: visible;
-    transform: none;
-    pointer-events: auto;
     transition:
+      max-height var(--dur-fast) var(--ease-out),
+      margin-top var(--dur-fast) var(--ease-out),
+      padding-top var(--dur-fast) var(--ease-out),
       opacity var(--dur-fast) var(--ease-out),
-      transform var(--dur-fast) var(--ease-out);
-  }
-
-  /* o card e o local viram uma peca so: sem a borda e os cantos de baixo */
-  .equipcard--local:hover,
-  .equipcard--local:focus-within {
-    border-bottom-color: transparent;
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
+      visibility 0s;
   }
 }
 

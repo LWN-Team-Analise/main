@@ -13,10 +13,13 @@ export async function carregarPedidos({ todos = false } = {}) {
   return pedidos ?? []
 }
 
-/** { item, quantidade, observacao } -> o pedido gravado. */
-export async function pedirInsumo(campos) {
-  const { pedido } = await post('/insumos', campos)
-  return pedido
+/**
+ * Um envio com um ou mais itens: { itens: [{ item, quantidade }],
+ * observacao } -> os pedidos gravados (um por item, na ordem do envio).
+ */
+export async function pedirInsumos(campos) {
+  const { pedidos, pedido } = await post('/insumos', campos)
+  return pedidos ?? (pedido ? [pedido] : [])
 }
 
 /** Atendido, recusado (com a resposta) ou de volta a pendente. */

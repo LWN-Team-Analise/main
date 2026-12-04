@@ -2110,3 +2110,35 @@
 .reservas__linha[data-tipo='acabou'] .reservas__momento {
   color: var(--danger);
 }
+
+/* "Galeria", embaixo de cada foto: escolhe uma foto ja tirada em vez de
+   abrir a camera */
+.fotos__galeria {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  padding: 5px 6px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.fotos__galeria:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--text-strong);
+}
+
+.fotos__galeria:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

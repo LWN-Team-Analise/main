@@ -6,6 +6,7 @@ import { depoisDeMarcar } from '../membrosObra.js'
 import { informacaoChegou } from '../semInformacao.js'
 import { logger } from '../logger.js'
 import { linkDoSite, mandarNoTeams } from '../teams.js'
+import { avisarSetores, dataBr, nomeDe } from '../avisosSetor.js'
 /* as perguntas, as posicoes das fotos e os limites sao os MESMOS da
    tela: um arquivo so, sem React dentro, importado pelos dois lados */
 import {
@@ -601,6 +602,27 @@ async function avisarCombustivel({ condutor, veiculo, nivel, quemRegistrou }) {
 }
 
 
+/**
+ * A saida, a troca de condutor ou a devolucao no Teams de quem esta num
+ * setor com `aviso_saida_frota`. Nunca derruba o registro.
+ */
+async function avisarSaidaOuDevolucao({ titulo, frase, dados, quemId }) {
+  const quem = await nomeDe(quemId)
+  await avisarSetores(
+    'aviso_saida_frota',
+    {
+      titulo,
+      linhas: [
+        frase,
+        `${dataBr(dados.data)}${dados.hora ? ` às ${String(dados.hora).slice(0, 5)}` : ''} · KM ${kmLegivel(dados.km)}${quem ? ` · registrado por ${quem}` : ''}`,
+      ],
+      link: linkDoSite('/core/app/frotas/registros'),
+      rotuloLink: 'Abrir as saídas e devoluções',
+    },
+    { exceto: quemId },
+  )
+}
+
 /** Um registro inteiro, no formato da lista. */
 async function lerUmRegistro(id) {
   const { rows } = await query(`${CONSULTA_REGISTROS} SELECT * FROM base WHERE id = $1`, [id])
@@ -669,6 +691,15 @@ router.post('/saidas', exigeSessao, exige(REGISTRAR), async (req, res) => {
     })
     /* a retirada marcou o check da obra: a etapa pode ter fechado (aviso no Teams) */
     if (retirada) await depoisDeMarcar(req.dono.sub, corpo.obraId)
+    /* a notificacao no Teams de quem tem aviso_saida_frota */
+    await avisarSaidaOuDevolucao({
+      titulo: tipo === 'troca' ? 'Troca de condutor' : 'Saída de veículo',
+      frase: tipo === 'troca'
+        ? `**${condutor.name}** assumiu o carro **${veiculo.nome}**, a caminho de ${destino}.`
+        : `**${condutor.name}** saiu com o carro **${veiculo.nome}** para ${destino}.`,
+      dados,
+      quemId: req.dono.sub,
+    })
     return res.status(201).json({ registro: await lerUmRegistro(registroId), retirada })
   } catch (erro) {
     if (erro instanceof Recusa) return res.status(erro.status).json({ erro: erro.message, campo: erro.campo })
@@ -755,6 +786,13 @@ router.post('/devolucoes', exigeSessao, exige(REGISTRAR), async (req, res) => {
     if (combustivel < COMBUSTIVEL_MINIMO) {
       await avisarCombustivel({ condutor: condutor.name, veiculo: veiculo.nome, nivel: combustivel, quemRegistrou })
     }
+    /* a notificacao no Teams de quem tem aviso_saida_frota */
+    await avisarSaidaOuDevolucao({
+      titulo: 'Devolução de veículo',
+      frase: `**${condutor.name}** devolveu o carro **${veiculo.nome}** (combustível: ${rotuloDoCombustivel(combustivel)}${alertas ? `; ${alertas} item(ns) do checklist com "não"` : ''}).`,
+      dados,
+      quemId: req.dono.sub,
+    })
     return res.status(201).json({ registro: await lerUmRegistro(registroId), combustivelBaixo: combustivel < COMBUSTIVEL_MINIMO })
   } catch (erro) {
     if (erro instanceof Recusa) return res.status(erro.status).json({ erro: erro.message, campo: erro.campo })
@@ -1391,6 +1429,21 @@ router.put('/reservas/:obraId', exigeSessao, exigeReservador, async (req, res) =
       descricao: veiculoNome ? 'Carro reservado para a obra' : 'Obra marcada sem carro da frota',
       detalhes: { obra: obraNome, veiculo: veiculoNome ?? 'sem carro' },
     })
+    /* a notificacao no Teams de quem tem aviso_reserva_carro (so a reserva
+       de um carro: "sem carro da frota" nao pede nada a ninguem) */
+    if (veiculoNome) {
+      const quem = await nomeDe(req.dono.sub)
+      await avisarSetores(
+        'aviso_reserva_carro',
+        {
+          titulo: 'Carro reservado para uma obra',
+          linhas: [`O carro **${veiculoNome}** foi reservado para a obra **${obraNome}**${quem ? ` por ${quem}` : ''}.`],
+          link: linkDoSite(`/core/app/obras/${obraId}`),
+          rotuloLink: 'Abrir a obra',
+        },
+        { exceto: req.dono.sub },
+      )
+    }
     /* a reserva marca o check da 1a etapa: a etapa pode ter fechado (aviso no Teams) */
     await depoisDeMarcar(req.dono.sub, obraId)
     return res.json({ ok: true })

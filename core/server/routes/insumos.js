@@ -1,8 +1,9 @@
 import { Router } from 'express'
-import { query } from '../db.js'
+import { emTransacao, query } from '../db.js'
 import { cargoPode, exige, exigeSessao, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { avisar, concluir, pessoasComPermissao } from '../notificacoes.js'
+import { avisarSetores, linkDoSite } from '../avisosSetor.js'
 
 /* ============================================================
    /api/insumos — os pedidos de insumos (db/atualizacao-57.sql.txt)
@@ -10,7 +11,11 @@ import { avisar, concluir, pessoasComPermissao } from '../notificacoes.js'
      GET    /?todos=1    { pedidos } — os proprios; com `todos`, os de
                          todo mundo (`gerenciar_insumos`). Os pendentes
                          primeiro, depois os mais novos
-     POST   /            { item, quantidade?, observacao? } — o pedido
+     POST   /            { itens: [{ item, quantidade? }], observacao? } — um
+                         envio com varios itens: cada item vira um pedido
+                         (aprovado ou reprovado a parte), todos com a mesma
+                         observacao. O formato antigo, { item, quantidade? },
+                         continua valendo. Devolve { pedidos, pedido }
      PATCH  /:id         { situacao, resposta? } — atendido, recusado (com
                          o motivo) ou de volta a pendente
                          (`gerenciar_insumos`)
@@ -32,6 +37,8 @@ const GERENCIAR = 'gerenciar_insumos'
 const ITEM_MAXIMO = 120
 const TEXTO_MAXIMO = 500
 const QUANTIDADE_MAXIMA = 9999
+/* quantos itens cabem num envio */
+const ITENS_POR_ENVIO = 30
 /* o teto de uma resposta, para a lista nao crescer sem fim */
 const LIMITE = 500
 const SITUACOES = ['pendente', 'atendido', 'recusado']
@@ -64,23 +71,39 @@ function paraPedido(l) {
   }
 }
 
-/** Os campos do pedido, ja conferidos — ou { erro, campo }. */
-function lerPedido(corpo) {
-  const item = texto(corpo?.item)
+/**
+ * O envio, ja conferido: { itens: [{ item, quantidade }], observacao } — ou
+ * { erro, campo, indice } (o indice diz qual linha do formulario errou).
+ */
+function lerEnvio(corpo) {
   const observacao = texto(corpo?.observacao)
-  const bruta = corpo?.quantidade ?? 1
-  const quantidade = Number(bruta)
+  const brutos = Array.isArray(corpo?.itens) ? corpo.itens : [{ item: corpo?.item, quantidade: corpo?.quantidade }]
+  /* a linha deixada em branco no formulario nao conta (o indice continua o
+     da linha na tela, para o erro cair no lugar certo) */
+  const linhas = brutos.map((linha, indice) => ({ linha, indice })).filter(({ linha }) => texto(linha?.item))
 
-  if (!item) return { erro: 'Diga o que você precisa.', campo: 'item' }
-  if (item.length > ITEM_MAXIMO) return { erro: `O item vai até ${ITEM_MAXIMO} caracteres.`, campo: 'item' }
-  if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > QUANTIDADE_MAXIMA) {
-    return { erro: `A quantidade vai de 1 a ${QUANTIDADE_MAXIMA}.`, campo: 'quantidade' }
+  if (linhas.length === 0) return { erro: 'Diga o que você precisa.', campo: 'item', indice: 0 }
+  if (linhas.length > ITENS_POR_ENVIO) {
+    return { erro: `Um envio vai até ${ITENS_POR_ENVIO} itens.`, campo: 'item' }
+  }
+  const itens = []
+  for (const { linha, indice } of linhas) {
+    const item = texto(linha?.item)
+    const quantidade = Number(linha?.quantidade ?? 1)
+    if (item.length > ITEM_MAXIMO) return { erro: `O item vai até ${ITEM_MAXIMO} caracteres.`, campo: 'item', indice }
+    if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > QUANTIDADE_MAXIMA) {
+      return { erro: `A quantidade vai de 1 a ${QUANTIDADE_MAXIMA}.`, campo: 'quantidade', indice }
+    }
+    itens.push({ item, quantidade })
   }
   if (observacao.length > TEXTO_MAXIMO) {
     return { erro: `A observação vai até ${TEXTO_MAXIMO} caracteres.`, campo: 'observacao' }
   }
-  return { item, quantidade, observacao: observacao || null }
+  return { itens, observacao: observacao || null }
 }
+
+/** "Luvas (2 un.)" */
+const itemComQuantidade = (p) => `${p.item}${p.quantidade > 1 ? ` (${p.quantidade} un.)` : ''}`
 
 function falhou(erro, res, onde) {
   if (erro.code === '42P01' || erro.code === '42703') {
@@ -116,38 +139,71 @@ router.get('/', exigeSessao, exige(VER), async (req, res) => {
 })
 
 router.post('/', exigeSessao, exige(VER), async (req, res) => {
-  const campos = lerPedido(req.body)
-  if (campos.erro) return res.status(400).json(campos)
+  const envio = lerEnvio(req.body)
+  if (envio.erro) return res.status(400).json(envio)
   try {
-    const { rows } = await query(
-      `INSERT INTO insumo_pedido (usuario_id, item, quantidade, observacao)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id`,
-      [req.dono.sub, campos.item, campos.quantidade, campos.observacao],
-    )
-    const pedido = await lerUm(rows[0].id)
-    await registrarAtividade(req, {
-      acao: 'insumos.pedido_criado',
-      categoria: 'insumos',
-      entidade: ['insumo_pedido', rows[0].id],
-      descricao: 'Pedido de insumo enviado',
-      detalhes: { item: campos.item, quantidade: campos.quantidade },
+    /* os itens do envio entram juntos: ou todos, ou nenhum */
+    const ids = await emTransacao(async (db) => {
+      const { rows } = await db.query(
+        `INSERT INTO insumo_pedido (usuario_id, item, quantidade, observacao)
+         SELECT $1, i.item, i.quantidade, $4
+           FROM unnest($2::text[], $3::int[]) WITH ORDINALITY AS i(item, quantidade, ordem)
+          ORDER BY i.ordem
+         RETURNING id`,
+        [req.dono.sub, envio.itens.map((i) => i.item), envio.itens.map((i) => i.quantidade), envio.observacao],
+      )
+      return rows.map((l) => l.id)
     })
-    /* o selo de quem aprova e reprova acende ate a decisao */
+    const { rows: lidos } = await query(`SELECT ${CAMPOS} ${DE} WHERE p.id = ANY($1::bigint[]) ORDER BY p.id`, [ids])
+    const pedidos = lidos.map(paraPedido)
+
+    for (const pedido of pedidos) {
+      await registrarAtividade(req, {
+        acao: 'insumos.pedido_criado',
+        categoria: 'insumos',
+        entidade: ['insumo_pedido', pedido.id],
+        descricao: 'Pedido de insumo enviado',
+        detalhes: { item: pedido.item, quantidade: pedido.quantidade, ...(pedidos.length > 1 ? { envio: `${pedidos.length} itens` } : {}) },
+      })
+    }
+
+    /* o selo de quem aprova e reprova acende ate a decisao: um por item,
+       porque cada item e aprovado (ou reprovado) a parte */
     const alvos = await pessoasComPermissao(GERENCIAR)
-    await avisar(
-      alvos,
+    for (const pedido of pedidos) {
+      await avisar(
+        alvos,
+        {
+          tipo: 'insumo_pedido',
+          chave: `insumo_pedido:${pedido.id}`,
+          titulo: `Pedido de insumo de ${pedido.usuarioNome}`,
+          corpo: `${itemComQuantidade(pedido)} — esperando aprovação.`,
+          url: '/app/insumos/pedidos',
+          detalhes: { pedidoId: pedido.id, situacao: 'pendente' },
+        },
+        { exceto: req.dono.sub },
+      )
+    }
+
+    /* e a mensagem no Teams de quem tem aviso_insumo_pedido: uma so, com
+       todos os itens do envio */
+    const quem = pedidos[0]?.usuarioNome || 'Alguém'
+    await avisarSetores(
+      'aviso_insumo_pedido',
       {
-        tipo: 'insumo_pedido',
-        chave: `insumo_pedido:${pedido.id}`,
-        titulo: `Pedido de insumo de ${pedido.usuarioNome}`,
-        corpo: `${pedido.item}${pedido.quantidade > 1 ? ` (${pedido.quantidade} un.)` : ''} — esperando aprovação.`,
-        url: '/app/insumos/pedidos',
-        detalhes: { pedidoId: pedido.id, situacao: 'pendente' },
+        titulo: pedidos.length > 1 ? `Pedido de insumos (${pedidos.length} itens)` : 'Pedido de insumo',
+        linhas: [
+          `**${quem}** pediu ${pedidos.length > 1 ? 'estes insumos' : 'este insumo'}:`,
+          pedidos.map((p) => `- ${p.item} — **${p.quantidade} ${p.quantidade === 1 ? 'unidade' : 'unidades'}**`).join('\n'),
+          envio.observacao ? `Observação: ${envio.observacao}` : null,
+        ],
+        link: linkDoSite('/core/app/insumos/pedidos'),
+        rotuloLink: 'Abrir os pedidos de insumos',
       },
       { exceto: req.dono.sub },
     )
-    return res.status(201).json({ pedido })
+
+    return res.status(201).json({ pedidos, pedido: pedidos[0] ?? null })
   } catch (erro) {
     return falhou(erro, res, 'insumos/criar')
   }
@@ -195,7 +251,7 @@ router.patch('/:id', exigeSessao, exige(GERENCIAR), async (req, res) => {
           tipo: 'insumo_pedido',
           chave: `insumo_pedido:${pedido.id}`,
           titulo: `Pedido de insumo de ${pedido.usuarioNome}`,
-          corpo: `${pedido.item}${pedido.quantidade > 1 ? ` (${pedido.quantidade} un.)` : ''} — esperando aprovação.`,
+          corpo: `${itemComQuantidade(pedido)} — esperando aprovação.`,
           url: '/app/insumos/pedidos',
           detalhes: { pedidoId: pedido.id, situacao: 'pendente' },
         },

@@ -664,18 +664,28 @@ junta as duas listas e divide na hora de gravar (`separar()`); a API confere as
 guardadas contra a lista nova (`limparGuardadas()`). Sem a atualizacao 45 no
 banco, a tela volta a derrubar tudo junto com a aba.
 
-Na tela do setor, cada aba e um bloco: a caixa da **aba** no meio e, logo abaixo,
-centralizadas, as permissoes de dentro dela, quebrando a linha no fim (`GRUPOS` em
-`permissoes.js`). O **Almoxarife** abre embaixo dele as abas de dentro — Painel,
-Retirada, Devolutiva, OS Concluidas, Certificados, Localizacao, Inventario, Manutencao,
-Remanejamento, Calibracao, Solicitacao de OS e o Geral —, tres por linha, cada uma num
-cartao com a caixa dela em cima e as permissoes dela embaixo (`ALMOX_SUBABAS`). E so a
-arrumacao da tela: no banco todas continuam `almox_<modulo>`, dependendo so de
-"Almoxarife".
+Na tela do setor as permissoes ficam em **duas abas**:
+
+- **Permissoes** — todas as areas do menu de uma vez, um cartao ao lado do outro
+  (tres colunas no computador, uma no celular): Atmosfera, Seu espaco, Admin,
+  Almoxarife... Cada cartao tem a caixa da area (quando a area tem uma), as telas
+  dela lado a lado e, em cada tela, a caixa que a abre e as permissoes de dentro
+  (`AREAS_PERMISSAO`, `areasDoQuadro('principais')` em `permissoes.js`;
+  `QuadroPermissoes` com `modo="grade"`). No banco o Almoxarife continua
+  `almox_<modulo>`, dependendo so de "Almoxarife".
+- **Notificacoes no Teams** — so as chaves `aviso: true` (`CHAVES_AVISO`), arrumadas
+  do mesmo jeito, por area e tela (`areasDoQuadro('avisos')`). Ver "Notificacoes do
+  setor" na secao do Teams.
+
+"Marcar todas" e "Desmarcar todas" valem so para a aba aberta. **Excluir setor**,
+**Voltar** e **Salvar** ficam numa barra flutuante no canto de baixo (no celular,
+a largura toda, acima do menu), com o recado, o erro e a confirmacao da exclusao
+num balao em cima dela. As permissoes especificas (por pessoa) continuam com o
+quadro em abas (`modo="abas"`).
 
 O **Salvar** so vale quando algo mudou (sem mudanca, o botao fica apagado). A
 confirmacao e larga e mostra **so o que mudou**: os dados trocados (nome, sigla, cor,
-acesso total, TV, Meu painel, checks por cargo) e duas colunas, **Incluidas** e
+acesso total, TV e, se mudou sozinho, o Meu painel) e duas colunas, **Incluidas** e
 **Retiradas**, cada permissao com a aba dela ("Obras › Criar obra"); a retirada que fica
 guardada diz com que aba volta.
 
@@ -771,11 +781,14 @@ com o motivo):
    dois tambem nao esperam a fila: com eles, a etapa seguinte ja abre antes de
    a anterior fechar (`estadoDaEtapaPara`, so na tela da obra; a API nao trava
    por etapa).
-3. **Cargo.** Na tela do setor, o bloco **Checks por cargo** aperta o que
-   cada cargo (cargo_titulo) marca: **a partir de que etapa** e os checks
-   **de fora** ("menos Determinar Focal Point"). Em **Exceção por pessoa** a
-   regra e de uma pessoa so e toma o lugar da do cargo — inclusive para
-   liberar tudo a alguem de um cargo restrito. Fica em `cargo.regras_check`:
+3. **Cargo.** A regra por cargo (cargo_titulo) aperta o que cada cargo
+   marca: **a partir de que etapa** e os checks **de fora** ("menos
+   Determinar Focal Point"); a regra por pessoa toma o lugar da do cargo —
+   inclusive para liberar tudo a alguem de um cargo restrito. Os blocos
+   "Checks por cargo" e "Exceção por pessoa" sairam da tela do setor
+   (dezembro de 2026): a tela nao manda mais `regrasCheck` e a regra que ja
+   estava gravada continua valendo; mudar ou apagar agora e direto no
+   banco. Fica em `cargo.regras_check`:
    `{ "cargos": { "<cargo_titulo.id>": { "etapa": 3, "exceto": ["51"] } },
    "pessoas": { "<usuario.id>": { "etapa": 2, "exceto": [] } } }`. A obra de
    emergencia passa por esta tambem.
@@ -937,6 +950,24 @@ registrado no Entra ID (`OUTLOOK_CLIENT_ID`, `OUTLOOK_CLIENT_SECRET`,
 do sistema continua igual. O vinculo casa pelo **e-mail**: a conta Microsoft
 tem que ser a mesma do cadastro — e por isso que o e-mail nao se altera mais
 pela tela do usuario.
+
+#### As fotos de perfil do Outlook
+
+No login com Outlook (e ao vincular) a foto da conta entra no cadastro. Quem
+entra com CPF e senha nunca trazia a sua: o **Fotos do Outlook** de Usuarios
+(quem tem `editar_usuario`, `POST /api/equipe/usuarios/fotos-outlook`) busca a
+foto de cada pessoa ativa pelo aplicativo (`server/fotosOutlook.js`, as
+credenciais de cliente de `graph.js`) e poe no lugar da do site; quem nao tem
+foto no Outlook fica com a de agora. Todo dia as 7h (Brasilia) o cron
+`GET /api/equipe/usuarios/fotos-outlook/cron` (vercel.json, CRON_SECRET) faz o
+mesmo so para quem ainda esta SEM foto nenhuma, e nao precisa esperar o dia
+seguinte: quando alguem abre o site a tela chama
+`POST /api/equipe/usuarios/fotos-outlook/automatica`, que faz a mesma busca no
+maximo uma vez a cada 2 horas para o site todo (a marca fica em `configuracao`,
+chave `fotos_outlook_automatica`) e, chegando foto nova, a equipe e relida.
+O resumo (so os numeros) sai nos logs da Vercel. Precisa da permissao de APLICATIVO
+`User.Read.All` (ou `ProfilePhoto.Read.All`) com o consentimento do
+administrador — sem ela o botao diz o que conceder.
 
 #### O Outlook e OBRIGATORIO: o portao do meio
 
@@ -1131,6 +1162,35 @@ que aceitaram — a excecao e a propria inclusao.
 | senha padrao (123456) ainda em uso | quem entra pelo Outlook | o pedido para trocar a senha, no login com o Outlook (no maximo uma vez por dia) ou pelo botao "Avisar quem esta com a senha padrao" de Configuracoes (acesso total; `server/avisosConta.js`) |
 
 Toda mensagem termina com "Nao responda esta mensagem": a conta da empresa nao le as respostas.
+
+### Notificacoes do setor
+
+Alem das da obra, o setor escolhe o que recebe na aba **Notificacoes no Teams** da
+tela do setor. Cada uma e uma chave `aviso_*` (`aviso: true` em `permissoes.js`),
+dependendo da tela dela, e pode ir tambem por pessoa nas permissoes especificas.
+Recebe **so quem tem a chave marcada**: o acesso total nao recebe sozinho, e quem
+fez a acao nao recebe a propria (`server/avisosSetor.js`: `avisarSetores`). Nenhuma
+vem marcada: quem administra marca setor por setor. Nao precisa de atualizacao no
+banco (sao so chaves em `cargo.permissoes`).
+
+| Chave | Quando |
+|---|---|
+| `aviso_insumo_pedido` | um pedido de insumos: UMA mensagem com a lista dos itens e as quantidades, e a observacao |
+| `aviso_obra_nova` | obra criada (pela tela ou pelo negocio compartilhado no Comercial; a de emergencia diz que e) |
+| `aviso_obra_concluida` | obra concluida (os membros ja recebem os parabens; esta e para quem nao esta nela) |
+| `aviso_obra_cancelada` | obra cancelada, com o motivo |
+| `aviso_prazo_obra`, `aviso_aditivo_obra` | as de prazo e aditivo que ja existiam |
+| `aviso_reembolso_enviado` | despesa/reembolso enviado: quem, tipo, valor, data, cliente/obra |
+| `aviso_reserva_carro` | reserva de carro (com o carro escolhido) |
+| `aviso_saida_frota` | saida, troca e devolucao de carro |
+| `alerta_combustivel_frota`, `aviso_problema_frota` | as de combustivel e problema que ja existiam |
+| `aviso_negocio_ganho` | negocio marcado como ganho no Comercial (com o valor, quando tem) |
+| `aviso_documento_novo` | documento novo na Qualidade |
+| `aviso_correio_pedido` | pedido de correio |
+| `aviso_usuario_novo` | usuario cadastrado |
+
+Como as da obra, nada sai sem a conta do Teams conectada (abaixo), e uma falha no
+envio nunca derruba a acao que a disparou.
 
 A etapa e anunciada quando todos os checks que contam nela (as mesmas regras
 da conclusao da obra) estao feitos e o ultimo foi marcado ha menos de 15
@@ -1487,8 +1547,20 @@ so os turnos com inicio e fim.
 - As barras de cima seguem as do Teams: **Copiar agenda**, **Compartilhar com a
   equipe**, "+ Turno"; Hoje/setas/periodo, **Conflitos** (a mesma pessoa com dois
   turnos que se cruzam no dia, ou uma folga com outro turno), a visao,
-  **Imprimir** (so a grade, folha deitada), **Filtrar** (pessoa ou titulo) e
-  **Exibir** (anotacoes, Obras e turnos abertos, guardado no navegador).
+  **Imprimir** (so a grade, folha deitada), **Exportar**, **Filtrar** (pessoa ou
+  titulo) e **Exibir** (anotacoes, Obras e turnos abertos, guardado no navegador).
+- **Exportar > Excel (.xlsx)**: a grade como esta na tela, numa aba do Excel
+  montada no navegador (`planilhaTurnos.js` + `baixarGrade` em
+  `utils/planilha.js`, sem biblioteca): os dias (hoje em azul, o nao operacional
+  hachurado), as anotacoes e as secoes, com cada turno na celula com a borda na
+  cor dele atravessando os dias que cobre (o da obra tracejado, a ausencia
+  listrada, o nao compartilhado com o ✱ em italico, o conflito com o "!"). A
+  secao fechada na tela vem fechada no "+" do Excel; o Exibir e o Filtrar
+  valem; o canto (os dias e os nomes) fica preso e a impressao sai deitada.
+- Quem foi **excluido** do sistema aparece no fim do cronograma so com os turnos
+  que ja tinha (o historico), mas nao entra no "Editar cronograma" nem na lista
+  de pessoas do turno novo; o servidor ignora essa pessoa ao salvar o
+  cronograma (antes recusava com "Uma das pessoas nao esta mais na equipe").
 - **Copiar e colar** (quem tem `editar_turnos`): clicar num card escolhe
   (Ctrl/Shift junta mais; clicar de novo abre); clicar num dia escolhe a celula
   (de novo, cria o turno ali). Copiar/Ctrl+C, Colar/Ctrl+V, Delete (ou
@@ -1715,8 +1787,9 @@ passou a depender da `ver_ponto`. Os enderecos antigos da area
 
 **Meu painel** (atualizacao 53). Cada setor pode ter UM painel (`PAINEIS`, em
 `src/domain/permissoes.js`) — hoje so o **Almoxarife** (a 55 tirou o Administrativo de
-quem tinha) —, escolhido na tela do setor, na primeira linha do quadro de permissoes
-(`PainelDoSetor.jsx`). Marcar "Meu painel" pede o painel e se ele **pode ser incluido
+quem tinha). Desde dezembro de 2026 a escolha **nao aparece** na tela do setor (era a
+primeira linha do quadro, `PainelDoSetor.jsx`, que continua no codigo): o painel de um
+setor so muda pela API, e o que estava gravado continua valendo. Marcar "Meu painel" pedia o painel e se ele **pode ser incluido
 em outros setores**: com "Nao" (`cargo.painel_exclusivo`) ele e so daquele setor, e nos
 outros fica travado ate o principal mudar (desmarcar, trocar ou liberar). So quem tem
 acesso total escolhe, e a API recusa igual (`conferirPainel`, em
@@ -1984,7 +2057,9 @@ reuniao) nascem na primeira vez que alguem abre (`SALAS_INICIAIS` em
   - **Bloco**, pela `variante`: o **bloco** (movel; com `guarda`, e um posto:
     clicar mostra os itens guardados, como no Armario e no Inventario), a
     **sala** (comodo: paredes, o nome no meio e a area) e o **pilar** (com
-    `forma`, como a mesa). Sala e pilar sao blocos para a planta continuar
+    `forma`, como a mesa, e a cor em `corPilar` — um campo so dele, para o
+    pilar que veio de um armario nao herdar a cor do movel; sem ela, a cor da
+    parede). Sala e pilar sao blocos para a planta continuar
     valida para a versao antiga; o bloco antigo, sem variante, vira uma delas
     pelo nome.
   - **Porta**: o vao corta a parede (a linha de baixo do quadrado w x h), com
@@ -2001,7 +2076,16 @@ reuniao) nascem na primeira vez que alguem abre (`SALAS_INICIAIS` em
   mouse, teclado, Deco...), o numero de itens e a pontinha ate o ponto; os
   pinos entram com um pulinho e, sob o mouse, crescem como bolha, com uma onda
   saindo do ponto. Postos juntos demais para a escala viram uma bolha so, e o
-  clique nela aproxima. O mouse por cima mostra a previa; o clique (no pino, na
+  clique nela abre os postos **em leque** ali mesmo, sem zoom. Com o leque ou um
+  posto aberto, os outros pinos, os pontos e os nomes de cima deles **somem**
+  (o foco); clicar fora (ou o Esc, no leque) fecha e tudo volta. O ponto preto
+  do posto com itens so marca o lugar: o clique e no pino (o posto vazio ainda
+  abre pelo ponto). Os textos nao cobrem as bolhas e as bolhas nao
+  cobrem os textos: o nome de quem senta vai para baixo, para cima da propria
+  bolha ou para o lado; o nome da mesa, da sala e do movel procura um lugar
+  livre dentro do desenho e, na mesa e no movel, fora, colado num lado e
+  passando das bolhas (`lugarDosTextos` em `PlantaDesenho.jsx`). Sem lugar
+  livre, o texto fica por baixo da bolha (o aparelho nunca some). O mouse por cima mostra a previa; o clique (no pino, na
   cadeira do posto ou no armario) abre o posto (`PostoPainel.jsx`): quem senta
   ali (a lista da equipe) e os itens, cada um com a ficha e **Trocar**,
   **Alterar** (o cadastro do inventario) e **Retirar do posto**.

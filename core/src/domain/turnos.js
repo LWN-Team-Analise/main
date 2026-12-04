@@ -141,6 +141,31 @@ export function diasEntre(de, ate) {
   return Math.round((emUtc(ate) - emUtc(de)) / 86400000)
 }
 
+/**
+ * Cada turno no seu lugar da linha: as colunas (do primeiro ao ultimo
+ * dia que aparece) e a FAIXA — turnos que se cruzam vao para faixas
+ * diferentes, um embaixo do outro.
+ */
+export function colocarTurnos(turnos, dias) {
+  const ultimo = dias.length - 1
+  const lista = turnos
+    .map((turno) => ({
+      turno,
+      ini: Math.max(0, diasEntre(dias[0], turno.dataInicio)),
+      fim: Math.min(ultimo, diasEntre(dias[0], turno.dataFim)),
+    }))
+    .filter((c) => c.ini <= ultimo && c.fim >= 0 && c.ini <= c.fim)
+    .sort((a, b) => a.ini - b.ini || b.fim - b.ini - (a.fim - a.ini) || String(a.turno.horaInicio ?? '').localeCompare(String(b.turno.horaInicio ?? '')))
+  const fimDaFaixa = []
+  lista.forEach((c) => {
+    let faixa = fimDaFaixa.findIndex((fim) => fim < c.ini)
+    if (faixa === -1) faixa = fimDaFaixa.length
+    fimDaFaixa[faixa] = c.fim
+    c.faixa = faixa
+  })
+  return { colocados: lista, faixas: Math.max(1, fimDaFaixa.length) }
+}
+
 /** O domingo da semana do dia (a semana dos Turnos comeca no domingo, como no Teams). */
 export function domingoDe(iso) {
   return somarDias(iso, -emUtc(iso).getUTCDay())

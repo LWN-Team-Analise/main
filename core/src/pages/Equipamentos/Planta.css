@@ -548,6 +548,10 @@ button.planta__chip:hover:not(:disabled) {
   stroke: rgba(255, 255, 255, 0.24);
 }
 
+.pl__hachura--escura {
+  stroke: rgba(15, 23, 42, 0.16);
+}
+
 :root[data-theme='dark'] .pl__hachura {
   stroke: rgba(15, 23, 42, 0.35);
 }
@@ -658,6 +662,16 @@ button.planta__chip:hover:not(:disabled) {
 .pl__rotulo {
   fill: #2a2f37;
   font-weight: 700;
+}
+
+/* o nome da mesa ou do movel que foi para fora (uma bolha tapava o meio):
+   no chao, com a cor do texto do chao e o contorno do chao em volta */
+.pl__rotulo.pl__rotulo--fora {
+  fill: var(--pl-bloco-texto);
+  paint-order: stroke;
+  stroke: var(--pl-chao);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 
 /* o nome da sala (comodo): mais leve e espacado */
@@ -1171,6 +1185,12 @@ button.planta__chip:hover:not(:disabled) {
   border: 1px solid rgba(0, 0, 0, 0.16);
   border-radius: 9px;
   cursor: pointer;
+}
+
+/* a bolinha de "nenhuma cor": no pilar, a cor da parede */
+.planta__cores .planta__cor-padrao {
+  background: var(--pl-parede);
+  background-image: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.24) 0 2px, transparent 2px 6px);
 }
 
 .planta__cores button.is-atual {
@@ -1887,6 +1907,84 @@ button.planta__chip:hover:not(:disabled) {
 @media (prefers-reduced-motion: reduce) {
   .posto,
   .postoveu {
+    animation: none;
+  }
+}
+
+/* ---------------- O leque ----------------
+   A bolha de varios postos aberta ali mesmo (sem zoom): uma linha de
+   cada ponto ate o seu pino, os pinos entrando um depois do outro e,
+   no lugar da bolha, o x que fecha. */
+.pl__leque-linha line {
+  stroke: var(--pl-pino);
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+
+.pl__leque-linha circle {
+  fill: var(--pl-pino);
+}
+
+.pl__leque-linha {
+  animation: pl-leque-linha 320ms var(--ease-out) backwards;
+  animation-delay: var(--atraso, 0ms);
+  pointer-events: none;
+}
+
+.pl__leque-fechar {
+  cursor: pointer;
+}
+
+/* O FOCO: com um leque ou um posto aberto, os outros pinos, os pontos e
+   os nomes de cima deles somem de vez (e nao recebem clique) */
+.pl__pino.is-oculto,
+.pl__posto.is-oculto,
+.pl__etiqueta.is-oculta {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 180ms var(--ease-out),
+    visibility 0s linear 180ms;
+}
+
+/* o ponto embaixo de um pino so marca o lugar: o clique e no pino */
+.pl__posto.is-mudo {
+  cursor: default;
+}
+
+.pl__leque-fechar circle {
+  fill: var(--surface, #ffffff);
+  stroke: var(--pl-pino);
+}
+
+.pl__leque-fechar path {
+  stroke: var(--pl-pino-forte);
+  stroke-linecap: round;
+}
+
+.pl__leque-fechar:hover circle,
+.pl__leque-fechar:focus-visible circle {
+  fill: var(--pl-pino);
+}
+
+.pl__leque-fechar:hover path,
+.pl__leque-fechar:focus-visible path {
+  stroke: #ffffff;
+}
+
+.pl__leque-fechar:focus {
+  outline: none;
+}
+
+@keyframes pl-leque-linha {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pl__leque-linha {
     animation: none;
   }
 }

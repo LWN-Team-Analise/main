@@ -232,6 +232,26 @@ export function DadosProvider({ children }) {
     recarregar()
   }, [isAuthenticated, recarregar])
 
+  /* As fotos do Outlook de quem ainda esta sem foto: abrindo o site, o
+     servidor busca sozinho (no maximo uma vez a cada duas horas para o
+     site todo — server/fotosOutlook.js, buscaAutomatica). Um instante
+     depois da carga, para nao disputar com ela; chegando foto nova, a
+     equipe e relida e as fotos aparecem sem recarregar a pagina. */
+  const fotosPedidas = useRef(false)
+  useEffect(() => {
+    if (!isAuthenticated || fotosPedidas.current) return undefined
+    const espera = setTimeout(() => {
+      fotosPedidas.current = true
+      equipeApi
+        .buscarFotosAutomaticas()
+        .then((r) => {
+          if (r?.atualizadas > 0) recarregar()
+        })
+        .catch(() => {})
+    }, 3000)
+    return () => clearTimeout(espera)
+  }, [isAuthenticated, recarregar])
+
   /**
    * Grava no banco e poe na tela o que ficou gravado. Se der errado, o
    * recado sobe para a tela e o estado volta a ser o do banco — nunca

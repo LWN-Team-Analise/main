@@ -13,6 +13,7 @@ import {
   diaDaSemana,
   diasEntre,
   domingoDe,
+  colocarTurnos as colocar,
   ehAusencia,
   minutosDoTurno,
   paradaDoCronograma,
@@ -21,6 +22,8 @@ import {
 } from '@/domain/turnos'
 import * as turnosApi from '@/services/turnosService'
 import { hojeISO } from '@/utils/formato'
+import { baixarGrade, paraNomeDeArquivo } from '@/utils/planilha'
+import { abaDosTurnos } from './planilhaTurnos'
 import ModalTurno from './ModalTurno'
 import ModalCronograma from './ModalCronograma'
 import ModalAnotacao from './ModalAnotacao'
@@ -204,31 +207,6 @@ function modeloDe(turno) {
     obraId: turno.obraId ?? null,
     checkId: turno.checkId ?? null,
   }
-}
-
-/**
- * Cada turno no seu lugar da linha: as colunas (do primeiro ao ultimo
- * dia que aparece) e a FAIXA — turnos que se cruzam vao para faixas
- * diferentes, um embaixo do outro.
- */
-function colocar(turnos, dias) {
-  const ultimo = dias.length - 1
-  const lista = turnos
-    .map((turno) => ({
-      turno,
-      ini: Math.max(0, diasEntre(dias[0], turno.dataInicio)),
-      fim: Math.min(ultimo, diasEntre(dias[0], turno.dataFim)),
-    }))
-    .filter((c) => c.ini <= ultimo && c.fim >= 0 && c.ini <= c.fim)
-    .sort((a, b) => a.ini - b.ini || b.fim - b.ini - (a.fim - a.ini) || String(a.turno.horaInicio ?? '').localeCompare(String(b.turno.horaInicio ?? '')))
-  const fimDaFaixa = []
-  lista.forEach((c) => {
-    let faixa = fimDaFaixa.findIndex((fim) => fim < c.ini)
-    if (faixa === -1) faixa = fimDaFaixa.length
-    fimDaFaixa[faixa] = c.fim
-    c.faixa = faixa
-  })
-  return { colocados: lista, faixas: Math.max(1, fimDaFaixa.length) }
 }
 
 /** Os minutos de um turno dentro do periodo (as horas de cada dia que aparece). */
@@ -420,6 +398,7 @@ const IconeColar = () => (
 const IconeCompartilhar = () => <Icone d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" />
 const IconeAlerta = () => <Icone d="M12 4 2.8 19.5h18.4L12 4ZM12 10v4.5M12 17.2v.1" />
 const IconeImprimir = () => <Icone d="M7 9V4h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6H7Z" />
+const IconeExportar = () => <Icone d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14" />
 const IconeFiltrar = () => <Icone d="M4 5h16l-6 7.5V19l-4-2v-4.5L4 5Z" />
 const IconeExibir = () => (
   <Icone>
@@ -624,7 +603,7 @@ export default function Turnos() {
   const [exibir, setExibir] = useState(() => ({ notas: true, obras: true, abertos: true, ...ler(CHAVE_EXIBIR, {}) }))
   const [filtro, setFiltro] = useState('')
   const [filtrando, setFiltrando] = useState(false)
-  const [menu, setMenu] = useState(null) // 'conflitos' | 'exibir'
+  const [menu, setMenu] = useState(null) // 'conflitos' | 'exibir' | 'exportar'
   /* os pop-ups: o turno ({ turno } ou { base }), a anotacao (o dia) e o cronograma ('novo' ou ele) */
   const [editando, setEditando] = useState(null)
   const [anotando, setAnotando] = useState(null)
@@ -710,6 +689,11 @@ export default function Turnos() {
   const fecharMenu = useCallback(() => setMenu(null), [])
   const refConflitos = useFechaFora(menu === 'conflitos', fecharMenu)
   const refExibir = useFechaFora(menu === 'exibir', fecharMenu)
+  const refExportar = useFechaFora(menu === 'exportar', fecharMenu)
+  /* o painel do Exportar abre para o lado que tem espaco: com a barra quebrada
+     (tela estreita) o botao fica na esquerda e o painel, encostado a direita
+     dele, sairia da tela */
+  const [exportarNaEsquerda, setExportarNaEsquerda] = useState(false)
 
   /* trocar de visao fica no mesmo lugar: em hoje, se ele esta na tela; senao
      no primeiro dia que estava aparecendo */
@@ -1064,6 +1048,71 @@ export default function Turnos() {
      editar turnos; com a busca ligada a lista nao e a inteira e a alca some */
   const arrastaPessoas = pode('ordenar_turnos') && !procura
 
+  /* ---- o Exportar: a grade como esta na tela (o Exibir e o Filtrar valem),
+     numa planilha do Excel com as mesmas cores (planilhaTurnos.js) ---- */
+  const exportarExcel = () => {
+    setMenu(null)
+    if (!contas) return
+    try {
+      const secoes = []
+      if (exibir.obras && !procura) {
+        secoes.push({
+          titulo: 'Obras',
+          detalhe: `${contas.emExecucao} em execução · ${plural(contas.prazos.length, 'prazo', 'prazos')}`,
+          fechada: fechados.has('obras'),
+          linhas: [
+            { nome: 'Execução', detalhe: plural(contas.emExecucao, 'obra', 'obras'), turnos: contas.execucao },
+            { nome: 'Prazos de tarefas', detalhe: plural(contas.prazos.length, 'aberto', 'abertos'), turnos: contas.prazos },
+          ],
+        })
+      }
+      contas.grupos.forEach((g) => {
+        const pessoas = g.pessoas.filter((p) => passa(p.id, p.turnos))
+        const linhas = []
+        if (exibir.abertos && passa(null, g.abertos)) {
+          linhas.push({ nome: 'Turnos abertos', detalhe: plural(g.abertos.length, 'turno', 'turnos'), turnos: g.abertos })
+        }
+        pessoas.forEach((p) => {
+          const pessoa = pessoaPorId(p.id)
+          linhas.push({
+            nome: pessoa?.nome ?? 'Pessoa',
+            detalhe: pessoa?.excluido ? `excluído · ${emHoras(p.minutos)}` : emHoras(p.minutos),
+            turnos: p.turnos,
+          })
+        })
+        secoes.push({
+          titulo: g.nome,
+          detalhe: `${emHoras(g.minutos)} · ${plural(g.pessoas.length, 'pessoa', 'pessoas')}`,
+          fechada: fechados.has(g.id),
+          parados: g.parados,
+          linhas,
+          vazio: g.pessoas.length === 0 ? 'Ninguém neste cronograma.' : pessoas.length === 0 ? 'Ninguém deste cronograma passa no filtro.' : null,
+        })
+      })
+      const aba = abaDosTurnos({
+        periodo: rotuloDoPeriodo(de, ate),
+        visao,
+        filtro: filtro.trim(),
+        total: { rotulo: visaoAtual?.rotulo ?? 'Período', valor: emHoras(contas.total) },
+        dias: dias.map((d) => ({
+          iso: d,
+          numero: Number(d.slice(8, 10)),
+          semana: SEMANA[diaDaSemana(d)],
+          pessoas: plural(contas.porDia[d].pessoas.size, 'pessoa', 'pessoas'),
+          horas: emHoras(contas.porDia[d].minutos),
+          hoje: d === hoje,
+          parado: contas.porDia[d].parados.length > 0,
+        })),
+        notas: exibir.notas ? dias.map((d) => dados.anotacoes?.[d] ?? '') : null,
+        conflitos: contas.conflitos.ids,
+        secoes,
+      })
+      baixarGrade([aba], `turnos-${paraNomeDeArquivo(rotuloDoPeriodo(de, ate))}`)
+    } catch (e) {
+      setErro(e.message)
+    }
+  }
+
   const nConflitos = contas?.conflitos.lista.length ?? 0
   const nRascunhos = contas?.rascunhos.length ?? 0
 
@@ -1237,6 +1286,35 @@ export default function Turnos() {
             <IconeImprimir />
             Imprimir
           </button>
+          <div className="turnos__menu" ref={refExportar}>
+            <button
+              type="button"
+              className="turnos__ferramenta"
+              onClick={(evento) => {
+                setExportarNaEsquerda(evento.currentTarget.getBoundingClientRect().right < 280)
+                setMenu(menu === 'exportar' ? null : 'exportar')
+              }}
+              aria-expanded={menu === 'exportar'}
+              disabled={!contas}
+            >
+              <IconeExportar />
+              Exportar
+            </button>
+            {menu === 'exportar' && (
+              <div className={`turnos__painel ${exportarNaEsquerda ? 'turnos__painel--esquerda' : ''}`.trim()} role="dialog" aria-label="Exportar">
+                <p className="turnos__paineltitulo">Exportar a escala</p>
+                <button type="button" className="turnos__opcao" onClick={exportarExcel}>
+                  <span className="turnos__opcaoicone turnos__opcaoicone--excel" aria-hidden="true">
+                    X
+                  </span>
+                  <span>
+                    <strong>Excel (.xlsx)</strong>
+                    <em>A grade como está na tela, com as cores</em>
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
           <button
             type="button"
             className={`turnos__ferramenta ${filtrando || filtro ? 'is-ligada' : ''}`.trim()}

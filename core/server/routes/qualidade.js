@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { emTransacao, query } from '../db.js'
 import { cargoPode, exige, exigeSessao, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
+import { avisarSetores, dataBr, linkDoSite, nomeDe } from '../avisosSetor.js'
 import {
   CORREIO_CANCELADA,
   CORREIO_CUSTO_MAXIMO,
@@ -257,6 +258,21 @@ router.post('/documentos', exigeSessao, exige(EDITAR_DOC), async (req, res) => {
       descricao: 'Documento da Qualidade criado',
       detalhes: { documento: c.titulo, etapa: rotuloEtapaDoc(c.funil, c.etapa) },
     })
+    /* a notificacao no Teams de quem tem aviso_documento_novo */
+    const autor = await nomeDe(req.dono.sub)
+    await avisarSetores(
+      'aviso_documento_novo',
+      {
+        titulo: 'Documento novo no acompanhamento',
+        linhas: [
+          `**${c.titulo}** entrou no acompanhamento dos documentos${autor ? ` (por ${autor})` : ''}.`,
+          `Etapa: ${rotuloEtapaDoc(c.funil, c.etapa)}${c.prazo ? ` · prazo ${dataBr(c.prazo)}` : ''}`,
+        ],
+        link: linkDoSite('/core/app/qualidade/documentos'),
+        rotuloLink: 'Abrir o acompanhamento',
+      },
+      { exceto: req.dono.sub },
+    )
     return res.status(201).json({ documento: await lerDocumentoDoBanco(novoId) })
   } catch (erro) {
     return falhou(erro, res, 'qualidade/documento-criar')
@@ -624,6 +640,22 @@ router.post('/correio', exigeSessao, exige(VER_CORREIO), async (req, res) => {
       descricao: 'Envio pelo correio solicitado',
       detalhes: { conteudo: c.conteudo, para: c.destinatario, cidade: [c.cidade, c.uf].filter(Boolean).join('/') },
     })
+    /* a notificacao no Teams de quem tem aviso_correio_pedido */
+    const solicitante = await nomeDe(req.dono.sub)
+    await avisarSetores(
+      'aviso_correio_pedido',
+      {
+        titulo: 'Nova solicitação de correio',
+        linhas: [
+          `**${solicitante || 'Alguém'}** pediu um envio pelo correio: **${c.conteudo}**.`,
+          `Para: ${c.destinatario}${c.cidade ? ` (${[c.cidade, c.uf].filter(Boolean).join('/')})` : ''}`,
+          c.prazo ? `Prazo: ${dataBr(c.prazo)}` : null,
+        ],
+        link: linkDoSite('/core/app/qualidade/correio'),
+        rotuloLink: 'Abrir as solicitações de correio',
+      },
+      { exceto: req.dono.sub },
+    )
     return res.status(201).json({ solicitacao: await lerSolicitacaoDoBanco(rows[0].id) })
   } catch (erro) {
     return falhou(erro, res, 'qualidade/correio-criar')

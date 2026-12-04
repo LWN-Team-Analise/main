@@ -155,11 +155,14 @@ export default function ModalTurno({
   const opcoesPessoa = useMemo(
     () => [
       { valor: '', rotulo: semPessoa },
+      /* quem foi excluido do sistema so aparece no turno que ja era dele (o
+         historico): turno novo para essa pessoa o servidor nao aceita */
       ...(cronograma?.membros ?? [])
+        .filter((id) => !pessoaPorId(id)?.excluido || id === form.usuarioId)
         .map((id) => ({ valor: id, rotulo: pessoaPorId(id)?.nome ?? 'Pessoa' }))
         .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR')),
     ],
-    [cronograma, pessoaPorId, semPessoa],
+    [cronograma, pessoaPorId, semPessoa, form.usuarioId],
   )
 
   const nomeDaObra = (o) => [clientePorId(o.clienteId)?.nome, o.proposta].filter(Boolean).join(' - ') || 'Obra'

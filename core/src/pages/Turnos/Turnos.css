@@ -208,6 +208,12 @@
   backdrop-filter: var(--vidro-filtro);
 }
 
+/* o botao perto da borda esquerda: o painel cresce para a direita */
+.turnos__painel--esquerda {
+  right: auto;
+  left: 0;
+}
+
 .turnos__painel--largo {
   width: min(380px, calc(100vw - 32px));
   max-height: 360px;
@@ -282,6 +288,59 @@
   height: 16px;
   margin: 0;
   accent-color: var(--accent);
+}
+
+/* o Exportar: cada formato e uma linha com o icone, o nome e o que vem */
+.turnos__opcao {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 8px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-strong);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.turnos__opcao:hover {
+  background: var(--control-bg-hover);
+}
+
+.turnos__opcao > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.turnos__opcao strong {
+  font-size: 0.86rem;
+}
+
+.turnos__opcao em {
+  font-size: 0.75rem;
+  font-style: normal;
+  color: var(--text-muted);
+}
+
+.turnos__opcaoicone {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+/* o verde do Excel */
+.turnos__opcaoicone--excel {
+  background: #1d6f42;
 }
 
 /* o Filtrar: o campo aparece embaixo da barra */

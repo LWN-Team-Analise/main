@@ -17,6 +17,8 @@ import { lerRegrasCheck } from '../../src/domain/regrasCheck.js'
 import { IMAGEM_INVALIDA, imagemValida } from '../utils/imagem.js'
 import { gerarSenhaProvisoria } from '../utils/senha.js'
 import { registrarAtividade } from '../atividade.js'
+import { avisarSetores, linkDoSite, nomeDe } from '../avisosSetor.js'
+import { SemPermissao, atualizarFotosDoOutlook, buscaAutomatica } from '../fotosOutlook.js'
 
 const router = Router()
 
@@ -1185,6 +1187,65 @@ router.get('/usuarios/:id/foto', exigeSessao, async (req, res) => {
 })
 
 /**
+ * POST /api/equipe/usuarios/fotos-outlook — o "Fotos do Outlook" de
+ * Usuarios: a foto de cada pessoa passa a ser a da conta Microsoft dela
+ * (server/fotosOutlook.js). Quem nao tem foto no Outlook fica com a de
+ * agora. Quem pode editar os usuarios pode.
+ */
+router.post('/usuarios/fotos-outlook', exigeSessao, exige('editar_usuario'), async (req, res) => {
+  try {
+    const resumo = await atualizarFotosDoOutlook({ todas: true })
+    await registrarAtividade(req, {
+      acao: 'usuario.fotos_outlook',
+      categoria: 'equipe',
+      entidade: ['usuario', req.dono.sub],
+      descricao: 'Fotos de perfil trazidas do Outlook',
+      detalhes: { atualizadas: resumo.atualizadas, semFoto: resumo.semFoto, falharam: resumo.falharam },
+    })
+    return res.json(resumo)
+  } catch (erro) {
+    if (erro instanceof SemPermissao) return res.status(409).json({ erro: erro.message })
+    return tratar(erro, res, 'equipe/fotos-outlook')
+  }
+})
+
+/**
+ * POST /api/equipe/usuarios/fotos-outlook/automatica — a tela chama logo
+ * que alguem abre o site: quem ainda esta sem foto ganha a do Outlook, no
+ * maximo uma vez a cada duas horas para o site todo (buscaAutomatica, em
+ * server/fotosOutlook.js). Qualquer pessoa logada dispara: so preenche
+ * quem esta SEM foto, nunca troca a de ninguem.
+ */
+router.post('/usuarios/fotos-outlook/automatica', exigeSessao, async (req, res) => {
+  try {
+    return res.json(await buscaAutomatica())
+  } catch (erro) {
+    return tratar(erro, res, 'equipe/fotos-outlook-automatica')
+  }
+})
+
+/**
+ * GET /api/equipe/usuarios/fotos-outlook/cron — a busca do dia, pelo cron
+ * da Vercel (vercel.json, com o CRON_SECRET no cabecalho): so quem ainda
+ * esta SEM foto nenhuma ganha a do Outlook. Quem ja tem foto nao muda —
+ * trocar todas e o botao de Usuarios. Sem a permissao do aplicativo, pula
+ * sem erro (o botao e que explica o que conceder).
+ */
+router.get('/usuarios/fotos-outlook/cron', async (req, res) => {
+  const segredo = process.env.CRON_SECRET
+  if (!segredo) return res.status(401).json({ erro: 'Sem permissão.' })
+  const a = crypto.createHash('sha256').update(String(req.headers.authorization ?? '')).digest()
+  const b = crypto.createHash('sha256').update(`Bearer ${segredo}`).digest()
+  if (!crypto.timingSafeEqual(a, b)) return res.status(401).json({ erro: 'Sem permissão.' })
+  try {
+    return res.json(await atualizarFotosDoOutlook({ todas: false }))
+  } catch (erro) {
+    if (erro instanceof SemPermissao) return res.json({ pulou: erro.message })
+    return tratar(erro, res, 'equipe/fotos-outlook-cron')
+  }
+})
+
+/**
  * POST /api/equipe/usuarios — cadastra o colaborador.
  *
  * Entra com uma senha provisoria sorteada so para ela, e
@@ -1284,6 +1345,22 @@ router.post('/usuarios', exigeSessao, async (req, res) => {
       descricao: 'Colaborador cadastrado',
       detalhes: { pessoa: nome, setor: cargo.rows[0].nome },
     })
+    /* a notificacao no Teams de quem tem aviso_usuario_novo (o proprio
+       recem-chegado nao: ele ainda nem entrou) */
+    const quem = await nomeDe(req.dono.sub)
+    await avisarSetores(
+      'aviso_usuario_novo',
+      {
+        titulo: 'Colaborador novo',
+        linhas: [
+          `**${nome}** foi cadastrado no setor **${cargo.rows[0].nome}**${titulo?.nome ? ` como ${titulo.nome}` : ''}.`,
+          quem ? `Cadastrado por ${quem}.` : null,
+        ],
+        link: linkDoSite('/core/app/usuarios'),
+        rotuloLink: 'Abrir Usuários',
+      },
+      { exceto: req.dono.sub, tambemFora: [String(rows[0].id)] },
+    )
     return res
       .status(201)
       .json({ usuario: paraUsuario(criado.rows[0]), senhaPadrao: senhaProvisoria })

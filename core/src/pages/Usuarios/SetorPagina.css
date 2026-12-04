@@ -167,153 +167,213 @@
   }
 }
 
-/* ============================================================
-   Checks por cargo (atualizacao 37): uma linha por cargo do setor
-   e, embaixo, as excecoes por pessoa
-   ============================================================ */
-
-.regras__lista {
+/* ---------------- Permissoes | Notificacoes no Teams ----------------
+   As duas abas de baixo, numa pilula como a barra das areas, com o
+   "Marcar todas" da aba aberta na mesma linha. */
+.setorpag__permcorpo {
   display: flex;
   flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 12px;
 }
 
-.regras__linha {
-  display: grid;
-  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+.setorpag__permcorpo .perm__copiar {
+  margin-bottom: 0;
+}
+
+.setorpag__abasbarra {
+  display: flex;
   align-items: center;
-  gap: 8px 16px;
-  padding: 10px 0;
-  border-top: 1px solid var(--line);
-}
-
-.regras__quem {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.regras__quem strong {
-  font-size: 0.84rem;
-  color: var(--text-strong);
-  overflow-wrap: anywhere;
-}
-
-.regras__quem span {
-  font-size: 0.72rem;
-  color: var(--text-faint);
-}
-
-.regras__campos {
-  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
+  gap: 10px 12px;
 }
 
-.regras__campos .sel {
-  width: auto;
-  min-width: 200px;
-  max-width: 100%;
-}
-
-/* os checks tirados, cada um com o x para devolver */
-.regras__fora {
-  grid-column: 2;
-  display: flex;
+.setorpag__abas {
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
 }
 
-.regras__fora li {
+.setorpag__aba {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  padding: 4px 6px 4px 11px;
-  border: 1px solid var(--pri-alta);
-  border-radius: var(--radius-pill);
-  background: var(--pri-alta-suave);
-  font-size: 0.74rem;
-  color: var(--text-base);
-}
-
-.regras__fora li span {
-  overflow-wrap: anywhere;
-}
-
-.regras__fora button {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
+  gap: 7px;
+  padding: 8px 14px 8px 12px;
   border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--pri-alta);
-  font-size: 0.95rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.regras__fora button:hover {
-  background: var(--control-bg-hover);
-}
-
-.regras__subtitulo {
-  margin: 8px 0 0;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.regras__nova {
-  display: flex;
-  max-width: 420px;
-}
-
-.regras__nova .sel {
-  width: 100%;
-}
-
-.regras__tirar {
-  padding: 6px 12px;
-  border: 1px solid var(--control-border);
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 0.76rem;
+  font-size: 0.84rem;
+  font-weight: 650;
+  white-space: nowrap;
   cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
-.regras__tirar:hover {
-  color: var(--danger);
-  border-color: var(--danger-border);
+.setorpag__aba:hover {
+  background: var(--control-bg-hover);
+  color: var(--text-strong);
 }
 
-@media (max-width: 640px) {
-  .regras__linha {
-    grid-template-columns: minmax(0, 1fr);
+.setorpag__aba.is-atual {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text-strong);
+}
+
+.setorpag__aba:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.setorpag__abapainel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.setorpag__abapainel .perm__legenda {
+  margin: 0;
+}
+
+/* ---------------- Os botoes flutuantes ----------------
+   Excluir, Voltar e Salvar numa pilula de vidro presa no canto de baixo,
+   por cima da tela; os recados (erro, salvo, confirmar exclusao) saem num
+   balao logo acima dela. O vidro e o das pecas que flutuam (comum.css,
+   VIDRO FLUTUANTE). A tela ganha folga embaixo para o fim do quadro nao
+   ficar escondido atras dela. */
+.setorpag:has(.setorpag__flutuante) {
+  padding-bottom: 96px;
+}
+
+.setorpag__flutuante {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+.setorpag__flutuante > * {
+  pointer-events: auto;
+}
+
+.setorpag__botoes,
+.setorpag__balao {
+  border: 1px solid var(--glass-border);
+  background: var(--vidro-menu);
+  box-shadow: var(--glass-shadow), var(--vidro-aro);
+  -webkit-backdrop-filter: var(--vidro-filtro);
+  backdrop-filter: var(--vidro-filtro);
+  --text-muted: var(--vidro-texto-suave);
+  --text-faint: var(--vidro-texto-fraco);
+}
+
+.setorpag__botoes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--radius-pill);
+  animation: setorpag-sobe 360ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+
+.setorpag__botoes .formrot__apagar {
+  margin-right: 0;
+}
+
+/* o icone ao lado do texto, como nos botoes do quadro */
+.setorpag__botoes .formrot__apagar,
+.setorpag__botoes .formobra__cancelar,
+.setorpag__botoes .btn__label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.setorpag__botoes .formobra__cancelar {
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+}
+
+.setorpag__botoes .btn {
+  width: auto;
+  min-width: 110px;
+}
+
+.setorpag__balao {
+  max-width: 380px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  animation: setorpag-sobe 260ms var(--ease-out) backwards;
+}
+
+.setorpag__balao p {
+  margin: 0;
+}
+
+.setorpag__balao p + p {
+  margin-top: 6px;
+}
+
+.setorpag__balao .formrot__aviso {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+@keyframes setorpag-sobe {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setorpag__botoes,
+  .setorpag__balao {
+    animation: none;
+  }
+}
+
+@media (max-width: 900px) {
+  /* no celular, acima da barra de baixo do sistema, na largura toda */
+  .setorpag__flutuante {
+    right: 12px;
+    left: 12px;
+    bottom: 96px;
+    align-items: stretch;
   }
 
-  .regras__fora {
-    grid-column: 1;
+  .setorpag__botoes {
+    justify-content: center;
   }
 
-  .regras__campos .sel {
-    min-width: 0;
-    width: 100%;
+  .setorpag:has(.setorpag__flutuante) {
+    padding-bottom: 150px;
+  }
+}
+
+@media (max-width: 480px) {
+  .setorpag__botoes > * {
+    flex: 1 1 auto;
+  }
+
+  .setorpag__aba {
+    padding: 7px 11px 7px 9px;
+    font-size: 0.8rem;
   }
 }
 

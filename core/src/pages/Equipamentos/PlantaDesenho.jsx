@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { SALA_MAXIMA, SALA_MINIMA, clarear, ehPosto, emOrdemDeCamada, girar, metros, partesDaMesa, regraDoTamanho, temTamanho } from '@/domain/planta'
 import { AparelhoNoSvg, aparelhoPrincipal, emDestaque } from './Aparelho'
 
@@ -9,9 +9,11 @@ import { AparelhoNoSvg, aparelhoPrincipal, emDestaque } from './Aparelho'
  * iPhone: a bolha com o desenho do aparelho principal (o numero diz
  * quantos itens ha) e a pontinha descendo ate o ponto do posto. Os pinos
  * entram com um pulinho e crescem como bolha sob o mouse. Postos muito
- * juntos para a escala viram uma bolha so; clicar nela aproxima. Clicar
- * no pino, na cadeira do posto ou no armario (bloco que guarda itens)
- * abre o posto.
+ * juntos para a escala viram uma bolha so; clicar nela abre a bolha em
+ * LEQUE ali mesmo, sem mudar o zoom: um pino por posto, cada um com a
+ * linha ate o seu ponto (antes o clique aproximava ate eles se separarem).
+ * Clicar no pino, na cadeira do posto ou no armario (bloco que guarda
+ * itens) abre o posto.
  *
  * Na edicao: clicar escolhe; arrastar move, com IMA: as bordas e o meio
  * encostam nos dos outros elementos e nas paredes, com a linha-guia (Alt
@@ -76,6 +78,15 @@ function escurecer(hex, quanto = 0.28) {
   const n = parseInt(m[1], 16)
   const c = (d) => Math.round(((n >> d) & 255) * (1 - quanto))
   return `rgb(${c(16)}, ${c(8)}, ${c(0)})`
+}
+
+/* a cor e clara (o branco, o amarelo...)? Pela luminancia do #rrggbb */
+function corClara(hex) {
+  const m = /^#([0-9a-f]{6})$/i.exec(String(hex ?? ''))
+  if (!m) return false
+  const n = parseInt(m[1], 16)
+  const [r, g, b] = [16, 8, 0].map((d) => ((n >> d) & 255) / 255)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6
 }
 
 /* a largura do texto em "em" (medida no canvas, com a fonte da pagina) */
@@ -277,20 +288,46 @@ function redimensionar(o, p, [sx, sy], passo) {
   return { w, h, x: Math.round((o.x + g.x) * 10) / 10, y: Math.round((o.y + g.y) * 10) / 10 }
 }
 
-/* as etiquetas de nome sem uma cobrir a outra: a que bate desce uma linha */
-function arrumarEtiquetas(lista, folga) {
+/**
+ * As etiquetas de nome sem cobrir umas as outras NEM as bolhas dos pinos
+ * (`obstaculos`): cada uma vai para o primeiro lugar livre — o dela (embaixo
+ * do ponto), as alternativas que ela traz (`alternativas`: em cima da propria
+ * bolha, do outro lado da cadeira), uma linha abaixo, do lado da bolha que
+ * esta no caminho ou mais abaixo. Sem lugar livre, fica onde cobre menos.
+ */
+function arrumarEtiquetas(lista, folga, obstaculos = []) {
   const postas = []
+  const caixa = (e, x, y) => ({
+    x0: x - e.largura / 2 - folga / 2,
+    x1: x + e.largura / 2 + folga / 2,
+    y0: y - e.altura / 2 - folga / 2,
+    y1: y + e.altura / 2 + folga / 2,
+  })
+  const quantoBate = (c) =>
+    obstaculos.reduce((soma, o) => soma + sobrepoe(c, o), 0) + postas.reduce((soma, o) => soma + sobrepoe(c, caixa(o, o.x, o.y)), 0)
   for (const e of lista) {
-    for (let tentativa = 0; tentativa < 4; tentativa++) {
-      const bate = postas.some(
-        (o) => Math.abs(o.x - e.x) < (o.largura + e.largura) / 2 + folga && Math.abs(o.y - e.y) < (o.altura + e.altura) / 2 + folga / 2,
-      )
-      if (!bate) break
-      e.y += e.altura + folga
+    const passo = e.altura + folga
+    const candidatos = [{ x: e.x, y: e.y }, ...(e.alternativas ?? []), { x: e.x, y: e.y + passo }]
+    /* do lado da bolha que esta no caminho */
+    const noCaminho = obstaculos.find((o) => sobrepoe(caixa(e, e.x, e.y), o) > 0)
+    if (noCaminho) {
+      candidatos.push({ x: noCaminho.x1 + e.largura / 2 + folga, y: e.y }, { x: noCaminho.x0 - e.largura / 2 - folga, y: e.y })
     }
-    postas.push(e)
+    candidatos.push({ x: e.x, y: e.y + passo * 2 }, { x: e.x, y: e.y + passo * 3 })
+    let melhor = null
+    for (const c of candidatos) {
+      const bate = quantoBate(caixa(e, c.x, c.y))
+      if (!melhor || bate < melhor.bate) melhor = { ...c, bate }
+      if (bate === 0) break
+    }
+    postas.push({ ...e, x: melhor.x, y: melhor.y })
   }
   return postas
+}
+
+/* quanto duas caixas { x0, x1, y0, y1 } se cobrem (a area; 0 = nada) */
+function sobrepoe(a, b) {
+  return Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0))
 }
 
 export default function PlantaDesenho({
@@ -304,19 +341,18 @@ export default function PlantaDesenho({
   aoMudarSala,
   aoComecarMudanca,
   aoAbrirPosto,
+  aoFecharPosto,
   aoPrevia,
   itensDoPosto,
   nomeCurto,
   corDoSetor,
   postoAberto,
   zoom = 1,
-  aoZoom,
   children,
 }) {
   const caixa = useRef(null)
   const svg = useRef(null)
   const arrasto = useRef(null)
-  const alvoDoZoom = useRef(null)
   const id = useId().replace(/:/g, '')
   const [tela, setTela] = useState({ largura: 900, altura: 640 })
   /* a escala fica parada enquanto uma borda da sala e arrastada: senao o
@@ -360,15 +396,19 @@ export default function PlantaDesenho({
   const larguraSvg = W * escala + MARGEM * 2
   const alturaSvg = H * escala + MARGEM_TOPO + MARGEM
 
-  /* depois do zoom que veio do clique numa bolha de varios postos: centra nela */
-  useLayoutEffect(() => {
-    const alvo = alvoDoZoom.current
-    const c = caixa.current
-    if (!alvo || !c) return
-    alvoDoZoom.current = null
-    c.scrollLeft = alvo.x * escala + MARGEM - c.clientWidth / 2
-    c.scrollTop = alvo.y * escala + MARGEM_TOPO - c.clientHeight / 2
-  }, [escala])
+  /* a bolha de varios postos aberta em leque (a chave do grupo), ou null.
+     Fecha sozinha ao trocar de sala, de zoom ou entrar na edicao — e com
+     o Esc, ou clicando fora dos pinos */
+  const [leque, setLeque] = useState(null)
+  useEffect(() => setLeque(null), [sala.id, editando, zoom])
+  useEffect(() => {
+    if (!leque) return undefined
+    const tecla = (evento) => {
+      if (evento.key === 'Escape') setLeque(null)
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [leque])
 
   const ponto = (evento) => {
     const p = svg.current.createSVGPoint()
@@ -583,6 +623,7 @@ export default function PlantaDesenho({
   const ctx = {
     filtroMesa: `url(#${id}mesa)`,
     hachura: `url(#${id}hachura)`,
+    hachuraEscura: `url(#${id}hachuraEscura)`,
     paredeFina: Math.max(px(2.5), parede * 0.55),
     corte: parede + px(2),
     corDaParte: (p) => {
@@ -590,6 +631,8 @@ export default function PlantaDesenho({
       return s ? clarear(s, 0.5) : p.cor || '#fce9a4'
     },
     corDaCadeira,
+    /* fora da edicao os nomes vao para a camada de cima (TextoDe) */
+    textosEmCima: !editando,
   }
 
   const postos = sala.elementos.filter(ehPosto)
@@ -620,6 +663,55 @@ export default function PlantaDesenho({
   })()
   const noPino = new Set(pinos.flatMap((g) => g.membros.map((m) => m.el.id)))
 
+  /* O FOCO: com um leque aberto, ou com um posto aberto, so ele aparece —
+     os outros pinos, os pontos e os nomes de cima deles somem de vez (antes
+     ficavam apagados pela metade). Clicar fora fecha e tudo volta. */
+  const grupoDoLeque = leque ? (pinos.find((g) => chaveDoGrupo(g) === leque) ?? null) : null
+  const foco = (() => {
+    if (editando) return null
+    if (grupoDoLeque) return new Set(grupoDoLeque.membros.map((m) => m.el.id))
+    if (!postoAberto || !sala.elementos.some((e) => e.id === postoAberto)) return null
+    const doGrupo = pinos.find((g) => g.membros.some((m) => m.el.id === postoAberto))
+    return new Set([postoAberto, ...(doGrupo ? doGrupo.membros.map((m) => m.el.id) : [])])
+  })()
+  const foraDoFoco = (ids) => Boolean(foco) && !ids.some((id) => foco.has(id))
+
+  /* O LEQUE: a bolha de varios postos aberta ali mesmo, sem zoom. Um pino
+     por posto (da esquerda para a direita, como estao na sala), lado a
+     lado num arco por cima dos pontos — ou por baixo, quando o posto
+     encosta no alto e a bolha nao caberia —, ate 5 por linha. Em pixels
+     de tela, como o pino: cabe igual em qualquer zoom. */
+  const posicoesDoLeque = (g) => {
+    const membros = [...g.membros].sort((a, b) => a.p.x - b.p.x || a.p.y - b.p.y)
+    const n = membros.length
+    const porLinha = Math.min(n, 5)
+    const linhas = Math.ceil(n / porLinha)
+    const passo = px(PINO_RAIO * 2 + 12)
+    const subida = px(PINO_ALTURA + 30)
+    const entreLinhas = px(PINO_RAIO * 2 + 16)
+    const raio = px(PINO_RAIO)
+    const topo = g.p.y - subida - (linhas - 1) * entreLinhas - raio * 1.3
+    const acima = topo >= -px(MARGEM_TOPO)
+    const base = acima ? g.p.y : Math.max(...membros.map((m) => m.p.y))
+    const largura = (porLinha - 1) * passo
+    const minX = -px(MARGEM) + largura / 2 + raio
+    const maxX = W + px(MARGEM) - largura / 2 - raio
+    const meio = minX <= maxX ? Math.min(maxX, Math.max(minX, g.p.x)) : W / 2
+    return membros.map((m, i) => {
+      const linha = Math.floor(i / porLinha)
+      const naLinha = Math.min(porLinha, n - linha * porLinha)
+      const coluna = i % porLinha
+      const t = naLinha > 1 ? (coluna / (naLinha - 1)) * 2 - 1 : 0
+      /* o do meio um pouco mais alto: o arco */
+      const dy = subida + linha * entreLinhas + px(12) * (1 - t * t)
+      return {
+        m,
+        indice: i,
+        c: { x: meio + (coluna - (naLinha - 1) / 2) * passo, y: acima ? base - dy : base + dy },
+      }
+    })
+  }
+
   /* de baixo para cima: a camada de cada um (a escolhida, ou a do tipo) */
   const ordem = emOrdemDeCamada(sala.elementos.filter((e) => e.tipo !== 'porta'))
   const portas = sala.elementos.filter((e) => e.tipo === 'porta')
@@ -648,12 +740,32 @@ export default function PlantaDesenho({
 
   /* as etiquetas de nome: as legendas dos pinos primeiro, depois as das cadeiras */
   const alturaEtiqueta = fonteNome * 1.7
-  const etiqueta = (chave, x, y, texto, { cor = null, fraca = false } = {}) => {
+  const etiqueta = (chave, x, y, texto, { cor = null, fraca = false, ids = [] } = {}) => {
     const larguraTexto = larguraDoTexto(texto) * fonteNome
     const bolinha = cor ? fonteNome * 0.3 : 0
     const largura = larguraTexto + fonteNome * 1.3 + (cor ? bolinha * 2 + fonteNome * 0.4 : 0)
-    return { chave, x, y, texto, cor, fraca, largura, altura: alturaEtiqueta, larguraTexto, bolinha }
+    /* ids: os postos do pino (ou o posto avulso) — o nome some com eles
+       fora do foco; o nome da cadeira sem item fica (nao e equipamento) */
+    return { chave, x, y, texto, cor, fraca, ids, largura, altura: alturaEtiqueta, larguraTexto, bolinha }
   }
+  /* o que os nomes nao podem cobrir: a bolha de cada pino (com o numero), a
+     pontinha ate o ponto e os pontos dos postos */
+  const raioPino = px(PINO_RAIO)
+  const obstaculos = [
+    ...pinos.flatMap((g) => {
+      const cy = g.p.y - px(PINO_ALTURA)
+      return [
+        { x0: g.p.x - raioPino, x1: g.p.x + raioPino + px(4), y0: cy - raioPino - px(4), y1: cy + raioPino },
+        { x0: g.p.x - raioPino * 0.45, x1: g.p.x + raioPino * 0.45, y0: cy + raioPino, y1: g.p.y - px(3) },
+      ]
+    }),
+    ...postos
+      .filter((el) => el.tipo !== 'bloco')
+      .map((el) => {
+        const p = pontoDoPosto(el)
+        return { x0: p.x - px(4), x1: p.x + px(4), y0: p.y - px(4), y1: p.y + px(4) }
+      }),
+  ]
   const etiquetas = arrumarEtiquetas(
         [
           ...pinos.flatMap((g) => {
@@ -664,15 +776,17 @@ export default function PlantaDesenho({
             if (!nomes.length) return []
             const texto = nomes.length <= 2 ? nomes.join(' · ') : `${nomes.slice(0, 2).join(' · ')} +${nomes.length - 2}`
             const membro = g.membros.find((m) => m.el.tipo === 'cadeira')?.el
-            return [
-              etiqueta(`l${g.membros[0].el.id}`, g.p.x, Math.max(...g.membros.map((m) => m.p.y)) + px(6) + alturaEtiqueta / 2, texto, {
-                cor: g.membros.length === 1 && membro ? corDaCadeira(membro) : null,
-              }),
-            ]
+            const e = etiqueta(`l${g.membros[0].el.id}`, g.p.x, Math.max(...g.membros.map((m) => m.p.y)) + px(6) + alturaEtiqueta / 2, texto, {
+              cor: g.membros.length === 1 && membro ? corDaCadeira(membro) : null,
+              ids: g.membros.map((m) => m.el.id),
+            })
+            /* tapado embaixo (pela bolha de quem senta na frente): em cima da propria bolha */
+            e.alternativas = [{ x: g.p.x, y: g.p.y - px(PINO_ALTURA) - raioPino - px(8) - alturaEtiqueta / 2 }]
+            return [e]
           }),
           ...postos
             .filter((el) => el.tipo === 'posto' && !noPino.has(el.id))
-            .map((el) => etiqueta(`n${el.id}`, el.x, el.y + px(8) + alturaEtiqueta / 2, nomeCurto(el).texto)),
+            .map((el) => etiqueta(`n${el.id}`, el.x, el.y + px(8) + alturaEtiqueta / 2, nomeCurto(el).texto, { ids: [el.id] })),
           ...sala.elementos.flatMap((el) => {
             if (el.tipo !== 'cadeira' || noPino.has(el.id)) return []
             const { texto, fraco } = nomeCurto(el)
@@ -680,15 +794,95 @@ export default function PlantaDesenho({
             const c = caixaDe(el)
             const frente = noMundo(el, 0, -1)
             const olhaParaBaixo = frente.y - el.y > 0.5
-            const y = olhaParaBaixo ? c.y0 - alturaEtiqueta / 2 - px(3) : c.y1 + alturaEtiqueta / 2 + px(3)
-            return [etiqueta(`n${el.id}`, el.x, y, texto, { cor: corDaCadeira(el), fraca: fraco })]
+            const emCima = c.y0 - alturaEtiqueta / 2 - px(3)
+            const embaixo = c.y1 + alturaEtiqueta / 2 + px(3)
+            const e = etiqueta(`n${el.id}`, el.x, olhaParaBaixo ? emCima : embaixo, texto, { cor: corDaCadeira(el), fraca: fraco })
+            /* tapado: do outro lado da cadeira */
+            e.alternativas = [{ x: el.x, y: olhaParaBaixo ? embaixo : emCima }]
+            return [e]
           }),
         ],
         px(3),
+        obstaculos,
       )
 
+  /* O NOME DA MESA, DA SALA E DO MOVEL: no meio, ou, se uma bolha (ou um
+     nome) tapa o meio, no primeiro lugar livre dentro do proprio desenho; a
+     mesa e o movel ainda podem ir para fora, colados num dos lados. Sem
+     lugar livre, fica no meio, por baixo das bolhas (o aparelho nao some
+     atras do texto). O texto solto fica onde foi posto: por cima, ou por
+     baixo se bate numa bolha. */
+  const caixasDosNomes = etiquetas.map((e) => ({ x0: e.x - e.largura / 2, x1: e.x + e.largura / 2, y0: e.y - e.altura / 2, y1: e.y + e.altura / 2 }))
+  const tapa = (c) => obstaculos.some((o) => sobrepoe(c, o) > 0) || caixasDosNomes.some((o) => sobrepoe(c, o) > 0)
+  const lugarDosTextos = new Map()
+  if (!editando) {
+    for (const el of ordem) {
+      if (el.tipo === 'texto') {
+        lugarDosTextos.set(el.id, { dx: 0, dy: 0, livre: !obstaculos.some((o) => sobrepoe(caixaDe(el), o) > 0) })
+        continue
+      }
+      const maximo = el.tipo === 'bloco' && (el.variante ?? 'bloco') === 'sala' ? 26 : 22
+      const medida = medidaDoRotulo(el, maximo)
+      if (!medida) continue
+      const c = caixaDe(el)
+      const folgaX = Math.max(0, (c.x1 - c.x0 - medida.largura) / 2 - px(2))
+      const folgaY = Math.max(0, (c.y1 - c.y0 - medida.altura) / 2 - px(2))
+      const passoY = medida.altura * 0.55
+      const passoX = medida.largura * 0.35
+      const desvios = [[0, 0]]
+      for (let i = 1; i * passoY <= folgaY; i++) desvios.push([0, -i * passoY], [0, i * passoY])
+      for (let i = 1; i * passoX <= folgaX; i++) desvios.push([-i * passoX, 0], [i * passoX, 0])
+      const caixaEm = (dx, dy) => ({
+        x0: el.x + dx - medida.largura / 2,
+        x1: el.x + dx + medida.largura / 2,
+        y0: el.y + dy - medida.altura / 2,
+        y1: el.y + dy + medida.altura / 2,
+      })
+      const i = desvios.findIndex(([dx, dy]) => !tapa(caixaEm(dx, dy)))
+      let lugar = i >= 0 ? { dx: desvios[i][0], dy: desvios[i][1], livre: true, fora: false } : null
+      if (!lugar && (el.tipo === 'mesa' || (el.variante ?? 'bloco') === 'bloco')) {
+        /* fora: colado num lado (direita, esquerda, embaixo, em cima); se uma
+           bolha ou um nome bate ali, empurra para longe ate passar dele, sem
+           se afastar demais do proprio desenho */
+        const lado = px(6)
+        const limite = Math.max(px(70), medida.largura)
+        const coisas = [...obstaculos, ...caixasDosNomes]
+        for (const [sx, sy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          let dx = sx > 0 ? c.x1 + lado + medida.largura / 2 - el.x : sx < 0 ? c.x0 - lado - medida.largura / 2 - el.x : 0
+          let dy = sy > 0 ? c.y1 + lado + medida.altura / 2 - el.y : sy < 0 ? c.y0 - lado - medida.altura / 2 - el.y : 0
+          for (let passo = 0; passo < 6 && !lugar; passo++) {
+            const caixaAqui = caixaEm(dx, dy)
+            const batem = coisas.filter((o) => sobrepoe(caixaAqui, o) > 0)
+            if (!batem.length) {
+              lugar = { dx, dy, livre: true, fora: true }
+              break
+            }
+            if (sx > 0) dx += Math.max(...batem.map((o) => o.x1)) - caixaAqui.x0 + px(2)
+            else if (sx < 0) dx -= caixaAqui.x1 - Math.min(...batem.map((o) => o.x0)) + px(2)
+            else if (sy > 0) dy += Math.max(...batem.map((o) => o.y1)) - caixaAqui.y0 + px(2)
+            else dy -= caixaAqui.y1 - Math.min(...batem.map((o) => o.y0)) + px(2)
+            const longe = sx > 0 ? el.x + dx - medida.largura / 2 - c.x1 : sx < 0 ? c.x0 - (el.x + dx + medida.largura / 2) : sy > 0 ? el.y + dy - medida.altura / 2 - c.y1 : c.y0 - (el.y + dy + medida.altura / 2)
+            if (longe > limite) break
+          }
+          if (lugar) break
+        }
+      }
+      lugarDosTextos.set(el.id, lugar ?? { dx: 0, dy: 0, livre: false })
+    }
+  }
+
   return (
-    <div className={`pl ${editando ? 'is-editando' : ''}`.trim()} ref={caixa}>
+    <div
+      className={`pl ${editando ? 'is-editando' : ''}`.trim()}
+      ref={caixa}
+      onClick={(evento) => {
+        /* clicar fora dos pinos (na sala ou no fundo em volta) fecha o leque
+           e o posto aberto; clicar noutro posto (a cadeira, o armario) abre ele */
+        if (editando || evento.target.closest?.('.pl__pino, .pl__leque-fechar, .is-clicavel')) return
+        if (leque) setLeque(null)
+        if (postoAberto) aoFecharPosto?.()
+      }}
+    >
       <svg
         ref={svg}
         className="pl__svg"
@@ -727,6 +921,10 @@ export default function PlantaDesenho({
           </pattern>
           <pattern id={`${id}hachura`} width={px(7)} height={px(7)} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <line x1="0" y1="0" x2="0" y2={px(7)} className="pl__hachura" strokeWidth={px(1.6)} />
+          </pattern>
+          {/* a hachura escura, para o pilar de cor clara (a branca sumia nele) */}
+          <pattern id={`${id}hachuraEscura`} width={px(7)} height={px(7)} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2={px(7)} className="pl__hachura pl__hachura--escura" strokeWidth={px(1.6)} />
           </pattern>
         </defs>
 
@@ -773,51 +971,39 @@ export default function PlantaDesenho({
           </g>
         )}
 
-        {/* o nome das portas, do lado de fora do vao */}
-        {portas
-          .filter((el) => el.rotulo)
-          .map((el) => {
-            const p = noMundo(el, 0, el.h / 2 + ctx.corte / 2 + alturaEtiqueta * 0.62)
-            let giro = ((el.rot ?? 0) % 360 + 360) % 360
-            if (giro > 90 && giro <= 270) giro -= 180
-            const e = etiqueta(`p${el.id}`, p.x, p.y, el.rotulo)
-            return (
-              <g key={e.chave} transform={`rotate(${giro} ${p.x} ${p.y})`} className="pl__porta-nome">
-                <Etiqueta e={e} fonte={fonteNome * 0.95} />
-              </g>
-            )
-          })}
-
-        {/* os nomes de quem senta: etiquetas com a cor do setor */}
-        {etiquetas.map((e) => (
-          <Etiqueta key={e.chave} e={e} fonte={fonteNome} />
-        ))}
-
         {/* o ponto de cada posto (o armario nao tem: e ele mesmo que abre) */}
         {postos
           .filter((el) => el.tipo !== 'bloco')
           .map((el) => {
             const p = pontoDoPosto(el)
             const aceso = postoAberto === el.id || (editando && marcados.has(el.id))
+            /* o posto com itens abre pelo pino (o equipamento): o ponto embaixo
+               dele so marca o lugar, sem clique. O posto vazio abre pelo ponto */
+            const clicavel = !editando && !noPino.has(el.id)
+            const oculto = foraDoFoco([el.id])
             return (
               <g
                 key={`p${el.id}`}
-                className={`pl__posto ${aceso ? 'is-aceso' : ''} ${editando ? '' : 'is-clicavel'}`.trim()}
+                className={`pl__posto ${aceso ? 'is-aceso' : ''} ${clicavel ? 'is-clicavel' : ''} ${!editando && !clicavel ? 'is-mudo' : ''} ${oculto ? 'is-oculto' : ''}`
+                  .replace(/\s+/g, ' ')
+                  .trim()}
                 onPointerDown={(evento) => editando && comecar(evento, el, 'mover')}
-                onClick={() => !editando && aoAbrirPosto(el.id)}
-                onPointerEnter={(evento) => mostrarPrevia(evento, [el.id])}
-                onPointerLeave={() => aoPrevia?.(null)}
-                role={editando ? undefined : 'button'}
-                tabIndex={editando ? undefined : 0}
-                aria-label={editando ? undefined : `${el.equipamento ? 'Equipamento' : 'Assento'} ${nomeCurto(el).texto || ''}: ${itensDoPosto(el.id).length} item(ns)`}
+                onClick={() => clicavel && aoAbrirPosto(el.id)}
+                onPointerEnter={(evento) => clicavel && mostrarPrevia(evento, [el.id])}
+                onPointerLeave={() => clicavel && aoPrevia?.(null)}
+                role={clicavel ? 'button' : undefined}
+                tabIndex={clicavel ? 0 : undefined}
+                aria-hidden={oculto || undefined}
+                aria-label={clicavel ? `${el.equipamento ? 'Equipamento' : 'Assento'} ${nomeCurto(el).texto || ''}: ${itensDoPosto(el.id).length} item(ns)` : undefined}
                 onKeyDown={(evento) => {
-                  if (!editando && (evento.key === 'Enter' || evento.key === ' ')) {
+                  if (clicavel && (evento.key === 'Enter' || evento.key === ' ')) {
                     evento.preventDefault()
                     aoAbrirPosto(el.id)
                   }
                 }}
               >
-                <circle cx={p.x} cy={p.y} r={px(14)} className="pl__toque" />
+                {/* a area de toque, maior que o ponto: so no ponto que abre (ou arrasta) */}
+                {(clicavel || editando) && <circle cx={p.x} cy={p.y} r={px(14)} className="pl__toque" />}
                 {el.equipamento ? (
                   /* o equipamento independente: uma telinha no lugar do ponto */
                   <g className="pl__ponto pl__ponto--equip" strokeWidth={px(1.4)}>
@@ -831,29 +1017,96 @@ export default function PlantaDesenho({
             )
           })}
 
-        {/* os pinos, como no Buscar */}
-        {pinos.map((g, i) => (
-          <Pino
-            key={g.membros.map((m) => m.el.id).join('-')}
-            grupo={g}
-            indice={i}
-            px={px}
-            filtro={`url(#${id}pino)`}
-            brilho={`url(#${id}brilho)`}
-            aceso={g.membros.some((m) => m.el.id === postoAberto)}
-            aoClicar={() => {
-              if (g.membros.length === 1) {
-                aoAbrirPosto(g.membros[0].el.id)
-                return
-              }
-              /* varios postos na mesma bolha: aproxima ate eles se separarem */
-              alvoDoZoom.current = g.p
-              aoZoom?.(Math.min(4, zoom * 2))
-            }}
-            aoEntrar={(evento) => mostrarPrevia(evento, g.membros.map((m) => m.el.id))}
-            aoSair={() => aoPrevia?.(null)}
-          />
-        ))}
+        {/* os textos que nao acharam lugar livre: por baixo das bolhas */}
+        <g className="pl__textos" pointerEvents="none">
+          {ordem.map((el) => {
+            const lugar = lugarDosTextos.get(el.id)
+            return lugar && !lugar.livre ? <TextoDe key={`t${el.id}`} el={el} /> : null
+          })}
+        </g>
+
+        {/* os pinos, como no Buscar. Com um leque (ou um posto) aberto, os
+            outros somem (o foco) e o leque vem por ultimo, por cima de todos */}
+        <g className="pl__pinos">
+          {pinos.map((g, i) => {
+            const chave = chaveDoGrupo(g)
+            if (chave === leque) return null
+            return (
+              <Pino
+                key={chave}
+                grupo={g}
+                indice={i}
+                px={px}
+                filtro={`url(#${id}pino)`}
+                brilho={`url(#${id}brilho)`}
+                aceso={g.membros.some((m) => m.el.id === postoAberto)}
+                oculto={foraDoFoco(g.membros.map((m) => m.el.id))}
+                aoClicar={() => {
+                  if (g.membros.length === 1) {
+                    aoAbrirPosto(g.membros[0].el.id)
+                    return
+                  }
+                  /* varios postos na mesma bolha: abre em leque ali mesmo,
+                     sem mudar o zoom (so um leque aberto por vez) */
+                  aoPrevia?.(null)
+                  setLeque(chave)
+                }}
+                aoEntrar={(evento) => mostrarPrevia(evento, g.membros.map((m) => m.el.id))}
+                aoSair={() => aoPrevia?.(null)}
+              />
+            )
+          })}
+        </g>
+        {(() => {
+          const g = grupoDoLeque
+          if (!g) return null
+          return (
+            <Leque
+              key={leque}
+              posicoes={posicoesDoLeque(g)}
+              origem={g.p}
+              px={px}
+              filtro={`url(#${id}pino)`}
+              brilho={`url(#${id}brilho)`}
+              postoAberto={postoAberto}
+              aoAbrir={(postoId) => {
+                aoPrevia?.(null)
+                aoAbrirPosto(postoId)
+              }}
+              aoEntrar={mostrarPrevia}
+              aoSair={() => aoPrevia?.(null)}
+              aoFechar={() => setLeque(null)}
+            />
+          )
+        })()}
+
+        {/* OS TEXTOS, por cima dos pinos: o nome das mesas, das salas, dos
+            moveis e os textos soltos; o nome das portas; e o de quem senta.
+            Antes ficavam embaixo e o pino tapava. Sem clique: o clique passa
+            para o que esta embaixo */}
+        <g className="pl__textos" pointerEvents="none">
+          {ordem.map((el) => {
+            const lugar = lugarDosTextos.get(el.id)
+            return lugar?.livre ? <TextoDe key={`t${el.id}`} el={el} dx={lugar.dx} dy={lugar.dy} fora={lugar.fora} /> : null
+          })}
+          {portas
+            .filter((el) => el.rotulo)
+            .map((el) => {
+              const p = noMundo(el, 0, el.h / 2 + ctx.corte / 2 + alturaEtiqueta * 0.62)
+              let giro = ((el.rot ?? 0) % 360 + 360) % 360
+              if (giro > 90 && giro <= 270) giro -= 180
+              const e = etiqueta(`p${el.id}`, p.x, p.y, el.rotulo)
+              return (
+                <g key={e.chave} transform={`rotate(${giro} ${p.x} ${p.y})`} className="pl__porta-nome">
+                  <Etiqueta e={e} fonte={fonteNome * 0.95} />
+                </g>
+              )
+            })}
+          {/* os nomes de quem senta: etiquetas com a cor do setor */}
+          {etiquetas.map((e) => (
+            <Etiqueta key={e.chave} e={e} fonte={fonteNome} oculta={foraDoFoco(e.ids)} />
+          ))}
+        </g>
 
         {/* a selecao: um elemento tem as alcas; varios, o contorno de cada um e a caixa do grupo */}
         {editando &&
@@ -897,10 +1150,12 @@ export default function PlantaDesenho({
 }
 
 /** O pino do Buscar: a bolha com o aparelho, o numero e a pontinha ate o ponto. */
-function Pino({ grupo, indice, px, filtro, brilho, aceso, aoClicar, aoEntrar, aoSair }) {
+function Pino({ grupo, indice, px, filtro, brilho, aceso, aoClicar, aoEntrar, aoSair, centro = null, oculto = false }) {
   const R = px(PINO_RAIO)
-  const cx = grupo.p.x
-  const cy = grupo.p.y - px(PINO_ALTURA)
+  /* no leque a bolha sai do lugar (`centro`) e a linha ate o ponto faz o
+     papel da pontinha */
+  const cx = centro ? centro.x : grupo.p.x
+  const cy = centro ? centro.y : grupo.p.y - px(PINO_ALTURA)
   const pontaY = grupo.p.y - px(5)
   const varios = grupo.membros.length > 1
   const destaque = emDestaque(grupo.itens)
@@ -908,14 +1163,15 @@ function Pino({ grupo, indice, px, filtro, brilho, aceso, aoClicar, aoEntrar, ao
   const total = grupo.itens.length
   return (
     <g
-      className={`pl__pino ${aceso ? 'is-aceso' : ''}`.trim()}
+      className={`pl__pino ${aceso ? 'is-aceso' : ''} ${oculto ? 'is-oculto' : ''}`.replace(/\s+/g, ' ').trim()}
       style={{ '--atraso': `${Math.min(indice, 20) * 45}ms` }}
       onClick={aoClicar}
       onPointerEnter={aoEntrar}
       onPointerLeave={aoSair}
       role="button"
-      tabIndex={0}
-      aria-label={varios ? `${grupo.membros.length} assentos juntos: aproximar` : `Abrir o assento (${total} item(ns))`}
+      tabIndex={oculto ? -1 : 0}
+      aria-hidden={oculto || undefined}
+      aria-label={varios ? `${grupo.membros.length} assentos juntos: abrir aqui` : `Abrir o assento (${total} item(ns))`}
       onKeyDown={(evento) => {
         if (evento.key === 'Enter' || evento.key === ' ') {
           evento.preventDefault()
@@ -927,10 +1183,12 @@ function Pino({ grupo, indice, px, filtro, brilho, aceso, aoClicar, aoEntrar, ao
       <circle cx={grupo.p.x} cy={grupo.p.y} r={px(10)} className="pl__pino-onda" strokeWidth={px(2)} />
       <g className="pl__pino-corpo">
         <g filter={filtro}>
-          <path
-            d={`M ${cx - R * 0.42} ${cy + R * 0.86} Q ${cx} ${cy + R * 1.1} ${grupo.p.x} ${pontaY} Q ${cx} ${cy + R * 1.1} ${cx + R * 0.42} ${cy + R * 0.86} Z`}
-            className="pl__pino-bolha"
-          />
+          {!centro && (
+            <path
+              d={`M ${cx - R * 0.42} ${cy + R * 0.86} Q ${cx} ${cy + R * 1.1} ${grupo.p.x} ${pontaY} Q ${cx} ${cy + R * 1.1} ${cx + R * 0.42} ${cy + R * 0.86} Z`}
+              className="pl__pino-bolha"
+            />
+          )}
           <circle cx={cx} cy={cy} r={R} className="pl__pino-bolha" />
         </g>
         <circle cx={cx} cy={cy} r={R} fill={brilho} className="pl__pino-brilho" />
@@ -971,8 +1229,63 @@ function Pino({ grupo, indice, px, filtro, brilho, aceso, aoClicar, aoEntrar, ao
   )
 }
 
+/** A chave de um grupo de pinos: os ids dos postos dele. */
+const chaveDoGrupo = (g) => g.membros.map((m) => m.el.id).join('-')
+
+/**
+ * A bolha de varios postos aberta em LEQUE: as linhas de cada ponto ate o
+ * seu pino (por baixo), os pinos (um por posto, que abrem o posto como os
+ * de sempre) e, no lugar da bolha, o x que fecha.
+ */
+function Leque({ posicoes, origem, px, filtro, brilho, postoAberto, aoAbrir, aoEntrar, aoSair, aoFechar }) {
+  return (
+    <g className="pl__leque">
+      {posicoes.map(({ m, c, indice }) => (
+        <g key={`l${m.el.id}`} className="pl__leque-linha" style={{ '--atraso': `${indice * 40}ms` }}>
+          <line x1={m.p.x} y1={m.p.y} x2={c.x} y2={c.y} strokeWidth={px(1.6)} />
+          <circle cx={m.p.x} cy={m.p.y} r={px(3.4)} />
+        </g>
+      ))}
+      <g
+        className="pl__leque-fechar"
+        role="button"
+        tabIndex={0}
+        aria-label="Fechar os assentos"
+        onClick={aoFechar}
+        onKeyDown={(evento) => {
+          if (evento.key === 'Enter' || evento.key === ' ') {
+            evento.preventDefault()
+            aoFechar()
+          }
+        }}
+      >
+        <circle cx={origem.x} cy={origem.y} r={px(11)} strokeWidth={px(1.4)} />
+        <path
+          d={`M ${origem.x - px(4)} ${origem.y - px(4)} L ${origem.x + px(4)} ${origem.y + px(4)} M ${origem.x + px(4)} ${origem.y - px(4)} L ${origem.x - px(4)} ${origem.y + px(4)}`}
+          strokeWidth={px(1.8)}
+        />
+      </g>
+      {posicoes.map(({ m, c, indice }) => (
+        <Pino
+          key={m.el.id}
+          grupo={{ membros: [m], p: m.p, itens: m.itens }}
+          centro={c}
+          indice={indice}
+          px={px}
+          filtro={filtro}
+          brilho={brilho}
+          aceso={m.el.id === postoAberto}
+          aoClicar={() => aoAbrir(m.el.id)}
+          aoEntrar={(evento) => aoEntrar(evento, [m.el.id])}
+          aoSair={aoSair}
+        />
+      ))}
+    </g>
+  )
+}
+
 /** A etiqueta do nome: a pilula com a bolinha da cor do setor. */
-function Etiqueta({ e, fonte }) {
+function Etiqueta({ e, fonte, oculta = false }) {
   const escalaFonte = fonte / (e.altura / 1.7)
   const largura = e.largura * escalaFonte
   const altura = e.altura * escalaFonte
@@ -981,7 +1294,7 @@ function Etiqueta({ e, fonte }) {
   const x0 = e.x - largura / 2
   const inicioTexto = x0 + fonte * 0.65 + (e.cor ? bolinha * 2 + fonte * 0.4 : 0)
   return (
-    <g className={`pl__etiqueta ${e.fraca ? 'is-fraca' : ''}`.trim()} pointerEvents="none">
+    <g className={`pl__etiqueta ${e.fraca ? 'is-fraca' : ''} ${oculta ? 'is-oculta' : ''}`.replace(/\s+/g, ' ').trim()} pointerEvents="none">
       <rect x={x0} y={e.y - altura / 2} width={largura} height={altura} rx={altura / 2} className="pl__etiqueta-fundo" />
       {e.cor && <circle cx={x0 + fonte * 0.65 + bolinha} cy={e.y} r={bolinha} fill={e.cor} className="pl__etiqueta-cor" />}
       <text x={inicioTexto + larguraTexto / 2} y={e.y} fontSize={fonte} className="pl__etiqueta-texto">
@@ -992,7 +1305,7 @@ function Etiqueta({ e, fonte }) {
 }
 
 /** O nome no meio da mesa, do bloco ou da sala (sem girar, sempre de pe). */
-function Rotulo({ el, classe, maximo = 22, sub = '' }) {
+function Rotulo({ el, classe, maximo = 22, sub = '', dx = 0, dy = 0 }) {
   if (!el.rotulo) return null
   const fonte = fonteDoRotulo(el, maximo)
   const largura = (deitado(el) ? el.h : el.w) * (redondo(el) ? 0.72 : 1)
@@ -1000,15 +1313,16 @@ function Rotulo({ el, classe, maximo = 22, sub = '' }) {
   const partes = linhas(el.rotulo, largura * 0.88, fonte)
   const comSub = sub && altura > fonte * 1.12 * (partes.length + 2)
   const total = partes.length + (comSub ? 0.9 : 0)
+  const x = el.x + dx
   return (
-    <text x={el.x} y={el.y - ((total - 1) * fonte * 1.12) / 2} className={classe} fontSize={fonte}>
+    <text x={x} y={el.y + dy - ((total - 1) * fonte * 1.12) / 2} className={classe} fontSize={fonte}>
       {partes.map((linha, i) => (
-        <tspan key={i} x={el.x} dy={i === 0 ? 0 : fonte * 1.12}>
+        <tspan key={i} x={x} dy={i === 0 ? 0 : fonte * 1.12}>
           {linha}
         </tspan>
       ))}
       {comSub && (
-        <tspan x={el.x} dy={fonte * 1.05} className="pl__rotulo-sub" fontSize={fonte * 0.62}>
+        <tspan x={x} dy={fonte * 1.05} className="pl__rotulo-sub" fontSize={fonte * 0.62}>
           {sub}
         </tspan>
       )}
@@ -1016,16 +1330,50 @@ function Rotulo({ el, classe, maximo = 22, sub = '' }) {
   )
 }
 
+/** O texto solto (a ferramenta Texto), girado como foi posto. */
+function TextoSolto({ el }) {
+  return (
+    <text transform={`translate(${el.x} ${el.y}) rotate(${el.rot ?? 0})`} className="pl__texto" fontSize={el.tam}>
+      {el.rotulo}
+    </text>
+  )
+}
+
+/**
+ * O texto de um elemento, na camada de cima (fora da edicao): o mesmo que
+ * a Forma desenharia dentro dela, so que depois dos pinos.
+ */
+function TextoDe({ el, dx = 0, dy = 0, fora = false }) {
+  if (el.tipo === 'texto') return <TextoSolto el={el} />
+  /* fora do desenho o nome fica no chao: a cor do texto do chao */
+  const extra = fora ? ' pl__rotulo--fora' : ''
+  if (el.tipo === 'mesa') return <Rotulo el={el} classe={`pl__rotulo${extra}`} dx={dx} dy={dy} />
+  if (el.tipo !== 'bloco') return null
+  const variante = el.variante ?? 'bloco'
+  if (variante === 'pilar') return null
+  if (variante === 'sala') return <Rotulo el={el} classe="pl__rotulo pl__rotulo--sala" maximo={26} dx={dx} dy={dy} />
+  return <Rotulo el={el} classe={`pl__rotulo pl__rotulo--movel${extra}`} dx={dx} dy={dy} />
+}
+
+/**
+ * O tamanho do nome no meio da mesa, da sala ou do movel (como o Rotulo o
+ * desenha), para achar onde ele cabe sem bater nas bolhas. null = sem nome.
+ */
+function medidaDoRotulo(el, maximo) {
+  if (!el.rotulo || (el.tipo !== 'mesa' && el.tipo !== 'bloco') || el.variante === 'pilar') return null
+  const fonte = fonteDoRotulo(el, maximo)
+  const largura = (deitado(el) ? el.h : el.w) * (redondo(el) ? 0.72 : 1)
+  const partes = linhas(el.rotulo, largura * 0.88, fonte)
+  return {
+    largura: Math.max(...partes.map((p) => larguraDoTexto(p, 750) * fonte)),
+    altura: partes.length * fonte * 1.12,
+  }
+}
+
 /** O desenho de cada tipo, no lugar e no angulo dele. */
 function Forma({ el, ctx }) {
   const t = `translate(${el.x} ${el.y}) rotate(${el.rot ?? 0})${escalaDoEspelho(el)}`
-  if (el.tipo === 'texto') {
-    return (
-      <text transform={`translate(${el.x} ${el.y}) rotate(${el.rot ?? 0})`} className="pl__texto" fontSize={el.tam}>
-        {el.rotulo}
-      </text>
-    )
-  }
+  if (el.tipo === 'texto') return ctx.textosEmCima ? null : <TextoSolto el={el} />
   /* o posto avulso e so o ponto, desenhado com os outros postos */
   if (el.tipo === 'posto') return null
   const { w, h } = el
@@ -1084,7 +1432,7 @@ function Mesa({ el, t, ctx }) {
   return (
     <>
       <g transform={t}>{tampo}</g>
-      <Rotulo el={el} classe="pl__rotulo" />
+      {!ctx.textosEmCima && <Rotulo el={el} classe="pl__rotulo" />}
     </>
   )
 }
@@ -1094,10 +1442,29 @@ function Bloco({ el, t, ctx }) {
   const { w, h } = el
   const variante = el.variante ?? 'bloco'
   if (variante === 'pilar') {
+    /* a cor escolhida (corPilar) ou, sem ela, a da parede (no CSS) */
+    const cor = el.corPilar || null
+    const raio = Math.min(2, Math.min(w, h) * 0.06)
     return (
       <g transform={t}>
-        <Contorno forma={el.forma ?? 'quadrada'} w={w} h={h} lados={el.lados} raio={Math.min(2, Math.min(w, h) * 0.06)} className="pl__pilar" />
-        <Contorno forma={el.forma ?? 'quadrada'} w={w} h={h} lados={el.lados} raio={Math.min(2, Math.min(w, h) * 0.06)} fill={ctx.hachura} className="pl__pilar-hachura" />
+        <Contorno
+          forma={el.forma ?? 'quadrada'}
+          w={w}
+          h={h}
+          lados={el.lados}
+          raio={raio}
+          className="pl__pilar"
+          style={cor ? { fill: cor, stroke: escurecer(cor, 0.3) } : undefined}
+        />
+        <Contorno
+          forma={el.forma ?? 'quadrada'}
+          w={w}
+          h={h}
+          lados={el.lados}
+          raio={raio}
+          fill={cor && corClara(cor) ? ctx.hachuraEscura : ctx.hachura}
+          className="pl__pilar-hachura"
+        />
       </g>
     )
   }
@@ -1116,7 +1483,7 @@ function Bloco({ el, t, ctx }) {
             style={branco ? undefined : { fill: `color-mix(in srgb, ${el.cor} 34%, var(--pl-chao))` }}
           />
         </g>
-        <Rotulo el={el} classe="pl__rotulo pl__rotulo--sala" maximo={26} />
+        {!ctx.textosEmCima && <Rotulo el={el} classe="pl__rotulo pl__rotulo--sala" maximo={26} />}
       </>
     )
   }
@@ -1134,7 +1501,7 @@ function Bloco({ el, t, ctx }) {
         {/* as portas do armario: a divisao no meio do comprido */}
         {el.guarda && (comprido ? <line x1="0" y1={-h / 2 + folga} x2="0" y2={h / 2 - folga} className="pl__movel-porta" /> : <line x1={-w / 2 + folga} y1="0" x2={w / 2 - folga} y2="0" className="pl__movel-porta" />)}
       </g>
-      <Rotulo el={el} classe="pl__rotulo pl__rotulo--movel" />
+      {!ctx.textosEmCima && <Rotulo el={el} classe="pl__rotulo pl__rotulo--movel" />}
     </>
   )
 }
