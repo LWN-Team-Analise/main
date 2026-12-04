@@ -1210,6 +1210,27 @@ router.post('/usuarios/fotos-outlook', exigeSessao, exige('editar_usuario'), asy
 })
 
 /**
+ * GET /api/equipe/usuarios/fotos-outlook/cron — a busca do dia, pelo cron
+ * da Vercel (vercel.json, com o CRON_SECRET no cabecalho): so quem ainda
+ * esta SEM foto nenhuma ganha a do Outlook. Quem ja tem foto nao muda —
+ * trocar todas e o botao de Usuarios. Sem a permissao do aplicativo, pula
+ * sem erro (o botao e que explica o que conceder).
+ */
+router.get('/usuarios/fotos-outlook/cron', async (req, res) => {
+  const segredo = process.env.CRON_SECRET
+  if (!segredo) return res.status(401).json({ erro: 'Sem permissão.' })
+  const a = crypto.createHash('sha256').update(String(req.headers.authorization ?? '')).digest()
+  const b = crypto.createHash('sha256').update(`Bearer ${segredo}`).digest()
+  if (!crypto.timingSafeEqual(a, b)) return res.status(401).json({ erro: 'Sem permissão.' })
+  try {
+    return res.json(await atualizarFotosDoOutlook({ todas: false }))
+  } catch (erro) {
+    if (erro instanceof SemPermissao) return res.json({ pulou: erro.message })
+    return tratar(erro, res, 'equipe/fotos-outlook-cron')
+  }
+})
+
+/**
  * POST /api/equipe/usuarios — cadastra o colaborador.
  *
  * Entra com uma senha provisoria sorteada so para ela, e

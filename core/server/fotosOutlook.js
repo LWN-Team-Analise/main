@@ -15,8 +15,8 @@
  *                  no Outlook passa a ter ESSA foto no site (a recortada a
  *                  mao no site da lugar a ela); quem nao tem continua com
  *                  a de agora;
- *   todas: false   so quem ainda esta sem foto nenhuma (para uma tarefa do
- *                  dia, que ainda nao esta ligada no vercel.json).
+ *   todas: false   a busca do dia (o cron do vercel.json, 7h de Brasilia):
+ *                  so quem ainda esta sem foto nenhuma.
  *
  * A conta de cada um e o id da conta Microsoft (quem ja entrou com o
  * Outlook) ou o e-mail do cadastro.
