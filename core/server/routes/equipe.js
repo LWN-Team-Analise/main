@@ -18,7 +18,7 @@ import { IMAGEM_INVALIDA, imagemValida } from '../utils/imagem.js'
 import { gerarSenhaProvisoria } from '../utils/senha.js'
 import { registrarAtividade } from '../atividade.js'
 import { avisarSetores, linkDoSite, nomeDe } from '../avisosSetor.js'
-import { SemPermissao, atualizarFotosDoOutlook } from '../fotosOutlook.js'
+import { SemPermissao, atualizarFotosDoOutlook, buscaAutomatica } from '../fotosOutlook.js'
 
 const router = Router()
 
@@ -1206,6 +1206,21 @@ router.post('/usuarios/fotos-outlook', exigeSessao, exige('editar_usuario'), asy
   } catch (erro) {
     if (erro instanceof SemPermissao) return res.status(409).json({ erro: erro.message })
     return tratar(erro, res, 'equipe/fotos-outlook')
+  }
+})
+
+/**
+ * POST /api/equipe/usuarios/fotos-outlook/automatica — a tela chama logo
+ * que alguem abre o site: quem ainda esta sem foto ganha a do Outlook, no
+ * maximo uma vez a cada duas horas para o site todo (buscaAutomatica, em
+ * server/fotosOutlook.js). Qualquer pessoa logada dispara: so preenche
+ * quem esta SEM foto, nunca troca a de ninguem.
+ */
+router.post('/usuarios/fotos-outlook/automatica', exigeSessao, async (req, res) => {
+  try {
+    return res.json(await buscaAutomatica())
+  } catch (erro) {
+    return tratar(erro, res, 'equipe/fotos-outlook-automatica')
   }
 })
 

@@ -15,8 +15,9 @@
  *                  no Outlook passa a ter ESSA foto no site (a recortada a
  *                  mao no site da lugar a ela); quem nao tem continua com
  *                  a de agora;
- *   todas: false   a busca do dia (o cron do vercel.json, 7h de Brasilia):
- *                  so quem ainda esta sem foto nenhuma.
+ *   todas: false   so quem ainda esta sem foto nenhuma: a busca do dia (o
+ *                  cron do vercel.json, 7h de Brasilia) e a automatica de
+ *                  quando alguem abre o site (buscaAutomatica, abaixo).
  *
  * A conta de cada um e o id da conta Microsoft (quem ja entrou com o
  * Outlook) ou o e-mail do cadastro.
@@ -137,4 +138,56 @@ export async function atualizarFotosDoOutlook({ todas = false } = {}) {
   resumo.faltaram = fila.length
   resumo.nomes.sort((a, b) => a.localeCompare(b, 'pt-BR'))
   return resumo
+}
+
+/* a marca da ultima busca automatica, em configuracao (chave/valor: sem
+   migracao), e de quanto em quanto tempo ela pode rodar de novo */
+const CHAVE_AUTOMATICA = 'fotos_outlook_automatica'
+const INTERVALO_AUTOMATICO = '2 hours'
+
+/**
+ * A busca que roda SOZINHA quando alguem abre o site (a tela chama logo
+ * depois da carga): so quem esta sem foto, no maximo uma vez a cada duas
+ * horas para o site todo — quem chega primeiro pega a vez (a marca e
+ * gravada antes, numa linha so, e quem chega junto nao repete). Sem ela,
+ * a foto de quem ainda nao tinha so viria no cron do dia seguinte.
+ *
+ * Devolve o resumo de atualizarFotosDoOutlook, ou { pulou } quando nao era
+ * a vez ou o aplicativo nao tem a permissao.
+ */
+export async function buscaAutomatica() {
+  let vez
+  try {
+    ;({ rows: vez } = await query(
+      `INSERT INTO configuracao (chave, valor, atualizado_em) VALUES ($1, 'busca automatica', now())
+       ON CONFLICT (chave) DO UPDATE SET atualizado_em = now()
+        WHERE configuracao.atualizado_em < now() - interval '${INTERVALO_AUTOMATICO}'
+       RETURNING chave`,
+      [CHAVE_AUTOMATICA],
+    ))
+  } catch (erro) {
+    if (erro.code === '42P01') return { pulou: 'O banco não tem a tabela configuracao.' }
+    throw erro
+  }
+  if (!vez.length) return { pulou: 'A busca automática rodou há pouco.' }
+
+  try {
+    const resumo = await atualizarFotosDoOutlook({ todas: false })
+    /* ficou gente para tras (o corte de tempo): a proxima abertura continua */
+    if (resumo.faltaram > 0) {
+      await query(`UPDATE configuracao SET atualizado_em = now() - interval '1 day' WHERE chave = $1`, [CHAVE_AUTOMATICA])
+    }
+    /* so os numeros (sem os nomes), para conferir nos logs da Vercel */
+    console.log(
+      `[fotos-outlook] busca automatica: ${resumo.verificadas} verificadas, ${resumo.atualizadas} com foto nova, ` +
+        `${resumo.semFoto} sem foto no Outlook, ${resumo.falharam} falharam, ${resumo.faltaram} para depois`,
+    )
+    return resumo
+  } catch (erro) {
+    if (erro instanceof SemPermissao) {
+      logger.warn('fotos-outlook', `busca automatica pulou: ${erro.message}`)
+      return { pulou: erro.message }
+    }
+    throw erro
+  }
 }

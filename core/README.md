@@ -960,7 +960,12 @@ foto de cada pessoa ativa pelo aplicativo (`server/fotosOutlook.js`, as
 credenciais de cliente de `graph.js`) e poe no lugar da do site; quem nao tem
 foto no Outlook fica com a de agora. Todo dia as 7h (Brasilia) o cron
 `GET /api/equipe/usuarios/fotos-outlook/cron` (vercel.json, CRON_SECRET) faz o
-mesmo so para quem ainda esta SEM foto nenhuma. Precisa da permissao de APLICATIVO
+mesmo so para quem ainda esta SEM foto nenhuma, e nao precisa esperar o dia
+seguinte: quando alguem abre o site a tela chama
+`POST /api/equipe/usuarios/fotos-outlook/automatica`, que faz a mesma busca no
+maximo uma vez a cada 2 horas para o site todo (a marca fica em `configuracao`,
+chave `fotos_outlook_automatica`) e, chegando foto nova, a equipe e relida.
+O resumo (so os numeros) sai nos logs da Vercel. Precisa da permissao de APLICATIVO
 `User.Read.All` (ou `ProfilePhoto.Read.All`) com o consentimento do
 administrador — sem ela o botao diz o que conceder.
 

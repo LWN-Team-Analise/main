@@ -112,6 +112,8 @@ export const apagarUsuario = (id) => del(`/equipe/usuarios/${id}`)
  * ({ atualizadas, iguais, semFoto, falharam, faltaram, nomes }).
  */
 export const trazerFotosDoOutlook = () => post('/equipe/usuarios/fotos-outlook')
+/** A busca sozinha de quando o site abre: so quem esta sem foto (o servidor segura a 1 vez a cada 2 h). */
+export const buscarFotosAutomaticas = () => post('/equipe/usuarios/fotos-outlook/automatica')
 
 /** Sorteia outra senha provisória (quem não recebe o código por e-mail). */
 export const gerarSenhaProvisoria = (id) => post(`/equipe/usuarios/${id}/senha-provisoria`)
