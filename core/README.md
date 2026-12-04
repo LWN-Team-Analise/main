@@ -2027,8 +2027,8 @@ liga) e a televisao da empresa. Quem esta nele:
   que o card esta. Anda com `transform` (a placa de video move, sem
   redesenhar a lista); no modo TV saem tambem a textura animada do fundo e o
   desfoque do vidro — era isso que travava a TV;
-- a **agenda** mostra so os proximos **15 dias**: o evento mais longe aparece
-  quando faltarem 15 dias para ele;
+- a **agenda** mostra so os proximos **30 dias**: o evento mais longe aparece
+  quando faltarem 30 dias para ele;
 - quando alguem **conclui um check**, aparece no canto o aviso verde
   "**Fulano concluiu uma tarefa**" (com o check e a obra) por **30 s**. A TV
   pergunta a cada 15 s (`GET /api/atividades/checks-recentes`, que le o

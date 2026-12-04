@@ -21,7 +21,7 @@ import './PainelTv.css'
      Avisos e comunicados | Agenda da empresa | Aniversariantes do mes
 
    O card que tem mais do que cabe DESCE sozinho, em laco (Rolante): ate
-   o fim, uma pausa, volta ao comeco. A agenda mostra so os proximos 15
+   o fim, uma pausa, volta ao comeco. A agenda mostra so os proximos 30
    dias. Nao ha Historico.
 
    Quando alguem conclui um check, aparece o AVISO VERDE "Fulano concluiu
