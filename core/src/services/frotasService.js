@@ -52,6 +52,15 @@ export async function carregarFotos(id) {
   return fotos ?? []
 }
 
+/** O PDF do registro (fotos e formulario), que o servidor baixa do SharePoint: abre numa aba nova. */
+export const linkDoPdf = (id) => `/api/frotas/registros/${encodeURIComponent(id)}/pdf`
+
+/** Quantos registros ainda tem as fotos no banco: { configurado, noBanco }. */
+export const estadoDasFotos = () => get('/frotas/fotos/sharepoint')
+
+/** Leva um lote dessas fotos para o SharePoint (~40 s): { movidos, falhas, restam }. */
+export const moverFotosParaSharePoint = () => post('/frotas/fotos/sharepoint', {})
+
 /* ---- a reserva de carro da obra (atualizacao 23) ---- */
 
 /**

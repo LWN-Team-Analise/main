@@ -5,6 +5,7 @@ import Modal from '@/components/Modal/Modal'
 import Confirma from '@/components/Confirma/Confirma'
 import Seletor from '@/components/Seletor/Seletor'
 import { useDados } from '@/context/DadosContext'
+import { useAuth } from '@/context/AuthContext'
 import { CHECKLIST, COMBUSTIVEL_MINIMO, PERGUNTA_COMBUSTIVEL, POSICOES, TIPOS, kmLegivel, rotuloDoCombustivel } from '@/domain/frotas'
 import * as frotasApi from '@/services/frotasService'
 import { dataBR } from '@/utils/formato'
@@ -179,6 +180,20 @@ function Detalhe({ registro, aoExcluir }) {
 
       {registro.fotos > 0 && <Fotos registro={registro} />}
 
+      {/* as fotos e o formulario num PDF so, no SharePoint (o servidor baixa) */}
+      {registro.pdf && (
+        <div className="reg__pdf">
+          <a href={frotasApi.linkDoPdf(registro.id)} target="_blank" rel="noopener noreferrer" className="reg__pdfbotao">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M14 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V7.5z" />
+              <path d="M14 3.5V7.5h4M9 12.5h6M9 15.5h6" />
+            </svg>
+            Abrir o PDF (fotos e formulário)
+          </a>
+          <span className="reg__nota">Guardado no SharePoint, em Frotas.</span>
+        </div>
+      )}
+
       {registro.fotosExternas.length > 0 && (
         <div className="reg__externas">
           <span>Fotos enviadas pelo Forms (abrem no SharePoint da empresa):</span>
@@ -193,7 +208,7 @@ function Detalhe({ registro, aoExcluir }) {
           </ul>
         </div>
       )}
-      {registro.fotos === 0 && registro.fotosExternas.length === 0 && (
+      {registro.fotos === 0 && !registro.pdf && registro.fotosExternas.length === 0 && (
         <p className="reg__nota">Sem fotos neste registro.</p>
       )}
 
@@ -242,8 +257,77 @@ function Registro({ registro, aoExcluir }) {
   )
 }
 
+/**
+ * As fotos que ainda estao no BANCO (os registros de antes do SharePoint):
+ * quem tem acesso total leva todas para la, em PDF, de uma vez. Cada
+ * chamada anda uns 40 s; a tela chama de novo ate acabar.
+ */
+function FotosNoBanco({ aoTerminar }) {
+  const [estado, setEstado] = useState(null)
+  const [movendo, setMovendo] = useState(false)
+  const [feitos, setFeitos] = useState(0)
+  const [recado, setRecado] = useState('')
+
+  useEffect(() => {
+    frotasApi.estadoDasFotos().then(setEstado).catch(() => setEstado(null))
+  }, [])
+
+  if (!estado?.configurado || (!estado.noBanco && !recado)) return null
+
+  const mover = async () => {
+    setMovendo(true)
+    setRecado('')
+    let total = 0
+    let falhas = 0
+    try {
+      for (;;) {
+        const r = await frotasApi.moverFotosParaSharePoint()
+        total += r.movidos
+        falhas = r.falhas
+        setFeitos(total)
+        setEstado((atual) => ({ ...atual, noBanco: r.restam }))
+        /* acabou, ou a volta nao andou (o que falhou fica para a proxima) */
+        if (!r.restam || r.movidos === 0) break
+      }
+      setRecado(
+        falhas
+          ? `${plural(total, 'registro levado', 'registros levados')} para o SharePoint. ${plural(falhas, 'falhou', 'falharam')}: tente de novo mais tarde.`
+          : `Pronto: ${plural(total, 'registro levado', 'registros levados')} para o SharePoint.`,
+      )
+      aoTerminar()
+    } catch (e) {
+      setRecado(e.message)
+    } finally {
+      setMovendo(false)
+    }
+  }
+
+  return (
+    <div className="registros__banco" role="status">
+      <p>
+        {estado.noBanco > 0 ? (
+          <>
+            <strong>{plural(estado.noBanco, 'registro ainda tem', 'registros ainda têm')}</strong> as fotos no banco de
+            dados. Leve para o SharePoint: cada um vira o PDF com as fotos e o formulário, na pasta Frotas (e na da
+            obra), e as fotos saem do banco.
+          </>
+        ) : (
+          'Nenhuma foto da frota no banco de dados.'
+        )}
+        {recado && <span className="registros__bancorecado">{recado}</span>}
+      </p>
+      {estado.noBanco > 0 && (
+        <button type="button" className="acao" onClick={mover} disabled={movendo}>
+          {movendo ? `Levando... ${feitos} feito(s)` : 'Levar para o SharePoint'}
+        </button>
+      )}
+    </div>
+  )
+}
+
 export default function Registros() {
   const { pode } = useDados()
+  const { user } = useAuth()
   const podeExcluir = pode('excluir_registro_frota')
   const [params, setParams] = useSearchParams()
   const veiculo = params.get('veiculo') ?? ''
@@ -419,6 +503,8 @@ export default function Registros() {
             ))}
           </div>
         </div>
+
+        {user?.acessoTotal && <FotosNoBanco aoTerminar={() => ler(1)} />}
 
         <div className="registros__contagem">
           <span>{carregando && pagina === 1 ? 'Carregando...' : plural(total, 'registro', 'registros')}</span>

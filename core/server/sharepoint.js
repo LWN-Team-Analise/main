@@ -96,6 +96,8 @@ async function graph(caminho, { metodo = 'GET', corpo, tipo } = {}) {
 
 /* a biblioteca "Documentos Compartilhados" do site: guardada, e uma ida so */
 let biblioteca = null
+/* o endereco da biblioteca: o link de um arquivo dela comeca por ele */
+let enderecoDaBiblioteca = null
 export async function idDaBiblioteca() {
   if (biblioteca) return biblioteca
   const site = await graph(`/sites/${SITE}?$select=id`)
@@ -103,8 +105,9 @@ export async function idDaBiblioteca() {
   const achada =
     drives.find((d) => decodeURIComponent(d.webUrl ?? '').endsWith('/Documentos Compartilhados')) ??
     drives.find((d) => decodeURIComponent(d.webUrl ?? '').endsWith('/Shared Documents')) ??
-    (await graph(`/sites/${site.id}/drive?$select=id`))
+    (await graph(`/sites/${site.id}/drive?$select=id,webUrl`))
   biblioteca = achada.id
+  enderecoDaBiblioteca = achada.webUrl ?? null
   return biblioteca
 }
 
@@ -305,6 +308,84 @@ export async function guardarPlanilhaDoReembolso(bytes) {
     true,
   )
   return item.webUrl
+}
+
+/**
+ * Um arquivo em qualquer pasta da do Atmosfera (`partes` a partir dela;
+ * as que faltam nascem junto). Nome repetido ganha um numero. Devolve
+ * { webUrl, tamanho, nome, id, pastaId }.
+ */
+export async function guardarArquivo(partes, nome, bytes, tipo) {
+  const item = await gravar(partes, nome, bytes, tipo, false)
+  return {
+    webUrl: item.webUrl,
+    tamanho: item.size ?? bytes.length,
+    nome: item.name,
+    id: item.id ?? null,
+    pastaId: item.parentReference?.id ?? null,
+  }
+}
+
+/* ---------------- pelo link (o webUrl guardado no banco) ---------------- */
+
+/**
+ * O item de um link do SharePoint: { id, driveId, name }, ou null quando
+ * nao existe mais. Primeiro pelo caminho dentro da biblioteca (o link de
+ * um PDF e o proprio caminho); se nao der, pelo /shares do Graph.
+ */
+export async function itemDoLink(webUrl) {
+  const drive = await idDaBiblioteca()
+  let caminho
+  try {
+    caminho = decodeURIComponent(new URL(webUrl).pathname)
+  } catch {
+    return null
+  }
+  const raiz = enderecoDaBiblioteca ? decodeURIComponent(new URL(enderecoDaBiblioteca).pathname).replace(/\/+$/, '') : null
+  if (raiz && caminho.startsWith(`${raiz}/`)) {
+    const partes = caminho.slice(raiz.length + 1).split('/').map((p) => encodeURIComponent(p)).join('/')
+    try {
+      const item = await graph(`/drives/${drive}/root:/${partes}?$select=id,name`)
+      return { id: item.id, driveId: drive, name: item.name }
+    } catch (erro) {
+      if (erro.status !== 404) throw erro
+    }
+  }
+  const codigo = `u!${Buffer.from(webUrl).toString('base64').replace(/=+$/, '').replace(/\//g, '_').replace(/\+/g, '-')}`
+  try {
+    const item = await graph(`/shares/${codigo}/driveItem?$select=id,name,parentReference`)
+    return { id: item.id, driveId: item.parentReference?.driveId ?? drive, name: item.name }
+  } catch (erro) {
+    if (erro.status === 404 || erro.status === 400) return null
+    throw erro
+  }
+}
+
+/** Os bytes do arquivo do link: { bytes, nome }, ou null quando ele nao existe mais. */
+export async function baixarDoLink(webUrl) {
+  const item = await itemDoLink(webUrl)
+  if (!item) return null
+  const token = await tokenDoAplicativo()
+  /* o Graph responde com o endereco de download (302), ja assinado */
+  const resposta = await fetch(`${GRAPH}/drives/${item.driveId}/items/${item.id}/content`, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(30000),
+  })
+  if (resposta.status === 404) return null
+  if (!resposta.ok) {
+    const erro = new Error(`${resposta.status} ao baixar do SharePoint`)
+    erro.status = resposta.status
+    throw erro
+  }
+  return { bytes: Buffer.from(await resposta.arrayBuffer()), nome: item.name }
+}
+
+/** Manda o arquivo do link para a lixeira do SharePoint (volta por la). false = ja nao existia. */
+export async function apagarDoLink(webUrl) {
+  const item = await itemDoLink(webUrl)
+  if (!item) return false
+  await graph(`/drives/${item.driveId}/items/${item.id}`, { metodo: 'DELETE' })
+  return true
 }
 
 /** "data:application/pdf;base64,JVBER..." -> { tipo, bytes } */

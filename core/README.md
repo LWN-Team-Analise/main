@@ -1926,10 +1926,49 @@ metade; o "Sem Parar" nao conta, porque "Não" ali nao e problema.
 
 Em **Saídas e devoluções**, o registro aberto mostra **Excluir saída / devolução
 / troca de condutor** para quem tem `excluir_registro_frota`
-(`DELETE /api/frotas/registros/:id`). Saem o registro e as fotos. Se era o
+(`DELETE /api/frotas/registros/:id`). Saem o registro e as fotos (o PDF dele
+vai para a lixeira do SharePoint, de onde volta, e o link sai dos anexos da
+obra). Se era o
 ultimo registro do veiculo, o KM atual volta ao do registro anterior; se era a
 saida que retirou o carro reservado de uma obra, a reserva volta a esperar a
 retirada e o check "Retirada do carro" e desmarcado.
+
+## Frotas: as fotos em PDF no SharePoint (e nao no banco)
+
+Cada saida, troca de condutor ou devolucao vira **um PDF** com o formulario
+inteiro (veiculo, condutor, quem registrou, data e hora, KM, obra, combustivel,
+as perguntas com as respostas, o posto e as observacoes) e as cinco fotos, duas
+por pagina (`server/pdfFrota.js`, com o `pdf-lib`). Ele vai para a pasta do
+Atmosfera no SharePoint (`server/frotaSharePoint.js`):
+
+    05 - Atmosfera / Frotas / 2026 / 12 / Spin - ABC1D23 /
+      04-12-2026 14h30 - Saída - Agener União - LWN-888-01 - João da Silva.pdf
+
+O ano e o mes sao os da data do registro; a pasta do carro e o modelo com a
+placa; o nome tem a data e a hora, o tipo, a obra (quando tem) e o condutor.
+Quando o registro e de uma obra (a saida e a troca; a devolucao, a da saida que
+ela fecha), o **mesmo PDF** vai tambem para a pasta da obra, numa pasta
+`Frotas` dentro dela (`01 - Anexos de obra / ano / Mês / obra / Frotas /`), e
+entra nos anexos da obra como link (quem esta na obra ve a pasta).
+
+O banco guarda **so os links** (`veiculo_registro.fotos_externas`: o da Frotas
+primeiro, o da obra depois) e nenhuma foto. Em **Saídas e devoluções**, o
+registro mostra **Abrir o PDF**, que vem por `GET /api/frotas/registros/:id/pdf`:
+o servidor baixa do SharePoint com o aplicativo, entao quem tem `ver_frotas` abre
+mesmo sem acesso a pasta la. Sem o SharePoint (credenciais faltando, Microsoft
+fora do ar), as fotos ficam no banco como antes — o registro nunca perde as
+fotos.
+
+As fotos saem do celular no **menor tamanho que ainda se le**
+(`src/pages/Frotas/fotos.js`): JPEG de 1024 px, perto de 100-200 KB cada (antes,
+1600 px e ate 600 KB), e vao para o PDF sem recompressao.
+
+**As fotos antigas.** Quem tem acesso total ve, no alto de Saídas e devoluções,
+quantos registros ainda tem as fotos no banco e o botao **Levar para o
+SharePoint** (`POST /api/frotas/fotos/sharepoint`, ~40 s por chamada; a tela
+chama de novo ate acabar). Cada registro vira o mesmo PDF dos novos, nas mesmas
+pastas, e as fotos dele saem do banco (`veiculo_foto`) so depois que o PDF subiu.
+O que falhar continua no banco e entra na proxima vez.
 
 ## Prazo final: o dia do ultimo check
 

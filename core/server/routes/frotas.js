@@ -1,12 +1,14 @@
 import { Router } from 'express'
 import { emTransacao, query } from '../db.js'
-import { exige, exigeSessao, idsComPermissaoEspecifica, tratar } from '../sessao.js'
+import { exige, exigeSessao, idsComPermissaoEspecifica, meuCargo, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { depoisDeMarcar } from '../membrosObra.js'
 import { informacaoChegou } from '../semInformacao.js'
 import { logger } from '../logger.js'
 import { linkDoSite, mandarNoTeams } from '../teams.js'
 import { avisarSetores, dataBr, nomeDe } from '../avisosSetor.js'
+import { nomeDaPastaDaObra, sharepointConfigurado, baixarDoLink } from '../sharepoint.js'
+import { apagarRegistroDoSharePoint, guardarRegistroNoSharePoint } from '../frotaSharePoint.js'
 /* as perguntas, as posicoes das fotos e os limites sao os MESMOS da
    tela: um arquivo so, sem React dentro, importado pelos dois lados */
 import {
@@ -43,7 +45,13 @@ import { CORREDORES, MUNICIPIOS_RMSP, REGIOES, nivelPelaVelocidade } from '../..
      POST  /devolucoes             registra uma devolucao
      GET   /registros              as saidas e devolucoes, da mais nova
                                    para a mais antiga, em paginas
-     GET   /registros/:id/fotos    as cinco fotos de um registro
+     GET   /registros/:id/fotos    as cinco fotos de um registro (os de
+                                   antes do SharePoint, ainda no banco)
+     GET   /registros/:id/pdf      o PDF do registro (fotos e formulario),
+                                   baixado do SharePoint pelo aplicativo
+     GET   /fotos/sharepoint       quantos registros ainda tem foto no banco
+     POST  /fotos/sharepoint       leva essas fotos para o SharePoint, em
+                                   PDF (so acesso total; ~40 s por vez)
      DELETE /registros/:id         apaga uma saida, troca ou devolucao
 
    Quem pode o que — conferido AQUI, a cada chamada:
@@ -205,6 +213,7 @@ function paraUltimaDevolucao(d) {
 
 function paraRegistro(l) {
   const devolucao = l.tipo === 'devolucao'
+  const daPlanilha = l.planilha_id !== null && l.planilha_id !== undefined
   /* a saida (e a troca) responde as mesmas perguntas desde a atualizacao
      39; a de antes nao tem resposta nenhuma, e fica sem checklist */
   const respondeu = [l.pneus, l.oleo, l.agua, l.abastecido, l.sem_parar, l.limpo_interno, l.limpo_externo, l.farois]
@@ -244,8 +253,11 @@ function paraRegistro(l) {
     /* o nivel do tanque na devolucao, em % (atualizacao 39) */
     combustivel: l.combustivel ?? null,
     fotos: Number(l.fotos ?? 0),
-    fotosExternas: l.fotos_externas ?? [],
-    daPlanilha: l.planilha_id !== null && l.planilha_id !== undefined,
+    /* da planilha antiga: as fotos do Forms. Dos novos, os links sao os do
+       PDF no SharePoint (frotaSharePoint.js) — a tela abre por /pdf */
+    fotosExternas: daPlanilha ? l.fotos_externas ?? [] : [],
+    pdf: !daPlanilha && (l.fotos_externas ?? []).length > 0,
+    daPlanilha,
     criadoEm: l.criado_em,
   }
   registro.alertas = alertasDe(registro)
@@ -493,14 +505,14 @@ function lerComum(corpo) {
  * ultimo registro e o condutor escolhido. Lanca Recusa.
  */
 async function prepararRegistro(cliente, dados, donoId) {
-  const { rows: v } = await cliente.query('SELECT id, nome, km_atual, ativo FROM veiculo WHERE id = $1 FOR UPDATE', [
+  const { rows: v } = await cliente.query('SELECT id, nome, marca, modelo, placa, km_atual, ativo FROM veiculo WHERE id = $1 FOR UPDATE', [
     dados.veiculoId,
   ])
   const veiculo = v[0]
   if (!veiculo || !veiculo.ativo) throw new Recusa('veiculoId', 'Este veículo não está mais disponível. Escolha outro.', 409)
 
   const { rows: u } = await cliente.query(
-    `SELECT r.tipo, r.condutor_nome, r.data, to_char(${MOMENTO}, 'YYYY-MM-DD HH24:MI') AS momento
+    `SELECT r.tipo, r.condutor_nome, r.data, r.obra_id, to_char(${MOMENTO}, 'YYYY-MM-DD HH24:MI') AS momento
        FROM veiculo_registro r
       WHERE r.veiculo_id = $1
       ORDER BY ${ORDEM_DESC}
@@ -532,6 +544,39 @@ async function prepararRegistro(cliente, dados, donoId) {
   const { rows: q } = await cliente.query('SELECT name FROM usuario WHERE id = $1', [donoId])
 
   return { veiculo, ultimo, condutor: c[0], quem: q[0]?.name ?? null }
+}
+
+/** A obra do registro para o SharePoint: o nome da pasta, a criacao e o texto. */
+async function obraParaOPdf(obraId) {
+  if (!obraId) return null
+  const { rows } = await query(
+    `SELECT o.id, o.proposta, o.descricao, o.criado_em, cl.nome AS cliente
+       FROM obra o LEFT JOIN cliente cl ON cl.id = o.cliente_id WHERE o.id = $1`,
+    [obraId],
+  )
+  const o = rows[0]
+  if (!o) return null
+  return {
+    id: o.id,
+    nome: nomeDaPastaDaObra(o.cliente, o.proposta, o.id),
+    criadaEm: o.criado_em,
+    texto: [o.cliente, texto(o.proposta) || texto(o.descricao)].filter(Boolean).join(' — '),
+  }
+}
+
+/**
+ * As fotos do registro: o PDF no SharePoint (frotaSharePoint.js), com o
+ * formulario inteiro; so quando o SharePoint nao deu, as fotos no banco,
+ * como antes. Roda DEPOIS da transacao: o registro ja esta gravado.
+ */
+async function guardarAsFotos(registro, fotos) {
+  let foi = false
+  try {
+    foi = await guardarRegistroNoSharePoint({ ...registro, fotos, obra: await obraParaOPdf(registro.obraId) })
+  } catch (erro) {
+    logger.error('frotas/sharepoint', `registro ${registro.id}: ${erro.message}`)
+  }
+  if (!foi) await gravarFotos({ query }, registro.id, fotos)
 }
 
 async function gravarFotos(cliente, registroId, fotos) {
@@ -641,7 +686,7 @@ router.post('/saidas', exigeSessao, exige(REGISTRAR), async (req, res) => {
     /* as mesmas perguntas Sim/Nao da devolucao (atualizacao 39) */
     const { respostas, posto } = lerChecklist(corpo)
 
-    const { registroId, tipo, veiculo, condutor, destino, retirada } = await emTransacao(async (cliente) => {
+    const { registroId, tipo, veiculo, condutor, destino, retirada, quem: quemDeuSaida } = await emTransacao(async (cliente) => {
       const { veiculo: v, ultimo, condutor: c, quem } = await prepararRegistro(cliente, dados, req.dono.sub)
 
       /* a obra tem de estar no quadro: obra concluida ja saiu de la */
@@ -674,13 +719,32 @@ router.post('/saidas', exigeSessao, exige(REGISTRAR), async (req, res) => {
           posto || null, respostas.limpoInterno, respostas.limpoExterno, respostas.farois,
         ],
       )
-      await gravarFotos(cliente, rows[0].id, dados.fotos)
       await cliente.query('UPDATE veiculo SET km_atual = $2 WHERE id = $1', [v.id, dados.km])
       /* a saida do carro RESERVADO para esta obra e a retirada dele:
          liga a saida a reserva e marca o "Retirada do carro" da obra */
       const retirada = await ligarRetirada(cliente, obra.id, v.id, rows[0].id, req.dono.sub, dados.data)
-      return { registroId: rows[0].id, tipo: tipoRegistro, veiculo: v, condutor: c, destino: destinoObra, retirada }
+      return { registroId: rows[0].id, tipo: tipoRegistro, veiculo: v, condutor: c, destino: destinoObra, retirada, quem }
     })
+
+    /* as fotos e o formulario em PDF no SharePoint (ou, sem ele, as fotos no banco) */
+    await guardarAsFotos(
+      {
+        id: registroId,
+        tipo,
+        data: dados.data,
+        hora: dados.hora,
+        km: dados.km,
+        veiculo,
+        condutor: condutor.name,
+        quem: quemDeuSaida,
+        usuarioId: req.dono.sub,
+        respostas,
+        posto,
+        observacao: dados.observacao,
+        obraId: corpo.obraId,
+      },
+      dados.fotos,
+    )
 
     await registrarAtividade(req, {
       acao: tipo === 'troca' ? 'frota.troca' : 'frota.saida',
@@ -721,7 +785,7 @@ router.post('/devolucoes', exigeSessao, exige(REGISTRAR), async (req, res) => {
     const combustivel = lerCombustivel(corpo.combustivel)
     if (combustivel === null) throw new Recusa('combustivel', 'Informe o nível do combustível.')
 
-    const { registroId, veiculo, condutor, alertas, quemRegistrou } = await emTransacao(async (cliente) => {
+    const { registroId, veiculo, condutor, alertas, quemRegistrou, obraDaSaida } = await emTransacao(async (cliente) => {
       const { veiculo: v, ultimo, condutor: c, quem } = await prepararRegistro(cliente, dados, req.dono.sub)
       if (!ultimo || ultimo.tipo === 'devolucao') {
         throw new Recusa('veiculoId', `O ${v.nome} não está em uso: ele já foi devolvido.`, 409)
@@ -758,9 +822,9 @@ router.post('/devolucoes', exigeSessao, exige(REGISTRAR), async (req, res) => {
       if (await bancoTemCombustivel(cliente)) {
         await cliente.query('UPDATE veiculo_registro SET combustivel = $2 WHERE id = $1', [rows[0].id, combustivel])
       }
-      await gravarFotos(cliente, rows[0].id, dados.fotos)
       await cliente.query('UPDATE veiculo SET km_atual = $2 WHERE id = $1', [v.id, dados.km])
       return {
+        obraDaSaida: ultimo.obra_id ?? null,
         registroId: rows[0].id,
         veiculo: v,
         condutor: c,
@@ -768,6 +832,27 @@ router.post('/devolucoes', exigeSessao, exige(REGISTRAR), async (req, res) => {
         quemRegistrou: quem,
       }
     })
+
+    /* o PDF da devolucao vai tambem para a obra da saida que ela fecha */
+    await guardarAsFotos(
+      {
+        id: registroId,
+        tipo: 'devolucao',
+        data: dados.data,
+        hora: dados.hora,
+        km: dados.km,
+        veiculo,
+        condutor: condutor.name,
+        quem: quemRegistrou,
+        usuarioId: req.dono.sub,
+        respostas,
+        posto,
+        combustivel,
+        observacao: dados.observacao,
+        obraId: obraDaSaida,
+      },
+      dados.fotos,
+    )
 
     await registrarAtividade(req, {
       acao: 'frota.devolucao',
@@ -819,7 +904,8 @@ router.delete('/registros/:id', exigeSessao, exige(EXCLUIR), async (req, res) =>
   try {
     const reg = await emTransacao(async (cliente) => {
       const { rows: r } = await cliente.query(
-        `SELECT r.id, r.veiculo_id, r.tipo, r.condutor_nome, r.km, to_char(r.data, 'DD/MM/YYYY') AS data_br, v.nome AS veiculo
+        `SELECT r.id, r.veiculo_id, r.tipo, r.condutor_nome, r.km, to_char(r.data, 'DD/MM/YYYY') AS data_br, v.nome AS veiculo,
+                r.fotos_externas, r.planilha_id
            FROM veiculo_registro r JOIN veiculo v ON v.id = r.veiculo_id
           WHERE r.id = $1`,
         [req.params.id],
@@ -861,6 +947,9 @@ router.delete('/registros/:id', exigeSessao, exige(EXCLUIR), async (req, res) =>
       }
       return registro
     })
+
+    /* o PDF do registro (e a copia na obra) vai para a lixeira do SharePoint */
+    if (reg.planilha_id === null || reg.planilha_id === undefined) await apagarRegistroDoSharePoint(reg.fotos_externas)
 
     await registrarAtividade(req, {
       acao: 'frota.registro_excluido',
@@ -1646,6 +1735,185 @@ router.get('/registros/:id/fotos', exigeSessao, exige(VER), async (req, res) => 
     })
   } catch (erro) {
     return falhou(erro, res, 'frotas/fotos')
+  }
+})
+
+/* O recado de erro do PDF: ele abre numa aba nova, entao vai em texto. */
+const recadoDoPdf = (res, status, recado) => res.status(status).type('text/plain; charset=utf-8').send(recado)
+
+/**
+ * O PDF do registro (fotos e formulario), baixado do SharePoint pelo
+ * aplicativo: quem tem ver_frotas abre, mesmo sem acesso a pasta la.
+ */
+router.get('/registros/:id/pdf', exigeSessao, exige(VER), async (req, res) => {
+  if (!idValido(req.params.id)) return recadoDoPdf(res, 404, 'Registro não encontrado.')
+  try {
+    const { rows } = await query('SELECT fotos_externas, planilha_id FROM veiculo_registro WHERE id = $1', [req.params.id])
+    const link = rows[0] && rows[0].planilha_id === null ? rows[0].fotos_externas?.[0] : null
+    if (!link) return recadoDoPdf(res, 404, 'Este registro não tem PDF.')
+    let arquivo
+    try {
+      arquivo = await baixarDoLink(link)
+    } catch (erro) {
+      logger.error('frotas/pdf', `registro ${req.params.id}: ${erro.message}`)
+      return recadoDoPdf(res, 502, 'Não foi possível abrir o PDF no SharePoint agora. Tente de novo em instantes.')
+    }
+    if (!arquivo) {
+      return recadoDoPdf(res, 404, 'O PDF deste registro não está mais no SharePoint (foi movido ou apagado de lá).')
+    }
+    res.set('Content-Type', 'application/pdf')
+    res.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(arquivo.nome)}`)
+    res.set('Cache-Control', 'private, no-store')
+    return res.send(arquivo.bytes)
+  } catch (erro) {
+    logger.error('frotas/pdf', erro.message)
+    return recadoDoPdf(res, 500, 'Não foi possível abrir o PDF.')
+  }
+})
+
+/* ------------------------------------------------------------
+   As fotos que ainda estao no banco -> PDF no SharePoint
+
+   Os registros de antes do SharePoint (e o que caiu no banco porque
+   o SharePoint estava fora) viram o mesmo PDF dos novos, nas mesmas
+   pastas, e as fotos saem do banco. Poucos por vez: a Vercel corta a
+   chamada em 60 s. A tela (Saidas e devolucoes, so acesso total) chama
+   de novo ate acabar.
+   ------------------------------------------------------------ */
+
+const PRAZO_DA_MUDANCA = 40 * 1000
+/* o MOMENTO do registro anterior (p) do mesmo carro */
+const MOMENTO_ANTERIOR = MOMENTO.replace(/\br\./g, 'p.')
+
+/** Um registro antigo inteiro, no formato de guardarRegistroNoSharePoint. */
+async function registroComAsFotos(id) {
+  const { rows } = await query(
+    `SELECT to_jsonb(r) AS r, to_char(r.hora, 'HH24:MI') AS hora_texto, r.data::text AS data_texto,
+            v.nome AS veiculo_nome, v.marca, v.modelo, v.placa,
+            (SELECT p.obra_id FROM veiculo_registro p
+              WHERE p.veiculo_id = r.veiculo_id AND p.id <> r.id
+                AND (${MOMENTO_ANTERIOR}, p.id) < (${MOMENTO}, r.id)
+              ORDER BY ${MOMENTO_ANTERIOR} DESC, p.id DESC LIMIT 1) AS obra_anterior
+       FROM veiculo_registro r JOIN veiculo v ON v.id = r.veiculo_id
+      WHERE r.id = $1`,
+    [id],
+  )
+  if (!rows[0]) return null
+  const l = rows[0]
+  const r = l.r
+  const { rows: fotos } = await query('SELECT posicao, conteudo FROM veiculo_foto WHERE registro_id = $1', [id])
+  return {
+    id: r.id,
+    tipo: r.tipo,
+    data: l.data_texto,
+    hora: l.hora_texto,
+    km: r.km,
+    veiculo: { nome: l.veiculo_nome, marca: l.marca, modelo: l.modelo, placa: l.placa },
+    condutor: r.condutor_nome,
+    quem: r.usuario_nome,
+    usuarioId: r.usuario_id,
+    respostas: {
+      pneus: r.pneus,
+      oleo: r.oleo,
+      agua: r.agua,
+      abastecido: r.abastecido,
+      semParar: r.sem_parar,
+      limpoInterno: r.limpo_interno,
+      limpoExterno: r.limpo_externo,
+      farois: r.farois,
+    },
+    posto: r.posto,
+    combustivel: r.combustivel ?? null,
+    observacao: r.observacao,
+    destino: r.destino,
+    /* a devolucao e da obra da saida que ela fechou */
+    obraId: r.tipo === 'devolucao' ? l.obra_anterior : r.obra_id,
+    enviadoEm: r.criado_em,
+    jaTemPdf: r.planilha_id === null && (r.fotos_externas ?? []).length > 0,
+    fotos,
+  }
+}
+
+const contarNoBanco = async () =>
+  Number((await query('SELECT count(DISTINCT registro_id)::int AS n FROM veiculo_foto')).rows[0].n)
+
+/**
+ * Leva para o SharePoint, ate o prazo, as fotos dos registros que ainda
+ * estao no banco. Devolve { movidos, falhas, restam }.
+ */
+export async function moverFotosDoBanco({ prazo = PRAZO_DA_MUDANCA } = {}) {
+  const inicio = Date.now()
+  const resumo = { movidos: 0, falhas: 0, restam: 0 }
+  const tentados = []
+  while (Date.now() - inicio < prazo) {
+    const { rows } = await query(
+      `SELECT DISTINCT f.registro_id FROM veiculo_foto f
+         JOIN veiculo_registro r ON r.id = f.registro_id
+        WHERE r.planilha_id IS NULL AND NOT (f.registro_id = ANY($1::bigint[]))
+        ORDER BY f.registro_id LIMIT 5`,
+      [tentados],
+    )
+    if (!rows.length) break
+    for (const { registro_id: id } of rows) {
+      if (Date.now() - inicio >= prazo) break
+      tentados.push(id)
+      try {
+        const registro = await registroComAsFotos(id)
+        if (!registro) continue
+        /* o PDF ja subiu numa vez que parou no meio: so falta tirar do banco */
+        const foi =
+          registro.jaTemPdf ||
+          (await guardarRegistroNoSharePoint({ ...registro, obra: await obraParaOPdf(registro.obraId) }))
+        if (!foi) {
+          resumo.falhas += 1
+          continue
+        }
+        await query('DELETE FROM veiculo_foto WHERE registro_id = $1', [id])
+        resumo.movidos += 1
+      } catch (erro) {
+        resumo.falhas += 1
+        logger.error('frotas/mover-fotos', `registro ${id}: ${erro.message}`)
+      }
+    }
+  }
+  resumo.restam = await contarNoBanco()
+  if (resumo.movidos || resumo.falhas) {
+    console.log(`[frotas] fotos para o SharePoint: ${resumo.movidos} movidos, ${resumo.falhas} falharam, ${resumo.restam} restam`)
+  }
+  return resumo
+}
+
+/* mover as fotos e decisao da diretoria, como os anexos (routes/sharepoint.js) */
+async function soAcessoTotal(req, res, next) {
+  const meu = await meuCargo(req.dono.sub).catch(() => null)
+  if (!meu?.acessoTotal) return res.status(403).json({ erro: 'Só quem tem acesso total leva as fotos para o SharePoint.' })
+  return next()
+}
+
+router.get('/fotos/sharepoint', exigeSessao, exige(VER), async (_req, res) => {
+  try {
+    return res.json({ configurado: sharepointConfigurado(), noBanco: await contarNoBanco() })
+  } catch (erro) {
+    return falhou(erro, res, 'frotas/fotos-sharepoint')
+  }
+})
+
+router.post('/fotos/sharepoint', exigeSessao, soAcessoTotal, async (req, res) => {
+  if (!sharepointConfigurado()) return res.status(503).json({ erro: 'O SharePoint ainda não foi configurado no servidor.' })
+  try {
+    const resumo = await moverFotosDoBanco()
+    if (resumo.movidos > 0) {
+      await registrarAtividade(req, {
+        acao: 'frota.fotos_sharepoint',
+        categoria: 'frota',
+        entidade: ['sharepoint', 'frotas'],
+        descricao: 'Fotos da frota levadas para o SharePoint',
+        detalhes: { registros: `${resumo.movidos} registro(s)` },
+      })
+    }
+    return res.json(resumo)
+  } catch (erro) {
+    return falhou(erro, res, 'frotas/fotos-sharepoint-mover')
   }
 })
 
