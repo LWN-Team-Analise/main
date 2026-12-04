@@ -664,6 +664,16 @@ button.planta__chip:hover:not(:disabled) {
   font-weight: 700;
 }
 
+/* o nome da mesa ou do movel que foi para fora (uma bolha tapava o meio):
+   no chao, com a cor do texto do chao e o contorno do chao em volta */
+.pl__rotulo.pl__rotulo--fora {
+  fill: var(--pl-bloco-texto);
+  paint-order: stroke;
+  stroke: var(--pl-chao);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
 /* o nome da sala (comodo): mais leve e espacado */
 .pl__rotulo--sala {
   fill: var(--pl-bloco-texto);

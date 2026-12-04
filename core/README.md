@@ -2050,9 +2050,12 @@ reuniao) nascem na primeira vez que alguem abre (`SALAS_INICIAIS` em
   posto aberto, os outros pinos, os pontos e os nomes de cima deles **somem**
   (o foco); clicar fora (ou o Esc, no leque) fecha e tudo volta. O ponto preto
   do posto com itens so marca o lugar: o clique e no pino (o posto vazio ainda
-  abre pelo ponto). Os textos (o nome das mesas, salas, moveis e os textos
-  soltos, o das portas e o de quem senta) ficam numa camada **por cima** dos
-  pinos, sem clique. O mouse por cima mostra a previa; o clique (no pino, na
+  abre pelo ponto). Os textos nao cobrem as bolhas e as bolhas nao
+  cobrem os textos: o nome de quem senta vai para baixo, para cima da propria
+  bolha ou para o lado; o nome da mesa, da sala e do movel procura um lugar
+  livre dentro do desenho e, na mesa e no movel, fora, colado num lado e
+  passando das bolhas (`lugarDosTextos` em `PlantaDesenho.jsx`). Sem lugar
+  livre, o texto fica por baixo da bolha (o aparelho nunca some). O mouse por cima mostra a previa; o clique (no pino, na
   cadeira do posto ou no armario) abre o posto (`PostoPainel.jsx`): quem senta
   ali (a lista da equipe) e os itens, cada um com a ficha e **Trocar**,
   **Alterar** (o cadastro do inventario) e **Retirar do posto**.

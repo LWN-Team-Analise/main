@@ -288,20 +288,46 @@ function redimensionar(o, p, [sx, sy], passo) {
   return { w, h, x: Math.round((o.x + g.x) * 10) / 10, y: Math.round((o.y + g.y) * 10) / 10 }
 }
 
-/* as etiquetas de nome sem uma cobrir a outra: a que bate desce uma linha */
-function arrumarEtiquetas(lista, folga) {
+/**
+ * As etiquetas de nome sem cobrir umas as outras NEM as bolhas dos pinos
+ * (`obstaculos`): cada uma vai para o primeiro lugar livre — o dela (embaixo
+ * do ponto), as alternativas que ela traz (`alternativas`: em cima da propria
+ * bolha, do outro lado da cadeira), uma linha abaixo, do lado da bolha que
+ * esta no caminho ou mais abaixo. Sem lugar livre, fica onde cobre menos.
+ */
+function arrumarEtiquetas(lista, folga, obstaculos = []) {
   const postas = []
+  const caixa = (e, x, y) => ({
+    x0: x - e.largura / 2 - folga / 2,
+    x1: x + e.largura / 2 + folga / 2,
+    y0: y - e.altura / 2 - folga / 2,
+    y1: y + e.altura / 2 + folga / 2,
+  })
+  const quantoBate = (c) =>
+    obstaculos.reduce((soma, o) => soma + sobrepoe(c, o), 0) + postas.reduce((soma, o) => soma + sobrepoe(c, caixa(o, o.x, o.y)), 0)
   for (const e of lista) {
-    for (let tentativa = 0; tentativa < 4; tentativa++) {
-      const bate = postas.some(
-        (o) => Math.abs(o.x - e.x) < (o.largura + e.largura) / 2 + folga && Math.abs(o.y - e.y) < (o.altura + e.altura) / 2 + folga / 2,
-      )
-      if (!bate) break
-      e.y += e.altura + folga
+    const passo = e.altura + folga
+    const candidatos = [{ x: e.x, y: e.y }, ...(e.alternativas ?? []), { x: e.x, y: e.y + passo }]
+    /* do lado da bolha que esta no caminho */
+    const noCaminho = obstaculos.find((o) => sobrepoe(caixa(e, e.x, e.y), o) > 0)
+    if (noCaminho) {
+      candidatos.push({ x: noCaminho.x1 + e.largura / 2 + folga, y: e.y }, { x: noCaminho.x0 - e.largura / 2 - folga, y: e.y })
     }
-    postas.push(e)
+    candidatos.push({ x: e.x, y: e.y + passo * 2 }, { x: e.x, y: e.y + passo * 3 })
+    let melhor = null
+    for (const c of candidatos) {
+      const bate = quantoBate(caixa(e, c.x, c.y))
+      if (!melhor || bate < melhor.bate) melhor = { ...c, bate }
+      if (bate === 0) break
+    }
+    postas.push({ ...e, x: melhor.x, y: melhor.y })
   }
   return postas
+}
+
+/* quanto duas caixas { x0, x1, y0, y1 } se cobrem (a area; 0 = nada) */
+function sobrepoe(a, b) {
+  return Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0))
 }
 
 export default function PlantaDesenho({
@@ -722,6 +748,24 @@ export default function PlantaDesenho({
        fora do foco; o nome da cadeira sem item fica (nao e equipamento) */
     return { chave, x, y, texto, cor, fraca, ids, largura, altura: alturaEtiqueta, larguraTexto, bolinha }
   }
+  /* o que os nomes nao podem cobrir: a bolha de cada pino (com o numero), a
+     pontinha ate o ponto e os pontos dos postos */
+  const raioPino = px(PINO_RAIO)
+  const obstaculos = [
+    ...pinos.flatMap((g) => {
+      const cy = g.p.y - px(PINO_ALTURA)
+      return [
+        { x0: g.p.x - raioPino, x1: g.p.x + raioPino + px(4), y0: cy - raioPino - px(4), y1: cy + raioPino },
+        { x0: g.p.x - raioPino * 0.45, x1: g.p.x + raioPino * 0.45, y0: cy + raioPino, y1: g.p.y - px(3) },
+      ]
+    }),
+    ...postos
+      .filter((el) => el.tipo !== 'bloco')
+      .map((el) => {
+        const p = pontoDoPosto(el)
+        return { x0: p.x - px(4), x1: p.x + px(4), y0: p.y - px(4), y1: p.y + px(4) }
+      }),
+  ]
   const etiquetas = arrumarEtiquetas(
         [
           ...pinos.flatMap((g) => {
@@ -732,12 +776,13 @@ export default function PlantaDesenho({
             if (!nomes.length) return []
             const texto = nomes.length <= 2 ? nomes.join(' · ') : `${nomes.slice(0, 2).join(' · ')} +${nomes.length - 2}`
             const membro = g.membros.find((m) => m.el.tipo === 'cadeira')?.el
-            return [
-              etiqueta(`l${g.membros[0].el.id}`, g.p.x, Math.max(...g.membros.map((m) => m.p.y)) + px(6) + alturaEtiqueta / 2, texto, {
-                cor: g.membros.length === 1 && membro ? corDaCadeira(membro) : null,
-                ids: g.membros.map((m) => m.el.id),
-              }),
-            ]
+            const e = etiqueta(`l${g.membros[0].el.id}`, g.p.x, Math.max(...g.membros.map((m) => m.p.y)) + px(6) + alturaEtiqueta / 2, texto, {
+              cor: g.membros.length === 1 && membro ? corDaCadeira(membro) : null,
+              ids: g.membros.map((m) => m.el.id),
+            })
+            /* tapado embaixo (pela bolha de quem senta na frente): em cima da propria bolha */
+            e.alternativas = [{ x: g.p.x, y: g.p.y - px(PINO_ALTURA) - raioPino - px(8) - alturaEtiqueta / 2 }]
+            return [e]
           }),
           ...postos
             .filter((el) => el.tipo === 'posto' && !noPino.has(el.id))
@@ -749,12 +794,82 @@ export default function PlantaDesenho({
             const c = caixaDe(el)
             const frente = noMundo(el, 0, -1)
             const olhaParaBaixo = frente.y - el.y > 0.5
-            const y = olhaParaBaixo ? c.y0 - alturaEtiqueta / 2 - px(3) : c.y1 + alturaEtiqueta / 2 + px(3)
-            return [etiqueta(`n${el.id}`, el.x, y, texto, { cor: corDaCadeira(el), fraca: fraco })]
+            const emCima = c.y0 - alturaEtiqueta / 2 - px(3)
+            const embaixo = c.y1 + alturaEtiqueta / 2 + px(3)
+            const e = etiqueta(`n${el.id}`, el.x, olhaParaBaixo ? emCima : embaixo, texto, { cor: corDaCadeira(el), fraca: fraco })
+            /* tapado: do outro lado da cadeira */
+            e.alternativas = [{ x: el.x, y: olhaParaBaixo ? embaixo : emCima }]
+            return [e]
           }),
         ],
         px(3),
+        obstaculos,
       )
+
+  /* O NOME DA MESA, DA SALA E DO MOVEL: no meio, ou, se uma bolha (ou um
+     nome) tapa o meio, no primeiro lugar livre dentro do proprio desenho; a
+     mesa e o movel ainda podem ir para fora, colados num dos lados. Sem
+     lugar livre, fica no meio, por baixo das bolhas (o aparelho nao some
+     atras do texto). O texto solto fica onde foi posto: por cima, ou por
+     baixo se bate numa bolha. */
+  const caixasDosNomes = etiquetas.map((e) => ({ x0: e.x - e.largura / 2, x1: e.x + e.largura / 2, y0: e.y - e.altura / 2, y1: e.y + e.altura / 2 }))
+  const tapa = (c) => obstaculos.some((o) => sobrepoe(c, o) > 0) || caixasDosNomes.some((o) => sobrepoe(c, o) > 0)
+  const lugarDosTextos = new Map()
+  if (!editando) {
+    for (const el of ordem) {
+      if (el.tipo === 'texto') {
+        lugarDosTextos.set(el.id, { dx: 0, dy: 0, livre: !obstaculos.some((o) => sobrepoe(caixaDe(el), o) > 0) })
+        continue
+      }
+      const maximo = el.tipo === 'bloco' && (el.variante ?? 'bloco') === 'sala' ? 26 : 22
+      const medida = medidaDoRotulo(el, maximo)
+      if (!medida) continue
+      const c = caixaDe(el)
+      const folgaX = Math.max(0, (c.x1 - c.x0 - medida.largura) / 2 - px(2))
+      const folgaY = Math.max(0, (c.y1 - c.y0 - medida.altura) / 2 - px(2))
+      const passoY = medida.altura * 0.55
+      const passoX = medida.largura * 0.35
+      const desvios = [[0, 0]]
+      for (let i = 1; i * passoY <= folgaY; i++) desvios.push([0, -i * passoY], [0, i * passoY])
+      for (let i = 1; i * passoX <= folgaX; i++) desvios.push([-i * passoX, 0], [i * passoX, 0])
+      const caixaEm = (dx, dy) => ({
+        x0: el.x + dx - medida.largura / 2,
+        x1: el.x + dx + medida.largura / 2,
+        y0: el.y + dy - medida.altura / 2,
+        y1: el.y + dy + medida.altura / 2,
+      })
+      const i = desvios.findIndex(([dx, dy]) => !tapa(caixaEm(dx, dy)))
+      let lugar = i >= 0 ? { dx: desvios[i][0], dy: desvios[i][1], livre: true, fora: false } : null
+      if (!lugar && (el.tipo === 'mesa' || (el.variante ?? 'bloco') === 'bloco')) {
+        /* fora: colado num lado (direita, esquerda, embaixo, em cima); se uma
+           bolha ou um nome bate ali, empurra para longe ate passar dele, sem
+           se afastar demais do proprio desenho */
+        const lado = px(6)
+        const limite = Math.max(px(70), medida.largura)
+        const coisas = [...obstaculos, ...caixasDosNomes]
+        for (const [sx, sy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          let dx = sx > 0 ? c.x1 + lado + medida.largura / 2 - el.x : sx < 0 ? c.x0 - lado - medida.largura / 2 - el.x : 0
+          let dy = sy > 0 ? c.y1 + lado + medida.altura / 2 - el.y : sy < 0 ? c.y0 - lado - medida.altura / 2 - el.y : 0
+          for (let passo = 0; passo < 6 && !lugar; passo++) {
+            const caixaAqui = caixaEm(dx, dy)
+            const batem = coisas.filter((o) => sobrepoe(caixaAqui, o) > 0)
+            if (!batem.length) {
+              lugar = { dx, dy, livre: true, fora: true }
+              break
+            }
+            if (sx > 0) dx += Math.max(...batem.map((o) => o.x1)) - caixaAqui.x0 + px(2)
+            else if (sx < 0) dx -= caixaAqui.x1 - Math.min(...batem.map((o) => o.x0)) + px(2)
+            else if (sy > 0) dy += Math.max(...batem.map((o) => o.y1)) - caixaAqui.y0 + px(2)
+            else dy -= caixaAqui.y1 - Math.min(...batem.map((o) => o.y0)) + px(2)
+            const longe = sx > 0 ? el.x + dx - medida.largura / 2 - c.x1 : sx < 0 ? c.x0 - (el.x + dx + medida.largura / 2) : sy > 0 ? el.y + dy - medida.altura / 2 - c.y1 : c.y0 - (el.y + dy + medida.altura / 2)
+            if (longe > limite) break
+          }
+          if (lugar) break
+        }
+      }
+      lugarDosTextos.set(el.id, lugar ?? { dx: 0, dy: 0, livre: false })
+    }
+  }
 
   return (
     <div
@@ -902,6 +1017,14 @@ export default function PlantaDesenho({
             )
           })}
 
+        {/* os textos que nao acharam lugar livre: por baixo das bolhas */}
+        <g className="pl__textos" pointerEvents="none">
+          {ordem.map((el) => {
+            const lugar = lugarDosTextos.get(el.id)
+            return lugar && !lugar.livre ? <TextoDe key={`t${el.id}`} el={el} /> : null
+          })}
+        </g>
+
         {/* os pinos, como no Buscar. Com um leque (ou um posto) aberto, os
             outros somem (o foco) e o leque vem por ultimo, por cima de todos */}
         <g className="pl__pinos">
@@ -962,7 +1085,10 @@ export default function PlantaDesenho({
             Antes ficavam embaixo e o pino tapava. Sem clique: o clique passa
             para o que esta embaixo */}
         <g className="pl__textos" pointerEvents="none">
-          {!editando && ordem.map((el) => <TextoDe key={`t${el.id}`} el={el} />)}
+          {ordem.map((el) => {
+            const lugar = lugarDosTextos.get(el.id)
+            return lugar?.livre ? <TextoDe key={`t${el.id}`} el={el} dx={lugar.dx} dy={lugar.dy} fora={lugar.fora} /> : null
+          })}
           {portas
             .filter((el) => el.rotulo)
             .map((el) => {
@@ -1179,7 +1305,7 @@ function Etiqueta({ e, fonte, oculta = false }) {
 }
 
 /** O nome no meio da mesa, do bloco ou da sala (sem girar, sempre de pe). */
-function Rotulo({ el, classe, maximo = 22, sub = '' }) {
+function Rotulo({ el, classe, maximo = 22, sub = '', dx = 0, dy = 0 }) {
   if (!el.rotulo) return null
   const fonte = fonteDoRotulo(el, maximo)
   const largura = (deitado(el) ? el.h : el.w) * (redondo(el) ? 0.72 : 1)
@@ -1187,15 +1313,16 @@ function Rotulo({ el, classe, maximo = 22, sub = '' }) {
   const partes = linhas(el.rotulo, largura * 0.88, fonte)
   const comSub = sub && altura > fonte * 1.12 * (partes.length + 2)
   const total = partes.length + (comSub ? 0.9 : 0)
+  const x = el.x + dx
   return (
-    <text x={el.x} y={el.y - ((total - 1) * fonte * 1.12) / 2} className={classe} fontSize={fonte}>
+    <text x={x} y={el.y + dy - ((total - 1) * fonte * 1.12) / 2} className={classe} fontSize={fonte}>
       {partes.map((linha, i) => (
-        <tspan key={i} x={el.x} dy={i === 0 ? 0 : fonte * 1.12}>
+        <tspan key={i} x={x} dy={i === 0 ? 0 : fonte * 1.12}>
           {linha}
         </tspan>
       ))}
       {comSub && (
-        <tspan x={el.x} dy={fonte * 1.05} className="pl__rotulo-sub" fontSize={fonte * 0.62}>
+        <tspan x={x} dy={fonte * 1.05} className="pl__rotulo-sub" fontSize={fonte * 0.62}>
           {sub}
         </tspan>
       )}
@@ -1216,14 +1343,31 @@ function TextoSolto({ el }) {
  * O texto de um elemento, na camada de cima (fora da edicao): o mesmo que
  * a Forma desenharia dentro dela, so que depois dos pinos.
  */
-function TextoDe({ el }) {
+function TextoDe({ el, dx = 0, dy = 0, fora = false }) {
   if (el.tipo === 'texto') return <TextoSolto el={el} />
-  if (el.tipo === 'mesa') return <Rotulo el={el} classe="pl__rotulo" />
+  /* fora do desenho o nome fica no chao: a cor do texto do chao */
+  const extra = fora ? ' pl__rotulo--fora' : ''
+  if (el.tipo === 'mesa') return <Rotulo el={el} classe={`pl__rotulo${extra}`} dx={dx} dy={dy} />
   if (el.tipo !== 'bloco') return null
   const variante = el.variante ?? 'bloco'
   if (variante === 'pilar') return null
-  if (variante === 'sala') return <Rotulo el={el} classe="pl__rotulo pl__rotulo--sala" maximo={26} />
-  return <Rotulo el={el} classe="pl__rotulo pl__rotulo--movel" />
+  if (variante === 'sala') return <Rotulo el={el} classe="pl__rotulo pl__rotulo--sala" maximo={26} dx={dx} dy={dy} />
+  return <Rotulo el={el} classe={`pl__rotulo pl__rotulo--movel${extra}`} dx={dx} dy={dy} />
+}
+
+/**
+ * O tamanho do nome no meio da mesa, da sala ou do movel (como o Rotulo o
+ * desenha), para achar onde ele cabe sem bater nas bolhas. null = sem nome.
+ */
+function medidaDoRotulo(el, maximo) {
+  if (!el.rotulo || (el.tipo !== 'mesa' && el.tipo !== 'bloco') || el.variante === 'pilar') return null
+  const fonte = fonteDoRotulo(el, maximo)
+  const largura = (deitado(el) ? el.h : el.w) * (redondo(el) ? 0.72 : 1)
+  const partes = linhas(el.rotulo, largura * 0.88, fonte)
+  return {
+    largura: Math.max(...partes.map((p) => larguraDoTexto(p, 750) * fonte)),
+    altura: partes.length * fonte * 1.12,
+  }
 }
 
 /** O desenho de cada tipo, no lugar e no angulo dele. */
