@@ -468,7 +468,6 @@ const AREAS_DO_MENU = [
         id: 'organograma',
         rotulo: 'Organograma',
         chave: null,
-        nota: 'Quem vê Usuários já vê o organograma',
         alteracoes: ['editar_organograma'],
       },
     ],

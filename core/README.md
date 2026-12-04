@@ -1529,8 +1529,20 @@ so os turnos com inicio e fim.
 - As barras de cima seguem as do Teams: **Copiar agenda**, **Compartilhar com a
   equipe**, "+ Turno"; Hoje/setas/periodo, **Conflitos** (a mesma pessoa com dois
   turnos que se cruzam no dia, ou uma folga com outro turno), a visao,
-  **Imprimir** (so a grade, folha deitada), **Filtrar** (pessoa ou titulo) e
-  **Exibir** (anotacoes, Obras e turnos abertos, guardado no navegador).
+  **Imprimir** (so a grade, folha deitada), **Exportar**, **Filtrar** (pessoa ou
+  titulo) e **Exibir** (anotacoes, Obras e turnos abertos, guardado no navegador).
+- **Exportar > Excel (.xlsx)**: a grade como esta na tela, numa aba do Excel
+  montada no navegador (`planilhaTurnos.js` + `baixarGrade` em
+  `utils/planilha.js`, sem biblioteca): os dias (hoje em azul, o nao operacional
+  hachurado), as anotacoes e as secoes, com cada turno na celula com a borda na
+  cor dele atravessando os dias que cobre (o da obra tracejado, a ausencia
+  listrada, o nao compartilhado com o ✱ em italico, o conflito com o "!"). A
+  secao fechada na tela vem fechada no "+" do Excel; o Exibir e o Filtrar
+  valem; o canto (os dias e os nomes) fica preso e a impressao sai deitada.
+- Quem foi **excluido** do sistema aparece no fim do cronograma so com os turnos
+  que ja tinha (o historico), mas nao entra no "Editar cronograma" nem na lista
+  de pessoas do turno novo; o servidor ignora essa pessoa ao salvar o
+  cronograma (antes recusava com "Uma das pessoas nao esta mais na equipe").
 - **Copiar e colar** (quem tem `editar_turnos`): clicar num card escolhe
   (Ctrl/Shift junta mais; clicar de novo abre); clicar num dia escolhe a celula
   (de novo, cria o turno ali). Copiar/Ctrl+C, Colar/Ctrl+V, Delete (ou

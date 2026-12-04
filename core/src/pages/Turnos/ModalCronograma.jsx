@@ -14,20 +14,12 @@ import * as turnosApi from '@/services/turnosService'
  * nele. Excluir o cronograma apaga ele e todos os turnos dele.
  */
 export default function ModalCronograma({ aberto, cronograma = null, aoFechar, aoSalvo }) {
-  const { equipe, cargoPorChave } = useDados()
+  const { equipe, cargoPorChave, pessoaPorId } = useDados()
   const [nome, setNome] = useState('')
   const [membros, setMembros] = useState([])
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
   const [apagando, setApagando] = useState(false)
-
-  useEffect(() => {
-    if (!aberto) return
-    setNome(cronograma?.nome ?? '')
-    setMembros(cronograma?.membros ?? [])
-    setErro('')
-    setApagando(false)
-  }, [aberto, cronograma])
 
   const opcoes = useMemo(
     () =>
@@ -37,6 +29,24 @@ export default function ModalCronograma({ aberto, cronograma = null, aoFechar, a
         .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR')),
     [equipe, cargoPorChave],
   )
+
+  /* quem esta no cronograma de verdade: a grade traz no fim quem foi excluido
+     do sistema (so pelo historico de turnos dele), e essa pessoa nao entra no
+     pop-up — nem na conta, nem no Salvar */
+  const daEquipe = useMemo(
+    () => (cronograma?.membros ?? []).filter((id) => !pessoaPorId(id)?.excluido),
+    [cronograma, pessoaPorId],
+  )
+
+  useEffect(() => {
+    if (!aberto) return
+    setNome(cronograma?.nome ?? '')
+    setMembros(daEquipe)
+    setErro('')
+    setApagando(false)
+    /* so ao abrir: a equipe que recarrega no meio nao desfaz o que foi escolhido */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aberto, cronograma])
 
   const salvar = async (evento) => {
     evento.preventDefault()
@@ -71,7 +81,7 @@ export default function ModalCronograma({ aberto, cronograma = null, aoFechar, a
     }
   }
 
-  const saem = cronograma ? cronograma.membros.filter((id) => !membros.includes(id)).length : 0
+  const saem = cronograma ? daEquipe.filter((id) => !membros.includes(id)).length : 0
 
   return (
     <Modal aberto={aberto} aoFechar={aoFechar} titulo={cronograma ? 'Editar cronograma' : 'Novo cronograma'} largura={520}>

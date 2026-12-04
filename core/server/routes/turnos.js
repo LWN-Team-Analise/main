@@ -756,8 +756,13 @@ async function lerPessoas(bruto) {
   const ids = [...new Set((Array.isArray(bruto) ? bruto : []).map(String))]
   if (ids.some((id) => !idValido(id))) return null
   if (ids.length === 0) return ids
-  const { rows } = await query('SELECT id FROM usuario WHERE id = ANY($1::bigint[]) AND ativo', [ids])
-  return rows.length === ids.length ? ids : null
+  /* quem foi excluido do sistema fica de fora sem barrar o resto: a grade
+     traz essa pessoa no cronograma so pelo historico de turnos dela, e uma
+     tela aberta de antes pode manda-la junto. O "ativo" vazio conta como
+     ativo, como na leitura dos cronogramas */
+  const { rows } = await query('SELECT id FROM usuario WHERE id = ANY($1::bigint[]) AND coalesce(ativo, true)', [ids])
+  const ativos = new Set(rows.map((l) => String(l.id)))
+  return ids.filter((id) => ativos.has(id))
 }
 
 router.post('/cronogramas', exigeSessao, exige(EDITAR), async (req, res) => {
