@@ -9,22 +9,14 @@ const Camera = () => (
   </svg>
 )
 
-const Galeria = () => (
-  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
-    <circle cx="9" cy="10" r="1.6" />
-    <path d="m20.5 16-4.8-4.8L7 19.5" />
-  </svg>
-)
-
 /**
- * Uma das cinco: vazia ("Tirar foto") ou com a miniatura e "Refazer". O
- * quadro abre a camera (no celular, direto a traseira); o "Galeria" logo
- * embaixo escolhe uma foto ja tirada, do rolo do celular ou do computador.
+ * Uma das cinco: vazia (o icone da camera) ou com a miniatura e "Refazer".
+ * Um botao so: o input sem `capture` deixa o proprio celular perguntar de
+ * onde vem a foto — Camera, Galeria (Fotos) ou Arquivos —, como na maioria
+ * dos sites; no computador abre a janela de arquivos.
  */
 function Quadro({ posicao, foto, ocupado, aoEscolher }) {
-  const camera = useRef(null)
-  const galeria = useRef(null)
+  const entrada = useRef(null)
 
   const escolher = (evento) => {
     const arquivo = evento.target.files?.[0]
@@ -37,9 +29,9 @@ function Quadro({ posicao, foto, ocupado, aoEscolher }) {
       <button
         type="button"
         className="fotos__botao"
-        onClick={() => camera.current?.click()}
+        onClick={() => entrada.current?.click()}
         disabled={ocupado}
-        aria-label={foto ? `Refazer a foto: ${posicao.rotulo}` : `Tirar a foto: ${posicao.rotulo}`}
+        aria-label={foto ? `Refazer a foto: ${posicao.rotulo}` : `Adicionar a foto: ${posicao.rotulo}`}
       >
         {foto ? (
           <img src={foto} alt="" className="fotos__miniatura" />
@@ -54,28 +46,8 @@ function Quadro({ posicao, foto, ocupado, aoEscolher }) {
         {posicao.rotulo}
         {foto && !ocupado && <span className="fotos__refazer">Refazer</span>}
       </span>
-      <button
-        type="button"
-        className="fotos__galeria"
-        onClick={() => galeria.current?.click()}
-        disabled={ocupado}
-        aria-label={`Escolher da galeria: ${posicao.rotulo}`}
-      >
-        <Galeria />
-        Galeria
-      </button>
-      {/* capture: no celular abre direto a camera traseira */}
-      <input
-        ref={camera}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="sr-only"
-        onChange={escolher}
-        tabIndex={-1}
-      />
-      {/* sem capture: a galeria (ou os arquivos, no computador) */}
-      <input ref={galeria} type="file" accept="image/*" className="sr-only" onChange={escolher} tabIndex={-1} />
+      {/* sem capture de proposito: com ele o celular abria SO a camera */}
+      <input ref={entrada} type="file" accept="image/*" className="sr-only" onChange={escolher} tabIndex={-1} />
     </div>
   )
 }
