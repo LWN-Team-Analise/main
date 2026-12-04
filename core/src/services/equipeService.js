@@ -106,6 +106,13 @@ export async function editarUsuario(id, campos) {
 
 export const apagarUsuario = (id) => del(`/equipe/usuarios/${id}`)
 
+/**
+ * A foto de cada pessoa passa a ser a da conta Microsoft (Outlook) dela;
+ * quem não tem foto lá fica com a de agora. Devolve o resumo
+ * ({ atualizadas, iguais, semFoto, falharam, faltaram, nomes }).
+ */
+export const trazerFotosDoOutlook = () => post('/equipe/usuarios/fotos-outlook')
+
 /** Sorteia outra senha provisória (quem não recebe o código por e-mail). */
 export const gerarSenhaProvisoria = (id) => post(`/equipe/usuarios/${id}/senha-provisoria`)
 

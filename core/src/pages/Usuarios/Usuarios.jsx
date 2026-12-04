@@ -10,7 +10,7 @@ import { useAuth } from '@/context/AuthContext'
 import Estrelas from '@/components/Estrelas/Estrelas'
 import { usePresencaDaEquipe } from '@/hooks/usePresenca'
 import useSenhaPadrao from '@/hooks/useSenhaPadrao'
-import { carregarPermissoesEspecificas } from '@/services/equipeService'
+import { carregarPermissoesEspecificas, trazerFotosDoOutlook } from '@/services/equipeService'
 
 import { formatarTelefone } from '@/utils/formato'
 import ModalCargos from './ModalCargos'
@@ -61,6 +61,14 @@ const Icone = {
       <path d="m6 9 6 6 6-6" />
     </svg>
   ),
+  /* a foto de perfil: o retrato no quadro */
+  foto: () => (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
+      <circle cx="12" cy="10" r="3" />
+      <path d="M6.8 18.5a5.6 5.6 0 0 1 10.4 0" />
+    </svg>
+  ),
   lupa: () => (
     <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
       <circle cx="11" cy="11" r="6.5" />
@@ -108,6 +116,7 @@ export default function Usuarios() {
     atualizarPessoa,
     removerPessoa,
     pode,
+    recarregar,
   } = useDados()
   const { user } = useAuth()
   const presenca = usePresencaDaEquipe()
@@ -142,6 +151,8 @@ export default function Usuarios() {
   const [editando, setEditando] = useState(null)
   const [apagando, setApagando] = useState(null)
   const [recado, setRecado] = useState('')
+  /* o Fotos do Outlook: 'confirmar' (a pergunta aberta) ou 'buscando' */
+  const [fotosOutlook, setFotosOutlook] = useState(null)
   /* os cards abertos (ids) */
   const [abertos, setAbertos] = useState(() => new Set())
   const alternarAberto = (id) =>
@@ -209,6 +220,29 @@ export default function Usuarios() {
     )
   }
 
+  /* a foto de cada um passa a ser a do Outlook (server/fotosOutlook.js);
+     depois a equipe recarrega, e as fotos novas aparecem pela versao delas */
+  const trazerFotos = async () => {
+    setFotosOutlook('buscando')
+    try {
+      const r = await trazerFotosDoOutlook()
+      await recarregar()
+      const partes = [
+        r.atualizadas === 0
+          ? 'Nenhuma foto mudou: o site já tinha as fotos do Outlook'
+          : `${r.atualizadas === 1 ? '1 foto atualizada' : `${r.atualizadas} fotos atualizadas`} com a do Outlook`,
+        r.semFoto > 0 && `${r.semFoto === 1 ? '1 pessoa não tem' : `${r.semFoto} pessoas não têm`} foto no Outlook e ficou com a de antes`,
+        r.falharam > 0 && `${r.falharam === 1 ? '1 não respondeu' : `${r.falharam} não responderam`} (tente de novo)`,
+        r.faltaram > 0 && `faltaram ${r.faltaram}: clique de novo para terminar`,
+      ].filter(Boolean)
+      setRecado(`${partes.join('; ')}.`)
+    } catch (e) {
+      setRecado(e.message)
+    } finally {
+      setFotosOutlook(null)
+    }
+  }
+
   return (
     <AppShell>
       <section className="usuarios">
@@ -263,6 +297,19 @@ export default function Usuarios() {
               >
                 <Icone.cargo />
                 Cargos
+              </button>
+            )}
+            {/* a foto do Outlook de cada pessoa, para quem entra com CPF e senha e
+                nunca trouxe a dela */}
+            {podeUsuarios && (
+              <button
+                type="button"
+                className="acao acao--fraca"
+                onClick={() => setFotosOutlook('confirmar')}
+                disabled={fotosOutlook === 'buscando'}
+              >
+                <Icone.foto />
+                {fotosOutlook === 'buscando' ? 'Buscando fotos...' : 'Fotos do Outlook'}
               </button>
             )}
             {podeUsuarios && (
@@ -539,6 +586,16 @@ export default function Usuarios() {
         rotuloConfirmar="Excluir colaborador"
         aoConfirmar={() => removerPessoa(apagando.id)}
         aoFechar={() => setApagando(null)}
+      />
+
+      <Confirma
+        aberto={fotosOutlook === 'confirmar'}
+        tom="acao"
+        titulo="Trazer as fotos do Outlook?"
+        mensagem="A foto de perfil de cada pessoa passa a ser a da conta Microsoft (Outlook) dela, no lugar da que está no site. Quem não tem foto no Outlook continua com a de agora."
+        rotuloConfirmar="Trazer as fotos"
+        aoConfirmar={trazerFotos}
+        aoFechar={() => setFotosOutlook((atual) => (atual === 'confirmar' ? null : atual))}
       />
     </AppShell>
   )

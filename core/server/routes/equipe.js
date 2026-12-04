@@ -18,6 +18,7 @@ import { IMAGEM_INVALIDA, imagemValida } from '../utils/imagem.js'
 import { gerarSenhaProvisoria } from '../utils/senha.js'
 import { registrarAtividade } from '../atividade.js'
 import { avisarSetores, linkDoSite, nomeDe } from '../avisosSetor.js'
+import { SemPermissao, atualizarFotosDoOutlook } from '../fotosOutlook.js'
 
 const router = Router()
 
@@ -1182,6 +1183,29 @@ router.get('/usuarios/:id/foto', exigeSessao, async (req, res) => {
     return res.json({ fotoOriginal: rows[0].original })
   } catch (erro) {
     return tratar(erro, res, 'equipe/usuario-foto')
+  }
+})
+
+/**
+ * POST /api/equipe/usuarios/fotos-outlook — o "Fotos do Outlook" de
+ * Usuarios: a foto de cada pessoa passa a ser a da conta Microsoft dela
+ * (server/fotosOutlook.js). Quem nao tem foto no Outlook fica com a de
+ * agora. Quem pode editar os usuarios pode.
+ */
+router.post('/usuarios/fotos-outlook', exigeSessao, exige('editar_usuario'), async (req, res) => {
+  try {
+    const resumo = await atualizarFotosDoOutlook({ todas: true })
+    await registrarAtividade(req, {
+      acao: 'usuario.fotos_outlook',
+      categoria: 'equipe',
+      entidade: ['usuario', req.dono.sub],
+      descricao: 'Fotos de perfil trazidas do Outlook',
+      detalhes: { atualizadas: resumo.atualizadas, semFoto: resumo.semFoto, falharam: resumo.falharam },
+    })
+    return res.json(resumo)
+  } catch (erro) {
+    if (erro instanceof SemPermissao) return res.status(409).json({ erro: erro.message })
+    return tratar(erro, res, 'equipe/fotos-outlook')
   }
 })
 

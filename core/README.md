@@ -951,6 +951,17 @@ do sistema continua igual. O vinculo casa pelo **e-mail**: a conta Microsoft
 tem que ser a mesma do cadastro — e por isso que o e-mail nao se altera mais
 pela tela do usuario.
 
+#### As fotos de perfil do Outlook
+
+No login com Outlook (e ao vincular) a foto da conta entra no cadastro. Quem
+entra com CPF e senha nunca trazia a sua: o **Fotos do Outlook** de Usuarios
+(quem tem `editar_usuario`, `POST /api/equipe/usuarios/fotos-outlook`) busca a
+foto de cada pessoa ativa pelo aplicativo (`server/fotosOutlook.js`, as
+credenciais de cliente de `graph.js`) e poe no lugar da do site; quem nao tem
+foto no Outlook fica com a de agora. Precisa da permissao de APLICATIVO
+`User.Read.All` (ou `ProfilePhoto.Read.All`) com o consentimento do
+administrador — sem ela o botao diz o que conceder.
+
 #### O Outlook e OBRIGATORIO: o portao do meio
 
 Entrar com CPF/e-mail e senha **nao da mais acesso ao sistema**. Quem entrou
