@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import AppShell from '@/components/AppShell/AppShell'
 import Modal from '@/components/Modal/Modal'
 import Button from '@/components/Button/Button'
-import { CampoArea, CampoTexto } from '@/components/Campo/Campo'
+import { CampoArea } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
 import { dataHora } from '@/utils/formato'
-import { carregarPedidos, pedirInsumo, responderPedido } from '@/services/insumosService'
+import { carregarPedidos, pedirInsumos, responderPedido } from '@/services/insumosService'
 import './Insumos.css'
 
 /* no banco a situacao continua 'atendido' e 'recusado'; a tela diz
@@ -235,9 +235,14 @@ export default function Insumos({ equipe = false }) {
       <ModalNovoPedido
         aberto={novo}
         aoFechar={() => setNovo(false)}
-        aoPedir={(pedido) => {
-          setPedidos((lista) => [pedido, ...(lista ?? [])])
-          setAviso('Pedido enviado. A resposta aparece aqui.')
+        aoPedir={(novos) => {
+          /* os mais novos em cima, na ordem em que foram escritos */
+          setPedidos((lista) => [...novos, ...(lista ?? [])])
+          setAviso(
+            novos.length > 1
+              ? `${novos.length} itens pedidos. A resposta de cada um aparece aqui.`
+              : 'Pedido enviado. A resposta aparece aqui.',
+          )
         }}
       />
 
@@ -254,72 +259,192 @@ export default function Insumos({ equipe = false }) {
   )
 }
 
-/** O formulario do pedido: o que, quantos e uma observacao. */
+/* quantos itens cabem num envio (o servidor confere o mesmo) */
+const ITENS_POR_ENVIO = 30
+
+let ultimaLinha = 0
+const linhaNova = () => ({ id: `l${++ultimaLinha}`, item: '', quantidade: '1' })
+
+/**
+ * O formulario do pedido: um ou mais itens (o que e quantos) no mesmo
+ * envio, e uma observacao que vale para todos. Cada item vira um pedido,
+ * aprovado ou reprovado a parte; quem tem a notificacao no Teams recebe
+ * uma mensagem so, com a lista.
+ *
+ * "Adicionar outro item" (ou o Enter no ultimo item preenchido) abre a
+ * linha de baixo; a linha deixada em branco nao conta.
+ */
 function ModalNovoPedido({ aberto, aoFechar, aoPedir }) {
-  const [campos, setCampos] = useState({ item: '', quantidade: '1', observacao: '' })
+  const [linhas, setLinhas] = useState(() => [linhaNova()])
+  const [observacao, setObservacao] = useState('')
+  /* { [idDaLinha]: { item, quantidade }, observacao, geral } */
   const [erro, setErro] = useState({})
   const [salvando, setSalvando] = useState(false)
+  const caixas = useRef({})
+  const focarEm = useRef(null)
 
   useEffect(() => {
     if (!aberto) return
-    setCampos({ item: '', quantidade: '1', observacao: '' })
+    const primeira = linhaNova()
+    setLinhas([primeira])
+    setObservacao('')
     setErro({})
+    focarEm.current = primeira.id
   }, [aberto])
 
-  const mudar = (campo, valor) => {
-    setCampos((atual) => ({ ...atual, [campo]: valor }))
-    setErro((atual) => ({ ...atual, [campo]: undefined, geral: undefined }))
+  /* a linha que acabou de nascer ganha o cursor */
+  useEffect(() => {
+    if (!focarEm.current) return
+    caixas.current[focarEm.current]?.focus()
+    focarEm.current = null
+  }, [linhas])
+
+  const mudar = (id, campo, valor) => {
+    setLinhas((atual) => atual.map((l) => (l.id === id ? { ...l, [campo]: valor } : l)))
+    setErro((atual) => ({ ...atual, [id]: undefined, geral: undefined }))
   }
+
+  const adicionar = () => {
+    if (linhas.length >= ITENS_POR_ENVIO) return
+    const nova = linhaNova()
+    focarEm.current = nova.id
+    setLinhas((atual) => [...atual, nova])
+  }
+
+  const tirar = (id) => {
+    const i = linhas.findIndex((l) => l.id === id)
+    const resto = linhas.filter((l) => l.id !== id)
+    if (resto.length === 0) return
+    focarEm.current = resto[Math.max(0, i - 1)].id
+    setLinhas(resto)
+    setErro((atual) => ({ ...atual, [id]: undefined }))
+  }
+
+  /* Enter no item: vai para a linha de baixo (ou abre uma nova) */
+  const noEnter = (evento, i) => {
+    if (evento.key !== 'Enter' || evento.shiftKey || evento.nativeEvent.isComposing) return
+    evento.preventDefault()
+    const proxima = linhas[i + 1]
+    if (proxima) caixas.current[proxima.id]?.focus()
+    else if (linhas[i].item.trim()) adicionar()
+  }
+
+  const preenchidas = linhas.filter((l) => l.item.trim())
 
   const enviar = async (e) => {
     e.preventDefault()
-    const item = campos.item.trim()
-    const quantidade = Number(campos.quantidade)
-    if (!item) return setErro({ item: 'Diga o que você precisa.' })
-    if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 9999) {
-      return setErro({ quantidade: 'A quantidade vai de 1 a 9999.' })
+    const erros = {}
+    if (preenchidas.length === 0) erros[linhas[0].id] = { item: 'Diga o que você precisa.' }
+    for (const l of preenchidas) {
+      const quantidade = Number(l.quantidade)
+      if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 9999) {
+        erros[l.id] = { quantidade: 'De 1 a 9999.' }
+      }
     }
+    if (Object.keys(erros).length) return setErro(erros)
+
     setSalvando(true)
     try {
-      const pedido = await pedirInsumo({ item, quantidade, observacao: campos.observacao.trim() })
-      aoPedir(pedido)
+      const pedidos = await pedirInsumos({
+        itens: linhas.map((l) => ({ item: l.item.trim(), quantidade: Number(l.quantidade) || 1 })),
+        observacao: observacao.trim(),
+      })
+      aoPedir(pedidos)
       aoFechar()
     } catch (falha) {
-      setErro({ [falha.campo ?? 'geral']: falha.message })
+      const linha = Number.isInteger(falha.indice) ? linhas[falha.indice] : null
+      if (linha && (falha.campo === 'item' || falha.campo === 'quantidade')) {
+        setErro({ [linha.id]: { [falha.campo]: falha.message } })
+      } else {
+        setErro({ [falha.campo === 'observacao' ? 'observacao' : 'geral']: falha.message })
+      }
     } finally {
       setSalvando(false)
     }
   }
 
+  const total = preenchidas.length
+
   return (
-    <Modal aberto={aberto} aoFechar={aoFechar} titulo="Novo pedido" subtitulo="Vai para quem atende os insumos" largura={460}>
+    <Modal aberto={aberto} aoFechar={aoFechar} titulo="Novo pedido" subtitulo="Vai para quem atende os insumos" largura={540}>
       <form className="insumos__form" onSubmit={enviar} noValidate>
-        <CampoTexto
-          rotulo="O que você precisa"
-          placeholder="Ex.: Caixa de luvas nitrílicas"
-          maxLength={120}
-          value={campos.item}
-          onChange={(e) => mudar('item', e.target.value)}
-          erro={erro.item}
-          autoFocus
-        />
-        <CampoTexto
-          rotulo="Quantidade"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={9999}
-          step={1}
-          value={campos.quantidade}
-          onChange={(e) => mudar('quantidade', e.target.value)}
-          erro={erro.quantidade}
-        />
+        <div className="insumos__itens" role="group" aria-label="Itens do pedido">
+          <div className="insumos__itenscabeca" aria-hidden="true">
+            <span>O que você precisa</span>
+            <span>Quantidade</span>
+          </div>
+          <ol className="insumos__linhas">
+            {linhas.map((l, i) => {
+              const e = erro[l.id] ?? {}
+              return (
+                <li key={l.id} className="insumos__linha">
+                  <span className="insumos__num" aria-hidden="true">
+                    {i + 1}
+                  </span>
+                  <input
+                    ref={(el) => {
+                      if (el) caixas.current[l.id] = el
+                      else delete caixas.current[l.id]
+                    }}
+                    className="campo__controle"
+                    placeholder={i === 0 ? 'Ex.: Caixa de luvas nitrílicas' : 'Outro item'}
+                    maxLength={120}
+                    value={l.item}
+                    onChange={(ev) => mudar(l.id, 'item', ev.target.value)}
+                    onKeyDown={(ev) => noEnter(ev, i)}
+                    aria-label={`Item ${i + 1}: o que você precisa`}
+                    aria-invalid={Boolean(e.item)}
+                  />
+                  <input
+                    className="campo__controle insumos__qtd"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={9999}
+                    step={1}
+                    value={l.quantidade}
+                    onChange={(ev) => mudar(l.id, 'quantidade', ev.target.value)}
+                    aria-label={`Item ${i + 1}: quantidade`}
+                    aria-invalid={Boolean(e.quantidade)}
+                  />
+                  <button
+                    type="button"
+                    className="insumos__tirar"
+                    onClick={() => tirar(l.id)}
+                    disabled={linhas.length === 1}
+                    aria-label={`Tirar o item ${i + 1}`}
+                    title="Tirar este item"
+                  >
+                    ×
+                  </button>
+                  {(e.item || e.quantidade) && (
+                    <span className="campo__nota campo__nota--erro insumos__linhaerro" role="alert">
+                      {e.item || e.quantidade}
+                    </span>
+                  )}
+                </li>
+              )
+            })}
+          </ol>
+          {linhas.length < ITENS_POR_ENVIO ? (
+            <button type="button" className="insumos__mais" onClick={adicionar}>
+              <Mais />
+              Adicionar outro item
+            </button>
+          ) : (
+            <p className="insumos__dica">Um envio vai até {ITENS_POR_ENVIO} itens.</p>
+          )}
+        </div>
+
         <CampoArea
-          rotulo="Observação (opcional)"
+          rotulo="Observação (opcional, vale para todos os itens)"
           placeholder="Ex.: Tamanho M, para a obra da semana que vem"
           maxLength={500}
-          value={campos.observacao}
-          onChange={(e) => mudar('observacao', e.target.value)}
+          value={observacao}
+          onChange={(ev) => {
+            setObservacao(ev.target.value)
+            setErro((atual) => ({ ...atual, observacao: undefined }))
+          }}
           erro={erro.observacao}
         />
         {erro.geral && (
@@ -329,7 +454,7 @@ function ModalNovoPedido({ aberto, aoFechar, aoPedir }) {
         )}
         <footer className="insumos__rodape">
           <Button type="submit" loading={salvando}>
-            Enviar pedido
+            {total > 1 ? `Enviar ${total} itens` : 'Enviar pedido'}
           </Button>
         </footer>
       </form>

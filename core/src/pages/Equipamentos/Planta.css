@@ -1890,3 +1890,73 @@ button.planta__chip:hover:not(:disabled) {
     animation: none;
   }
 }
+
+/* ---------------- O leque ----------------
+   A bolha de varios postos aberta ali mesmo (sem zoom): uma linha de
+   cada ponto ate o seu pino, os pinos entrando um depois do outro e,
+   no lugar da bolha, o x que fecha. */
+.pl__leque-linha line {
+  stroke: var(--pl-pino);
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+
+.pl__leque-linha circle {
+  fill: var(--pl-pino);
+}
+
+.pl__leque-linha {
+  animation: pl-leque-linha 320ms var(--ease-out) backwards;
+  animation-delay: var(--atraso, 0ms);
+  pointer-events: none;
+}
+
+.pl__leque-fechar {
+  cursor: pointer;
+}
+
+/* com um leque aberto, os outros pinos ficam em segundo plano (ainda
+   clicaveis: outra bolha troca o leque aberto) */
+.pl__pinos {
+  transition: opacity 200ms var(--ease-out);
+}
+
+.pl__pinos.is-apagado {
+  opacity: 0.32;
+}
+
+.pl__leque-fechar circle {
+  fill: var(--surface, #ffffff);
+  stroke: var(--pl-pino);
+}
+
+.pl__leque-fechar path {
+  stroke: var(--pl-pino-forte);
+  stroke-linecap: round;
+}
+
+.pl__leque-fechar:hover circle,
+.pl__leque-fechar:focus-visible circle {
+  fill: var(--pl-pino);
+}
+
+.pl__leque-fechar:hover path,
+.pl__leque-fechar:focus-visible path {
+  stroke: #ffffff;
+}
+
+.pl__leque-fechar:focus {
+  outline: none;
+}
+
+@keyframes pl-leque-linha {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pl__leque-linha {
+    animation: none;
+  }
+}

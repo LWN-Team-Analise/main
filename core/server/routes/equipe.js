@@ -17,6 +17,7 @@ import { lerRegrasCheck } from '../../src/domain/regrasCheck.js'
 import { IMAGEM_INVALIDA, imagemValida } from '../utils/imagem.js'
 import { gerarSenhaProvisoria } from '../utils/senha.js'
 import { registrarAtividade } from '../atividade.js'
+import { avisarSetores, linkDoSite, nomeDe } from '../avisosSetor.js'
 
 const router = Router()
 
@@ -1284,6 +1285,22 @@ router.post('/usuarios', exigeSessao, async (req, res) => {
       descricao: 'Colaborador cadastrado',
       detalhes: { pessoa: nome, setor: cargo.rows[0].nome },
     })
+    /* a notificacao no Teams de quem tem aviso_usuario_novo (o proprio
+       recem-chegado nao: ele ainda nem entrou) */
+    const quem = await nomeDe(req.dono.sub)
+    await avisarSetores(
+      'aviso_usuario_novo',
+      {
+        titulo: 'Colaborador novo',
+        linhas: [
+          `**${nome}** foi cadastrado no setor **${cargo.rows[0].nome}**${titulo?.nome ? ` como ${titulo.nome}` : ''}.`,
+          quem ? `Cadastrado por ${quem}.` : null,
+        ],
+        link: linkDoSite('/core/app/usuarios'),
+        rotuloLink: 'Abrir Usuários',
+      },
+      { exceto: req.dono.sub, tambemFora: [String(rows[0].id)] },
+    )
     return res
       .status(201)
       .json({ usuario: paraUsuario(criado.rows[0]), senhaPadrao: senhaProvisoria })

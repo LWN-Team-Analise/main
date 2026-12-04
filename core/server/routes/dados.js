@@ -11,7 +11,9 @@ import {
   avisarAvaliacaoPendente,
   avisarChat,
   avisarInclusao,
+  avisarObraCancelada,
   avisarObraConcluida,
+  avisarObraNova,
   avisarPrazoDaExecucao,
 } from '../avisosObra.js'
 import { apagarNegocioDaObra } from '../negocioDaObra.js'
@@ -2439,6 +2441,8 @@ router.post('/obras', exigeSessao, exige('criar_obras'), async (req, res) => {
     })
     /* quem cria a obra ja faz parte dela: nao precisa se incluir em Membros */
     await incluirNaObra(rows[0].id, req.dono.sub)
+    /* a notificacao no Teams de quem tem aviso_obra_nova */
+    await avisarObraNova(rows[0].id, { quemId: req.dono.sub, emergencia: tipo === 'emergencia' })
     /* a obra criada aqui fica so em Obras: nao vira negocio no Comercial
        (atualizacao 51). O caminho e o contrario — o negocio compartilhado
        no Comercial e que vira obra (POST /api/comercial/negocios/:id/compartilhar) */
@@ -2715,7 +2719,7 @@ router.post('/obras/:id/concluir', exigeSessao, exige('editar_obras'), async (re
     })
     /* os parabens no Teams a quem fez parte da obra, e o pedido de
        avaliacao a quem avalia (o formulario automatico, atualizacao 59) */
-    await avisarObraConcluida(req.params.id)
+    await avisarObraConcluida(req.params.id, { quemId: req.dono.sub })
     await avisarAvaliacaoPendente(req.params.id)
     return res.json({ ok: true })
   } catch (e) {
@@ -2769,6 +2773,8 @@ router.post('/obras/:id/cancelar', exigeSessao, exige('cancelar_obras'), async (
         observacao: observacao || null,
       },
     })
+    /* a notificacao no Teams de quem tem aviso_obra_cancelada */
+    await avisarObraCancelada(req.params.id, { quemId: req.dono.sub, motivo: motivoDoCancelamento(motivo), observacao })
     return res.json({ ok: true })
   } catch (e) {
     if (e.code === '42703') {

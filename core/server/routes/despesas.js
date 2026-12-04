@@ -4,6 +4,7 @@ import { query } from '../db.js'
 import { cargoPode, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import { descreverObra, registrarAtividade } from '../atividade.js'
 import { logger } from '../logger.js'
+import { avisarSetores, dataBr, emReais, linkDoSite, nomeDe } from '../avisosSetor.js'
 import { guardarPlanilhaDoReembolso, sharepointConfigurado } from '../sharepoint.js'
 import { montarPlanilha } from '../../src/utils/planilha.js'
 import { abasDaPlanilha } from '../../src/domain/planilhaReembolso.js'
@@ -758,6 +759,26 @@ router.post('/envios', exigeSessao, exige(PERMISSAO_ENVIAR), async (req, res) =>
         comprovante: anexo?.nome ?? null,
       },
     })
+
+    /* a notificacao no Teams de quem tem aviso_reembolso_enviado */
+    {
+      const quem = await nomeDe(req.dono.sub)
+      const oQue = { despesa: 'uma despesa', refeicao: 'uma refeição', bonus: 'um bônus' }[categoria]
+      const onde = obraId ? await descreverObra(obraId) : { cliente: cliente.rows[0].nome }
+      await avisarSetores(
+        'aviso_reembolso_enviado',
+        {
+          titulo: 'Reembolso enviado',
+          linhas: [
+            `**${quem || 'Alguém'}** enviou ${oQue}: **${rotuloDoTipo(tipo)}**, ${emReais(rows[0].valor)}, de ${dataBr(data)}.`,
+            [onde.cliente, onde.obra].filter(Boolean).join(' - ') || null,
+          ],
+          link: linkDoSite('/core/app/despesas/gerais'),
+          rotuloLink: 'Abrir o dashboard de reembolso',
+        },
+        { exceto: req.dono.sub },
+      )
+    }
 
     /* a copia no SharePoint ja sai com o envio novo */
     await atualizarPlanilhaNoSharePoint()

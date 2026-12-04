@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { SALA_MAXIMA, SALA_MINIMA, clarear, ehPosto, emOrdemDeCamada, girar, metros, partesDaMesa, regraDoTamanho, temTamanho } from '@/domain/planta'
 import { AparelhoNoSvg, aparelhoPrincipal, emDestaque } from './Aparelho'
 
@@ -9,9 +9,11 @@ import { AparelhoNoSvg, aparelhoPrincipal, emDestaque } from './Aparelho'
  * iPhone: a bolha com o desenho do aparelho principal (o numero diz
  * quantos itens ha) e a pontinha descendo ate o ponto do posto. Os pinos
  * entram com um pulinho e crescem como bolha sob o mouse. Postos muito
- * juntos para a escala viram uma bolha so; clicar nela aproxima. Clicar
- * no pino, na cadeira do posto ou no armario (bloco que guarda itens)
- * abre o posto.
+ * juntos para a escala viram uma bolha so; clicar nela abre a bolha em
+ * LEQUE ali mesmo, sem mudar o zoom: um pino por posto, cada um com a
+ * linha ate o seu ponto (antes o clique aproximava ate eles se separarem).
+ * Clicar no pino, na cadeira do posto ou no armario (bloco que guarda
+ * itens) abre o posto.
  *
  * Na edicao: clicar escolhe; arrastar move, com IMA: as bordas e o meio
  * encostam nos dos outros elementos e nas paredes, com a linha-guia (Alt
@@ -310,13 +312,11 @@ export default function PlantaDesenho({
   corDoSetor,
   postoAberto,
   zoom = 1,
-  aoZoom,
   children,
 }) {
   const caixa = useRef(null)
   const svg = useRef(null)
   const arrasto = useRef(null)
-  const alvoDoZoom = useRef(null)
   const id = useId().replace(/:/g, '')
   const [tela, setTela] = useState({ largura: 900, altura: 640 })
   /* a escala fica parada enquanto uma borda da sala e arrastada: senao o
@@ -360,15 +360,19 @@ export default function PlantaDesenho({
   const larguraSvg = W * escala + MARGEM * 2
   const alturaSvg = H * escala + MARGEM_TOPO + MARGEM
 
-  /* depois do zoom que veio do clique numa bolha de varios postos: centra nela */
-  useLayoutEffect(() => {
-    const alvo = alvoDoZoom.current
-    const c = caixa.current
-    if (!alvo || !c) return
-    alvoDoZoom.current = null
-    c.scrollLeft = alvo.x * escala + MARGEM - c.clientWidth / 2
-    c.scrollTop = alvo.y * escala + MARGEM_TOPO - c.clientHeight / 2
-  }, [escala])
+  /* a bolha de varios postos aberta em leque (a chave do grupo), ou null.
+     Fecha sozinha ao trocar de sala, de zoom ou entrar na edicao — e com
+     o Esc, ou clicando fora dos pinos */
+  const [leque, setLeque] = useState(null)
+  useEffect(() => setLeque(null), [sala.id, editando, zoom])
+  useEffect(() => {
+    if (!leque) return undefined
+    const tecla = (evento) => {
+      if (evento.key === 'Escape') setLeque(null)
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [leque])
 
   const ponto = (evento) => {
     const p = svg.current.createSVGPoint()
@@ -620,6 +624,42 @@ export default function PlantaDesenho({
   })()
   const noPino = new Set(pinos.flatMap((g) => g.membros.map((m) => m.el.id)))
 
+  /* O LEQUE: a bolha de varios postos aberta ali mesmo, sem zoom. Um pino
+     por posto (da esquerda para a direita, como estao na sala), lado a
+     lado num arco por cima dos pontos — ou por baixo, quando o posto
+     encosta no alto e a bolha nao caberia —, ate 5 por linha. Em pixels
+     de tela, como o pino: cabe igual em qualquer zoom. */
+  const posicoesDoLeque = (g) => {
+    const membros = [...g.membros].sort((a, b) => a.p.x - b.p.x || a.p.y - b.p.y)
+    const n = membros.length
+    const porLinha = Math.min(n, 5)
+    const linhas = Math.ceil(n / porLinha)
+    const passo = px(PINO_RAIO * 2 + 12)
+    const subida = px(PINO_ALTURA + 30)
+    const entreLinhas = px(PINO_RAIO * 2 + 16)
+    const raio = px(PINO_RAIO)
+    const topo = g.p.y - subida - (linhas - 1) * entreLinhas - raio * 1.3
+    const acima = topo >= -px(MARGEM_TOPO)
+    const base = acima ? g.p.y : Math.max(...membros.map((m) => m.p.y))
+    const largura = (porLinha - 1) * passo
+    const minX = -px(MARGEM) + largura / 2 + raio
+    const maxX = W + px(MARGEM) - largura / 2 - raio
+    const meio = minX <= maxX ? Math.min(maxX, Math.max(minX, g.p.x)) : W / 2
+    return membros.map((m, i) => {
+      const linha = Math.floor(i / porLinha)
+      const naLinha = Math.min(porLinha, n - linha * porLinha)
+      const coluna = i % porLinha
+      const t = naLinha > 1 ? (coluna / (naLinha - 1)) * 2 - 1 : 0
+      /* o do meio um pouco mais alto: o arco */
+      const dy = subida + linha * entreLinhas + px(12) * (1 - t * t)
+      return {
+        m,
+        indice: i,
+        c: { x: meio + (coluna - (naLinha - 1) / 2) * passo, y: acima ? base - dy : base + dy },
+      }
+    })
+  }
+
   /* de baixo para cima: a camada de cada um (a escolhida, ou a do tipo) */
   const ordem = emOrdemDeCamada(sala.elementos.filter((e) => e.tipo !== 'porta'))
   const portas = sala.elementos.filter((e) => e.tipo === 'porta')
@@ -688,7 +728,14 @@ export default function PlantaDesenho({
       )
 
   return (
-    <div className={`pl ${editando ? 'is-editando' : ''}`.trim()} ref={caixa}>
+    <div
+      className={`pl ${editando ? 'is-editando' : ''}`.trim()}
+      ref={caixa}
+      onClick={(evento) => {
+        /* clicar fora dos pinos (na sala ou no fundo em volta) fecha o leque */
+        if (leque && !evento.target.closest?.('.pl__pino, .pl__leque-fechar')) setLeque(null)
+      }}
+    >
       <svg
         ref={svg}
         className="pl__svg"
@@ -831,29 +878,59 @@ export default function PlantaDesenho({
             )
           })}
 
-        {/* os pinos, como no Buscar */}
-        {pinos.map((g, i) => (
-          <Pino
-            key={g.membros.map((m) => m.el.id).join('-')}
-            grupo={g}
-            indice={i}
-            px={px}
-            filtro={`url(#${id}pino)`}
-            brilho={`url(#${id}brilho)`}
-            aceso={g.membros.some((m) => m.el.id === postoAberto)}
-            aoClicar={() => {
-              if (g.membros.length === 1) {
-                aoAbrirPosto(g.membros[0].el.id)
-                return
-              }
-              /* varios postos na mesma bolha: aproxima ate eles se separarem */
-              alvoDoZoom.current = g.p
-              aoZoom?.(Math.min(4, zoom * 2))
-            }}
-            aoEntrar={(evento) => mostrarPrevia(evento, g.membros.map((m) => m.el.id))}
-            aoSair={() => aoPrevia?.(null)}
-          />
-        ))}
+        {/* os pinos, como no Buscar. Com um leque aberto, os outros ficam
+            apagados e o leque vem por ultimo, por cima de todos */}
+        <g className={`pl__pinos ${leque ? 'is-apagado' : ''}`.trim()}>
+          {pinos.map((g, i) => {
+            const chave = chaveDoGrupo(g)
+            if (chave === leque) return null
+            return (
+              <Pino
+                key={chave}
+                grupo={g}
+                indice={i}
+                px={px}
+                filtro={`url(#${id}pino)`}
+                brilho={`url(#${id}brilho)`}
+                aceso={g.membros.some((m) => m.el.id === postoAberto)}
+                aoClicar={() => {
+                  if (g.membros.length === 1) {
+                    aoAbrirPosto(g.membros[0].el.id)
+                    return
+                  }
+                  /* varios postos na mesma bolha: abre em leque ali mesmo,
+                     sem mudar o zoom (so um leque aberto por vez) */
+                  aoPrevia?.(null)
+                  setLeque(chave)
+                }}
+                aoEntrar={(evento) => mostrarPrevia(evento, g.membros.map((m) => m.el.id))}
+                aoSair={() => aoPrevia?.(null)}
+              />
+            )
+          })}
+        </g>
+        {(() => {
+          const g = leque && pinos.find((x) => chaveDoGrupo(x) === leque)
+          if (!g) return null
+          return (
+            <Leque
+              key={leque}
+              posicoes={posicoesDoLeque(g)}
+              origem={g.p}
+              px={px}
+              filtro={`url(#${id}pino)`}
+              brilho={`url(#${id}brilho)`}
+              postoAberto={postoAberto}
+              aoAbrir={(postoId) => {
+                aoPrevia?.(null)
+                aoAbrirPosto(postoId)
+              }}
+              aoEntrar={mostrarPrevia}
+              aoSair={() => aoPrevia?.(null)}
+              aoFechar={() => setLeque(null)}
+            />
+          )
+        })()}
 
         {/* a selecao: um elemento tem as alcas; varios, o contorno de cada um e a caixa do grupo */}
         {editando &&
@@ -897,10 +974,12 @@ export default function PlantaDesenho({
 }
 
 /** O pino do Buscar: a bolha com o aparelho, o numero e a pontinha ate o ponto. */
-function Pino({ grupo, indice, px, filtro, brilho, aceso, aoClicar, aoEntrar, aoSair }) {
+function Pino({ grupo, indice, px, filtro, brilho, aceso, aoClicar, aoEntrar, aoSair, centro = null }) {
   const R = px(PINO_RAIO)
-  const cx = grupo.p.x
-  const cy = grupo.p.y - px(PINO_ALTURA)
+  /* no leque a bolha sai do lugar (`centro`) e a linha ate o ponto faz o
+     papel da pontinha */
+  const cx = centro ? centro.x : grupo.p.x
+  const cy = centro ? centro.y : grupo.p.y - px(PINO_ALTURA)
   const pontaY = grupo.p.y - px(5)
   const varios = grupo.membros.length > 1
   const destaque = emDestaque(grupo.itens)
@@ -927,10 +1006,12 @@ function Pino({ grupo, indice, px, filtro, brilho, aceso, aoClicar, aoEntrar, ao
       <circle cx={grupo.p.x} cy={grupo.p.y} r={px(10)} className="pl__pino-onda" strokeWidth={px(2)} />
       <g className="pl__pino-corpo">
         <g filter={filtro}>
-          <path
-            d={`M ${cx - R * 0.42} ${cy + R * 0.86} Q ${cx} ${cy + R * 1.1} ${grupo.p.x} ${pontaY} Q ${cx} ${cy + R * 1.1} ${cx + R * 0.42} ${cy + R * 0.86} Z`}
-            className="pl__pino-bolha"
-          />
+          {!centro && (
+            <path
+              d={`M ${cx - R * 0.42} ${cy + R * 0.86} Q ${cx} ${cy + R * 1.1} ${grupo.p.x} ${pontaY} Q ${cx} ${cy + R * 1.1} ${cx + R * 0.42} ${cy + R * 0.86} Z`}
+              className="pl__pino-bolha"
+            />
+          )}
           <circle cx={cx} cy={cy} r={R} className="pl__pino-bolha" />
         </g>
         <circle cx={cx} cy={cy} r={R} fill={brilho} className="pl__pino-brilho" />
@@ -967,6 +1048,61 @@ function Pino({ grupo, indice, px, filtro, brilho, aceso, aoClicar, aoEntrar, ao
           </g>
         )}
       </g>
+    </g>
+  )
+}
+
+/** A chave de um grupo de pinos: os ids dos postos dele. */
+const chaveDoGrupo = (g) => g.membros.map((m) => m.el.id).join('-')
+
+/**
+ * A bolha de varios postos aberta em LEQUE: as linhas de cada ponto ate o
+ * seu pino (por baixo), os pinos (um por posto, que abrem o posto como os
+ * de sempre) e, no lugar da bolha, o x que fecha.
+ */
+function Leque({ posicoes, origem, px, filtro, brilho, postoAberto, aoAbrir, aoEntrar, aoSair, aoFechar }) {
+  return (
+    <g className="pl__leque">
+      {posicoes.map(({ m, c, indice }) => (
+        <g key={`l${m.el.id}`} className="pl__leque-linha" style={{ '--atraso': `${indice * 40}ms` }}>
+          <line x1={m.p.x} y1={m.p.y} x2={c.x} y2={c.y} strokeWidth={px(1.6)} />
+          <circle cx={m.p.x} cy={m.p.y} r={px(3.4)} />
+        </g>
+      ))}
+      <g
+        className="pl__leque-fechar"
+        role="button"
+        tabIndex={0}
+        aria-label="Fechar os assentos"
+        onClick={aoFechar}
+        onKeyDown={(evento) => {
+          if (evento.key === 'Enter' || evento.key === ' ') {
+            evento.preventDefault()
+            aoFechar()
+          }
+        }}
+      >
+        <circle cx={origem.x} cy={origem.y} r={px(11)} strokeWidth={px(1.4)} />
+        <path
+          d={`M ${origem.x - px(4)} ${origem.y - px(4)} L ${origem.x + px(4)} ${origem.y + px(4)} M ${origem.x + px(4)} ${origem.y - px(4)} L ${origem.x - px(4)} ${origem.y + px(4)}`}
+          strokeWidth={px(1.8)}
+        />
+      </g>
+      {posicoes.map(({ m, c, indice }) => (
+        <Pino
+          key={m.el.id}
+          grupo={{ membros: [m], p: m.p, itens: m.itens }}
+          centro={c}
+          indice={indice}
+          px={px}
+          filtro={filtro}
+          brilho={brilho}
+          aceso={m.el.id === postoAberto}
+          aoClicar={() => aoAbrir(m.el.id)}
+          aoEntrar={(evento) => aoEntrar(evento, [m.el.id])}
+          aoSair={aoSair}
+        />
+      ))}
     </g>
   )
 }

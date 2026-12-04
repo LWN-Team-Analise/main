@@ -215,3 +215,142 @@
   gap: 8px;
   margin-top: 4px;
 }
+
+/* ---------------- os itens do pedido ----------------
+   Uma linha por item: o numero, o que e, quantos e o x para tirar. A
+   observacao, embaixo, vale para o envio inteiro. */
+.insumos__itens {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.insumos__itenscabeca {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 96px 32px;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-base);
+}
+
+.insumos__itenscabeca span:first-child {
+  grid-column: 2;
+}
+
+.insumos__linhas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.insumos__linha {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 96px 32px;
+  align-items: center;
+  gap: 4px 8px;
+  animation: insumos-linha 220ms var(--ease-out) backwards;
+}
+
+.insumos__num {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-faint);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.insumos__linha .campo__controle[aria-invalid='true'] {
+  border-color: var(--danger-border);
+}
+
+.insumos__qtd {
+  text-align: center;
+}
+
+.insumos__tirar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.insumos__tirar:hover:not(:disabled) {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.insumos__tirar:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.insumos__linhaerro {
+  grid-column: 2 / -1;
+}
+
+.insumos__mais {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  margin-left: 30px;
+  padding: 7px 12px;
+  border: 1px dashed var(--control-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-base);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.insumos__mais:hover {
+  border-color: var(--accent);
+  color: var(--text-strong);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.insumos__dica {
+  margin: 0 0 0 30px;
+  font-size: 0.74rem;
+  color: var(--text-faint);
+}
+
+@keyframes insumos-linha {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .insumos__linha {
+    animation: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .insumos__itenscabeca,
+  .insumos__linha {
+    grid-template-columns: 18px minmax(0, 1fr) 70px 30px;
+    gap: 4px 6px;
+  }
+
+  .insumos__mais,
+  .insumos__dica {
+    margin-left: 24px;
+  }
+}

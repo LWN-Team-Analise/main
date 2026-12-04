@@ -174,3 +174,165 @@
     justify-content: flex-start;
   }
 }
+
+/* ============================================================
+   O quadro em GRADE (a tela do setor): todas as areas de uma vez,
+   um cartao ao lado do outro. As colunas encaixam os cartoes como
+   tijolos (um cartao alto nao deixa buraco ao lado do baixo): tres
+   na tela larga, dois no notebook pequeno e um no celular. Dentro
+   do cartao, as telas da area em duas colunas — a caixa da tela em
+   cima e, embaixo dela, o que se faz la dentro.
+   ============================================================ */
+
+.permg {
+  columns: 3 300px;
+  column-gap: 14px;
+}
+
+.permg__area {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--control-bg) 55%, transparent);
+  break-inside: avoid;
+  min-width: 0;
+}
+
+.permg__cabeca {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.permg__cabeca h4 {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 750;
+  color: var(--text-strong);
+}
+
+/* a caixa da area (Almoxarife): abre o menu dela inteiro */
+.permg__areaaba {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.permg__telas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  align-items: start;
+  gap: 14px 12px;
+}
+
+.permg__tela {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.permg__telatopo {
+  display: flex;
+  justify-content: center;
+}
+
+.permg__dica {
+  margin: 0;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  color: var(--text-faint);
+  text-align: center;
+}
+
+.permg__alts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* as caixas, mais enxutas que as pilulas do quadro em abas: a da tela
+   ocupa a largura da coluna; as de dentro sao linhas de lista */
+.permg .perm__chip {
+  width: 100%;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 5px 8px 5px 6px;
+  border-color: transparent;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 0.77rem;
+  line-height: 1.32;
+}
+
+.permg .perm__chip input {
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+}
+
+.permg .perm__chip:has(input:checked) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+
+.permg .perm__chip--aba {
+  justify-content: center;
+  align-items: center;
+  padding: 7px 10px 7px 8px;
+  border-color: var(--control-border);
+  background: var(--control-bg);
+  font-size: 0.84rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.permg .perm__chip--aba:has(input:checked) {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.permg .perm__chip--aba input {
+  margin-top: 0;
+}
+
+/* a tela sem caixa (o Organograma; e todas na aba das notificacoes): so
+   o nome, como titulo da coluna */
+.permg .perm__chip--fixo {
+  border-color: transparent;
+  border-bottom-color: var(--line);
+  border-radius: 0;
+  background: transparent;
+  padding: 4px 4px 6px;
+  font-size: 0.8rem;
+  color: var(--text-strong);
+}
+
+/* guardada: a borda tracejada e o que diz que ela esta parada */
+.permg .perm__chip.is-guardada {
+  border-color: var(--control-border);
+  border-style: dashed;
+}
+
+.permg .perm__trava {
+  font-size: 0.68rem;
+  text-align: center;
+}
+
+@media (max-width: 560px) {
+  .permg__area {
+    padding: 12px 10px;
+  }
+}

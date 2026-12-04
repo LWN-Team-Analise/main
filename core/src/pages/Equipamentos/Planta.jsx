@@ -863,7 +863,6 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
             corDoSetor={corDoSetor}
             postoAberto={postoId}
             zoom={zoom}
-            aoZoom={setZoom}
           >
             {previa && !editando && (
               <Previa

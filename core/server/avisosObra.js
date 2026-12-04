@@ -22,6 +22,7 @@ import { idsComPermissaoEspecifica } from './sessao.js'
 import { descreverObra, registrarAtividade } from './atividade.js'
 import { logger } from './logger.js'
 import { linkDoSite, mandarNoTeams } from './teams.js'
+import { avisarSetores, nomeDe } from './avisosSetor.js'
 
 /* a etapa fechada ha mais tempo que isto nao e anunciada: e o que impede
    o primeiro check depois da implantacao de anunciar etapas antigas */
@@ -388,18 +389,76 @@ export async function avisarAnaliseDeFaturamento(obraId, pessoas) {
    Obra concluida, chat e avaliacao
    ------------------------------------------------------------ */
 
-/** A obra concluida: os parabens a quem fez parte dela. */
-export async function avisarObraConcluida(obraId) {
+/**
+ * A obra concluida: os parabens a quem fez parte dela e, a quem esta num
+ * setor com `aviso_obra_concluida` (e nao foi membro — esse ja recebeu os
+ * parabens), o aviso de que ela fechou.
+ */
+export async function avisarObraConcluida(obraId, { quemId = null } = {}) {
   try {
-    const [obra, membros] = await Promise.all([nomeDaObra(obraId), membrosDaObra(obraId)])
+    const [obra, membros, quem] = await Promise.all([nomeDaObra(obraId), membrosDaObra(obraId), nomeDe(quemId)])
     await mandarNoTeams(membros, {
       titulo: 'Obra concluída',
       linhas: [`**Parabéns!** A obra **${obra}** foi concluída. Obrigado pela participação.`],
       link: linkDoSite(`/core/app/concluidas/${obraId}`),
       rotuloLink: 'Ver a obra',
     })
+    await avisarSetores(
+      'aviso_obra_concluida',
+      {
+        titulo: 'Obra concluída',
+        linhas: [`A obra **${obra}** foi concluída${quem ? ` por ${quem}` : ''}.`],
+        link: linkDoSite(`/core/app/concluidas/${obraId}`),
+        rotuloLink: 'Ver a obra',
+      },
+      { exceto: quemId, tambemFora: membros },
+    )
   } catch (erro) {
     logger.error('avisos/conclusao', erro.message)
+  }
+}
+
+/** A obra nova (criada em Obras ou pelo Comercial): quem tem `aviso_obra_nova`. */
+export async function avisarObraNova(obraId, { quemId = null, emergencia = false } = {}) {
+  try {
+    const [obra, quem] = await Promise.all([nomeDaObra(obraId), nomeDe(quemId)])
+    await avisarSetores(
+      'aviso_obra_nova',
+      {
+        titulo: emergencia ? 'Obra de emergência criada' : 'Obra nova criada',
+        linhas: [
+          `A obra **${obra}** foi criada${quem ? ` por ${quem}` : ''}${emergencia ? ' (emergência: prioridade alta)' : ''}.`,
+        ],
+        link: linkDaObra(obraId),
+        rotuloLink: 'Abrir a obra',
+      },
+      { exceto: quemId },
+    )
+  } catch (erro) {
+    logger.error('avisos/obra-nova', erro.message)
+  }
+}
+
+/** A obra cancelada, com o motivo: quem tem `aviso_obra_cancelada`. */
+export async function avisarObraCancelada(obraId, { quemId = null, motivo = '', observacao = '' } = {}) {
+  try {
+    const [obra, quem] = await Promise.all([nomeDaObra(obraId), nomeDe(quemId)])
+    await avisarSetores(
+      'aviso_obra_cancelada',
+      {
+        titulo: 'Obra cancelada',
+        linhas: [
+          `A obra **${obra}** foi cancelada${quem ? ` por ${quem}` : ''}.`,
+          motivo ? `Motivo: **${motivo}**` : null,
+          observacao ? `Observação: ${observacao}` : null,
+        ],
+        link: linkDoSite(`/core/app/concluidas/${obraId}`),
+        rotuloLink: 'Ver a obra',
+      },
+      { exceto: quemId },
+    )
+  } catch (erro) {
+    logger.error('avisos/obra-cancelada', erro.message)
   }
 }
 

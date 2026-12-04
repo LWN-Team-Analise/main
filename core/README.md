@@ -664,18 +664,28 @@ junta as duas listas e divide na hora de gravar (`separar()`); a API confere as
 guardadas contra a lista nova (`limparGuardadas()`). Sem a atualizacao 45 no
 banco, a tela volta a derrubar tudo junto com a aba.
 
-Na tela do setor, cada aba e um bloco: a caixa da **aba** no meio e, logo abaixo,
-centralizadas, as permissoes de dentro dela, quebrando a linha no fim (`GRUPOS` em
-`permissoes.js`). O **Almoxarife** abre embaixo dele as abas de dentro — Painel,
-Retirada, Devolutiva, OS Concluidas, Certificados, Localizacao, Inventario, Manutencao,
-Remanejamento, Calibracao, Solicitacao de OS e o Geral —, tres por linha, cada uma num
-cartao com a caixa dela em cima e as permissoes dela embaixo (`ALMOX_SUBABAS`). E so a
-arrumacao da tela: no banco todas continuam `almox_<modulo>`, dependendo so de
-"Almoxarife".
+Na tela do setor as permissoes ficam em **duas abas**:
+
+- **Permissoes** — todas as areas do menu de uma vez, um cartao ao lado do outro
+  (tres colunas no computador, uma no celular): Atmosfera, Seu espaco, Admin,
+  Almoxarife... Cada cartao tem a caixa da area (quando a area tem uma), as telas
+  dela lado a lado e, em cada tela, a caixa que a abre e as permissoes de dentro
+  (`AREAS_PERMISSAO`, `areasDoQuadro('principais')` em `permissoes.js`;
+  `QuadroPermissoes` com `modo="grade"`). No banco o Almoxarife continua
+  `almox_<modulo>`, dependendo so de "Almoxarife".
+- **Notificacoes no Teams** — so as chaves `aviso: true` (`CHAVES_AVISO`), arrumadas
+  do mesmo jeito, por area e tela (`areasDoQuadro('avisos')`). Ver "Notificacoes do
+  setor" na secao do Teams.
+
+"Marcar todas" e "Desmarcar todas" valem so para a aba aberta. **Excluir setor**,
+**Voltar** e **Salvar** ficam numa barra flutuante no canto de baixo (no celular,
+a largura toda, acima do menu), com o recado, o erro e a confirmacao da exclusao
+num balao em cima dela. As permissoes especificas (por pessoa) continuam com o
+quadro em abas (`modo="abas"`).
 
 O **Salvar** so vale quando algo mudou (sem mudanca, o botao fica apagado). A
 confirmacao e larga e mostra **so o que mudou**: os dados trocados (nome, sigla, cor,
-acesso total, TV, Meu painel, checks por cargo) e duas colunas, **Incluidas** e
+acesso total, TV, Meu painel) e duas colunas, **Incluidas** e
 **Retiradas**, cada permissao com a aba dela ("Obras › Criar obra"); a retirada que fica
 guardada diz com que aba volta.
 
@@ -771,11 +781,14 @@ com o motivo):
    dois tambem nao esperam a fila: com eles, a etapa seguinte ja abre antes de
    a anterior fechar (`estadoDaEtapaPara`, so na tela da obra; a API nao trava
    por etapa).
-3. **Cargo.** Na tela do setor, o bloco **Checks por cargo** aperta o que
-   cada cargo (cargo_titulo) marca: **a partir de que etapa** e os checks
-   **de fora** ("menos Determinar Focal Point"). Em **Exceção por pessoa** a
-   regra e de uma pessoa so e toma o lugar da do cargo — inclusive para
-   liberar tudo a alguem de um cargo restrito. Fica em `cargo.regras_check`:
+3. **Cargo.** A regra por cargo (cargo_titulo) aperta o que cada cargo
+   marca: **a partir de que etapa** e os checks **de fora** ("menos
+   Determinar Focal Point"); a regra por pessoa toma o lugar da do cargo —
+   inclusive para liberar tudo a alguem de um cargo restrito. Os blocos
+   "Checks por cargo" e "Exceção por pessoa" sairam da tela do setor
+   (dezembro de 2026): a tela nao manda mais `regrasCheck` e a regra que ja
+   estava gravada continua valendo; mudar ou apagar agora e direto no
+   banco. Fica em `cargo.regras_check`:
    `{ "cargos": { "<cargo_titulo.id>": { "etapa": 3, "exceto": ["51"] } },
    "pessoas": { "<usuario.id>": { "etapa": 2, "exceto": [] } } }`. A obra de
    emergencia passa por esta tambem.
@@ -1131,6 +1144,35 @@ que aceitaram — a excecao e a propria inclusao.
 | senha padrao (123456) ainda em uso | quem entra pelo Outlook | o pedido para trocar a senha, no login com o Outlook (no maximo uma vez por dia) ou pelo botao "Avisar quem esta com a senha padrao" de Configuracoes (acesso total; `server/avisosConta.js`) |
 
 Toda mensagem termina com "Nao responda esta mensagem": a conta da empresa nao le as respostas.
+
+### Notificacoes do setor
+
+Alem das da obra, o setor escolhe o que recebe na aba **Notificacoes no Teams** da
+tela do setor. Cada uma e uma chave `aviso_*` (`aviso: true` em `permissoes.js`),
+dependendo da tela dela, e pode ir tambem por pessoa nas permissoes especificas.
+Recebe **so quem tem a chave marcada**: o acesso total nao recebe sozinho, e quem
+fez a acao nao recebe a propria (`server/avisosSetor.js`: `avisarSetores`). Nenhuma
+vem marcada: quem administra marca setor por setor. Nao precisa de atualizacao no
+banco (sao so chaves em `cargo.permissoes`).
+
+| Chave | Quando |
+|---|---|
+| `aviso_insumo_pedido` | um pedido de insumos: UMA mensagem com a lista dos itens e as quantidades, e a observacao |
+| `aviso_obra_nova` | obra criada (pela tela ou pelo negocio compartilhado no Comercial; a de emergencia diz que e) |
+| `aviso_obra_concluida` | obra concluida (os membros ja recebem os parabens; esta e para quem nao esta nela) |
+| `aviso_obra_cancelada` | obra cancelada, com o motivo |
+| `aviso_prazo_obra`, `aviso_aditivo_obra` | as de prazo e aditivo que ja existiam |
+| `aviso_reembolso_enviado` | despesa/reembolso enviado: quem, tipo, valor, data, cliente/obra |
+| `aviso_reserva_carro` | reserva de carro (com o carro escolhido) |
+| `aviso_saida_frota` | saida, troca e devolucao de carro |
+| `alerta_combustivel_frota`, `aviso_problema_frota` | as de combustivel e problema que ja existiam |
+| `aviso_negocio_ganho` | negocio marcado como ganho no Comercial (com o valor, quando tem) |
+| `aviso_documento_novo` | documento novo na Qualidade |
+| `aviso_correio_pedido` | pedido de correio |
+| `aviso_usuario_novo` | usuario cadastrado |
+
+Como as da obra, nada sai sem a conta do Teams conectada (abaixo), e uma falha no
+envio nunca derruba a acao que a disparou.
 
 A etapa e anunciada quando todos os checks que contam nela (as mesmas regras
 da conclusao da obra) estao feitos e o ultimo foi marcado ha menos de 15

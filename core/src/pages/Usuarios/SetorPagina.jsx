@@ -10,6 +10,8 @@ import { useDados } from '@/context/DadosContext'
 import {
   ALTERACAO,
   CHAVES,
+  CHAVES_AVISO,
+  CHAVES_PRINCIPAIS,
   VISUALIZACAO,
   dependentes,
   limparGuardadas,
@@ -19,8 +21,6 @@ import {
   separar,
   travada,
 } from '@/domain/permissoes'
-import { lerRegrasCheck } from '@/domain/obras'
-import RegrasCheck from './RegrasCheck'
 import PainelDoSetor from './PainelDoSetor'
 import QuadroPermissoes from './QuadroPermissoes'
 import { CORES_SETOR } from './ModalCargos'
@@ -55,7 +55,19 @@ import './SetorPagina.css'
  *
  * Por isso o formulario guarda as `marcadas` (as que valem MAIS as
  * guardadas) numa lista so; `separar` divide na hora de gravar.
+ *
+ * Duas abas (04/12): PERMISSOES (abrir a tela e mexer nela) e
+ * NOTIFICACOES (os avisos no Teams, `aviso: true`). As duas mostram as
+ * areas do menu em cartoes, um ao lado do outro. Os "Checks por cargo" e
+ * a "Exceção por pessoa" sairam da tela: o que ja estava gravado no
+ * setor continua como esta (a tela so nao manda mais esse campo).
  */
+
+/* as abas da parte de baixo: o que o setor pode e o que ele recebe */
+const ABAS = [
+  { id: 'principais', rotulo: 'Permissões', chaves: CHAVES_PRINCIPAIS },
+  { id: 'avisos', rotulo: 'Notificações no Teams', chaves: CHAVES_AVISO },
+]
 
 /** As marcadas de um setor: as que valem e as guardadas, juntas. */
 function marcadasDo(cargo) {
@@ -79,6 +91,15 @@ export default function SetorPagina() {
   const [conferindo, setConferindo] = useState(false)
   /* de qual setor a lista foi copiada — so para o seletor mostrar */
   const [copiado, setCopiado] = useState('')
+  /* a aba de baixo: 'principais' (permissoes) ou 'avisos' (notificacoes) */
+  const [abaId, setAbaId] = useState('principais')
+
+  /* o recado (salvo, nada mudou) sai sozinho do balao flutuante; o erro fica */
+  useEffect(() => {
+    if (!recado) return undefined
+    const t = setTimeout(() => setRecado(''), 5000)
+    return () => clearTimeout(t)
+  }, [recado])
 
   /* comeca com o que o setor tem; so na primeira vez, para a recarga
      depois de salvar nao desfazer nada */
@@ -94,8 +115,6 @@ export default function SetorPagina() {
       /* "Meu painel" (atualizacao 53): o painel do setor e se ele e so dele */
       painel: cargo.painel ?? null,
       painelExclusivo: Boolean(cargo.painelExclusivo),
-      /* null = o banco ainda nao tem a atualizacao 37: a parte some */
-      regrasCheck: cargo.regrasCheck ? lerRegrasCheck(cargo.regrasCheck) : null,
     })
   }, [cargo, form])
 
@@ -163,8 +182,10 @@ export default function SetorPagina() {
     setRecado('')
   }
 
-  const marcarTodas = () => mudar('marcadas')([...CHAVES])
-  const desmarcarTodas = () => mudar('marcadas')([])
+  /* "Marcar todas" e "Desmarcar todas" valem so para a aba aberta */
+  const aba = ABAS.find((a) => a.id === abaId) ?? ABAS[0]
+  const marcarTodas = () => mudar('marcadas')(CHAVES.filter((c) => form.marcadas.includes(c) || aba.chaves.includes(c)))
+  const desmarcarTodas = () => mudar('marcadas')(form.marcadas.filter((c) => !aba.chaves.includes(c)))
 
   /* copiar SUBSTITUI a lista (e o acesso total, para quem pode dar) */
   const copiarDe = (idFonte) => {
@@ -223,12 +244,6 @@ export default function SetorPagina() {
         : 'Nenhum',
     ])
   }
-  if (
-    form.regrasCheck &&
-    JSON.stringify(lerRegrasCheck(form.regrasCheck)) !== JSON.stringify(lerRegrasCheck(cargo.regrasCheck ?? {}))
-  ) {
-    dadosMudados.push(['Checks por cargo', resumoDasRegras(form.regrasCheck)])
-  }
   const mudou =
     dadosMudados.length + incluidas.length + retiradas.length + naoGuardadas.length + novasGuardadas.length > 0
 
@@ -254,7 +269,7 @@ export default function SetorPagina() {
   const gravar = async () => {
     setSalvando(true)
     try {
-      const { regrasCheck, marcadas: _marcadas, painel: _painel, painelExclusivo: _exclusivo, ...resto } = form
+      const { marcadas: _marcadas, painel: _painel, painelExclusivo: _exclusivo, ...resto } = form
       await atualizarCargo(cargo.id, {
         ...resto,
         nome: form.nome.trim(),
@@ -263,7 +278,6 @@ export default function SetorPagina() {
           ? { painel: painelFinal, painelExclusivo: Boolean(painelFinal) && form.painelExclusivo }
           : {}),
         ...(guarda ? { permissoesGuardadas: guardadasAgora } : {}),
-        ...(regrasCheck ? { regrasCheck: lerRegrasCheck(regrasCheck) } : {}),
       })
       setConferindo(false)
       setRecado('Setor salvo. As permissões já valem para quem está nele.')
@@ -288,7 +302,8 @@ export default function SetorPagina() {
     }
   }
 
-  const marcadas = valem.length
+  const marcadas = valem.filter((c) => CHAVES_PRINCIPAIS.includes(c)).length
+  const avisos = valem.filter((c) => CHAVES_AVISO.includes(c)).length
 
   return (
     <AppShell semChat>
@@ -302,7 +317,8 @@ export default function SetorPagina() {
               </span>
             </h1>
             <p className="setorpag__sub">
-              {emUso} pessoa{emUso === 1 ? '' : 's'} neste setor · {marcadas} de {CHAVES.length} permissões
+              {emUso} pessoa{emUso === 1 ? '' : 's'} neste setor · {marcadas} de {CHAVES_PRINCIPAIS.length} permissões ·{' '}
+              {avisos} {avisos === 1 ? 'notificação' : 'notificações'} no Teams
               {guardadasAgora.length > 0 && ` · ${guardadasAgora.length} guardada${guardadasAgora.length === 1 ? '' : 's'}`}
             </p>
           </div>
@@ -380,27 +396,14 @@ export default function SetorPagina() {
             </label>
           </section>
 
-          {/* ---------------- o que o setor pode ---------------- */}
+          {/* ---------------- o que o setor pode e o que ele recebe ---------------- */}
           <section
             className={`perm perm--solta ${listaTravada ? 'is-travada' : ''}`.trim()}
             aria-labelledby="setor-perm"
           >
-            <header className="perm__topo">
-              <h3 id="setor-perm">Permissões</h3>
-              <span className="perm__contagem">
-                {marcadas} de {CHAVES.length}
-              </span>
-              {!listaTravada && (
-                <span className="perm__atalhos">
-                  <button type="button" onClick={marcarTodas}>
-                    Marcar todas
-                  </button>
-                  <button type="button" onClick={desmarcarTodas}>
-                    Desmarcar todas
-                  </button>
-                </span>
-              )}
-            </header>
+            <h2 id="setor-perm" className="sr-only">
+              Permissões e notificações
+            </h2>
 
             {listaTravada && (
               <p className="perm__nota">
@@ -408,10 +411,10 @@ export default function SetorPagina() {
               </p>
             )}
 
-            <div inert={listaTravada ? '' : undefined}>
+            <div inert={listaTravada ? '' : undefined} className="setorpag__permcorpo">
               {fontes.length > 0 && (
                 <div className="perm__copiar">
-                  <span className="perm__copiar-rotulo">Copiar permissões de:</span>
+                  <span className="perm__copiar-rotulo">Copiar permissões e notificações de:</span>
                   <Seletor
                     valor={copiado}
                     aoMudar={copiarDe}
@@ -425,119 +428,174 @@ export default function SetorPagina() {
                 </div>
               )}
 
-              {form.acessoTotal && (
-                <p className="perm__nota perm__nota--total">
-                  Este setor tem <strong>acesso total</strong>: ele passa por qualquer permissão, marcada ou não. A
-                  lista abaixo continua valendo se o acesso total for desligado.
-                </p>
-              )}
-
-              {/* "Meu painel" (atualizacao 53): a area que e do setor */}
-              {cargo.painelDisponivel && !form.painelTv && (
-                <div className="perm__grupos">
-                  <PainelDoSetor
-                    cargo={cargo}
-                    cargos={cargos}
-                    painel={form.painel}
-                    exclusivo={form.painelExclusivo}
-                    acessoTotal={form.acessoTotal}
-                    valem={valem}
-                    souTotal={souTotal}
-                    aoMudar={(painel, exclusivo) => {
-                      setForm((atual) => ({ ...atual, painel, painelExclusivo: Boolean(painel) && exclusivo }))
-                      setErro('')
-                      setRecado('')
-                    }}
-                  />
+              {/* as duas abas: a principal (as permissoes) e as notificacoes */}
+              <div className="setorpag__abasbarra">
+                <div className="setorpag__abas" role="tablist" aria-label="Permissões ou notificações">
+                  {ABAS.map((a) => {
+                    const n = valem.filter((c) => a.chaves.includes(c)).length
+                    return (
+                      <button
+                        key={a.id}
+                        type="button"
+                        role="tab"
+                        id={`setor-aba-${a.id}`}
+                        aria-selected={a.id === aba.id}
+                        aria-controls="setor-aba-painel"
+                        className={`setorpag__aba ${a.id === aba.id ? 'is-atual' : ''}`.trim()}
+                        onClick={() => setAbaId(a.id)}
+                      >
+                        {a.id === 'avisos' ? <IconeSino /> : <IconeChave />}
+                        {a.rotulo}
+                        <span className={`permq__conta ${n > 0 ? 'tem' : ''}`.trim()}>
+                          {n}/{a.chaves.length}
+                        </span>
+                      </button>
+                    )
+                  })}
                 </div>
-              )}
-
-              {/* Como o menu: uma aba por area (Atmosfera, Seu espaco, Admin,
-                  Almoxarife, Comercial...) e, dentro dela, uma sub-aba por
-                  tela, com a caixa que abre a tela e as permissoes de dentro. */}
-              <p className="perm__legenda">
-                Escolha a área e a tela. Marque a tela para ela aparecer no menu; embaixo fica o que o setor pode fazer
-                dentro dela.
-              </p>
-              <QuadroPermissoes
-                chip={(chave, rotulo, tipo) => (
-                  <ChipPermissao
-                    chave={chave}
-                    rotulo={rotulo}
-                    tipo={tipo === 'area' ? 'aba' : tipo}
-                    marcadas={form.marcadas}
-                    aoAlternar={alternar}
-                  />
+                {!listaTravada && (
+                  <span className="perm__atalhos">
+                    <button type="button" onClick={marcarTodas}>
+                      Marcar todas
+                    </button>
+                    <button type="button" onClick={desmarcarTodas}>
+                      Desmarcar todas
+                    </button>
+                  </span>
                 )}
-                contar={(chaves) => chaves.filter((c) => valem.includes(c)).length}
-                aviso={(chaves) => {
-                  const presas = chaves.filter((c) => travada(c, form.marcadas))
-                  if (presas.length === 0) return null
-                  const abas = [...new Set(presas.map((c) => PERMISSAO[c]?.dependeDe).filter(Boolean))]
-                  const nomes = abas.map((a) => ondeMarcar(a, chaves)).join(' e ')
-                  /* as marcadas desta tela que estao guardadas (aba desmarcada) */
-                  const guardadasAqui = presas.filter((c) => guardadasAgora.includes(c)).length
-                  return (
-                    <p className="perm__trava">
-                      {guardadasAqui > 0
-                        ? `${nomes} está desmarcada: as ${guardadasAqui === 1 ? 'marcada fica guardada' : `${guardadasAqui} marcadas ficam guardadas`} e ${guardadasAqui === 1 ? 'volta' : 'voltam'} a valer quando a aba for marcada de novo.`
-                        : `Marque ${nomes} para liberar estas.`}
+              </div>
+
+              <div
+                className="setorpag__abapainel"
+                role="tabpanel"
+                id="setor-aba-painel"
+                aria-labelledby={`setor-aba-${aba.id}`}
+              >
+                {aba.id === 'principais' ? (
+                  <>
+                    {form.acessoTotal && (
+                      <p className="perm__nota perm__nota--total">
+                        Este setor tem <strong>acesso total</strong>: ele passa por qualquer permissão, marcada ou não.
+                        A lista abaixo continua valendo se o acesso total for desligado.
+                      </p>
+                    )}
+
+                    {/* "Meu painel" (atualizacao 53): a area que e do setor */}
+                    {cargo.painelDisponivel && !form.painelTv && (
+                      <div className="perm__grupos">
+                        <PainelDoSetor
+                          cargo={cargo}
+                          cargos={cargos}
+                          painel={form.painel}
+                          exclusivo={form.painelExclusivo}
+                          acessoTotal={form.acessoTotal}
+                          valem={valem}
+                          souTotal={souTotal}
+                          aoMudar={(painel, exclusivo) => {
+                            setForm((atual) => ({ ...atual, painel, painelExclusivo: Boolean(painel) && exclusivo }))
+                            setErro('')
+                            setRecado('')
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    <p className="perm__legenda">
+                      Cada cartão é uma área do menu. Marque a tela para ela aparecer no menu; embaixo dela fica o
+                      que o setor pode fazer lá dentro.
                     </p>
-                  )
-                }}
-              />
+                  </>
+                ) : (
+                  <p className="perm__legenda">
+                    Quem estiver neste setor recebe a mensagem no chat do Teams, pela conta da LWN. É aviso, e não
+                    acesso: só vale a caixa marcada — o acesso total não recebe sozinho. Cada notificação precisa da
+                    tela dela marcada na aba Permissões.
+                  </p>
+                )}
+
+                <QuadroPermissoes
+                  key={aba.id}
+                  modo="grade"
+                  grupo={aba.id}
+                  chip={(chave, rotulo, tipo) => (
+                    <ChipPermissao
+                      chave={chave}
+                      rotulo={rotulo}
+                      tipo={tipo === 'area' ? 'aba' : tipo}
+                      marcadas={form.marcadas}
+                      aoAlternar={alternar}
+                    />
+                  )}
+                  contar={(chaves) => chaves.filter((c) => valem.includes(c)).length}
+                  aviso={(chaves, { tela, area } = {}) => {
+                    const presas = chaves.filter((c) => travada(c, form.marcadas))
+                    if (presas.length === 0) return null
+                    /* as marcadas desta tela que estao guardadas (aba desmarcada) */
+                    const guardadasAqui = presas.filter((c) => guardadasAgora.includes(c)).length
+                    /* a caixa que destrava esta logo ali (a da tela, ou a da area no
+                       alto do cartao): a caixa apagada ja diz tudo. A frase so vem
+                       quando ela mora em outro lugar — ou quando ha guardadas */
+                    const perto = aba.id === 'principais' ? [tela?.chave, area?.chave].filter(Boolean) : []
+                    const longe = presas.filter((c) => !perto.includes(PERMISSAO[c]?.dependeDe))
+                    if (guardadasAqui === 0 && longe.length === 0) return null
+                    const abas = [...new Set((guardadasAqui > 0 ? presas : longe).map((c) => PERMISSAO[c]?.dependeDe).filter(Boolean))]
+                    const nomes =
+                      aba.id === 'avisos'
+                        ? abas.map((a) => `“${PERMISSAO[a]?.rotulo ?? a}”`).join(' e ')
+                        : abas.map((a) => ondeMarcar(a, chaves)).join(' e ')
+                    const onde = aba.id === 'avisos' ? ' na aba Permissões' : ''
+                    return (
+                      <p className="perm__trava">
+                        {guardadasAqui > 0
+                          ? `${nomes} está desmarcada${onde}: ${guardadasAqui === 1 ? 'a marcada fica guardada e volta' : `as ${guardadasAqui} marcadas ficam guardadas e voltam`} a valer quando ela for marcada de novo.`
+                          : `Marque ${nomes}${onde} para liberar ${longe.length === 1 ? 'esta' : 'estas'}.`}
+                      </p>
+                    )
+                  }}
+                />
+              </div>
             </div>
           </section>
-
-          {/* ---------------- quem do setor marca qual check ---------------- */}
-          {form.regrasCheck && (
-            <div inert={listaTravada ? '' : undefined} className={listaTravada ? 'is-travada' : undefined}>
-              <RegrasCheck setor={cargo} regras={form.regrasCheck} aoMudar={mudar('regrasCheck')} />
-            </div>
-          )}
         </div>
 
-        {/* ---------------- a barra de baixo, sempre a vista ---------------- */}
-        <footer className="setorpag__rodape vidro">
-          <div className="setorpag__recados">
-            {erro && (
-              <p className="cargos__erro" role="alert">
-                {erro}
-              </p>
-            )}
-            {recado && (
-              <p className="setorpag__recado" role="status">
-                {recado}
-              </p>
-            )}
-            {confirmando && (
-              <p className="formrot__aviso" role="alert">
-                O setor sai da lista. Não dá para desfazer.
-              </p>
-            )}
-          </div>
-          {confirmando ? (
-            <button type="button" className="formrot__apagar is-confirmando" onClick={apagar} disabled={salvando}>
-              Confirmar exclusão
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="formrot__apagar"
-              onClick={() => setConfirmando(true)}
-              disabled={salvando || cargo.fixo}
-              title={cargo.fixo ? 'Setor usado pelas etapas da obra' : undefined}
-            >
-              Excluir setor
-            </button>
+        {/* ---------------- os botoes flutuantes: excluir, voltar e salvar ---------------- */}
+        <div className="setorpag__flutuante">
+          {(erro || recado || confirmando) && (
+            <div className="setorpag__balao vidro" role={erro || confirmando ? 'alert' : 'status'}>
+              {erro && <p className="cargos__erro">{erro}</p>}
+              {recado && <p className="setorpag__recado">{recado}</p>}
+              {confirmando && <p className="formrot__aviso">O setor sai da lista. Não dá para desfazer.</p>}
+            </div>
           )}
-          <button type="button" className="formobra__cancelar" onClick={voltar}>
-            Voltar
-          </button>
-          <Button type="submit" loading={salvando} disabled={!mudou} title={mudou ? undefined : 'Nada mudou: não há o que salvar'}>
-            Salvar
-          </Button>
-        </footer>
+          <div className="setorpag__botoes vidro" role="toolbar" aria-label="Ações do setor">
+            {confirmando ? (
+              <>
+                <button type="button" className="formrot__apagar is-confirmando" onClick={apagar} disabled={salvando}>
+                  Confirmar exclusão
+                </button>
+                <button type="button" className="formobra__cancelar" onClick={() => setConfirmando(false)}>
+                  Não excluir
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="formrot__apagar"
+                onClick={() => setConfirmando(true)}
+                disabled={salvando || cargo.fixo}
+                title={cargo.fixo ? 'Setor usado pelas etapas da obra' : undefined}
+              >
+                Excluir setor
+              </button>
+            )}
+            <button type="button" className="formobra__cancelar" onClick={voltar}>
+              Voltar
+            </button>
+            <Button type="submit" loading={salvando} disabled={!mudou} title={mudou ? undefined : 'Nada mudou: não há o que salvar'}>
+              Salvar
+            </Button>
+          </div>
+        </div>
       </form>
 
       {/* a conferencia mostra SO o que mudou: o que entra, o que sai e os
@@ -665,7 +723,7 @@ function ondeMarcar(chave, daTela) {
   if (daTela.includes(chave)) return `“${nome}”`
   const onde = ondeNoQuadro(chave)
   if (!onde) return `“${nome}”`
-  if (!onde.tela) return `“Área ${onde.area.rotulo.toLowerCase()}” (no alto desta aba)`
+  if (!onde.tela) return `“Área ${onde.area.rotulo.toLowerCase()}” (no alto do cartão)`
   return `“${nome}” (${onde.area.rotulo} › ${onde.tela.rotulo})`
 }
 
@@ -688,17 +746,19 @@ function BotaoVoltar({ aoClicar }) {
   )
 }
 
-/** "2 cargos e 1 pessoa com regra" — o resumo da confirmacao. */
-function resumoDasRegras(regras) {
-  const limpas = lerRegrasCheck(regras)
-  const cargos = Object.keys(limpas.cargos).length
-  const pessoas = Object.keys(limpas.pessoas).length
-  if (cargos + pessoas === 0) return 'Todos do setor marcam todos os checks dele'
-  const partes = []
-  if (cargos) partes.push(cargos === 1 ? '1 cargo' : `${cargos} cargos`)
-  if (pessoas) partes.push(pessoas === 1 ? '1 pessoa' : `${pessoas} pessoas`)
-  return `${partes.join(' e ')} com regra`
-}
+const IconeChave = () => (
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="8" cy="15" r="4" />
+    <path d="M10.8 12.2 20 3M16.5 6.5l2.5 2.5M14 9l2 2" />
+  </svg>
+)
+
+const IconeSino = () => (
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" />
+    <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
+  </svg>
+)
 
 /** O nome que a permissao tem na tela — a chave crua nao diz nada. */
 function rotuloDaPermissao(chave) {

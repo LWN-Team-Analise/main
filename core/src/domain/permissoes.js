@@ -135,6 +135,13 @@ export const ALTERACAO = [
   /* o ORGANOGRAMA (atualizacao 59): quem ve a equipe ve o organograma; esta
      muda a que setor cada um responde e quem lidera */
   { chave: 'editar_organograma', rotulo: 'Atualizar o organograma', dependeDe: 'ver_usuarios' },
+  {
+    chave: 'aviso_usuario_novo',
+    rotulo: 'Receber no Teams: colaborador novo cadastrado',
+    curto: 'Colaborador novo cadastrado',
+    dependeDe: 'ver_usuarios',
+    aviso: true,
+  },
   /* o Ponto (`ver_ponto`): cada um ve e assina a propria folha. Com esta,
      aparece o seletor de pessoa (ver a folha de qualquer um, com CPF e PIS,
      como no espelho), o Importar do Calculo Diario e o Excel da empresa
@@ -165,16 +172,45 @@ export const ALTERACAO = [
   /* cancelar a obra aberta, com o motivo (atualizacao 59): ela fecha como
      a concluida, mas fica marcada como cancelada. A 59 deu a quem cria obra */
   { chave: 'cancelar_obras', rotulo: 'Cancelar obra (com o motivo)', dependeDe: 'ver_obras' },
-  /* os avisos do prazo da EXECUCAO no Teams (atualizacao 59). Sao aviso, e
-     nao acesso: vale so o setor que tem a chave marcada — o acesso total nao
-     entra sozinho. A 59 deu o primeiro ao Administrativo (quem revisa as
-     despesas de todos) e o segundo ao Comercial (quem edita negocio) */
+  /* As NOTIFICACOES NO TEAMS (`aviso: true`): moram na aba "Notificações"
+     da tela do setor, e nao na das permissoes. Sao aviso, e nao acesso:
+     vale so o setor que tem a chave marcada — o acesso total nao entra
+     sozinho. `curto` e o nome na aba das notificacoes, onde o "Receber no
+     Teams" ja esta no titulo.
+
+     As do prazo da EXECUCAO sao da atualizacao 59: a 59 deu a primeira ao
+     Administrativo (quem revisa as despesas de todos) e a segunda ao
+     Comercial (quem edita negocio). As outras nasceram vazias (04/12):
+     quem administra marca o setor que deve receber. */
+  { chave: 'aviso_obra_nova', rotulo: 'Receber no Teams: obra nova criada', curto: 'Obra nova criada', dependeDe: 'ver_obras', aviso: true },
   {
     chave: 'aviso_prazo_obra',
     rotulo: 'Receber no Teams: obra prolongada ou terminada antes do prazo (hospedagem)',
+    curto: 'Obra prolongada ou terminada antes do prazo (hospedagem)',
     dependeDe: 'ver_obras',
+    aviso: true,
   },
-  { chave: 'aviso_aditivo_obra', rotulo: 'Receber no Teams: obra prolongada e o motivo (aditivo)', dependeDe: 'ver_obras' },
+  {
+    chave: 'aviso_aditivo_obra',
+    rotulo: 'Receber no Teams: obra prolongada e o motivo (aditivo)',
+    curto: 'Obra prolongada e o motivo (aditivo)',
+    dependeDe: 'ver_obras',
+    aviso: true,
+  },
+  {
+    chave: 'aviso_obra_concluida',
+    rotulo: 'Receber no Teams: obra concluída',
+    curto: 'Obra concluída',
+    dependeDe: 'ver_obras',
+    aviso: true,
+  },
+  {
+    chave: 'aviso_obra_cancelada',
+    rotulo: 'Receber no Teams: obra cancelada e o motivo',
+    curto: 'Obra cancelada e o motivo',
+    dependeDe: 'ver_obras',
+    aviso: true,
+  },
   { chave: 'excluir_concluidas', rotulo: 'Excluir obra concluída', dependeDe: 'ver_concluidas' },
   /* marca os checks de qualquer setor e nao espera a etapa anterior fechar */
   { chave: 'check_todas_etapas', rotulo: 'Check em todas as etapas', dependeDe: 'ver_obras' },
@@ -220,9 +256,24 @@ export const ALTERACAO = [
   /* os valores pre-definidos do reembolso (almoco, janta, bonus
      apartamento...) e quais tipos sao pre-definidos */
   { chave: 'definir_valores_reembolso', rotulo: 'Editar valores pré-definidos', dependeDe: 'ver_despesas' },
+  {
+    chave: 'aviso_reembolso_enviado',
+    rotulo: 'Receber no Teams: reembolso enviado (despesa, refeição ou bônus)',
+    curto: 'Reembolso enviado (despesa, refeição ou bônus)',
+    dependeDe: 'ver_despesas',
+    aviso: true,
+  },
   /* a lista de TODOS os pedidos de insumos (Area admin > Insumos): aprovar,
      reprovar com o motivo, reabrir e excluir (atualizacao 57) */
   { chave: 'gerenciar_insumos', rotulo: 'Aprovar / reprovar pedidos de insumos', dependeDe: 'ver_insumos' },
+  /* o pedido novo no Teams, com os itens pedidos (um envio pode ter varios) */
+  {
+    chave: 'aviso_insumo_pedido',
+    rotulo: 'Receber no Teams: pedido de insumos, com os itens pedidos',
+    curto: 'Pedido de insumos, com os itens pedidos',
+    dependeDe: 'ver_insumos',
+    aviso: true,
+  },
   /* Frotas: ver a aba e os registros de todos os veiculos e
      `ver_frotas`; dar SAIDA e DEVOLUCAO e `registrar_frota`;
      cadastrar e editar os veiculos (e corrigir o KM atual de um
@@ -238,13 +289,39 @@ export const ALTERACAO = [
   /* quem RECEBE no Teams o aviso da devolucao com o tanque abaixo da
      metade (atualizacao 39). E aviso, e nao acesso: vale so para o setor
      que tem a chave marcada — o acesso total nao entra sozinho */
-  { chave: 'alerta_combustivel_frota', rotulo: 'Receber alerta no Teams: devolução com menos de 50% de combustível', dependeDe: 'ver_frotas' },
+  {
+    chave: 'alerta_combustivel_frota',
+    rotulo: 'Receber alerta no Teams: devolução com menos de 50% de combustível',
+    curto: 'Devolução com menos de 50% de combustível',
+    dependeDe: 'ver_frotas',
+    aviso: true,
+  },
   /* os PROBLEMAS e as MANUTENCOES do carro (atualizacao 59). Relatar um
      problema e de quem ve a Frota; resolver e lancar o custo da manutencao
      e desta. A de aviso e como a do combustivel: so a chave marcada conta
      (o Administrativo e a lideranca tecnica) */
   { chave: 'manutencao_frota', rotulo: 'Lançar manutenção (custo) e resolver problema do carro', dependeDe: 'ver_frotas' },
-  { chave: 'aviso_problema_frota', rotulo: 'Receber no Teams: problema relatado no carro', dependeDe: 'ver_frotas' },
+  {
+    chave: 'aviso_problema_frota',
+    rotulo: 'Receber no Teams: problema relatado no carro',
+    curto: 'Problema relatado no carro',
+    dependeDe: 'ver_frotas',
+    aviso: true,
+  },
+  {
+    chave: 'aviso_reserva_carro',
+    rotulo: 'Receber no Teams: carro reservado para uma obra',
+    curto: 'Carro reservado para uma obra',
+    dependeDe: 'ver_frotas',
+    aviso: true,
+  },
+  {
+    chave: 'aviso_saida_frota',
+    rotulo: 'Receber no Teams: saída e devolução de veículo',
+    curto: 'Saída e devolução de veículo',
+    dependeDe: 'ver_frotas',
+    aviso: true,
+  },
   /* Almoxarife (atualizacao 38): as abas e os poderes de dentro dele, os
      mesmos do lwncontrol. A chave do lwncontrol e o que vem depois de
      "almox_" — e assim que a view almox.usuarios entrega para a tela
@@ -258,12 +335,27 @@ export const ALTERACAO = [
   { chave: 'editar_negocios', rotulo: 'Adicionar / editar negócios', dependeDe: 'ver_comercial' },
   { chave: 'excluir_negocios', rotulo: 'Excluir negócio', dependeDe: 'ver_comercial' },
   { chave: 'responder_emails', rotulo: 'Responder e-mails pelo site', dependeDe: 'ver_comercial' },
+  { chave: 'aviso_negocio_ganho', rotulo: 'Receber no Teams: negócio ganho', curto: 'Negócio ganho', dependeDe: 'ver_comercial', aviso: true },
   /* Qualidade (atualizacao 58): criar, editar, mover pelas etapas,
      concluir e excluir documento. Quem so ve tambem comenta */
   { chave: 'editar_documentos', rotulo: 'Adicionar / editar / mover documentos', dependeDe: 'ver_documentos' },
+  {
+    chave: 'aviso_documento_novo',
+    rotulo: 'Receber no Teams: documento novo no acompanhamento',
+    curto: 'Documento novo no acompanhamento',
+    dependeDe: 'ver_documentos',
+    aviso: true,
+  },
   /* pedir um envio e de quem ve a aba; levar o pedido pelas colunas
      (etiqueta, postagem com o rastreio, entrega) e desta */
   { chave: 'gerenciar_correio', rotulo: 'Atender os envios (etiqueta, postagem e rastreio)', dependeDe: 'ver_correio' },
+  {
+    chave: 'aviso_correio_pedido',
+    rotulo: 'Receber no Teams: nova solicitação de correio',
+    curto: 'Nova solicitação de correio',
+    dependeDe: 'ver_correio',
+    aviso: true,
+  },
   /* Turnos (atualizacao 31): ver a aba e `ver_turnos`; criar e mudar
      turnos, anotacoes do dia e cronogramas e `editar_turnos` */
   { chave: 'editar_turnos', rotulo: 'Adicionar / editar turnos e cronogramas', dependeDe: 'ver_turnos' },
@@ -465,6 +557,49 @@ export const AREAS_PERMISSAO = (() => {
   }
   return areas
 })()
+
+/* ------------------------------------------------------------
+   As duas abas da tela do setor: PERMISSOES e NOTIFICACOES
+
+   As notificacoes no Teams (`aviso: true`) saem do quadro das permissoes
+   e vao para uma aba so delas, arrumada do mesmo jeito (por area e por
+   tela). Na aba das notificacoes a tela vira so o titulo: a caixa que
+   abre a tela continua na das permissoes, e e dela que o aviso depende.
+   ------------------------------------------------------------ */
+
+/** As chaves das notificacoes no Teams, na ordem de CHAVES. */
+export const CHAVES_AVISO = ALTERACAO.filter((p) => p.aviso).map((p) => p.chave)
+
+/** As outras: as permissoes de verdade (abrir a tela e mexer nela). */
+export const CHAVES_PRINCIPAIS = CHAVES.filter((c) => !CHAVES_AVISO.includes(c))
+
+/** O nome da chave na aba das notificacoes (sem o "Receber no Teams"). */
+export const rotuloCurto = (chave) => {
+  const p = TODAS.find((x) => x.chave === chave)
+  return p?.curto ?? p?.rotulo ?? chave
+}
+
+/**
+ * As areas do quadro de uma aba: 'principais' (sem as notificacoes),
+ * 'avisos' (so as notificacoes, e so as telas que tem alguma) ou 'todas'
+ * (o quadro inteiro, como nas Permissoes especificas).
+ */
+export function areasDoQuadro(grupo = 'todas') {
+  if (grupo !== 'principais' && grupo !== 'avisos') return AREAS_PERMISSAO
+  const avisos = grupo === 'avisos'
+  return AREAS_PERMISSAO.map((area) => {
+    const telas = area.telas
+      .map((t) => ({ ...t, alteracoes: t.alteracoes.filter((c) => CHAVES_AVISO.includes(c) === avisos) }))
+      .filter((t) => !avisos || t.alteracoes.length > 0)
+    const chaveDaArea = avisos ? null : area.chave
+    return {
+      ...area,
+      chave: chaveDaArea,
+      telas,
+      chaves: [chaveDaArea, ...telas.flatMap((t) => [avisos ? null : t.chave, ...t.alteracoes])].filter(Boolean),
+    }
+  }).filter((a) => a.telas.length > 0)
+}
 
 /** Onde uma chave mora no quadro: { area, tela }, ou null. */
 export function ondeNoQuadro(chave) {

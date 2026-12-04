@@ -1,29 +1,34 @@
 import { useState } from 'react'
-import { AREAS_PERMISSAO } from '@/domain/permissoes'
+import { areasDoQuadro, rotuloCurto } from '@/domain/permissoes'
 import './QuadroPermissoes.css'
 
 /**
- * O quadro de permissoes por AREA, como o menu: uma aba por area
- * (Atmosfera, Seu espaco, Admin, Almoxarife...) e, dentro dela, uma
- * sub-aba por tela, com a caixa que abre a tela e as permissoes de dentro.
- * A arrumacao mora em AREAS_PERMISSAO (domain/permissoes.js).
+ * O quadro de permissoes por AREA, como o menu (Atmosfera, Seu espaco,
+ * Admin, Almoxarife...), com as telas de cada area e, de cada tela, a
+ * caixa que a abre e as permissoes de dentro. A arrumacao mora em
+ * AREAS_PERMISSAO (domain/permissoes.js).
  *
- * Serve a tela do setor e o editor das Permissoes especificas: cada uma
- * desenha a propria caixa.
+ * Dois jeitos de mostrar (`modo`):
+ *
+ *   'grade' — todas as areas de uma vez, um cartao ao lado do outro (a
+ *             tela do setor). Nada fica escondido atras de aba: bate o
+ *             olho e ve o setor inteiro.
+ *   'abas'  — uma aba por area e uma sub-aba por tela (as Permissoes
+ *             especificas, que tem pouco espaco).
+ *
+ * `grupo` escolhe o que entra: 'principais' (sem as notificacoes no
+ * Teams), 'avisos' (so elas — a tela vira so o titulo, porque a caixa que
+ * a abre fica na aba das permissoes) ou 'todas'.
+ *
+ * Cada tela desenha a propria caixa:
  *
  *   chip(chave, rotulo, tipo)  a caixa; tipo 'area' | 'aba' | undefined
- *   contar(chaves)             quantas estao marcadas (o numero da aba)
- *   aviso(chaves)              a linha de baixo da tela (a trava), ou null
+ *   contar(chaves)             quantas estao marcadas (o numero da area)
+ *   aviso(chaves, { tela, area }) a linha de baixo da tela (a trava), ou null
  */
-export default function QuadroPermissoes({ chip, contar, aviso }) {
-  const [areaId, setAreaId] = useState(AREAS_PERMISSAO[0]?.id)
-  /* a sub-aba aberta em cada area: voltar a area volta onde estava */
-  const [telaDe, setTelaDe] = useState({})
-
-  const area = AREAS_PERMISSAO.find((a) => a.id === areaId) ?? AREAS_PERMISSAO[0]
-  if (!area) return null
-  const tela = area.telas.find((t) => t.id === telaDe[area.id]) ?? area.telas[0]
-  const chavesDaTela = tela ? [tela.chave, ...tela.alteracoes].filter(Boolean) : []
+export default function QuadroPermissoes({ chip, contar, aviso, modo = 'abas', grupo = 'todas' }) {
+  const areas = areasDoQuadro(grupo)
+  const soAvisos = grupo === 'avisos'
 
   const numero = (chaves) => {
     const n = contar(chaves)
@@ -33,6 +38,72 @@ export default function QuadroPermissoes({ chip, contar, aviso }) {
       </span>
     )
   }
+
+  /* o nome da permissao de dentro: na aba das notificacoes, sem o
+     "Receber no Teams" que ja esta no titulo */
+  const chipDeDentro = (c) => chip(c, soAvisos ? rotuloCurto(c) : undefined)
+
+  /* a caixa da tela: na aba das notificacoes e so o nome */
+  const topoDaTela = (tela) =>
+    tela.chave && !soAvisos ? (
+      chip(tela.chave, tela.rotulo, 'aba')
+    ) : (
+      <span className="perm__chip perm__chip--aba perm__chip--fixo">{tela.rotulo}</span>
+    )
+
+  const chavesDe = (tela) => [soAvisos ? null : tela.chave, ...tela.alteracoes].filter(Boolean)
+
+  if (modo === 'grade') {
+    return (
+      <div className={`permg ${soAvisos ? 'permg--avisos' : ''}`.trim()}>
+        {areas.map((area) => (
+          <section key={area.id} className="permg__area" aria-labelledby={`permg-${grupo}-${area.id}`}>
+            <header className="permg__cabeca">
+              <h4 id={`permg-${grupo}-${area.id}`}>{area.rotulo}</h4>
+              {numero(area.chaves)}
+            </header>
+
+            {area.chave && (
+              <div className="permg__areaaba">
+                {chip(area.chave, `Área ${area.rotulo.toLowerCase()}`, 'area')}
+                <span className="permq__dica">Abre a área no menu. Embaixo, cada aba de dentro dela.</span>
+              </div>
+            )}
+
+            <div className="permg__telas">
+              {area.telas.map((tela) => (
+                <div key={tela.id} className="permg__tela">
+                  <div className="permg__telatopo">{topoDaTela(tela)}</div>
+                  {tela.nota && <p className="permg__dica">{tela.nota}</p>}
+                  {tela.alteracoes.length > 0 && (
+                    <ul className="permg__alts">
+                      {tela.alteracoes.map((c) => (
+                        <li key={c}>{chipDeDentro(c)}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {aviso?.(chavesDe(tela), { tela, area })}
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    )
+  }
+
+  return <QuadroEmAbas areas={areas} chip={chip} numero={numero} aviso={aviso} topoDaTela={topoDaTela} chipDeDentro={chipDeDentro} chavesDe={chavesDe} />
+}
+
+/** Uma aba por area e, dentro dela, uma sub-aba por tela. */
+function QuadroEmAbas({ areas, chip, numero, aviso, topoDaTela, chipDeDentro, chavesDe }) {
+  const [areaId, setAreaId] = useState(areas[0]?.id)
+  /* a sub-aba aberta em cada area: voltar a area volta onde estava */
+  const [telaDe, setTelaDe] = useState({})
+
+  const area = areas.find((a) => a.id === areaId) ?? areas[0]
+  if (!area) return null
+  const tela = area.telas.find((t) => t.id === telaDe[area.id]) ?? area.telas[0]
 
   /* setas no teclado andam pelas abas, como numa barra de abas de verdade */
   const andar = (evento, lista, atual, escolher) => {
@@ -49,7 +120,7 @@ export default function QuadroPermissoes({ chip, contar, aviso }) {
   return (
     <div className="permq">
       <div className="permq__areas" role="tablist" aria-label="Áreas do menu">
-        {AREAS_PERMISSAO.map((a) => (
+        {areas.map((a) => (
           <button
             key={a.id}
             type="button"
@@ -61,7 +132,7 @@ export default function QuadroPermissoes({ chip, contar, aviso }) {
             tabIndex={a.id === area.id ? 0 : -1}
             className={`permq__area ${a.id === area.id ? 'is-atual' : ''}`.trim()}
             onClick={() => setAreaId(a.id)}
-            onKeyDown={(e) => andar(e, AREAS_PERMISSAO, area.id, setAreaId)}
+            onKeyDown={(e) => andar(e, areas, area.id, setAreaId)}
           >
             {a.rotulo}
             {numero(a.chaves)}
@@ -78,47 +149,38 @@ export default function QuadroPermissoes({ chip, contar, aviso }) {
         )}
 
         <div className="permq__telas" role="tablist" aria-label={`Telas de ${area.rotulo}`}>
-          {area.telas.map((t) => {
-            const chaves = [t.chave, ...t.alteracoes].filter(Boolean)
-            return (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                data-id={t.id}
-                aria-selected={t.id === tela.id}
-                tabIndex={t.id === tela.id ? 0 : -1}
-                className={`permq__telabotao ${t.id === tela.id ? 'is-atual' : ''}`.trim()}
-                onClick={() => escolherTela(t.id)}
-                onKeyDown={(e) => andar(e, area.telas, tela.id, escolherTela)}
-              >
-                {t.rotulo}
-                {numero(chaves)}
-              </button>
-            )
-          })}
+          {area.telas.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              data-id={t.id}
+              aria-selected={t.id === tela.id}
+              tabIndex={t.id === tela.id ? 0 : -1}
+              className={`permq__telabotao ${t.id === tela.id ? 'is-atual' : ''}`.trim()}
+              onClick={() => escolherTela(t.id)}
+              onKeyDown={(e) => andar(e, area.telas, tela.id, escolherTela)}
+            >
+              {t.rotulo}
+              {numero(chavesDe(t))}
+            </button>
+          ))}
         </div>
 
         {tela && (
           <section className="permq__tela" aria-label={tela.rotulo}>
-            <div className="perm__aba">
-              {tela.chave ? (
-                chip(tela.chave, tela.rotulo, 'aba')
-              ) : (
-                <span className="perm__chip perm__chip--aba perm__chip--fixo">{tela.rotulo}</span>
-              )}
-            </div>
+            <div className="perm__aba">{topoDaTela(tela)}</div>
             {tela.nota && <p className="permq__dica">{tela.nota}</p>}
             {tela.alteracoes.length > 0 ? (
               <ul className="perm__chips">
                 {tela.alteracoes.map((c) => (
-                  <li key={c}>{chip(c)}</li>
+                  <li key={c}>{chipDeDentro(c)}</li>
                 ))}
               </ul>
             ) : (
               <p className="permq__dica">Esta tela não tem permissão de alteração: marcar a caixa já basta.</p>
             )}
-            {aviso?.(chavesDaTela)}
+            {aviso?.(chavesDe(tela), { tela, area })}
           </section>
         )}
       </div>

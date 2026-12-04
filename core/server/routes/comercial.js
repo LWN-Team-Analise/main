@@ -3,6 +3,8 @@ import { emTransacao, query } from '../db.js'
 import { exige, exigeSessao, tratar } from '../sessao.js'
 import { descreverObra, registrarAtividade } from '../atividade.js'
 import { incluirNaObra } from '../membrosObra.js'
+import { avisarObraNova } from '../avisosObra.js'
+import { avisarSetores, emReais, linkDoSite, nomeDe } from '../avisosSetor.js'
 import { logger } from '../logger.js'
 import { anotar, estourou } from '../limite.js'
 import { enviarComo, podeEnviar, podeLerCaixas, ultimoDoContato } from '../graph.js'
@@ -500,6 +502,8 @@ router.post('/negocios/:id/compartilhar', exigeSessao, exige(EDITAR), async (req
       descricao: 'Negócio compartilhado com a equipe (virou obra)',
       detalhes: { negocio: negocio.titulo, cliente: negocio.organizacao, proposta: negocio.obraProposta },
     })
+    /* a obra nova no Teams de quem tem aviso_obra_nova */
+    await avisarObraNova(resultado.obraId, { quemId: req.dono.sub })
     return res.json({ negocio })
   } catch (erro) {
     return falhou(erro, res, 'comercial/compartilhar')
@@ -564,6 +568,23 @@ router.patch('/negocios/:id/status', exigeSessao, exige(EDITAR), async (req, res
       descricao: frase,
       detalhes: { negocio: negocio.titulo, cliente: negocio.organizacao, motivo },
     })
+    /* o negocio ganho no Teams de quem tem aviso_negocio_ganho */
+    if (status === 'ganho') {
+      const quem = await nomeDe(req.dono.sub)
+      await avisarSetores(
+        'aviso_negocio_ganho',
+        {
+          titulo: 'Negócio ganho',
+          linhas: [
+            `O negócio **${negocio.titulo}**${negocio.organizacao ? ` (${negocio.organizacao})` : ''} foi ganho${quem ? ` por ${quem}` : ''}.`,
+            negocio.valor > 0 && negocio.moeda === 'BRL' ? `Valor: **${emReais(negocio.valor)}**` : null,
+          ],
+          link: linkDoSite('/core/app/comercial'),
+          rotuloLink: 'Abrir o Comercial',
+        },
+        { exceto: req.dono.sub },
+      )
+    }
     return res.json({ negocio })
   } catch (erro) {
     return falhou(erro, res, 'comercial/status')
