@@ -488,11 +488,11 @@ function ComRolante({ tv, children }) {
    ============================================================ */
 
 const EVENTOS_NO_CARD = 3
-/* na TV, so o que acontece nos proximos 15 dias: o evento mais longe que
-   isso aparece quando faltarem 15 dias para ele */
-const DIAS_NA_TV = 15
+/* na TV, so o que acontece nos proximos 30 dias: o evento mais longe que
+   isso aparece quando faltarem 30 dias para ele */
+const DIAS_NA_TV = 30
 
-/* `tv`: os eventos dos proximos 15 dias, todos, descendo sozinhos */
+/* `tv`: os eventos dos proximos 30 dias, todos, descendo sozinhos */
 export function CardAgenda({ tv = false }) {
   const { pode } = useDados()
   const podeEditar = pode('publicar_agenda')
@@ -563,11 +563,11 @@ export function CardAgenda({ tv = false }) {
       ) : proximos.length === 0 ? (
         <Vazio
           Icone={Glifo.calendario}
-          titulo={erro ? 'Não foi possível ler a agenda' : tv ? 'Nada nos próximos 15 dias' : 'Nenhum evento marcado'}
+          titulo={erro ? 'Não foi possível ler a agenda' : tv ? `Nada nos próximos ${DIAS_NA_TV} dias` : 'Nenhum evento marcado'}
           texto={
             erro ||
             (tv
-              ? 'Os eventos aparecem aqui 15 dias antes de acontecer.'
+              ? `Os eventos aparecem aqui ${DIAS_NA_TV} dias antes de acontecer.`
               : podeEditar
                 ? 'Marque a próxima reunião, treinamento ou confraternização.'
                 : 'Quando um evento for marcado, ele aparece aqui.')

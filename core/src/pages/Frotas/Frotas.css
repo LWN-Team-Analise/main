@@ -1248,6 +1248,64 @@
   text-decoration: underline;
 }
 
+/* o PDF do registro no SharePoint (fotos e formulario) */
+.reg__pdf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.reg__pdfbotao {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  color: var(--text-strong);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.reg__pdfbotao:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+/* as fotos antigas que ainda estao no banco (so acesso total) */
+.registros__banco {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--control-border));
+  border-radius: var(--radius-md, 12px);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.registros__banco p {
+  flex: 1 1 320px;
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.registros__banco strong {
+  color: var(--text-strong);
+}
+
+.registros__bancorecado {
+  display: block;
+  margin-top: 4px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
 .reg__nota {
   margin: 0;
   font-size: 0.8rem;
