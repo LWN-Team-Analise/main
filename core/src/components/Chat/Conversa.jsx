@@ -128,6 +128,7 @@ export default function Conversa({
   /* a foto aberta em tamanho grande, por cima do chat */
   const [ampliada, setAmpliada] = useState(null)
   const [enviando, setEnviando] = useState(false)
+  const enviandoAgora = useRef(false)
   const [camera, setCamera] = useState(false)
   const [apagandoMsg, setApagandoMsg] = useState(null)
 
@@ -235,6 +236,9 @@ export default function Conversa({
   const enviar = async (evento) => {
     evento?.preventDefault()
     if (!texto.trim() && !anexo) return
+    /* dois Enter seguidos mandavam a mensagem duas vezes */
+    if (enviandoAgora.current) return
+    enviandoAgora.current = true
 
     setEnviando(true)
     try {
@@ -258,6 +262,7 @@ export default function Conversa({
     } catch (e) {
       setErro(e.message)
     } finally {
+      enviandoAgora.current = false
       setEnviando(false)
     }
   }

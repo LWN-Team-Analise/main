@@ -223,6 +223,21 @@ const linhaEmHtml = (linha) =>
     .map((l) => (l.startsWith('- ') ? `• ${l.slice(2)}` : l))
     .join('<br>')
 
+/* a mesma mensagem para o mesmo endereco nao sai duas vezes em seguida
+   (o mesmo pedido chegando duas vezes, duas contas com o mesmo e-mail):
+   endereco + mensagem -> quando saiu */
+const JANELA_REPETIDA = 2 * 60 * 1000
+const recentes = new Map()
+function jaSaiu(email, html) {
+  const agora = Date.now()
+  for (const [chave, quando] of recentes) if (agora - quando > JANELA_REPETIDA) recentes.delete(chave)
+  const chave = `${email}
+${html}`
+  if (recentes.has(chave)) return true
+  recentes.set(chave, agora)
+  return false
+}
+
 function mensagemEmHtml({ titulo, linhas, link, rotuloLink }) {
   return [
     '<p><em>Mensagem automática · Atmosfera LWN</em></p>',
@@ -262,17 +277,25 @@ export async function mandarNoTeams(usuarioIds, montar, { exceto = null } = {}) 
           AND NOT coalesce((to_jsonb(c) ->> 'painel_tv')::boolean, false)`,
       [ids],
     )
+    const vistos = new Set()
     const envios = rows
-      /* a propria conta nao conversa com ela mesma */
-      .filter((p) => p.email && p.email !== conexao.email)
+      /* a propria conta nao conversa com ela mesma; duas contas com o mesmo
+         endereco caem no mesmo chat: uma mensagem so */
+      .filter((p) => p.email && p.email !== conexao.email && !vistos.has(p.email) && vistos.add(p.email))
       .map((p) => {
         const mensagem = typeof montar === 'function' ? montar({ id: String(p.id), nome: p.name, setor: p.cargo }) : montar
         if (!mensagem) return null
+        const html = mensagemEmHtml(mensagem)
+        /* acabou de sair igual para ela: conta como entregue */
+        if (jaSaiu(p.email, html)) return Promise.resolve(true)
         return chatCom(token, conexao.id, p.email)
-          .then((chatId) => chamarGraph(token, `/chats/${chatId}/messages`, { body: { contentType: 'html', content: mensagemEmHtml(mensagem) } }))
+          .then((chatId) => chamarGraph(token, `/chats/${chatId}/messages`, { body: { contentType: 'html', content: html } }))
           .then(
             () => true,
             (erro) => {
+              /* nao saiu: libera para a proxima tentativa */
+              recentes.delete(`${p.email}
+${html}`)
               logger.warn('teams', `mensagem para ${p.id} nao saiu (${erro.message})`)
               return false
             },

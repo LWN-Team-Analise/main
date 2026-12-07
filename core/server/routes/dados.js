@@ -5783,7 +5783,7 @@ router.post('/obras/:id/chat', exigeSessao, verObra, obraAberta, async (req, res
       tag: `chat-obra-${req.params.id}`,
     })
     /* e no Teams: so o aviso de que chegou mensagem, sem o texto */
-    await avisarChat(req.params.id, req.dono.sub)
+    await avisarChat(req.params.id, req.dono.sub, rows[0].id)
 
     return res.status(201).json({
       mensagem: { ...paraMensagem(rows[0]), mencoes: mencoes.map(String) },
