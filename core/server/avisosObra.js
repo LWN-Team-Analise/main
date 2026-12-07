@@ -497,12 +497,31 @@ export async function avisarAvaliacaoPendente(obraId) {
   }
 }
 
-/** Mensagem nova no chat da obra: so o aviso, sem o texto, para os membros (menos quem escreveu). */
-export async function avisarChat(obraId, autorId) {
+/**
+ * Mensagem nova no chat da obra: so o aviso, sem o texto, para os membros
+ * (menos quem escreveu). Como o aviso e sempre o mesmo, quem ja recebeu
+ * por uma mensagem anterior dos ultimos 10 minutos nao recebe de novo —
+ * cada mensagem avisa todos menos o autor, entao ja recebeu quem nao foi o
+ * unico autor delas. So as ANTERIORES contam (id menor): dois envios
+ * juntos nao se cancelam.
+ */
+export async function avisarChat(obraId, autorId, mensagemId = null) {
   try {
-    const [obra, membros] = await Promise.all([nomeDaObra(obraId), membrosDaObra(obraId)])
+    const [obra, membros, anteriores] = await Promise.all([
+      nomeDaObra(obraId),
+      membrosDaObra(obraId),
+      mensagemId
+        ? query(
+            `SELECT DISTINCT usuario_id FROM obra_chat
+              WHERE obra_id = $1 AND id < $2 AND enviada_em > now() - interval '10 minutes'`,
+            [obraId, mensagemId],
+          )
+        : { rows: [] },
+    ])
+    const autores = anteriores.rows.map((l) => String(l.usuario_id))
+    const faltam = membros.filter((id) => !autores.some((autor) => autor !== String(id)))
     await mandarNoTeams(
-      membros,
+      faltam,
       {
         titulo: 'Nova mensagem no chat da obra',
         linhas: [`Chegou uma nova mensagem no chat da obra **${obra}**.`],
