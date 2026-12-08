@@ -12,7 +12,9 @@
  *                    sao...", e os parabens a quem terminou todas as
  *                    etapas do setor dele;
  *   obra concluida   os parabens a todos;
- *   chat             "chegou uma mensagem no chat da obra" (sem o texto);
+ *   chat             "chegou uma mensagem no chat da obra" (sem o texto;
+ *                    com a imagem, se a mensagem trouxe uma) e o
+ *                    "Responder aqui" (server/respostasTeams.js);
  *   avaliacao        a nota geral da obra e a nova nota de cada um.
  *
  * Nada aqui derruba quem chamou: o aviso que falhar fica no log.
@@ -21,7 +23,8 @@ import { query } from './db.js'
 import { idsComPermissaoEspecifica } from './sessao.js'
 import { descreverObra, registrarAtividade } from './atividade.js'
 import { logger } from './logger.js'
-import { linkDoSite, mandarNoTeams } from './teams.js'
+import { imagemDoDataUrl, linkDoSite, linkResponderNoTeams, mandarNoTeams } from './teams.js'
+import { garantirEscuta, marcaDaObra } from './respostasTeams.js'
 import { avisarSetores, nomeDe } from './avisosSetor.js'
 
 /* a etapa fechada ha mais tempo que isto nao e anunciada: e o que impede
@@ -504,10 +507,17 @@ export async function avisarAvaliacaoPendente(obraId) {
  * cada mensagem avisa todos menos o autor, entao ja recebeu quem nao foi o
  * unico autor delas. So as ANTERIORES contam (id menor): dois envios
  * juntos nao se cancelam.
+ *
+ * A mensagem com IMAGEM leva a imagem dentro do aviso e vai para todos,
+ * sem a janela dos 10 minutos: cada imagem e uma novidade.
+ *
+ * Com a escuta das respostas de pe (server/respostasTeams.js), o aviso
+ * traz "Responder aqui" ao lado de "Abrir a obra": a resposta dada no
+ * Teams volta para o chat da obra em nome de quem respondeu.
  */
 export async function avisarChat(obraId, autorId, mensagemId = null) {
   try {
-    const [obra, membros, anteriores] = await Promise.all([
+    const [obra, membros, anteriores, comImagem, responder] = await Promise.all([
       nomeDaObra(obraId),
       membrosDaObra(obraId),
       mensagemId
@@ -517,16 +527,38 @@ export async function avisarChat(obraId, autorId, mensagemId = null) {
             [obraId, mensagemId],
           )
         : { rows: [] },
+      mensagemId
+        ? query(
+            `SELECT arquivo_conteudo FROM obra_chat
+              WHERE id = $1 AND arquivo_tipo LIKE 'image/%' AND arquivo_conteudo IS NOT NULL`,
+            [mensagemId],
+          )
+        : { rows: [] },
+      garantirEscuta(),
     ])
+    const imagem = imagemDoDataUrl(comImagem.rows[0]?.arquivo_conteudo)
     const autores = anteriores.rows.map((l) => String(l.usuario_id))
-    const faltam = membros.filter((id) => !autores.some((autor) => autor !== String(id)))
+    const faltam = imagem ? membros : membros.filter((id) => !autores.some((autor) => autor !== String(id)))
     await mandarNoTeams(
       faltam,
       {
         titulo: 'Nova mensagem no chat da obra',
-        linhas: [`Chegou uma nova mensagem no chat da obra **${obra}**.`],
+        linhas: [
+          imagem
+            ? `Chegou uma nova mensagem com imagem no chat da obra **${obra}**.`
+            : `Chegou uma nova mensagem no chat da obra **${obra}**.`,
+        ],
+        imagem,
         link: linkDaObra(obraId),
         rotuloLink: 'Abrir a obra',
+        ...(responder
+          ? {
+              responder: linkResponderNoTeams(marcaDaObra(obraId)),
+              rotuloResponder: 'Responder aqui',
+              rodape:
+                'Para responder no chat da obra, clique em "Responder aqui" ou responda citando esta mensagem: a resposta vai para a obra em seu nome.',
+            }
+          : {}),
       },
       { exceto: autorId },
     )

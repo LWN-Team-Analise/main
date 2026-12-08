@@ -17,6 +17,13 @@
  * com o consentimento do administrador (passo a passo no README).
  *
  * Sem a conta conectada nada e enviado, e o resto do sistema segue igual.
+ *
+ * O aviso do chat da obra tambem pode levar a imagem da mensagem (inline,
+ * em hostedContents) e o link "Responder aqui": a resposta dada no Teams
+ * volta para o chat da obra em nome de quem respondeu
+ * (server/respostasTeams.js). Ler as respostas pede mais uma permissao
+ * delegada, Chat.Read, pedida a parte (tokenDeLeitura): sem ela os avisos
+ * continuam saindo e so as respostas ficam desligadas.
  */
 import crypto from 'node:crypto'
 import { query } from './db.js'
@@ -182,17 +189,68 @@ async function tokenDoRemetente(conexao) {
   }
 }
 
-async function chamarGraph(token, caminho, corpo) {
-  const resposta = await fetch(`${GRAPH}${caminho}`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(corpo),
-    signal: AbortSignal.timeout(10000),
-  })
-  const json = await resposta.json().catch(() => null)
-  if (!resposta.ok) throw new Error(`${resposta.status} ${json?.error?.code ?? ''} ${json?.error?.message ?? ''}`.trim())
-  return json
+/* o token para LER os chats (as respostas aos avisos): Chat.Read, pedido a
+   parte. Sem o consentimento dessa permissao a Microsoft recusa so este
+   pedido — e por isso ele nunca marca a conexao como caida, como o de
+   mandar faz (os avisos continuam saindo). */
+let guardadoLeitura = { token: null, vence: 0 }
+
+/**
+ * { token, remetenteId } com permissao de ler os chats da conta, ou null
+ * (conta nao conectada, Chat.Read sem consentimento...). `novo` ignora o
+ * token guardado: e o que a renovacao da escuta pede quando o Graph avisa
+ * que o token dela venceu.
+ */
+export async function tokenDeLeitura({ novo = false } = {}) {
+  if (!appConfigurado()) return null
+  const conexao = await lerConexao()
+  if (!conexao?.refresh || conexao.erro) return null
+  if (!novo && guardadoLeitura.token && Date.now() < guardadoLeitura.vence) {
+    return { token: guardadoLeitura.token, remetenteId: conexao.id }
+  }
+  try {
+    const tokens = await pedirToken({
+      grant_type: 'refresh_token',
+      refresh_token: decifrar(conexao.refresh),
+      scope: `${ESCOPOS_RENOVAR} Chat.Read`,
+    })
+    guardadoLeitura = { token: tokens.access_token, vence: Date.now() + (Number(tokens.expires_in ?? 3600) - 60) * 1000 }
+    if (tokens.refresh_token) await gravarConexao({ ...conexao, refresh: cifrar(tokens.refresh_token) })
+    return { token: guardadoLeitura.token, remetenteId: conexao.id }
+  } catch (erro) {
+    logger.warn('teams', `leitura dos chats (Chat.Read): ${erro.message}`)
+    return null
+  }
 }
+
+/**
+ * Uma chamada ao Graph. `bruto` devolve { bytes, tipo } (a imagem de uma
+ * mensagem); sem corpo na resposta (204), devolve null.
+ */
+export async function pedirGraph(token, caminho, { metodo = 'GET', corpo, bruto = false } = {}) {
+  const resposta = await fetch(caminho.startsWith('https://') ? caminho : `${GRAPH}${caminho}`, {
+    method: metodo,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(corpo === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    body: corpo === undefined ? undefined : JSON.stringify(corpo),
+    signal: AbortSignal.timeout(15000),
+  })
+  if (!resposta.ok) {
+    const json = await resposta.json().catch(() => null)
+    const erro = new Error(`${resposta.status} ${json?.error?.code ?? ''} ${json?.error?.message ?? ''}`.trim())
+    erro.status = resposta.status
+    throw erro
+  }
+  if (bruto) {
+    return { bytes: Buffer.from(await resposta.arrayBuffer()), tipo: resposta.headers.get('content-type') ?? '' }
+  }
+  if (resposta.status === 204) return null
+  return resposta.json().catch(() => null)
+}
+
+const chamarGraph = (token, caminho, corpo) => pedirGraph(token, caminho, { metodo: 'POST', corpo })
 
 /* o chat 1:1 da conta com a pessoa: o Graph devolve o que ja existe */
 const chats = new Map()
@@ -238,21 +296,68 @@ ${html}`
   return false
 }
 
-function mensagemEmHtml({ titulo, linhas, link, rotuloLink }) {
+/**
+ * O link "Responder aqui": abre o proprio chat com a conta que avisa, com o
+ * comeco da resposta ja escrito na caixa (`texto`, a marca da obra — ver
+ * server/respostasTeams.js). A pessoa escreve depois dela e manda.
+ */
+export const linkResponderNoTeams = (texto) =>
+  /* encodeURIComponent, e nao URLSearchParams: o espaco como "+" aparece como "+" na caixa */
+  `https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(REMETENTE)}&message=${encodeURIComponent(texto)}`
+
+/* a imagem que vai dentro da mensagem: o Graph recebe os bytes junto
+   (hostedContents) e o html aponta para ela pelo id temporario */
+const ID_DA_IMAGEM = '1'
+/* o pedido inteiro ao Graph tem teto de alguns MB; a imagem do chat ja
+   chega reduzida pela tela (640 px), isto so barra o caso estranho */
+const IMAGEM_MAXIMA = 3 * 1024 * 1024
+
+/** "data:image/jpeg;base64,..." -> { tipo, base64 }, ou null se nao for imagem que o Teams mostra. */
+export function imagemDoDataUrl(dataUrl) {
+  const achado = /^data:(image\/(?:png|jpeg|jpg|gif));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl ?? '').trim())
+  if (!achado) return null
+  if ((achado[2].length * 3) / 4 > IMAGEM_MAXIMA) return null
+  return { tipo: achado[1] === 'image/jpg' ? 'image/jpeg' : achado[1], base64: achado[2] }
+}
+
+function mensagemEmHtml({ titulo, linhas, link, rotuloLink, imagem, responder, rotuloResponder, rodape }, { comImagem = true } = {}) {
+  const links = [
+    link ? `<a href="${escapar(link)}">${escapar(rotuloLink || 'Abrir no site')}</a>` : '',
+    responder ? `<a href="${escapar(responder)}">${escapar(rotuloResponder || 'Responder aqui')}</a>` : '',
+  ].filter(Boolean)
   return [
     '<p><em>Mensagem automática · Atmosfera LWN</em></p>',
     `<p><strong>${escapar(titulo)}</strong></p>`,
     ...(linhas ?? []).filter(Boolean).map((l) => `<p>${linhaEmHtml(l)}</p>`),
-    link ? `<p><a href="${escapar(link)}">${escapar(rotuloLink || 'Abrir no site')}</a></p>` : '',
-    '<p><em>Não responda esta mensagem.</em></p>',
+    imagem && comImagem ? `<p><img src="../hostedContents/${ID_DA_IMAGEM}/$value" alt="Imagem enviada no chat"></p>` : '',
+    links.length ? `<p>${links.join(' &nbsp;·&nbsp; ')}</p>` : '',
+    `<p><em>${escapar(rodape || 'Não responda esta mensagem.')}</em></p>`,
   ].join('')
+}
+
+/* o corpo do POST /chats/{id}/messages: o html e, com imagem, os bytes dela */
+function corpoDaMensagem(mensagem, { comImagem = true } = {}) {
+  const imagem = comImagem ? mensagem.imagem : null
+  return {
+    body: { contentType: 'html', content: mensagemEmHtml(mensagem, { comImagem: Boolean(imagem) }) },
+    ...(imagem
+      ? {
+          hostedContents: [
+            { '@microsoft.graph.temporaryId': ID_DA_IMAGEM, contentBytes: imagem.base64, contentType: imagem.tipo },
+          ],
+        }
+      : {}),
+  }
 }
 
 /**
  * Manda a mensagem no Teams para cada pessoa de `usuarioIds` (menos
  * `exceto`). `montar` e a mensagem — { titulo, linhas, link, rotuloLink }
- * — ou uma funcao (pessoa) => mensagem, para personalizar ("suas
- * tarefas"); devolver null pula a pessoa.
+ * e, se quiser, `imagem` ({ tipo, base64 }: vai dentro da mensagem),
+ * `responder` + `rotuloResponder` (o segundo link, ao lado do primeiro) e
+ * `rodape` (no lugar do "Nao responda esta mensagem.") — ou uma funcao
+ * (pessoa) => mensagem, para personalizar ("suas tarefas"); devolver null
+ * pula a pessoa.
  *
  * O endereco e o da conta Microsoft da pessoa (o Outlook vinculado) ou,
  * sem ele, o e-mail do cadastro. Espera os envios (na Vercel, o que fica
@@ -285,11 +390,21 @@ export async function mandarNoTeams(usuarioIds, montar, { exceto = null } = {}) 
       .map((p) => {
         const mensagem = typeof montar === 'function' ? montar({ id: String(p.id), nome: p.name, setor: p.cargo }) : montar
         if (!mensagem) return null
-        const html = mensagemEmHtml(mensagem)
+        /* o html de duas imagens diferentes e o mesmo: a chave leva a imagem */
+        const html =
+          mensagemEmHtml(mensagem) +
+          (mensagem.imagem ? crypto.createHash('sha1').update(mensagem.imagem.base64).digest('hex') : '')
         /* acabou de sair igual para ela: conta como entregue */
         if (jaSaiu(p.email, html)) return Promise.resolve(true)
         return chatCom(token, conexao.id, p.email)
-          .then((chatId) => chamarGraph(token, `/chats/${chatId}/messages`, { body: { contentType: 'html', content: html } }))
+          .then((chatId) =>
+            chamarGraph(token, `/chats/${chatId}/messages`, corpoDaMensagem(mensagem)).catch((erro) => {
+              /* a imagem recusada nao segura o aviso: vai sem ela */
+              if (!mensagem.imagem) throw erro
+              logger.warn('teams', `imagem do aviso recusada (${erro.message}); vai sem ela`)
+              return chamarGraph(token, `/chats/${chatId}/messages`, corpoDaMensagem(mensagem, { comImagem: false }))
+            }),
+          )
           .then(
             () => true,
             (erro) => {

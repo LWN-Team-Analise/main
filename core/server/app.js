@@ -26,6 +26,7 @@ import notificacoesRouter from './routes/notificacoes.js'
 import qualidadeRouter from './routes/qualidade.js'
 import almoxarifeRouter, { notificacoesDiarias } from './almoxarife/index.js'
 import cargaRouter, { cargaJunto } from './carga.js'
+import { receberAvisosDoTeams } from './respostasTeams.js'
 import { logger } from './logger.js'
 import { donoDoToken, exige, exigeSessao, meuCargo, PRODUCAO, tokenAssinado, tokenDo } from './sessao.js'
 
@@ -106,6 +107,13 @@ app.use('/api', (req, res, next) => {
   }
   return next()
 })
+
+/* As respostas pelo Teams (server/respostasTeams.js): quem chama e o
+   Graph, sem sessao nem Origin — por isso a rota fica antes da trava de
+   sessao, com corpo pequeno. O aviso traz so ONDE esta a mensagem nova; o
+   servidor busca ela com o proprio token e confere o clientState, entao um
+   aviso forjado nao grava nada. */
+app.post('/api/teams/notificacoes', express.json({ limit: '256kb' }), receberAvisosDoTeams)
 
 /* O login e o "esqueci minha senha" abrem sem sessao: ali o corpo fica
    pequeno, para ninguem fazer o servidor ler 8 MB por tentativa. (O

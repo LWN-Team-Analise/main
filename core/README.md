@@ -1211,7 +1211,8 @@ aplicativo do login com Outlook** (o de `OUTLOOK_CLIENT_ID`):
 
 1. **Permissões de API > Adicionar uma permissão > Microsoft Graph >
    Permissões delegadas**: `Chat.Create` e `ChatMessage.Send` (o
-   `offline_access` e o `User.Read` o login com Outlook ja usa).
+   `offline_access` e o `User.Read` o login com Outlook ja usa) e, para o
+   "Responder aqui" (abaixo), `Chat.Read`.
 2. **Conceder consentimento do administrador** para o diretorio.
 3. Nada muda em Autenticacao: a conexao usa o mesmo endereco de retorno do
    login com Outlook (`/core/outlook`).
@@ -1232,6 +1233,42 @@ Outlook vinculado) ou, sem ela, o e-mail do cadastro. Sem a conta conectada
 nada e enviado, e o resto do sistema segue igual. Rotas: `GET /api/push/teams`,
 `POST /api/push/teams/conexao/inicio`, `POST /api/push/teams/conexao` (as
 duas so com acesso total) e `POST /api/push/teams/teste`.
+
+### Imagem e "Responder aqui" no aviso do chat da obra
+
+A mensagem do chat da obra que traz uma **imagem** leva a imagem dentro do
+aviso (`hostedContents` do Graph; png, jpeg ou gif — a do site ja chega
+reduzida). Esse aviso vai para todos os membros, sem a janela dos 10 minutos
+dos avisos sem imagem. Se o Graph recusar a imagem, o aviso sai sem ela.
+
+Ao lado de **Abrir a obra** vem **Responder aqui** (`server/respostasTeams.js`):
+o link abre o proprio chat com a conta `lwnteamanalise@` com o comeco da
+resposta ja escrito, a marca `[Obra #123]`. A pessoa escreve depois da marca
+e manda; o servidor grava a resposta no chat da obra **em nome dela** (os
+mesmos avisos no celular e no Teams para os outros membros) e poe um 👍 na
+mensagem dela no Teams. Responder **citando** o aviso (o "Responder" do
+proprio Teams) tambem vale. A imagem colada na resposta (ate 2 MB) vira o
+anexo da mensagem. Mensagem sem a marca e sem citar um aviso fica so no
+Teams. Se nao der para gravar (obra concluida, sem acesso a obra, cadastro
+nao achado pela conta Microsoft ou pelo e-mail), a conta responde dizendo
+por que.
+
+Como o servidor fica sabendo: uma assinatura do Graph nas mensagens dos chats
+da conta (`/users/{id}/chats/getAllMessages`, permissao delegada
+`Chat.Read`). O Graph chama `POST /api/teams/notificacoes` (publica, fora da
+trava de sessao) so com o endereco da mensagem; o servidor busca a mensagem
+com o proprio token e confere o `clientState` (tirado do `JWT_SECRET`). A
+assinatura vale 70 h e e renovada pelo cron diario do Teams
+(`/api/turnos/teams/cron`), por cada aviso que sai quando faltam menos de 2
+dias e quando o Graph pede (`reauthorizationRequired`); se ela cair, a nova
+varre os chats desde a queda. O estado fica em `configuracao`
+('teams_respostas'). Liga sozinha em producao na Vercel
+(`VERCEL_ENV=production`) ou com `TEAMS_RESPOSTAS=sim` (servidor do NAS);
+`TEAMS_RESPOSTAS=nao` desliga. Sem a `Chat.Read` concedida, ou fora de
+producao, o aviso volta ao "Nao responda esta mensagem." de sempre — o link so
+aparece com a escuta de pe. A conta nao precisa ser conectada de novo: com o
+consentimento do administrador, o token de renovacao guardado ja pega a
+permissao nova.
 
 ### Quem entra na obra sem o "Incluir membro"
 

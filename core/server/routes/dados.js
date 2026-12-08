@@ -9,7 +9,6 @@ import {
   avisarAnaliseDeFaturamento,
   avisarAvaliacao,
   avisarAvaliacaoPendente,
-  avisarChat,
   avisarInclusao,
   avisarObraCancelada,
   avisarObraConcluida,
@@ -22,6 +21,7 @@ import { bytesDoDataUrl, guardarAnexoDaObra, nomeDaPastaDaObra, sharepointConfig
 import { acertarAcessoDaObra, registrarAnexoNoSharePoint } from '../acessoSharePoint.js'
 import { notificar, pessoasDosSetores, todosAtivos } from '../push.js'
 import { mandarNoTeams, linkDoSite } from '../teams.js'
+import { avisarNoCelular, estaNaObra, podeVerObra, publicarNoChatDaObra } from '../chatObra.js'
 import { avisar, concluir } from '../notificacoes.js'
 import { IMAGEM_INVALIDA, imagemValida } from '../utils/imagem.js'
 import { primeiroNome } from '../../src/utils/pessoa.js'
@@ -117,15 +117,6 @@ async function obraAberta(req, res, next) {
     if (erro.code === '42703') return next()
     return tratar(erro, res, 'dados/obra-aberta')
   }
-}
-
-/* Ver a obra POR DENTRO (anexo, chat, ferramentas, observacao): quem abre
-   a aba Obras ou Concluidas, ou quem esta na obra — o membro parcial pode
-   ser de um setor sem a aba. So estar logado nao basta. */
-async function podeVerObra(usuarioId, obraId) {
-  const meu = await meuCargo(usuarioId)
-  if (cargoPode(meu, 'ver_obras') || cargoPode(meu, 'ver_concluidas')) return true
-  return estaNaObra(obraId, usuarioId)
 }
 
 async function verObra(req, res, next) {
@@ -2087,25 +2078,6 @@ const paraMensagemSite = (l) => {
    mil mensagens para tras, e mandar todas engorda a resposta a toa. */
 const LIMITE_CHAT = 300
 
-/**
- * A mensagem nova no celular de quem deve saber dela (server/push.js):
- * `destinos` recebem "Fulano: texto"; quem foi citado com @ recebe
- * "Fulano mencionou voce". Quem escreveu nao recebe nada.
- */
-async function avisarNoCelular({ destinos, mencoes, linha, onde, url, tag }) {
-  const fala = linha.texto || (linha.arquivo_nome ? `enviou ${linha.arquivo_nome}` : 'enviou um arquivo')
-  const citados = (mencoes ?? []).map(String)
-  const autor = linha.usuario_id
-  await Promise.all([
-    notificar(
-      (destinos ?? []).map(String).filter((id) => !citados.includes(id)),
-      { titulo: onde, corpo: `${linha.autor_nome}: ${fala}`, url, tag },
-      { exceto: autor },
-    ),
-    notificar(citados, { titulo: `${linha.autor_nome} mencionou você`, corpo: `${onde}: ${fala}`, url, tag }, { exceto: autor }),
-  ])
-}
-
 /* ------------------------------------------------------------
    Mensagens NAO LIDAS do chat da equipe (atualizacao 26)
 
@@ -2886,17 +2858,6 @@ async function doMeuSetor(chave, checkId) {
     [checkId],
   )
   return rows.some((l) => l.chave === chave)
-}
-
-/** A pessoa esta na obra: marcou check nela, ou foi incluida e ACEITOU (a pendente nao vale). */
-async function estaNaObra(obraId, usuarioId) {
-  const { rows } = await query(
-    `SELECT EXISTS (SELECT 1 FROM obra_membro WHERE obra_id = $1 AND usuario_id = $2)
-         OR EXISTS (SELECT 1 FROM obra_membro_parcial
-                     WHERE obra_id = $1 AND usuario_id = $2 AND status = 'aceito') AS ok`,
-    [obraId, usuarioId],
-  )
-  return rows[0]?.ok === true
 }
 
 async function podeMarcar(usuarioId, checkId, obraId) {
@@ -5744,49 +5705,26 @@ router.post('/obras/:id/chat', exigeSessao, verObra, obraAberta, async (req, res
   }
 
   try {
-    const { rows } = await query(
-      `INSERT INTO obra_chat (obra_id, usuario_id, autor_nome, texto, responde_a,
-                              arquivo_nome, arquivo_tipo, arquivo_conteudo)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING *`,
-      [
-        req.params.id,
-        req.dono.sub,
-        await nomeDoDono(req),
-        conteudo || null,
-        req.body?.respondeA || null,
-        arquivo?.nome ? texto(arquivo.nome) : null,
-        arquivo?.tipo ? texto(arquivo.tipo) : null,
-        arquivo?.conteudo ?? null,
-      ],
-    )
-
-    const mencoes = [...new Set((req.body?.mencoes ?? []).map((n) => Number(n)).filter(Number.isFinite))]
-    if (mencoes.length > 0) {
-      await query(
-        `INSERT INTO obra_chat_mencao (mensagem_id, usuario_id)
-         SELECT $1, unnest($2::bigint[]) ON CONFLICT DO NOTHING`,
-        [rows[0].id, mencoes],
-      )
-    }
-
-    /* quem participa da obra recebe; quem foi citado recebe com o @ */
-    const membros = await membrosDaObraIds(req.params.id)
-    const { obra: proposta, cliente } = await descreverObra(req.params.id)
-    await avisarNoCelular({
-      /* os do check e os parciais que aceitaram (membrosDaObraIds ja devolve os ids) */
-      destinos: membros,
-      mencoes,
-      linha: rows[0],
-      onde: `Chat da obra ${[cliente, proposta].filter(Boolean).join(' - ')}`.trim(),
-      url: `/core/app/obras/${req.params.id}`,
-      tag: `chat-obra-${req.params.id}`,
+    /* grava, avisa no celular e no Teams (server/chatObra.js: a resposta
+       dada pelo Teams passa pelo mesmo caminho) */
+    const { linha, mencoes } = await publicarNoChatDaObra({
+      obraId: req.params.id,
+      usuarioId: req.dono.sub,
+      autorNome: await nomeDoDono(req),
+      texto: conteudo || null,
+      respondeA: req.body?.respondeA || null,
+      arquivo: arquivo?.conteudo
+        ? {
+            nome: arquivo?.nome ? texto(arquivo.nome) : null,
+            tipo: arquivo?.tipo ? texto(arquivo.tipo) : null,
+            conteudo: arquivo.conteudo,
+          }
+        : null,
+      mencoes: req.body?.mencoes ?? [],
     })
-    /* e no Teams: so o aviso de que chegou mensagem, sem o texto */
-    await avisarChat(req.params.id, req.dono.sub, rows[0].id)
 
     return res.status(201).json({
-      mensagem: { ...paraMensagem(rows[0]), mencoes: mencoes.map(String) },
+      mensagem: { ...paraMensagem(linha), mencoes },
     })
   } catch (e) {
     if (e.code === '23503') return res.status(404).json({ erro: 'Obra não encontrada.' })
@@ -5880,21 +5818,6 @@ router.delete('/obras/:id/chat/:mensagemId', exigeSessao, verObra, obraAberta, a
    Recusada, a inclusao fica registrada com o motivo (quem incluiu ve
    por que) e pode ser refeita: incluir de novo volta a pendente.
    ============================================================ */
-
-/** Quem recebe o que acontece na obra: os do check e os parciais que aceitaram. */
-async function membrosDaObraIds(obraId) {
-  const { rows } = await query(
-    `SELECT usuario_id FROM obra_membro WHERE obra_id = $1
-      UNION
-     SELECT usuario_id FROM obra_membro_parcial WHERE obra_id = $1 AND status = 'aceito'`,
-    [obraId],
-  ).catch((erro) => {
-    /* sem a atualizacao 30, so os do check */
-    if (erro.code !== '42P01') throw erro
-    return query('SELECT usuario_id FROM obra_membro WHERE obra_id = $1', [obraId])
-  })
-  return rows.map((l) => l.usuario_id)
-}
 
 const nomeDaObra = async (obraId) => {
   const { obra, cliente } = await descreverObra(obraId)
