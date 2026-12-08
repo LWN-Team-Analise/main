@@ -132,8 +132,15 @@ async function lerUm(id) {
   return rows[0] ? paraEquipamento(rows[0]) : null
 }
 
+/* a regra do posto mudou (o assento sem ninguem tambem deixa o item em
+   uso): a primeira lista de cada servidor acerta os itens que ja estavam
+   na planta. Uma consulta so; nada a mudar, nada e gravado */
+let planta = null
+
 router.get('/', exigeSessao, exige(VER), async (_req, res) => {
   try {
+    planta ??= acertarSituacoes({ naPlanta: true })
+    await planta
     const { rows } = await query(`${CONSULTA} ORDER BY e.situacao = 'baixado', e.tipo, lower(coalesce(e.patrimonio, e.modelo, ''))`)
     return res.json({ equipamentos: rows.map(paraEquipamento) })
   } catch (erro) {

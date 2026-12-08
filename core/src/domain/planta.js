@@ -239,16 +239,16 @@ export function comCamadaNova(existentes, novos, { fundo = false } = {}) {
   return novos.map((e) => (z.has(e.id) ? { ...e, z: z.get(e.id) } : e))
 }
 
-/** O elemento e um posto (cadeira com posto, posto avulso ou o bloco que guarda itens)? */
-export const ehPosto = (el) =>
-  el?.tipo === 'posto' ||
-  (el?.tipo === 'cadeira' && Boolean(el.posto)) ||
-  (el?.tipo === 'bloco' && (el.variante ?? 'bloco') === 'bloco' && Boolean(el.guarda))
+/** O armario (o bloco que guarda itens): o que fica nele esta guardado, nao em uso. */
+export const ehArmario = (el) => el?.tipo === 'bloco' && (el.variante ?? 'bloco') === 'bloco' && Boolean(el.guarda)
+
+/** O elemento e um posto (cadeira com posto, posto avulso ou o armario)? */
+export const ehPosto = (el) => el?.tipo === 'posto' || (el?.tipo === 'cadeira' && Boolean(el.posto)) || ehArmario(el)
 
 /**
  * Alguem senta no posto? A pessoa escolhida ou, na cadeira, o nome que
  * veio do PDF ainda sem pessoa. O armario (bloco que guarda) nao tem
- * ninguem. E o que deixa os itens do posto "em uso" (domain/equipamentos).
+ * ninguem. E quem aparece com o item no card do inventario.
  */
 export const postoTemPessoa = (el) =>
   ehPosto(el) &&
@@ -256,10 +256,13 @@ export const postoTemPessoa = (el) =>
     (el.tipo === 'cadeira' && Boolean(textoCurto(el.apelido || el.posto?.apelido, 40))))
 
 /**
- * O posto deixa os itens dele "em uso"? Com alguem sentado, ou o
- * equipamento independente (ligado, mesmo sem ninguem).
+ * O posto deixa os itens dele "em uso"? Todo posto da planta (o assento,
+ * com ou sem alguem sentado, o posto avulso e o equipamento
+ * independente), menos o armario: o item guardado nele continua
+ * disponivel. Retirado da planta, o item volta a disponivel (se nao
+ * estiver com alguem pelo cadastro).
  */
-export const postoEmUso = (el) => postoTemPessoa(el) || ehEquipamentoAvulso(el)
+export const postoEmUso = (el) => ehPosto(el) && !ehArmario(el)
 
 /**
  * Os postos em uso de cada sala, como `${salaId}|${postoId}` — para

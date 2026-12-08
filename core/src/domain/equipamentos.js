@@ -76,22 +76,24 @@ export const SITUACOES_EQUIPAMENTO = [
  * A SITUACAO E AUTOMATICA. Em uso e disponivel ninguem escolhe: com
  * alguem, o item esta em uso; sem ninguem, disponivel. "Com alguem" e
  * a pessoa da equipe (responsavelId), o nome escrito de quem nao tem
- * cadastro (quemUsa) ou quem senta no posto da planta onde o item esta
- * — o item num posto sem pessoa continua disponivel, menos no
- * equipamento independente (ligado, sem ninguem), onde fica em uso. So manutencao e
- * baixado sao escolhidos a mao, e ai ficam ate alguem tirar.
+ * cadastro (quemUsa) ou o POSTO DA PLANTA onde o item foi colocado: o
+ * assento (com ou sem alguem sentado), o posto avulso e o equipamento
+ * independente deixam o item em uso; o armario, nao (o item guardado
+ * continua disponivel). Retirado da planta, o item volta a disponivel se
+ * nao estiver com alguem. So manutencao e baixado sao escolhidos a mao, e
+ * ai ficam ate alguem tirar.
  */
 export const SITUACOES_A_MAO = ['manutencao', 'baixado']
 export const SITUACAO_AUTOMATICA = 'automatica'
 export const situacaoEAutomatica = (situacao) => !SITUACOES_A_MAO.includes(situacao)
 
-/** O item esta com alguem? `postoTemPessoa`: alguem senta no posto onde ele esta. */
-export const estaComAlguem = (e, postoTemPessoa = false) =>
-  Boolean(e?.responsavelId) || Boolean(String(e?.quemUsa ?? '').trim()) || Boolean(postoTemPessoa)
+/** O item esta com alguem (ou em uso)? `noPostoEmUso`: ele esta num posto da planta que deixa em uso (postoEmUso, domain/planta). */
+export const estaComAlguem = (e, noPostoEmUso = false) =>
+  Boolean(e?.responsavelId) || Boolean(String(e?.quemUsa ?? '').trim()) || Boolean(noPostoEmUso)
 
 /** A situacao certa: manutencao e baixado ficam; o resto e em uso com alguem e disponivel sem ninguem. */
-export const situacaoDoEquipamento = (e, postoTemPessoa = false) =>
-  SITUACOES_A_MAO.includes(e?.situacao) ? e.situacao : estaComAlguem(e, postoTemPessoa) ? 'em_uso' : 'disponivel'
+export const situacaoDoEquipamento = (e, noPostoEmUso = false) =>
+  SITUACOES_A_MAO.includes(e?.situacao) ? e.situacao : estaComAlguem(e, noPostoEmUso) ? 'em_uso' : 'disponivel'
 
 /* os campos de texto e o tamanho de cada um (o banco confere igual) */
 export const CAMPOS_EQUIPAMENTO = {

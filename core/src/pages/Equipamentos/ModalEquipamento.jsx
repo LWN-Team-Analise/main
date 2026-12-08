@@ -100,8 +100,8 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
   }
 
   /* o que a situacao automatica vai dar: em uso com alguem (a pessoa
-     escolhida, o nome escrito ou quem senta no posto da planta onde o
-     item esta), disponivel sem ninguem. O posto com gente se ve pelo item
+     escolhida ou o nome escrito) ou num posto da planta (menos o armario),
+     disponivel sem nada disso. O posto que deixa em uso se ve pelo item
      que hoje esta em uso so por estar nele */
   const noPostoComGente = Boolean(alvo?.plantaPosto) && alvo?.situacao === 'em_uso' && !estaComAlguem(alvo)
   const comAlguem = semCadastro ? Boolean(form.quemUsa.trim()) : Boolean(form.responsavelId)

@@ -177,6 +177,19 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     },
     [pessoaPorId],
   )
+  /* onde cada item esta na planta ("Sala Principal · Armário"): o
+     "Colocar item" mostra de onde sai o disponivel guardado em outro lugar */
+  const lugares = useMemo(() => {
+    const mapa = new Map()
+    for (const s of salas ?? []) {
+      for (const el of s.elementos) if (ehPosto(el)) mapa.set(`${s.id}|${el.id}`, `${s.nome} · ${nomeDoPosto(el)}`)
+    }
+    return mapa
+  }, [salas, nomeDoPosto])
+  const ondeEsta = useCallback(
+    (item) => (item.plantaSalaId && item.plantaPosto ? lugares.get(`${item.plantaSalaId}|${item.plantaPosto}`) ?? null : null),
+    [lugares],
+  )
 
   /* a cor do setor (o cargo do quadro), sem a opacidade */
   const corDoSetor = useCallback((chave) => (chave ? corHex(cargoPorChave(chave)?.cor) : null), [cargoPorChave])
@@ -563,9 +576,9 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   }, [mexida])
 
   /* o que o servidor fez com os itens: o posto que saiu leva os itens
-     junto, e a situacao segue quem senta no posto (em uso com pessoa ou
-     no equipamento independente, disponivel sem ninguem — a mesma conta
-     de server/situacaoDosItens.js) */
+     junto (sem lugar, voltam a disponivel se nao estiverem com alguem); no
+     posto, ficam em uso, menos no armario — a mesma conta de
+     server/situacaoDosItens.js */
   const conferirItens = (gravada) => {
     const postos = new Map(gravada.elementos.filter(ehPosto).map((e) => [e.id, e]))
     aoMudarEquipamentos((lista) =>
@@ -667,7 +680,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     try {
       const gravada = normalizarSala(await salvarSala({ ...salaAtual, elementos }))
       setSalas((lista) => lista.map((s) => (s.id === gravada.id ? gravada : s)))
-      /* com a pessoa, os itens do posto ficam em uso; sem, disponiveis */
+      /* os itens continuam em uso no posto (com ou sem pessoa) */
       conferirItens(gravada)
     } catch (falha) {
       if (falha.campo === 'versao') {
@@ -913,6 +926,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
           todos={todos}
           equipe={equipe}
           opcoesDePessoa={pessoasPara(posto)}
+          ondeEsta={ondeEsta}
           rotulo={nomeDoPosto(posto)}
           podeEditar={podeEditar}
           podeEditarItem={podeEditarItem}

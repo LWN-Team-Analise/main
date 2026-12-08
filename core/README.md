@@ -2169,6 +2169,18 @@ reuniao) nascem na primeira vez que alguem abre (`SALAS_INICIAIS` em
   `planta_posto` (`PUT /api/planta/itens/:id`, com `trocaCom` para a troca
   num gesto so). O posto que sai do desenho, e a sala que e excluida, deixam
   os itens sem posto.
+- **Em uso / disponivel pela planta** (`postoEmUso` em `src/domain/planta.js`,
+  `server/situacaoDosItens.js`): colocado num posto (o assento, com ou sem
+  alguem sentado, o posto avulso e o equipamento independente), o item fica
+  **em uso**; no **armario** ele fica guardado e continua **disponivel**;
+  retirado da planta, volta a **disponivel** (se o cadastro nao disser que
+  esta com alguem). Manutencao e baixado nao mudam. **Colocar item aqui**
+  lista todos os **disponiveis**, tambem os guardados no armario ou em outro
+  lugar (com "Esta em Sala · Armario"; ao colocar, saem de la, e o historico
+  guarda "Veio de"), e embaixo os outros sem lugar na planta. O que esta em
+  uso em outro posto nao aparece (retira-se de la primeiro). A primeira lista
+  do inventario de cada servidor acerta os itens que ja estavam na planta
+  (`acertarSituacoes({ naPlanta: true })`).
 - **Editar planta**: o painel da direita mostra sempre a **sala** (nome,
   largura e altura em metros) e as quatro **bordas da sala arrastam** no
   desenho, com a medida aparecendo (a da esquerda e a de cima empurram o
