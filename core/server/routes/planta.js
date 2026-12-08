@@ -21,13 +21,13 @@ import { nomeDoEquipamento } from '../../src/domain/equipamentos.js'
      DELETE /salas/:id        a sala sai; os itens dela ficam sem posto
      PUT    /itens/:id        { salaId, postoId, trocaCom? } poe o item no
                               posto: o item sem posto, ou o DISPONIVEL que
-                              esta em outro lugar (o armario), que sai de
-                              la; o que esta em uso em outro posto da 409
-                              (retira-se de la primeiro). Colocado num
-                              posto, o item fica em uso (no armario,
-                              disponivel); salaId null tira do posto e ele
-                              volta a disponivel. trocaCom: o item que sai
-                              desse posto no mesmo gesto (o "Trocar")
+                              esta em outro lugar (assento vazio,
+                              armario), que sai de la; o que esta em uso em outro posto da 409
+                              (retira-se de la primeiro). Em uso so com
+                              alguem (o cadastro ou quem senta no
+                              posto); salaId null tira do posto. trocaCom:
+                              o item que sai desse posto no mesmo gesto
+                              (o "Trocar")
 
    Ver e `ver_planta` (ou `editar_planta`); o resto e `editar_planta`.
    ============================================================ */
@@ -268,7 +268,7 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
     }
     /* um item fica num lugar so: por num posto vale para o item sem posto
        (ou ja neste mesmo) e para o disponivel que esta em outro lugar (o
-       guardado no armario), que sai de la. O que esta em uso em outra
+       assento vazio, o armario), que sai de la. O que esta em uso em outra
        mesa ou posto e retirado de la primeiro. Retirar (salaId null) vale
        sempre. `sala_antes`/`posto_antes`: de onde ele saiu */
     const { rows } = await cliente.query(

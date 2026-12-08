@@ -2,11 +2,11 @@
  * A SITUACAO AUTOMATICA DOS ITENS DO INVENTARIO.
  *
  * Em uso e disponivel ninguem escolhe (src/domain/equipamentos.js): o item
- * com alguem — a pessoa da equipe ou o nome escrito de quem nao tem
- * cadastro — esta em uso; o item colocado num posto da planta tambem (o
- * assento, com ou sem alguem sentado, o posto avulso e o equipamento
- * independente), menos no armario, onde fica guardado; sem nada disso,
- * disponivel. Manutencao e baixado ficam como estao.
+ * com alguem — a pessoa da equipe, o nome escrito de quem nao tem
+ * cadastro ou quem senta no posto da planta onde ele esta — esta em uso;
+ * o item no equipamento independente da planta (ligado, sem ninguem)
+ * tambem; sem ninguem, disponivel (tambem no assento vazio e no
+ * armario). Manutencao e baixado ficam como estao.
  *
  * Toda rota que muda uma dessas coisas chama `acertarSituacoes` depois de
  * gravar: o cadastro do item, o item posto ou retirado de um posto, e a

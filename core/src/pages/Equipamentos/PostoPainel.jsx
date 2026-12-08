@@ -21,8 +21,9 @@ const subtitulo = (item) => [rotuloDoTipo(item.tipo), detalheDoEquipamento(item)
  * que estao ali (o icone redondo, o nome e a setinha); tocar num item abre
  * as informacoes dele, com Trocar, Alterar e Retirar. Em cima, quem senta
  * ali (a cadeira) — escolhido na lista da equipe. "Colocar item" lista
- * todos os disponiveis (tambem os guardados no armario, que saem de la):
- * colocado, o item fica em uso; retirado, volta a disponivel.
+ * todos os disponiveis (tambem os que estao num assento vazio ou no
+ * armario, que saem de la). Em uso so com alguem: a pessoa do cadastro ou
+ * quem senta no assento.
  *
  * No computador e um painel a direita; no celular, a folha que sobe de
  * baixo. Nao grava nada sozinho: cada gesto chama a Planta.
@@ -88,8 +89,7 @@ export default function PostoPainel({
      sem lugar e os guardados no armario ou em outro posto, que saem de la)
      e, embaixo, os outros sem lugar na planta (em uso com alguem pelo
      cadastro, em manutencao). O que esta em uso em outro posto nao aparece
-     — retira-se de la primeiro (a API confere o mesmo). Colocado aqui, o
-     item fica em uso (no armario, disponivel) */
+     — retira-se de la primeiro (a API confere o mesmo) */
   const candidatos = useMemo(() => {
     if (tela.nome !== 'escolher') return { disponiveis: [], outros: [] }
     const alvo = semAcento(busca.trim())

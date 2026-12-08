@@ -132,9 +132,10 @@ async function lerUm(id) {
   return rows[0] ? paraEquipamento(rows[0]) : null
 }
 
-/* a regra do posto mudou (o assento sem ninguem tambem deixa o item em
-   uso): a primeira lista de cada servidor acerta os itens que ja estavam
-   na planta. Uma consulta so; nada a mudar, nada e gravado */
+/* a primeira lista de cada servidor acerta a situacao dos itens da planta
+   pela regra (em uso so com alguem): desfaz o "em uso" que a versao de
+   2278bbd deu ao item no assento vazio. Uma consulta so; nada a mudar,
+   nada e gravado */
 let planta = null
 
 router.get('/', exigeSessao, exige(VER), async (_req, res) => {

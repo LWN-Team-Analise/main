@@ -576,9 +576,9 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   }, [mexida])
 
   /* o que o servidor fez com os itens: o posto que saiu leva os itens
-     junto (sem lugar, voltam a disponivel se nao estiverem com alguem); no
-     posto, ficam em uso, menos no armario — a mesma conta de
-     server/situacaoDosItens.js */
+     junto, e a situacao segue quem senta no posto (em uso com pessoa ou
+     no equipamento independente, disponivel sem ninguem — a mesma conta
+     de server/situacaoDosItens.js) */
   const conferirItens = (gravada) => {
     const postos = new Map(gravada.elementos.filter(ehPosto).map((e) => [e.id, e]))
     aoMudarEquipamentos((lista) =>
@@ -680,7 +680,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     try {
       const gravada = normalizarSala(await salvarSala({ ...salaAtual, elementos }))
       setSalas((lista) => lista.map((s) => (s.id === gravada.id ? gravada : s)))
-      /* os itens continuam em uso no posto (com ou sem pessoa) */
+      /* com a pessoa, os itens do posto ficam em uso; sem, disponiveis */
       conferirItens(gravada)
     } catch (falha) {
       if (falha.campo === 'versao') {
