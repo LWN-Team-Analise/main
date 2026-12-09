@@ -1,7 +1,10 @@
+import Lenis from 'lenis';
+import 'lenis/dist/lenis.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSite } from '../../i18n/content';
 import { useStrings } from '../../i18n/strings';
+import { registrarRolagemSuave } from '../../lib/rolagemSuave';
 import './ScrollRuler.css';
 
 /**
@@ -19,24 +22,26 @@ import './ScrollRuler.css';
  *   da secao; perto do topo as letras desviram uma a uma e viram o novo
  *   nome grande, enquanto o anterior encolhe para a pilha de cima.
  *
- * Tudo e calculado a partir da rolagem (sem animacao por tempo), entao
+ * Com a regua ativa a pagina rola suave (Lenis, com inercia) e a barra
+ * de rolagem do navegador some: a faixa faz esse papel (clicar ou
+ * arrastar nela rola a pagina). Tudo e calculado a partir da rolagem, entao
  * subir a pagina desfaz o movimento. As cores acompanham o fundo de cada
  * trecho da tela: sobre as secoes navy a regua inverte para tons claros.
- * Clicar num nome leva ate a secao; clicar ou arrastar na faixa rola a
- * pagina ate aquele ponto. So existe na home e some em telas estreitas.
+ * So existe na home e some em telas estreitas.
  */
 
 /* medidas (px) */
 const FAIXA = 60; // largura da faixa da borda
-const GRANDE = 26; // corpo do nome da secao atual
-const PEQUENO = 12; // corpo dos nomes nas pilhas
-const DEITADO = 13; // corpo do nome deitado na fita
+const GRANDE = 34; // corpo do nome da secao atual
+const PEQUENO = 16; // corpo dos nomes nas pilhas
+const DEITADO = 20; // corpo do nome deitado na fita
 const PASSO = 20; // entrelinha das pilhas
 const MAX_ANTERIORES = 3; // secoes ja vistas que ficam no alto
 const MAX_PROXIMAS = 5; // proximas secoes que ficam embaixo
 const JANELA_TROCA = 150; // rolagem que leva o nome da fita ao alto
 const DEFASAGEM = 0.6; // atraso entre a ultima e a primeira letra
 const SELETOR_FUNDOS = 'main > *, main section, footer';
+const TELA_LARGA = '(min-width: 1201px)';
 
 const limitar = (v, min = 0, max = 1) => Math.min(max, Math.max(min, v));
 const misturar = (a, b, t) => a + (b - a) * t;
@@ -94,14 +99,25 @@ function mapearFundos(blocos, alturaTela) {
   }));
 }
 
-/* largura de cada letra (Michroma) e a distancia do centro dela ate a
-   borda direita do nome; nomes longos encolhem para caber na largura */
+/* largura de cada letra (medida no proprio DOM, com a fonte, o peso, a
+   largura e o espacamento das letras da regua) e a distancia do centro
+   dela ate a borda direita do nome; nomes longos encolhem para caber */
 function medirLetras(entradas, larguraMax) {
-  const ctx = document.createElement('canvas').getContext('2d');
-  ctx.font = `400 ${GRANDE}px Michroma`;
-  return entradas.map((entrada) => {
+  const medidor = document.createElement('span');
+  medidor.className = 'scroll-ruler__letra scroll-ruler__medidor';
+  medidor.style.fontSize = `${GRANDE}px`;
+  document.body.appendChild(medidor);
+  const larguraDe = new Map();
+  const medir = (ch) => {
+    if (!larguraDe.has(ch)) {
+      medidor.textContent = ch;
+      larguraDe.set(ch, medidor.getBoundingClientRect().width);
+    }
+    return larguraDe.get(ch);
+  };
+  const resultado = entradas.map((entrada) => {
     const letras = [...entrada.texto];
-    const base = letras.map((ch) => ctx.measureText(ch).width);
+    const base = letras.map(medir);
     const soma = base.reduce((s, w) => s + w, 0) || 1;
     const corpo = Math.min(GRANDE, (GRANDE * larguraMax) / soma);
     const larguras = base.map((w) => (w * corpo) / GRANDE);
@@ -114,22 +130,25 @@ function medirLetras(entradas, larguraMax) {
     });
     return { texto: entrada.texto, letras, corpo, larguras, daDireita, total };
   });
+  medidor.remove();
+  return resultado;
 }
 
 export default function ScrollRuler() {
   const { pathname } = useLocation();
   const site = useSite();
   const t = useStrings();
+  const [larga, setLarga] = useState(() => window.matchMedia?.(TELA_LARGA).matches ?? true);
   const visivel = pathname === '/';
+  const ativa = visivel && larga;
   const [ativo, setAtivo] = useState(0);
-  const [mostrar, setMostrar] = useState(false);
   const [medidas, setMedidas] = useState(null);
   const [subdivisao, setSubdivisao] = useState(1);
+  const [lenis, setLenis] = useState(null);
 
   const navRef = useRef(null);
   const nevoaTopoRef = useRef(null);
   const nevoaBaseRef = useRef(null);
-  const faixaRef = useRef(null);
   const foscoRef = useRef(null);
   const trilhoClaroRef = useRef(null);
   const trilhoEscuroRef = useRef(null);
@@ -147,9 +166,41 @@ export default function ScrollRuler() {
   const ponteiroRef = useRef(null);
   const agendarRef = useRef(() => {});
 
+  /* a regua so existe com a tela larga */
+  useEffect(() => {
+    const consulta = window.matchMedia?.(TELA_LARGA);
+    if (!consulta) return undefined;
+    const aoMudar = () => setLarga(consulta.matches);
+    aoMudar();
+    consulta.addEventListener('change', aoMudar);
+    return () => consulta.removeEventListener('change', aoMudar);
+  }, []);
+
+  /* com a regua ativa: some a barra de rolagem do navegador e a pagina
+     passa a rolar suave (fica de fora quem pede menos movimento) */
+  useEffect(() => {
+    if (!ativa) return undefined;
+    const raiz = document.documentElement;
+    raiz.classList.add('regua-ativa');
+    let instancia = null;
+    if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      instancia = new Lenis({ lerp: 0.12, autoRaf: true, allowNestedScroll: true });
+      registrarRolagemSuave(instancia);
+      setLenis(instancia);
+    }
+    return () => {
+      raiz.classList.remove('regua-ativa');
+      if (instancia) {
+        registrarRolagemSuave(null);
+        instancia.destroy();
+        setLenis(null);
+      }
+    };
+  }, [ativa]);
+
   /* as entradas, na ordem em que aparecem na pagina */
   const entries = useMemo(() => {
-    if (!visivel) return [];
+    if (!ativa) return [];
     const rotulos = Object.fromEntries(site.navLinks.filter((l) => l.section).map((l) => [l.section, l.label]));
     const lista = [
       { id: 'inicio', label: rotulos.inicio },
@@ -169,21 +220,21 @@ export default function ScrollRuler() {
       { id: 'contato', label: rotulos.contato },
     );
     return lista.map((e) => ({ ...e, texto: String(e.label ?? '').toLocaleUpperCase('pt-BR') }));
-  }, [visivel, site.navLinks, site.services.groups, t.ruler]);
+  }, [ativa, site.navLinks, site.services.groups, t.ruler]);
 
-  /* mede as letras depois que a Michroma carrega (e de novo ao
+  /* mede as letras depois que a Archivo carrega (e de novo ao
      redimensionar, porque a largura maxima depende da tela) */
   useEffect(() => {
-    if (!visivel || !entries.length) return undefined;
+    if (!ativa || !entries.length) return undefined;
     let vivo = true;
     let espera = 0;
     const calcular = () => {
       if (!vivo) return;
       const largura = document.documentElement.clientWidth;
-      setMedidas(medirLetras(entries, Math.min(400, largura * 0.28)));
+      setMedidas(medirLetras(entries, Math.min(440, largura * 0.31)));
     };
     const texto = entries.map((e) => e.texto).join('');
-    Promise.resolve(document.fonts?.load?.(`400 ${GRANDE}px Michroma`, texto))
+    Promise.resolve(document.fonts?.load?.(`620 ${GRANDE}px Archivo`, texto))
       .catch(() => {})
       .then(calcular);
     const aoRedimensionar = () => {
@@ -196,12 +247,12 @@ export default function ScrollRuler() {
       clearTimeout(espera);
       window.removeEventListener('resize', aoRedimensionar);
     };
-  }, [visivel, entries]);
+  }, [ativa, entries]);
 
   /* o laco principal: a cada quadro com rolagem, reposiciona fita,
      agulha, letras e alvos de clique */
   useEffect(() => {
-    if (!visivel || !entries.length) return undefined;
+    if (!ativa || !entries.length) return undefined;
     const prontas = medidas && medidas.length === entries.length && medidas.every((m, j) => m.texto === entries[j].texto);
     const cache = new WeakMap();
     const definir = (el, prop, valor) => {
@@ -228,14 +279,12 @@ export default function ScrollRuler() {
       el.classList.toggle(nome, ligado);
     };
 
-    const layout = { y0: 108, reduzir: false, blocos: [] };
-    /* em telas estreitas a regua some (CSS); ai nem mede */
-    const estreita = window.matchMedia?.('(max-width: 1200px)');
+    const layout = { y0: 110, reduzir: false, blocos: [] };
     const atualizarLayout = () => {
       const estilo = getComputedStyle(document.documentElement);
       const topoCabecalho = parseFloat(estilo.getPropertyValue('--header-top')) || 12;
       const alturaCabecalho = parseFloat(estilo.getPropertyValue('--header-h')) || 70;
-      layout.y0 = topoCabecalho + alturaCabecalho + 26;
+      layout.y0 = topoCabecalho + alturaCabecalho + 28;
       layout.reduzir = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
       layout.blocos = [...document.querySelectorAll(SELETOR_FUNDOS)];
     };
@@ -244,19 +293,18 @@ export default function ScrollRuler() {
     let frame = 0;
     let quadros = 0;
     const medir = () => {
+      if (frame) cancelAnimationFrame(frame);
       frame = 0;
       quadros += 1;
       if (quadros % 90 === 0) layout.blocos = [...document.querySelectorAll(SELETOR_FUNDOS)];
       const nav = navRef.current;
-      if (!nav || estreita?.matches) return;
+      if (!nav) return;
       const raiz = document.documentElement;
       const largura = raiz.clientWidth;
       const altura = window.innerHeight;
       const alturaDoc = Math.max(raiz.scrollHeight, altura + 1);
       const rolagem = window.scrollY;
       const p = limitar(rolagem / Math.max(1, alturaDoc - altura));
-      const aparece = rolagem > 80;
-      setMostrar(aparece);
 
       /* fundos da tela: cor da faixa fosca, das nevoas e qual fita
          (tracos escuros ou claros) aparece em cada trecho */
@@ -300,6 +348,8 @@ export default function ScrollRuler() {
         definir(fita, 'transform', `translate3d(0, ${fitaY.toFixed(1)}px, 0)`);
       }
       definir(cursorRef.current, 'transform', `translate3d(0, ${cursorY.toFixed(1)}px, 0)`);
+      /* no topo da pagina a agulha fica escondida */
+      definir(cursorRef.current, 'opacity', rolagem > 0.5 ? '1' : '0');
       alternar(cursorRef.current, 'is-escuro', escuroEm(cursorY));
       /* no pe da tela a leitura passa para cima da agulha */
       alternar(cursorRef.current, 'is-acima', cursorY > altura - 28);
@@ -317,7 +367,7 @@ export default function ScrollRuler() {
          1 (ja no alto); a troca de uma termina antes da seguinte comecar */
       const tops = entries.map((e) => document.getElementById(e.id)?.getBoundingClientRect().top ?? Infinity);
       const marca = tops.map((tp) => fitaY + tp + rolagem);
-      const inicioTroca = layout.y0 + PASSO * MAX_ANTERIORES + 24 + 170;
+      const inicioTroca = layout.y0 + PASSO * MAX_ANTERIORES + 26 + 170;
       const X = tops.map((tp, j) => {
         if (j === 0) return 1;
         if (!Number.isFinite(tp)) return 0;
@@ -337,8 +387,8 @@ export default function ScrollRuler() {
 
       const trocas = X.slice(1).reduce((s, v) => s + v, 0);
       const anteriores = Math.min(trocas, MAX_ANTERIORES);
-      const grandeY = layout.y0 + PASSO * anteriores + 24;
-      const direita = largura - FAIXA - 4;
+      const grandeY = layout.y0 + PASSO * anteriores + 26;
+      const direita = largura - FAIXA + 4;
       const trilhoX = largura - FAIXA / 2;
       const baseLista = altura - 36;
 
@@ -439,7 +489,7 @@ export default function ScrollRuler() {
         /* alvo de clique invisivel sobre o nome, onde quer que ele esteja */
         const botao = botoes[j];
         if (botao) {
-          const clicavel = aparece && caixa.op > 0.3;
+          const clicavel = caixa.op > 0.3;
           definir(botao, 'transform', `translate3d(${caixa.x0.toFixed(1)}px, ${caixa.y0.toFixed(1)}px, 0)`);
           definir(botao, 'width', `${Math.max(0, caixa.x1 - caixa.x0).toFixed(1)}px`);
           definir(botao, 'height', `${Math.max(0, caixa.y1 - caixa.y0).toFixed(1)}px`);
@@ -452,6 +502,12 @@ export default function ScrollRuler() {
       if (!frame) frame = requestAnimationFrame(medir);
     };
     agendarRef.current = agendar;
+    /* com o Lenis, mede no mesmo quadro em que ele move a pagina; sem
+       ele, a cada evento de rolagem */
+    const aoRolar = () => {
+      if (!lenis) agendar();
+    };
+    const tirarLenis = lenis?.on('scroll', medir);
     const aoRedimensionar = () => {
       atualizarLayout();
       agendar();
@@ -463,20 +519,21 @@ export default function ScrollRuler() {
       setTimeout(agendar, 250);
       setTimeout(agendar, 600);
     });
-    observador.observe(document.documentElement, { attributes: true, attributeFilter: ['data-scheme', 'class'] });
+    observador.observe(document.documentElement, { attributes: true, attributeFilter: ['data-scheme'] });
     medir();
-    window.addEventListener('scroll', agendar, { passive: true });
+    window.addEventListener('scroll', aoRolar, { passive: true });
     window.addEventListener('resize', aoRedimensionar);
     window.addEventListener('load', aoRedimensionar);
     return () => {
       cancelAnimationFrame(frame);
+      tirarLenis?.();
       observador.disconnect();
       agendarRef.current = () => {};
-      window.removeEventListener('scroll', agendar);
+      window.removeEventListener('scroll', aoRolar);
       window.removeEventListener('resize', aoRedimensionar);
       window.removeEventListener('load', aoRedimensionar);
     };
-  }, [visivel, entries, medidas, subdivisao]);
+  }, [ativa, entries, medidas, subdivisao, lenis]);
 
   /* os tracos da fita: um a cada 1% (ou 0,5% em paginas longas), com
      numero a cada 5% */
@@ -494,25 +551,29 @@ export default function ScrollRuler() {
     return lista;
   }, [subdivisao]);
 
-  if (!visivel || !entries.length) return null;
+  if (!ativa || !entries.length) return null;
 
   const prontas = medidas && medidas.length === entries.length && medidas.every((m, j) => m.texto === entries[j].texto);
   const larguraNevoa = prontas ? Math.max(...medidas.map((m) => m.total)) + 130 : 520;
 
   const ir = (id) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (lenis) lenis.scrollTo(el);
+    else el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  /* faixa: clicar rola suave ate o ponto; arrastar acompanha o dedo */
-  const rolarPara = (clienteY, comportamento) => {
+  /* faixa: clicar rola suave ate o ponto; arrastar acompanha o ponteiro */
+  const rolarPara = (clienteY, imediato) => {
     const altura = window.innerHeight;
     const estilo = getComputedStyle(document.documentElement);
     const topoCabecalho = parseFloat(estilo.getPropertyValue('--header-top')) || 12;
     const alturaCabecalho = parseFloat(estilo.getPropertyValue('--header-h')) || 70;
-    const topo = topoCabecalho + alturaCabecalho + 26 - 16;
+    const topo = topoCabecalho + alturaCabecalho + 28 - 16;
     const fundo = altura - 12;
-    const p = limitar((clienteY - topo) / (fundo - topo));
-    window.scrollTo({ top: p * (document.documentElement.scrollHeight - altura), behavior: comportamento });
+    const destino = limitar((clienteY - topo) / (fundo - topo)) * (document.documentElement.scrollHeight - altura);
+    if (lenis) lenis.scrollTo(destino, { immediate: imediato, force: true });
+    else window.scrollTo({ top: destino, behavior: imediato ? 'instant' : 'smooth' });
   };
   const moverMira = (clienteY) => {
     const mira = miraRef.current;
@@ -522,19 +583,18 @@ export default function ScrollRuler() {
     mira.classList.toggle('is-escuro', Boolean(zona?.escuro));
   };
 
-  const vistas = (lista) => (
+  const coluna = () => (
     <span className="scroll-ruler__coluna">
-      {lista.map((d) => (
+      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
         <span key={d}>{d}</span>
       ))}
     </span>
   );
-  const digitos = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
   return (
     <nav
       ref={navRef}
-      className={`scroll-ruler${mostrar ? '' : ' scroll-ruler--oculta'}`}
+      className="scroll-ruler"
       aria-label={t.ruler.label}
       style={{ '--r-nevoa': `${Math.round(larguraNevoa)}px`, '--r-faixa': `${FAIXA}px` }}
     >
@@ -542,7 +602,6 @@ export default function ScrollRuler() {
       <div ref={nevoaBaseRef} className="scroll-ruler__nevoa scroll-ruler__nevoa--base" aria-hidden="true" />
 
       <div
-        ref={faixaRef}
         className="scroll-ruler__faixa"
         aria-hidden="true"
         onPointerDown={(ev) => {
@@ -555,12 +614,12 @@ export default function ScrollRuler() {
           const ponteiro = ponteiroRef.current;
           if (!ponteiro) return;
           if (Math.abs(ev.clientY - ponteiro.y) > 3) ponteiro.arrastou = true;
-          if (ponteiro.arrastou) rolarPara(ev.clientY, 'instant');
+          if (ponteiro.arrastou) rolarPara(ev.clientY, true);
         }}
         onPointerUp={(ev) => {
           const ponteiro = ponteiroRef.current;
           ponteiroRef.current = null;
-          if (ponteiro && !ponteiro.arrastou) rolarPara(ev.clientY, 'smooth');
+          if (ponteiro && !ponteiro.arrastou) rolarPara(ev.clientY, false);
         }}
         onPointerCancel={() => {
           ponteiroRef.current = null;
@@ -582,9 +641,9 @@ export default function ScrollRuler() {
           <span className="scroll-ruler__agulha" />
           <span className="scroll-ruler__leitura">
             <span ref={digitosRef} className="scroll-ruler__digitos">
-              {vistas(digitos)}
-              {vistas(digitos)}
-              {vistas(digitos)}
+              {coluna()}
+              {coluna()}
+              {coluna()}
             </span>
             <span className="scroll-ruler__pct">%</span>
           </span>

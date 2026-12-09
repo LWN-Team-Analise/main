@@ -1,8 +1,20 @@
 /* A regua da home no visual de "fita metrica": faixa fosca na borda
    direita com tracos finos e numeros em mono, agulha azul com a leitura
-   em %, e os nomes das secoes em Michroma (o atual grande no alto, os ja
-   vistos e os proximos pequenos e claros). As posicoes saem do JS; aqui
-   ficam formas, cores e tipografia. */
+   em %, e os nomes das secoes em Archivo larga (o atual grande no alto,
+   os ja vistos e os proximos pequenos e claros). As posicoes saem do JS;
+   aqui ficam formas, cores e tipografia. */
+
+/* com a regua ativa a faixa faz o papel da barra de rolagem: a do
+   navegador some (a pagina continua rolando normalmente) */
+html.regua-ativa {
+  scrollbar-width: none;
+}
+
+html.regua-ativa::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
 
 .scroll-ruler {
   /* tons sobre fundo claro */
@@ -15,7 +27,6 @@
   inset: 0;
   z-index: 60;
   pointer-events: none;
-  transition: opacity 320ms var(--ease-out);
 }
 
 /* tons sobre as secoes navy (o JS marca cada peca conforme o fundo) */
@@ -24,15 +35,6 @@
   --r-fundo: var(--c-navy-900);
   --r-destaque: var(--c-blue-300);
   --r-destaque-texto: var(--c-blue-300);
-}
-
-.scroll-ruler--oculta {
-  opacity: 0;
-}
-
-.scroll-ruler--oculta .scroll-ruler__faixa,
-.scroll-ruler--oculta .scroll-ruler__alvo {
-  pointer-events: none !important;
 }
 
 /* nevoas: vidro fosco nos cantos de cima e de baixo, atras dos nomes,
@@ -170,6 +172,8 @@
   right: 0;
   left: 0;
   height: 0;
+  opacity: 0;
+  transition: opacity 240ms ease;
   will-change: transform;
 }
 
@@ -237,14 +241,21 @@
   top: 0;
   left: 0;
   color: color-mix(in srgb, var(--r-tinta) var(--r-mistura, 35%), var(--r-fundo));
-  font-family: 'Michroma', var(--font-sans);
-  font-weight: 400;
+  font-family: 'Archivo', var(--font-sans);
+  font-weight: 620;
+  font-stretch: 118%;
+  letter-spacing: -0.021em;
   line-height: 1;
   white-space: pre;
-  /* a Michroma so tem um peso: um contorno fino encorpa o desenho */
-  -webkit-text-stroke: 0.035em currentColor;
   text-shadow: 0 0 4px var(--r-fundo), 0 0 10px var(--r-fundo);
   opacity: 0;
+}
+
+/* copia invisivel usada so para medir a largura de cada letra */
+.scroll-ruler__medidor {
+  top: -9999px;
+  left: -9999px;
+  visibility: hidden;
 }
 
 /* alvos de clique invisiveis sobre cada nome */
