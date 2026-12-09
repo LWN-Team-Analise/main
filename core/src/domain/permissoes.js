@@ -320,6 +320,16 @@ export const ALTERACAO = [
     dependeDe: 'ver_frotas',
     aviso: true,
   },
+  /* o carro chegando no KM da proxima troca, marcada na manutencao
+     (atualizacao 68): a 1.000 km dela e quando passa — para programar a
+     parada. Dada aos setores que ja tinham aviso_problema_frota */
+  {
+    chave: 'aviso_troca_frota',
+    rotulo: 'Receber no Teams: carro chegando no km da próxima troca',
+    curto: 'Carro chegando no km da próxima troca',
+    dependeDe: 'ver_frotas',
+    aviso: true,
+  },
   {
     chave: 'aviso_reserva_carro',
     rotulo: 'Receber no Teams: carro reservado para uma obra',

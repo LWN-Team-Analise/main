@@ -7635,3 +7635,58 @@ UNION ALL SELECT 'checks pesquisa_satisfacao: ' || count(*), true
   FROM public.etapa_check WHERE tipo = 'pesquisa_satisfacao'
 UNION ALL SELECT 'setores com ver_treinamentos: ' || count(*), count(*) > 0
   FROM public.cargo WHERE 'ver_treinamentos' = ANY (permissoes);
+-- @@@ db/atualizacao-68.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 68 — O PROXIMO KM DE TROCA DO CARRO
+--
+--  veiculo_manutencao.proximo_km — o KM em que o carro tem de parar de
+--  novo (a proxima troca de oleo, por exemplo), dito ao lancar a
+--  manutencao (Frotas > Problemas e manutencao > Manutencao). A proxima
+--  troca do carro e a da manutencao mais recente que tem o campo.
+--
+--  Com o KM atual (veiculo.km_atual, que cada saida e devolucao
+--  atualiza), a Frota mostra "Troca em X km" a partir de 1.000 km antes
+--  e "Troca vencida" depois dele — para programar a parada do carro. O
+--  aviso no Teams vai para quem tem a chave nova aviso_troca_frota
+--  quando o carro entra nos 1.000 km e quando passa do KM.
+--
+--  aviso_troca_frota vai, uma vez, para os setores que ja recebem o
+--  problema relatado no carro (aviso_problema_frota).
+--
+--  Roda de novo sem estragar nada.
+-- ============================================================
+
+BEGIN;
+
+ALTER TABLE public.veiculo_manutencao ADD COLUMN IF NOT EXISTS proximo_km integer;
+
+ALTER TABLE public.veiculo_manutencao DROP CONSTRAINT IF EXISTS veiculo_manutencao_proximo_km_ok;
+ALTER TABLE public.veiculo_manutencao ADD CONSTRAINT veiculo_manutencao_proximo_km_ok
+    CHECK (proximo_km IS NULL OR proximo_km BETWEEN 1 AND 9999999);
+
+COMMENT ON COLUMN public.veiculo_manutencao.proximo_km IS
+    'KM da proxima troca (parada programada do carro). A da manutencao mais recente com o campo vale.';
+
+UPDATE public.cargo
+   SET permissoes = permissoes || ARRAY['aviso_troca_frota']
+ WHERE NOT ('aviso_troca_frota' = ANY (permissoes))
+   AND 'aviso_problema_frota' = ANY (permissoes)
+   AND NOT EXISTS (SELECT 1 FROM public.configuracao WHERE chave = 'marco_atualizacao_68');
+
+INSERT INTO public.configuracao (chave, valor)
+VALUES ('marco_atualizacao_68', 'aviso_troca_frota distribuida')
+ON CONFLICT (chave) DO NOTHING;
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'veiculo_manutencao.proximo_km' AS item,
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'veiculo_manutencao'
+                  AND column_name = 'proximo_km') AS ok
+UNION ALL SELECT 'setores com aviso_troca_frota: ' || count(*), true
+  FROM public.cargo WHERE 'aviso_troca_frota' = ANY (permissoes);

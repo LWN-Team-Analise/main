@@ -379,6 +379,24 @@
   color: var(--danger);
 }
 
+/* a proxima troca chegando (a menos de 1.000 km) ou vencida (atualizacao 68) */
+.veiculo__troca {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--pri-media-suave);
+  color: var(--pri-media);
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.veiculo__troca[data-estado='vencida'] {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
 .carro {
   display: flex;
   flex-direction: column;
@@ -453,6 +471,41 @@
   margin: 0;
   color: var(--text-muted);
   font-size: 0.84rem;
+}
+
+/* a faixa da proxima troca, no alto da aba Manutencao */
+.carro__troca {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.carro__troca strong {
+  color: var(--text-strong);
+  font-size: 0.9rem;
+}
+
+.carro__troca[data-estado='perto'] {
+  border-color: transparent;
+  background: var(--pri-media-suave);
+}
+
+.carro__troca[data-estado='perto'] strong {
+  color: var(--pri-media);
+}
+
+.carro__troca[data-estado='vencida'] {
+  border-color: var(--danger-border, transparent);
+  background: var(--danger-bg);
+}
+
+.carro__troca[data-estado='vencida'] strong {
+  color: var(--danger);
 }
 
 .carro__total strong {

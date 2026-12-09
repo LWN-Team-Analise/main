@@ -132,6 +132,9 @@ const ARQUIVOS = [
      formularios), os checks Contato com o cliente e Pesquisa de satisfacao
      e os treinamentos do Seu espaco */
   'db/atualizacao-67.sql.txt',
+  /* o proximo km de troca do carro (veiculo_manutencao.proximo_km) e o
+     aviso aviso_troca_frota */
+  'db/atualizacao-68.sql.txt',
 ]
 
 /**
@@ -368,6 +371,7 @@ const CONFERENCIA = [
   ['envio_cliente (mensagens e formularios ao cliente)', "SELECT to_regclass('public.envio_cliente') IS NOT NULL AS ok"],
   ['treinamento', "SELECT to_regclass('public.treinamento') IS NOT NULL AS ok"],
   ['treinamento_progresso', "SELECT to_regclass('public.treinamento_progresso') IS NOT NULL AS ok"],
+  ['veiculo_manutencao.proximo_km (proximo km de troca)', col('veiculo_manutencao', 'proximo_km')],
 ]
 
 function col(tabela, coluna) {

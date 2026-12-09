@@ -5,6 +5,7 @@ import Confirma from '@/components/Confirma/Confirma'
 import { CampoArea, CampoSelecao, CampoTexto } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
 import * as frotasApi from '@/services/frotasService'
+import { TROCA_AVISO_KM, kmLegivel, situacaoDaTroca, textoDaTroca } from '@/domain/frotas'
 import { dataBR, dataHora, hojeISO, reais } from '@/utils/formato'
 
 const ABAS = [
@@ -12,7 +13,9 @@ const ABAS = [
   { id: 'manutencao', rotulo: 'Manutenção' },
 ]
 
-const MANUTENCAO_VAZIA = { data: '', descricao: '', custo: '', oficina: '', km: '', ocorrenciaId: '' }
+const MANUTENCAO_VAZIA = { data: '', descricao: '', custo: '', oficina: '', km: '', proximoKm: '', ocorrenciaId: '' }
+
+const soNumeros = (texto) => String(texto ?? '').replace(/\D/g, '')
 
 /**
  * PROBLEMAS E MANUTENCAO de um carro (atualizacao 59).
@@ -25,7 +28,27 @@ const MANUTENCAO_VAZIA = { data: '', descricao: '', custo: '', oficina: '', km: 
  *               quem tem `manutencao_frota`. Pode resolver junto um
  *               problema aberto. O custo vai para o dashboard da
  *               diretoria (custo da frota e o carro com mais reparos).
+ *               O "Proximo km de troca" (atualizacao 68) marca quando o
+ *               carro tem de parar de novo: a Frota avisa a partir de
+ *               TROCA_AVISO_KM antes, e o Teams de quem tem
+ *               `aviso_troca_frota`. Vale o da manutencao mais recente.
  */
+/** A faixa no alto da aba Manutencao: a proxima troca e quanto falta (ou quanto passou). */
+function AvisoDaTroca({ troca, kmAtual }) {
+  const { manutencao: m, situacao } = troca
+  const estado = situacao?.estado ?? 'ok'
+  return (
+    <div className="carro__troca" data-estado={estado} role={estado === 'ok' ? undefined : 'status'}>
+      <strong>{situacao ? textoDaTroca(situacao) : `Próxima troca aos ${kmLegivel(m.proximoKm)}`}</strong>
+      <span>
+        {estado === 'ok' ? '' : `Próxima troca aos ${kmLegivel(m.proximoKm)} · `}
+        KM atual {kmLegivel(kmAtual)} · marcada em “{m.descricao}” ({dataBR(m.data)})
+        {estado === 'ok' ? '' : '. Programe a parada do carro.'}
+      </span>
+    </div>
+  )
+}
+
 export default function ModalCarro({ veiculo, aoFechar, aoMudou }) {
   const { pode } = useDados()
   const mexe = pode('manutencao_frota')
@@ -70,6 +93,12 @@ export default function ModalCarro({ veiculo, aoFechar, aoMudou }) {
 
   const abertas = useMemo(() => (ocorrencias ?? []).filter((o) => !o.resolvidoEm), [ocorrencias])
   const total = useMemo(() => (manutencoes ?? []).reduce((soma, m) => soma + m.custo, 0), [manutencoes])
+  /* a proxima troca: a da manutencao mais recente que a marcou (a lista vem
+     da mais nova para a mais antiga), comparada com o KM atual do carro */
+  const troca = useMemo(() => {
+    const marcada = (manutencoes ?? []).find((m) => m.proximoKm !== null && m.proximoKm !== undefined)
+    return marcada ? { manutencao: marcada, situacao: situacaoDaTroca(veiculo?.kmAtual, marcada.proximoKm) } : null
+  }, [manutencoes, veiculo])
 
   const relatar = async (e) => {
     e.preventDefault()
@@ -103,6 +132,14 @@ export default function ModalCarro({ veiculo, aoFechar, aoMudou }) {
     if (!form.data) return setErros({ data: 'Informe a data.' })
     if (!form.descricao.trim()) return setErros({ descricao: 'Diga o que foi feito.' })
     if (!/^\d{1,7}([.,]\d{1,2})?$/.test(form.custo.trim())) return setErros({ custo: 'Informe o custo em reais (ex.: 350,00).' })
+    const proximo = soNumeros(form.proximoKm)
+    if (form.proximoKm.trim() && (!proximo || proximo.length > 7)) {
+      return setErros({ proximoKm: 'O próximo km de troca vai só com números (ex.: 58200).' })
+    }
+    const km = soNumeros(form.km)
+    if (proximo && km && Number(proximo) <= Number(km)) {
+      return setErros({ proximoKm: 'O próximo km de troca tem de ser maior que o KM da manutenção.' })
+    }
     setSalvando(true)
     try {
       await frotasApi.lancarManutencao({
@@ -112,6 +149,7 @@ export default function ModalCarro({ veiculo, aoFechar, aoMudou }) {
         custo: form.custo.trim(),
         oficina: form.oficina.trim(),
         km: form.km.trim(),
+        proximoKm: proximo,
         ocorrenciaId: form.ocorrenciaId || null,
       })
       setForm({ ...MANUTENCAO_VAZIA, data: hojeISO() })
@@ -240,6 +278,8 @@ export default function ModalCarro({ veiculo, aoFechar, aoMudou }) {
 
         {aba === 'manutencao' && (
           <>
+            {troca && <AvisoDaTroca troca={troca} kmAtual={veiculo?.kmAtual} />}
+
             {mexe && (
               <form className="carro__form carro__form--grade" onSubmit={lancar} noValidate>
                 <CampoTexto rotulo="Data" type="date" max={hojeISO()} value={form.data} onChange={mudar('data')} erro={erros.data} />
@@ -275,6 +315,16 @@ export default function ModalCarro({ veiculo, aoFechar, aoMudou }) {
                   value={form.km}
                   onChange={mudar('km')}
                   erro={erros.km}
+                />
+                <CampoTexto
+                  rotulo="Próximo km de troca (opcional)"
+                  inputMode="numeric"
+                  maxLength={9}
+                  placeholder="Ex.: 58200"
+                  dica={`O aviso de programar a parada começa ${TROCA_AVISO_KM.toLocaleString('pt-BR')} km antes.`}
+                  value={form.proximoKm}
+                  onChange={mudar('proximoKm')}
+                  erro={erros.proximoKm}
                 />
                 {abertas.length > 0 && (
                   <CampoSelecao
@@ -317,6 +367,7 @@ export default function ModalCarro({ veiculo, aoFechar, aoMudou }) {
                         {dataBR(m.data)}
                         {m.oficina ? ` · ${m.oficina}` : ''}
                         {m.km !== null ? ` · ${m.km.toLocaleString('pt-BR')} km` : ''}
+                        {m.proximoKm !== null && m.proximoKm !== undefined ? ` · próxima troca aos ${kmLegivel(m.proximoKm)}` : ''}
                         {m.registradoPorNome ? ` · lançado por ${m.registradoPorNome}` : ''}
                       </p>
                       {mexe && (

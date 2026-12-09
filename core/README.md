@@ -326,6 +326,8 @@ O schema esta em **quatro arquivos, nesta ordem**:
 | `db/atualizacao-64.sql.txt` | quem ve as pastas das obras no SharePoint: `sharepoint_item` (a pasta de cada obra e as propostas tecnicas dela) e `sharepoint_acesso` (o acesso de leitura que o sistema deu, o unico que ele tira) |
 | `db/atualizacao-65.sql.txt` | a **planta do escritorio**: `planta_sala` (as salas e os elementos desenhados), o posto de cada item (`equipamento_ti.planta_sala_id`, `planta_posto`), os tipos novos do inventario e as permissoes `ver_planta` / `editar_planta` |
 | `db/atualizacao-66.sql.txt` | quem usa o equipamento **sem ter cadastro** no sistema (o botao + do "Com quem esta"): `equipamento_ti.quem_usa` (o nome) e `quem_usa_setor` (o setor), escritos a mao |
+| `db/atualizacao-67.sql.txt` | o **contato do cliente** (`cliente_contato`), o que o site manda ao cliente (`envio_cliente`: a apresentacao e os formularios com link publico), os checks do sistema **Contato com o cliente** e **Pesquisa de satisfacao** e os **treinamentos** do Seu espaco (`treinamento`, `treinamento_progresso`, `ver_treinamentos` / `gerenciar_treinamentos`) |
+| `db/atualizacao-68.sql.txt` | o **proximo km de troca** do carro (`veiculo_manutencao.proximo_km`) e o aviso no Teams `aviso_troca_frota`, dado aos setores que ja tinham `aviso_problema_frota` |
 | `db/atualizacao-51.sql.txt` | a aba Ponto: `ponto_dia` (o Calculo Diario importado) e `ponto_assinatura` (a conferencia assinada). Tambem aposenta a 48 (a obra criada em Obras nao vira mais negocio) |
 | `db/ensaios-lwn.sql.txt`    | o catalogo de ensaios da LWN (HVAC e Gases); roda de novo sem duplicar |
 
@@ -1973,6 +1975,27 @@ obra). Se era o
 ultimo registro do veiculo, o KM atual volta ao do registro anterior; se era a
 saida que retirou o carro reservado de uma obra, a reserva volta a esperar a
 retirada e o check "Retirada do carro" e desmarcado.
+
+## Frotas: o proximo km de troca (atualizacao 68)
+
+Em **Problemas e manutenção > Manutenção**, quem tem `manutencao_frota` diz,
+ao lancar a manutencao, o **Próximo km de troca** (opcional; maior que o KM da
+manutencao). A proxima troca do carro e a da manutencao **mais recente** que tem
+o campo — lancar outra com ele a substitui; apagar a manutencao a tira.
+
+Comparada com o KM atual (o de cada saida e devolucao):
+
+- a partir de **1.000 km antes** (`TROCA_AVISO_KM`, em `src/domain/frotas.js`)
+  o cartao do carro mostra "Troca em X km · aos Y: programe a parada", em laranja;
+  passou do KM, "Troca vencida há X km", em vermelho. O mesmo aparece no alto da
+  aba Manutencao e em **Últimas atualizações > Pedem atenção**;
+- o **aviso no Teams** vai para quem tem `aviso_troca_frota` quando o KM novo
+  (saida, devolucao ou KM corrigido no cadastro) **entra** nos 1.000 km e quando
+  **passa** do KM da troca — uma vez em cada passagem (`trocaCruzada`).
+
+O carro (`GET /api/frotas/veiculos`) traz `proximaTroca` ({ km, descricao, data })
+e a manutencao, `proximoKm`. Sem a atualizacao 68 nada quebra: nenhum carro tem
+troca marcada e so o lancamento com o campo pede a atualizacao.
 
 ## Frotas: as fotos em PDF no SharePoint (e nao no banco)
 

@@ -424,6 +424,11 @@
   font-weight: 700;
 }
 
+.frotadm__problema[data-chave='troca'] {
+  background: var(--pri-media-suave);
+  color: var(--pri-media);
+}
+
 .frotadm__condutor {
   font-size: 0.88rem;
   font-weight: 600;

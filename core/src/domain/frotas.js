@@ -170,3 +170,46 @@ export function kmLegivel(km) {
   if (km === null || km === undefined || km === '') return '—'
   return `${Number(km).toLocaleString('pt-BR')} km`
 }
+
+/* ---------------- a proxima troca (atualizacao 68) ----------------
+   O KM em que o carro tem de parar de novo vem da manutencao mais
+   recente que disse o "Proximo km de troca". O aviso comeca
+   TROCA_AVISO_KM antes dele, para dar tempo de programar a parada. */
+export const TROCA_AVISO_KM = 1000
+
+const vazio = (v) => v === null || v === undefined || v === ''
+
+/**
+ * Onde o carro esta em relacao a proxima troca:
+ *   { estado: 'ok' | 'perto' | 'vencida', faltam, km }
+ * faltam < 0 = passou. Null sem o KM atual ou sem a troca marcada.
+ */
+export function situacaoDaTroca(kmAtual, proximoKm) {
+  if (vazio(kmAtual) || vazio(proximoKm)) return null
+  const km = Number(proximoKm)
+  const faltam = km - Number(kmAtual)
+  return { estado: faltam <= 0 ? 'vencida' : faltam <= TROCA_AVISO_KM ? 'perto' : 'ok', faltam, km }
+}
+
+/** 'Troca vencida há 300 km' | 'Chegou no KM da troca' | 'Troca em 800 km' | 'Próxima troca aos 58.200 km' */
+export function textoDaTroca(situacao) {
+  if (!situacao) return ''
+  if (situacao.estado === 'vencida') {
+    return situacao.faltam === 0 ? 'Chegou no KM da troca' : `Troca vencida há ${kmLegivel(-situacao.faltam)}`
+  }
+  if (situacao.estado === 'perto') return `Troca em ${kmLegivel(situacao.faltam)}`
+  return `Próxima troca aos ${kmLegivel(situacao.km)}`
+}
+
+/**
+ * O KM do carro foi de `antes` para `depois`: ele ENTROU na faixa do
+ * aviso ('perto') ou PASSOU da troca ('vencida')? Null quando continua
+ * onde estava (o aviso no Teams sai uma vez em cada passagem).
+ */
+export function trocaCruzada(antes, depois, proximoKm) {
+  const agora = situacaoDaTroca(depois, proximoKm)
+  if (!agora || agora.estado === 'ok') return null
+  const peso = { ok: 0, perto: 1, vencida: 2 }
+  const era = situacaoDaTroca(antes, proximoKm)
+  return peso[agora.estado] > peso[era?.estado ?? 'ok'] ? agora.estado : null
+}

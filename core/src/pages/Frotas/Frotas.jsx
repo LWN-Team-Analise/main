@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
 import { useDados } from '@/context/DadosContext'
-import { TIPOS, kmLegivel } from '@/domain/frotas'
+import { TIPOS, kmLegivel, situacaoDaTroca, textoDaTroca } from '@/domain/frotas'
 import * as frotasApi from '@/services/frotasService'
 import { dataBR } from '@/utils/formato'
 import { finalDaPlaca, horaCurta, horarioDe } from '@/domain/rodizio'
@@ -54,6 +54,10 @@ function CartaoVeiculo({ veiculo, editavel, aoEditar, rodizio, agora, problemas 
   /* os problemas relatados que ainda nao foram resolvidos (atualizacao 59) */
   const impede = problemas.some((p) => p.impedeUso)
   const { ultimo } = veiculo
+  /* a proxima troca marcada na manutencao (atualizacao 68): aparece a
+     partir de TROCA_AVISO_KM antes, para programar a parada */
+  const troca = situacaoDaTroca(veiculo.kmAtual, veiculo.proximaTroca?.km)
+  const avisaTroca = veiculo.ativo && troca && troca.estado !== 'ok'
   /* no horario do rodizio: na garagem ele nao aparece como disponivel */
   const horario = rodizioAgora(veiculo, rodizio, agora)
   const estado = !veiculo.ativo ? 'Desativado' : veiculo.emUso ? 'Em uso' : horario ? 'Rodízio agora' : 'Disponível'
@@ -144,6 +148,16 @@ function CartaoVeiculo({ veiculo, editavel, aoEditar, rodizio, agora, problemas 
         <p className="veiculo__problema" data-grave={impede ? 'sim' : undefined} title={problemas.map((p) => p.descricao).join('\n')}>
           {problemas.length === 1 ? 'Problema relatado' : `${problemas.length} problemas relatados`}
           {impede ? ' · não pode ser usado' : ''}: {problemas[0].descricao}
+        </p>
+      )}
+
+      {avisaTroca && (
+        <p
+          className="veiculo__troca"
+          data-estado={troca.estado}
+          title={veiculo.proximaTroca.descricao ? `Marcada em “${veiculo.proximaTroca.descricao}”` : undefined}
+        >
+          {textoDaTroca(troca)} · aos {kmLegivel(troca.km)}: programe a parada
         </p>
       )}
 
@@ -415,7 +429,18 @@ export default function Frotas() {
         aoFechar={() => setEditando(null)}
         aoSalvo={salvo}
       />
-      <ModalCarro veiculo={vendoCarro} aoFechar={() => setVendoCarro(null)} aoMudou={lerProblemas} />
+      <ModalCarro
+        veiculo={vendoCarro}
+        aoFechar={() => setVendoCarro(null)}
+        aoMudou={() => {
+          lerProblemas()
+          /* a manutencao pode ter marcado a proxima troca: o cartao do carro muda */
+          frotasApi
+            .carregarVeiculos()
+            .then(setVeiculos)
+            .catch(() => {})
+        }}
+      />
     </AppShell>
   )
 }
