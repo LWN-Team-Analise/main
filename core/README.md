@@ -1529,7 +1529,11 @@ copia vira turno do site.
   dia, mesmo horario) passa a ser o do Teams — fica a linha que ja existia, com a
   obra ligada se tiver — e a copia de varios dias que o Teams cobre dia a dia com
   o mesmo horario sai (so a sem obra, so no periodo conferido). Assim ninguem
-  fica com dois turnos iguais no dia. O turno da noite (22:00 as 07:00) fica no
+  fica com dois turnos iguais no dia. Isso vale **so para a copia antiga** — a que ja existia
+  quando o turno do Teams chegou ao site, e ja compartilhada: o turno feito,
+  colado ou compartilhado aqui depois e de proposito e fica (antes ele sumia na
+  sincronizacao seguinte, e o "Compartilhar com a equipe", que rele a aba, era
+  quando ele desaparecia); o rascunho tambem fica. O turno da noite (22:00 as 07:00) fica no
   dia em que comeca, e os grupos apagados do Teams (sem nome) nao viram
   cronograma: o turno deles vai para o cronograma da pessoa.
 - **Conflitos**: o ponto de encontro da obra e o comeco do dia de trabalho, entao

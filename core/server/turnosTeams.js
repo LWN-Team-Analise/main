@@ -433,7 +433,15 @@ export async function sincronizar(de, ate) {
        dois turnos iguais no dia (e todo mundo em conflito). O turno do site
        igual a um do Teams (mesma pessoa, mesmo dia, mesmo horario) passa a
        SER o do Teams — fica a linha que ja existia (com a obra ligada, se
-       tiver), e a que a sincronizacao tinha criado sai. */
+       tiver), e a que a sincronizacao tinha criado sai.
+
+       SO A COPIA ANTIGA: a que ja existia quando o turno do Teams chegou ao
+       site. O turno feito, colado ou compartilhado aqui DEPOIS (o site ja
+       mostrava o do Teams) e de proposito — e era apagado: colar um card
+       das 08:00 as 17:00 para quem tem o turno das 08:00 as 17:00 no Teams
+       fazia o colado sumir na proxima sincronizacao (e o "Compartilhar com
+       a equipe", que rele a aba, era quando ele sumia). O rascunho (ainda
+       nao compartilhado) tambem fica: e trabalho em andamento. */
     let adotados = 0
     if (registros.length > 0) {
       const { rows: pares } = await cliente.query(
@@ -445,11 +453,15 @@ export async function sincronizar(de, ate) {
            SELECT DISTINCT ON (e.teams_id) e.teams_id, m.id AS manual_id
              FROM entrada e
              JOIN turno m ON m.teams_id IS NULL
+                         AND m.compartilhado
                          AND m.usuario_id = e.usuario_id
                          AND m.data_inicio = e.data_inicio
                          AND m.data_fim BETWEEN e.data_fim AND e.data_fim + 1
                          AND m.hora_inicio IS NOT DISTINCT FROM e.hora_inicio
                          AND m.hora_fim IS NOT DISTINCT FROM e.hora_fim
+                         /* o do Teams ainda nao estava aqui quando ele foi feito */
+                         AND NOT EXISTS (SELECT 1 FROM turno ja
+                                          WHERE ja.teams_id = e.teams_id AND ja.criado_em <= m.criado_em)
             ORDER BY e.teams_id, m.id
          )
          SELECT DISTINCT ON (manual_id) teams_id, manual_id FROM par ORDER BY manual_id, teams_id`,
@@ -513,10 +525,13 @@ export async function sincronizar(de, ate) {
 
     /* a copia a mao de varios dias (ex.: 18 a 22, das 08:00 as 17:00) que o
        Teams cobre dia a dia com o mesmo horario tambem e repetida: sai. So a
-       sem obra ligada, e so dentro do periodo conferido */
+       sem obra ligada, so dentro do periodo conferido e, como acima, so a
+       copia ANTIGA ja compartilhada — feita antes de os turnos do Teams que a
+       cobrem chegarem ao site */
     const { rowCount: repetidos } = await cliente.query(
       `DELETE FROM turno m
         WHERE m.teams_id IS NULL AND m.usuario_id IS NOT NULL AND m.obra_id IS NULL
+          AND m.compartilhado
           AND m.data_inicio >= $1 AND m.data_fim <= $2
           AND EXISTS (SELECT 1 FROM turno t WHERE t.teams_id IS NOT NULL AND t.usuario_id = m.usuario_id)
           AND NOT EXISTS (
@@ -527,7 +542,8 @@ export async function sincronizar(de, ate) {
                             AND t.usuario_id = m.usuario_id
                             AND d.dia::date BETWEEN t.data_inicio AND t.data_fim
                             AND t.hora_inicio IS NOT DISTINCT FROM m.hora_inicio
-                            AND t.hora_fim IS NOT DISTINCT FROM m.hora_fim))`,
+                            AND t.hora_fim IS NOT DISTINCT FROM m.hora_fim
+                            AND t.criado_em > m.criado_em))`,
       [dia0, dia1],
     )
 
