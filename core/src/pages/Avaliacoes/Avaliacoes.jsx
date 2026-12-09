@@ -99,6 +99,9 @@ export default function Avaliacoes() {
 
   const avaliadas = obras.filter((o) => o.avaliacao)
   const contagem = { sem: obras.length - avaliadas.length, com: avaliadas.length, formularios: null }
+  /* a aba Formularios: quem envia (o estado de cada envio) e quem ve as
+     respostas (a Excelencia, ver_respostas_cliente) */
+  const veFormularios = pode('ver_respostas_cliente') || pode('editar_avaliacoes')
   const media =
     avaliadas.length > 0
       ? avaliadas.reduce((soma, o) => soma + Number(o.avaliacao.nota), 0) / avaliadas.length
@@ -109,10 +112,6 @@ export default function Avaliacoes() {
       <section className="avaliacoes">
         <header className="avaliacoes__topo">
           <h1 className="tela__titulo">Avaliações</h1>
-
-          {pode('editar_avaliacoes') && (
-            <Button onClick={() => setEnviando(true)}>Enviar formulário para o cliente</Button>
-          )}
 
           {media !== null && filtro !== 'formularios' && (
             <div className="avaliacoes__media">
@@ -125,7 +124,7 @@ export default function Avaliacoes() {
         </header>
 
         <div className="avaliacoes__filtro">
-          {FILTROS.map((f) => (
+          {FILTROS.filter((f) => f.valor !== 'formularios' || veFormularios).map((f) => (
             <button
               key={f.valor}
               type="button"
@@ -136,6 +135,16 @@ export default function Avaliacoes() {
               {contagem[f.valor] === null ? '' : ` (${contagem[f.valor]})`}
             </button>
           ))}
+          {/* do tamanho dos filtros, na mesma linha, encostado a direita */}
+          {pode('editar_avaliacoes') && (
+            <button type="button" className="chip avaliacoes__enviar" onClick={() => setEnviando(true)}>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M22 2 11 13" />
+                <path d="M22 2 15 22l-4-9-9-4 20-7Z" />
+              </svg>
+              Enviar formulário para o cliente
+            </button>
+          )}
         </div>
 
         {filtro === 'formularios' ? (

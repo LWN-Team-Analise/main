@@ -10,6 +10,7 @@ import { CampoData } from '@/components/CampoData/CampoData'
 import { useDados } from '@/context/DadosContext'
 import {
   ROTULO_DA_SITUACAO,
+  miniaturaDoVideo,
   percentual,
   situacaoDoTreinamento,
   tempo,
@@ -168,10 +169,34 @@ function MeusTreinamentos() {
   )
 }
 
+/** A capa do cartao: a miniatura do video no YouTube; sem ela, o fundo com o "play". */
+function Capa({ url, pequena = false }) {
+  const [falhou, setFalhou] = useState(false)
+  const imagem = miniaturaDoVideo(url)
+  const semVideo = tipoDoVideo(url).tipo === 'nenhum'
+  return (
+    <span className={`trcapa ${pequena ? 'trcapa--pequena' : ''}`.trim()} aria-hidden="true">
+      {imagem && !falhou ? (
+        <img src={imagem} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFalhou(true)} />
+      ) : (
+        <span className="trcapa__vazia">{semVideo && !pequena ? 'Vídeo em breve' : ''}</span>
+      )}
+      {!semVideo && (
+        <span className="trcapa__play">
+          <svg viewBox="0 0 24 24" width={pequena ? 12 : 18} height={pequena ? 12 : 18} fill="currentColor">
+            <path d="M8 5.5v13l11-6.5-11-6.5Z" />
+          </svg>
+        </span>
+      )}
+    </span>
+  )
+}
+
 function CardMeu({ treinamento: t, aoAbrir }) {
   return (
     <li>
       <button type="button" className="trcard" onClick={aoAbrir}>
+        <Capa url={t.videoUrl} />
         <span className="trcard__topo">
           <strong>{t.titulo}</strong>
           <Situacao progresso={t.progresso} />
@@ -327,6 +352,7 @@ function Acompanhamento() {
           return (
             <li key={t.id} className={`tracomp ${t.ativo ? '' : 'is-inativo'}`.trim()}>
               <div className="tracomp__topo">
+                <Capa url={t.videoUrl} pequena />
                 <button
                   type="button"
                   className="tracomp__titulo"
@@ -494,19 +520,34 @@ function ModalTreinamento({ treinamento, aoFechar, aoSalvar }) {
             largo
             dica={
               video.tipo === 'nenhum'
-                ? 'Pode deixar em branco e colocar o link depois. YouTube, Vimeo e arquivo .mp4: o site acompanha até onde cada um assistiu.'
+                ? undefined
                 : video.tipo === 'link'
                   ? 'Link de fora (SharePoint, Drive...): abre numa aba e a pessoa marca “Concluí” — o site não acompanha o vídeo.'
                   : `${video.tipo === 'youtube' ? 'YouTube' : video.tipo === 'vimeo' ? 'Vimeo' : 'Arquivo de vídeo'}: o site acompanha até onde cada um assistiu.`
             }
           />
-          <CampoPastilhas
-            rotulo="Quem deve assistir"
-            valor={form.publico}
-            aoMudar={(v) => mudar('publico', v)}
-            opcoes={PUBLICOS}
-            largo
-          />
+          {video.tipo === 'youtube' && (
+            <span className="trform__miniatura">
+              <Capa url={form.videoUrl} />
+            </span>
+          )}
+          {/* quem assiste e o prazo na mesma linha (o prazo ocupava uma linha sozinho) */}
+          <div className="trform__linha trform__linha--publico">
+            <CampoPastilhas
+              rotulo="Quem deve assistir"
+              valor={form.publico}
+              aoMudar={(v) => mudar('publico', v)}
+              opcoes={PUBLICOS}
+            />
+            <div className="trform__prazo">
+              <CampoData rotulo="Prazo" valor={form.prazo} aoMudar={(v) => mudar('prazo', v ?? '')} vazio="Sem prazo" />
+              {form.prazo && (
+                <button type="button" className="trform__limpar" onClick={() => mudar('prazo', '')}>
+                  Tirar prazo
+                </button>
+              )}
+            </div>
+          </div>
           {form.publico === 'setores' && (
             <div className="trform__escolhas">
               {cargos.map((c) => (
@@ -550,14 +591,7 @@ function ModalTreinamento({ treinamento, aoFechar, aoSalvar }) {
               </ul>
             </div>
           )}
-          <div className="trform__linha">
-            <CampoData rotulo="Prazo" valor={form.prazo} aoMudar={(v) => mudar('prazo', v ?? '')} vazio="Sem prazo" />
-            {form.prazo && (
-              <button type="button" className="trform__limpar" onClick={() => mudar('prazo', '')}>
-                Tirar prazo
-              </button>
-            )}
-          </div>
+
           {editando && (
             <label className="trform__ativo">
               <input type="checkbox" checked={form.ativo} onChange={(e) => mudar('ativo', e.target.checked)} />

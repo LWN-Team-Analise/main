@@ -44,6 +44,15 @@ export function tipoDoVideo(url) {
   return { tipo: 'link' }
 }
 
+/**
+ * A miniatura do video: a mesma do YouTube (a imagem que o proprio
+ * YouTube mostra do video). Os outros nao tem: null.
+ */
+export function miniaturaDoVideo(url) {
+  const video = tipoDoVideo(url)
+  return video.tipo === 'youtube' ? `https://i.ytimg.com/vi/${video.id}/hqdefault.jpg` : null
+}
+
 /** O site acompanha ate onde a pessoa assistiu? */
 export const acompanhado = (url) => ['youtube', 'vimeo', 'arquivo'].includes(tipoDoVideo(url).tipo)
 

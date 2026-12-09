@@ -37,6 +37,9 @@ import { temEmail } from '../email.js'
 
    Gerar, mandar e apagar e `editar_avaliacoes`; o "Sim" do pop-up do
    cadastro tambem vale para quem edita cliente (`editar_clientes`).
+   As RESPOSTAS e a nota so saem para quem tem `ver_respostas_cliente`
+   (a Excelencia, atualizacao 69): para os outros elas vem vazias, e o
+   envio diz so em que pe esta (respondido ou nao).
    ============================================================ */
 
 const router = Router()
@@ -53,6 +56,14 @@ function falhou(erro, res, onde) {
   return tratar(erro, res, onde)
 }
 
+/** Quem ve o que o cliente respondeu (e a nota). */
+async function veRespostas(req) {
+  return cargoPode(await meuCargo(req.dono.sub), 'ver_respostas_cliente')
+}
+
+/** O envio sem as respostas, para quem nao as ve. */
+const semRespostas = (envio) => (envio ? { ...envio, respostas: null, nota: null } : envio)
+
 /** O que funciona neste servidor: a tela avisa antes de a pessoa escolher. */
 const canais = () => ({ email: temEmail(), whatsapp: whatsappLigado() })
 
@@ -64,7 +75,8 @@ router.get('/', exigeSessao, async (req, res) => {
     const pode = obraId ? cargoPode(cargo, 'ver_obras') || cargoPode(cargo, 'ver_avaliacoes') : cargoPode(cargo, 'ver_avaliacoes')
     if (!pode) return res.status(403).json({ erro: 'Seu setor não tem permissão para ver os formulários.' })
     const envios = await lerEnvios({ obraId, clienteId })
-    return res.json({ envios, canais: canais() })
+    const ve = cargoPode(cargo, 'ver_respostas_cliente')
+    return res.json({ envios: ve ? envios : envios.map(semRespostas), canais: canais() })
   } catch (erro) {
     return falhou(erro, res, 'envios/listar')
   }
@@ -94,11 +106,18 @@ router.post('/pendentes/enviar', exigeSessao, async (req, res) => {
     const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).filter(idValido).slice(0, 50)
     if (ids.length === 0) return res.status(400).json({ erro: 'Nenhum envio escolhido.' })
     const resultados = []
+    const ve = await veRespostas(req)
     for (const id of ids) {
       const envio = await lerEnvio(id)
       if (!envio || envio.respondidoEm || envio.situacao === 'enviado') continue
       const r = await despachar(id, { quem: req.dono.sub })
-      resultados.push({ id: String(id), ok: r.ok, motivo: r.motivo ?? null, pendencia: r.pendencia ?? null, envio: r.envio })
+      resultados.push({
+        id: String(id),
+        ok: r.ok,
+        motivo: r.motivo ?? null,
+        pendencia: r.pendencia ?? null,
+        envio: ve ? r.envio : semRespostas(r.envio),
+      })
     }
     return res.json({ resultados })
   } catch (erro) {
@@ -139,7 +158,7 @@ router.post('/', exigeSessao, exige('editar_avaliacoes'), async (req, res) => {
     }
     const contatos = await contatosDoCliente(clienteId)
     return res.status(novo ? 201 : 200).json({
-      envio,
+      envio: (await veRespostas(req)) ? envio : semRespostas(envio),
       contatos: contatos.map((k) => ({ ...k, canalLigado: canalLigado(k.meio) })),
       canais: canais(),
     })
@@ -154,8 +173,9 @@ router.post('/:id/enviar', exigeSessao, exige('editar_avaliacoes'), async (req, 
     if (!idValido(req.body?.contatoId)) return res.status(400).json({ erro: 'Escolha o contato.' })
     const r = await despachar(req.params.id, { contatoId: String(req.body.contatoId), quem: req.dono.sub })
     if (!r.envio) return res.status(404).json({ erro: 'Envio não encontrado.' })
-    if (!r.ok) return res.status(409).json({ erro: r.motivo ?? 'Não foi possível enviar.', envio: r.envio })
-    return res.json({ envio: r.envio })
+    const ve = await veRespostas(req)
+    if (!r.ok) return res.status(409).json({ erro: r.motivo ?? 'Não foi possível enviar.', envio: ve ? r.envio : semRespostas(r.envio) })
+    return res.json({ envio: ve ? r.envio : semRespostas(r.envio) })
   } catch (erro) {
     return falhou(erro, res, 'envios/enviar')
   }
@@ -166,13 +186,13 @@ router.post('/:id/manual', exigeSessao, exige('editar_avaliacoes'), async (req, 
   try {
     const envio = await marcarManual(req.params.id, req.dono.sub)
     if (!envio) return res.status(404).json({ erro: 'Envio não encontrado.' })
-    return res.json({ envio })
+    return res.json({ envio: (await veRespostas(req)) ? envio : semRespostas(envio) })
   } catch (erro) {
     return falhou(erro, res, 'envios/manual')
   }
 })
 
-router.post('/:id/vista', exigeSessao, exige('ver_avaliacoes'), async (req, res) => {
+router.post('/:id/vista', exigeSessao, exige('ver_respostas_cliente'), async (req, res) => {
   if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Envio não encontrado.' })
   await concluir(`resposta:${req.params.id}`)
   return res.json({ ok: true })

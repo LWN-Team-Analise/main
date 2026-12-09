@@ -111,6 +111,8 @@ export default function Pesquisa({ token }) {
   const [erro, setErro] = useState({ campo: '', texto: '' })
   const [enviando, setEnviando] = useState(false)
   const [pronto, setPronto] = useState(false)
+  /* o link aberto depois da resposta: expirou (as respostas ficam no Atmosfera) */
+  const [expirou, setExpirou] = useState(false)
 
   useEffect(() => {
     let vivo = true
@@ -119,7 +121,10 @@ export default function Pesquisa({ token }) {
         if (!vivo) return
         setCabecalho(dados)
         setForm(VAZIO[dados.tipo] ?? null)
-        if (dados.respondido) setPronto(true)
+        if (dados.respondido) {
+          setPronto(true)
+          setExpirou(true)
+        }
         document.title = `${dados.titulo} — LWN Team Análise`
       })
       .catch((e) => vivo && setFalha(e.message))
@@ -153,7 +158,10 @@ export default function Pesquisa({ token }) {
       setPronto(true)
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (e) {
-      if (e.status === 409) setPronto(true)
+      if (e.status === 409) {
+        setPronto(true)
+        setExpirou(true)
+      }
       else setErro({ campo: e.campo ?? '', texto: e.message })
     } finally {
       setEnviando(false)
@@ -181,8 +189,18 @@ export default function Pesquisa({ token }) {
 
         {pronto && (
           <div className="pq__obrigado">
-            <p className="pq__obrigado-titulo">Obrigado!</p>
-            <p>Sua resposta foi recebida. Ela nos ajuda a evoluir a cada obra.</p>
+            {expirou ? (
+              <>
+                <p className="pq__obrigado-titulo">Este link expirou</p>
+                <p>O formulário já foi respondido. Obrigado pela participação!</p>
+              </>
+            ) : (
+              <>
+                <p className="pq__obrigado-titulo">Obrigado!</p>
+                <p>Sua resposta foi recebida. Ela nos ajuda a evoluir a cada obra.</p>
+                <p className="pq__expira">Este link expirou e não abre mais o formulário.</p>
+              </>
+            )}
           </div>
         )}
 

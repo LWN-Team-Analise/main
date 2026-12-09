@@ -1,4 +1,5 @@
 import { query } from '../db.js'
+import { idsComPermissaoEspecifica } from '../sessao.js'
 import { logger } from '../logger.js'
 import { anotar, estourou, ipDe } from '../limite.js'
 import { avisar } from '../notificacoes.js'
@@ -17,7 +18,8 @@ import { FORMULARIOS as CABECALHOS, lerResposta } from '../../src/domain/formula
    da trava de sessao (server/app.js), com o corpo pequeno e um limite por
    IP para ninguem sair testando tokens.
 
-   Uma resposta por link: respondido, o formulario mostra o obrigado.
+   Uma resposta por link: respondido, o link EXPIRA — a pagina so diz
+   que ja foi respondido, sem a empresa nem as respostas.
    ============================================================ */
 
 const TOKEN = /^[A-Za-z0-9_-]{20,64}$/
@@ -51,11 +53,15 @@ export async function lerPesquisa(req, res) {
     if (!envio.abertoEm) {
       await query('UPDATE envio_cliente SET aberto_em = now() WHERE id = $1 AND aberto_em IS NULL', [envio.id])
     }
+    /* respondido, o link expira: so o aviso volta — nem a empresa, nem as
+       respostas (elas ficam no Atmosfera, para quem tem
+       ver_respostas_cliente) */
+    if (envio.respondidoEm) return res.json({ tipo: envio.tipo, ...CABECALHOS[envio.tipo], respondido: true })
     return res.json({
       tipo: envio.tipo,
       ...CABECALHOS[envio.tipo],
       empresa: envio.clienteNome,
-      respondido: Boolean(envio.respondidoEm),
+      respondido: false,
     })
   } catch (erro) {
     logger.error('pesquisa/ler', erro.message)
@@ -84,15 +90,17 @@ export async function responderPesquisa(req, res) {
        copiado da tela): o check marca agora, ja verde */
     if (envio.obraId && CHECK_DO_TIPO[envio.tipo] && envio.situacao === 'pendente') await marcarManual(envio.id, null)
 
-    /* a Excelencia fica sabendo (o sino e o celular); some do sino quando
-       alguem abre a resposta em Avaliacoes */
+    /* quem ve as respostas fica sabendo (o sino e o celular): a Excelencia
+       e quem tem ver_respostas_cliente (no setor ou como permissao
+       especifica). Some do sino quando alguem abre a resposta em Avaliacoes */
     const { rows } = await query(
       `SELECT u.id FROM usuario u JOIN cargo c ON c.id = u.cargo_id
         WHERE coalesce(u.ativo, true) AND (c.chave = $1 OR $2 = ANY (c.permissoes))`,
-      [SETOR_EXCELENCIA, 'editar_avaliacoes'],
+      [SETOR_EXCELENCIA, 'ver_respostas_cliente'],
     )
+    const especificas = await idsComPermissaoEspecifica('ver_respostas_cliente').catch(() => [])
     await avisar(
-      rows.map((l) => String(l.id)),
+      [...new Set([...rows.map((l) => String(l.id)), ...especificas.map(String)])],
       {
         tipo: 'resposta_cliente',
         chave: `resposta:${envio.id}`,

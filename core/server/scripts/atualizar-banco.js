@@ -135,6 +135,9 @@ const ARQUIVOS = [
   /* o proximo km de troca do carro (veiculo_manutencao.proximo_km) e o
      aviso aviso_troca_frota */
   'db/atualizacao-68.sql.txt',
+  /* quem ve as respostas dos formularios do cliente (ver_respostas_cliente,
+     dada a Excelencia) */
+  'db/atualizacao-69.sql.txt',
 ]
 
 /**
@@ -372,6 +375,7 @@ const CONFERENCIA = [
   ['treinamento', "SELECT to_regclass('public.treinamento') IS NOT NULL AS ok"],
   ['treinamento_progresso', "SELECT to_regclass('public.treinamento_progresso') IS NOT NULL AS ok"],
   ['veiculo_manutencao.proximo_km (proximo km de troca)', col('veiculo_manutencao', 'proximo_km')],
+  ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
 ]
 
 function col(tabela, coluna) {

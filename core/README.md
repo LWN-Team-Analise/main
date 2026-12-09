@@ -328,6 +328,7 @@ O schema esta em **quatro arquivos, nesta ordem**:
 | `db/atualizacao-66.sql.txt` | quem usa o equipamento **sem ter cadastro** no sistema (o botao + do "Com quem esta"): `equipamento_ti.quem_usa` (o nome) e `quem_usa_setor` (o setor), escritos a mao |
 | `db/atualizacao-67.sql.txt` | o **contato do cliente** (`cliente_contato`), o que o site manda ao cliente (`envio_cliente`: a apresentacao e os formularios com link publico), os checks do sistema **Contato com o cliente** e **Pesquisa de satisfacao** e os **treinamentos** do Seu espaco (`treinamento`, `treinamento_progresso`, `ver_treinamentos` / `gerenciar_treinamentos`) |
 | `db/atualizacao-68.sql.txt` | o **proximo km de troca** do carro (`veiculo_manutencao.proximo_km`) e o aviso no Teams `aviso_troca_frota`, dado aos setores que ja tinham `aviso_problema_frota` |
+| `db/atualizacao-69.sql.txt` | quem ve as **respostas dos formularios do cliente**: a permissao `ver_respostas_cliente`, dada a Excelencia |
 | `db/atualizacao-51.sql.txt` | a aba Ponto: `ponto_dia` (o Calculo Diario importado) e `ponto_assinatura` (a conferencia assinada). Tambem aposenta a 48 (a obra criada em Obras nao vira mais negocio) |
 | `db/ensaios-lwn.sql.txt`    | o catalogo de ensaios da LWN (HVAC e Gases); roda de novo sem duplicar |
 
@@ -3494,11 +3495,17 @@ automatica. O **primeiro contato automatico** e o que as obras usam (a seta
 poe outro em primeiro). A unidade sem contato proprio usa os do cliente dela.
 Tabela `cliente_contato`.
 
-**2a etapa — "Contato com o cliente".** Quando a obra entra na etapa do check
-`contato_cliente` (todas as anteriores fechadas, a ultima ha menos de 15
-minutos; na emergencia, ja na criacao), o site manda a mensagem de
-apresentacao do Parizi pelo contato automatico e **marca o check sozinho**
-(`feito_por` NULL: ninguem vira membro). Nao sai quando:
+**2a etapa — "Contato com o cliente".** Quando a etapa do check
+`contato_cliente` comeca (todas as anteriores fechadas; a primeira etapa, ja
+na criacao da obra; na emergencia, tambem na criacao), o **proprio sistema**
+manda a mensagem de apresentacao do Parizi pelo contato automatico e **marca o
+check sozinho** (`feito_por` NULL: ninguem vira membro). Nao depende de quem
+marcou o ultimo check nem da permissao dele: vale o estado da obra, conferido a
+cada check marcado (tambem os que o sistema marca) e na criacao — o envio que
+ficou para tras sai no proximo. A etapa que abriu antes de 09/12/2026
+(`AUTOMATICO_DESDE`, em `server/envioCliente.js`) nao dispara: aquelas obras
+ficam com a equipe. Antes do envio o check mostra o selo **automático**. Nao sai
+quando:
 
 - o contato e **ligacao** ou manual: aviso (sino, celular e Teams) ao setor
   do check, que liga e marca;
@@ -3509,18 +3516,31 @@ apresentacao do Parizi pelo contato automatico e **marca o check sozinho**
   Excelencia; o "Enviar agora" fica em Avaliacoes > Formularios.
 
 **5a etapa — "Pesquisa de satisfacao".** Do mesmo jeito, o formulario *Avalie
-sua experiencia com a LWN Team Analise* sai sozinho (uma pesquisa por obra).
+sua experiencia com a LWN Team Analise* sai sozinho quando a etapa comeca (uma
+pesquisa por obra); quem envia formulario ainda pode mandar a mao pelo check.
 O check fica **amarelo** enviado e sem resposta, **verde** respondido; ele nao
 se marca no clique (abre o pop-up de envio) e nao trava a conclusao da obra.
 
-**Avaliacoes > "Enviar formulario para o cliente".** Escolhe-se a empresa,
+**Avaliacoes > "Enviar formulario para o cliente"** (o botao do tamanho dos
+filtros, na linha deles, a direita). Escolhe-se a empresa,
 confere os dados, o Confirmar gera o **link aleatorio** (`/core/pesquisa/<token>`,
 com o Copiar) e pergunta: automatico (escolhe o contato e o site manda) ou
 manual (a equipe leva o link). O formulario e o *Compartilhe sua experiencia
 conosco* (como conheceu, recomendacao de 0 a 10 e o motivo). O filtro
-**Formularios** lista tudo o que foi mandado, com o estado, as respostas, o NPS
-e a satisfacao media; a resposta nova avisa a Excelencia e quem edita
-avaliacoes.
+**Formularios** lista tudo o que foi mandado, com o estado; **as respostas, a
+nota, o NPS e a satisfacao media so para quem tem `ver_respostas_cliente`**
+(atualizacao 69: a Excelencia; o acesso total ja ve). Para os outros a API
+manda o envio sem `respostas` e sem `nota`. A resposta nova avisa a
+Excelencia e quem tem a chave.
+
+**O link e publico e expira.** `/core/pesquisa/<token>` abre sem login. Depois
+da resposta o link expira: a pagina so diz que o formulario ja foi respondido,
+sem a empresa nem as respostas. O endereco vem de `linkDoSite`
+(`server/teams.js`), que tira o `/core` do fim do `APP_URL` (em producao ele
+e `.../core`, e os caminhos ja vem com o `/core`): antes o link saia
+`.../core/core/pesquisa/...`, o sistema nao conhecia o endereco e mandava para
+o login — o mesmo acontecia com os links dos avisos do Teams. O link antigo com o
+`/core` repetido ainda abre: o sistema leva para o endereco certo.
 
 A pagina do cliente e `core/pesquisa.html` (src/pesquisa, sem login nem o
 sistema); as perguntas e a conferencia estao em `src/domain/formularios.js`,
@@ -3546,7 +3566,9 @@ Treinamentos* (`gerenciar_treinamentos`: Excelencia e acesso total): cadastrar
 (o link do video pode vir depois), quem assiste (todos, setores ou pessoas),
 prazo, e a lista de cada pessoa. Cadastrar avisa no sino e no celular.
 Tabelas `treinamento` e `treinamento_progresso`; a CSP do `/core` libera os
-players do YouTube e do Vimeo (`frame-src`).
+players do YouTube e do Vimeo (`frame-src`). A capa de cada treinamento e a
+**miniatura do proprio YouTube** (`i.ytimg.com`, liberado no `img-src`); sem
+YouTube, um fundo com o "play".
 
 ### Concluir a obra
 

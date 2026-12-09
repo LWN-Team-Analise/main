@@ -170,12 +170,19 @@ export default function Formularios({ recarregar = 0, abrirId = null, aoAbrirCon
         </ul>
       )}
 
-      <ModalEnvio envio={envioAberto} podeMexer={pode('editar_avaliacoes')} aoFechar={() => setAberto(null)} aoMudar={trocar} aoTirar={tirar} />
+      <ModalEnvio
+        envio={envioAberto}
+        podeMexer={pode('editar_avaliacoes')}
+        veRespostas={pode('ver_respostas_cliente')}
+        aoFechar={() => setAberto(null)}
+        aoMudar={trocar}
+        aoTirar={tirar}
+      />
     </div>
   )
 }
 
-function ModalEnvio({ envio, podeMexer, aoFechar, aoMudar, aoTirar }) {
+function ModalEnvio({ envio, podeMexer, veRespostas, aoFechar, aoMudar, aoTirar }) {
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState('')
   const [apagando, setApagando] = useState(false)
@@ -185,8 +192,8 @@ function ModalEnvio({ envio, podeMexer, aoFechar, aoMudar, aoTirar }) {
   useEffect(() => {
     setErro('')
     /* aberta a resposta, o aviso dela sai do sino */
-    if (id && respondido) marcarVista(id)
-  }, [id, respondido])
+    if (id && respondido && veRespostas) marcarVista(id).catch(() => {})
+  }, [id, respondido, veRespostas])
 
   if (!envio) return null
   const estado = estadoDoEnvio(envio)
@@ -273,7 +280,13 @@ function ModalEnvio({ envio, podeMexer, aoFechar, aoMudar, aoTirar }) {
 
           {envio.link && !respondido && <LinkDoFormulario link={envio.link} />}
 
-          {pares.length > 0 && (
+          {respondido && !veRespostas && (
+            <p className="fc__aviso">
+              As respostas do cliente ficam com a Excelência (permissão “Ver as respostas dos formulários do cliente”).
+            </p>
+          )}
+
+          {veRespostas && pares.length > 0 && (
             <dl className="formulario__respostas">
               {pares.map(([pergunta, resposta]) => (
                 <div key={pergunta}>

@@ -510,3 +510,75 @@
     grid-column: 1 / -1;
   }
 }
+
+/* a capa do cartao: a miniatura do video no YouTube (16:9) */
+.trcapa {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.16), rgba(37, 99, 235, 0.04));
+  flex-shrink: 0;
+}
+
+.trcapa img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.trcapa__vazia {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.trcapa__play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+
+.trcapa--pequena {
+  width: 72px;
+  border-radius: 6px;
+}
+
+.trcapa--pequena .trcapa__play {
+  width: 22px;
+  height: 22px;
+}
+
+.trform__miniatura {
+  display: block;
+  max-width: 240px;
+}
+
+/* quem assiste e o prazo lado a lado; na tela estreita, um embaixo do outro */
+.trform__linha--publico {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.trform__prazo {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}

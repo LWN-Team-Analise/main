@@ -41,6 +41,15 @@
 .avaliacoes__filtro {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* "Enviar formulario para o cliente": um chip como os filtros, a direita */
+.avaliacoes__enviar {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
 }
 

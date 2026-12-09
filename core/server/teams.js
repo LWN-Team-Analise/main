@@ -35,7 +35,12 @@ const SEGREDO_APP = process.env.OUTLOOK_CLIENT_SECRET
 const INQUILINO = process.env.OUTLOOK_TENANT || 'organizations'
 const BASE = `https://login.microsoftonline.com/${INQUILINO}/oauth2/v2.0`
 const GRAPH = 'https://graph.microsoft.com/v1.0'
-const SITE = (process.env.APP_URL || 'https://www.lwnengenharia.com.br').replace(/\/+$/, '')
+/* o endereco do site SEM o /core: em producao o APP_URL e
+   "https://www.lwnengenharia.com.br/core" (os links do e-mail somam
+   "/app/..." a ele), e os caminhos daqui ja vem com o /core. Sem tirar,
+   o link saia ".../core/core/...": o sistema nao conhecia o endereco e
+   mandava para o login — o formulario do cliente pedia login */
+const SITE = (process.env.APP_URL || 'https://www.lwnengenharia.com.br').replace(/\/+$/, '').replace(/\/core$/i, '')
 
 /** A conta que manda as mensagens. */
 export const REMETENTE = (process.env.TEAMS_REMETENTE || 'lwnteamanalise@lwnengenharia.com.br').trim().toLowerCase()

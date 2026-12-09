@@ -72,6 +72,22 @@ function Mudou({ para }) {
 }
 
 /**
+ * O link com o /core repetido (".../core/core/app/obras/12"), dos avisos
+ * do Teams mandados antes do conserto do endereco: leva para o endereco
+ * certo. O formulario do cliente (/core/pesquisa/<token>) e outra pagina,
+ * fora do sistema — carrega ela de verdade, sem login.
+ */
+function CoreRepetido() {
+  const { pathname, search, hash } = useLocation()
+  const certo = pathname.replace(/^\/core(?=\/|$)/, '') || '/'
+  if (certo.startsWith('/pesquisa/')) {
+    window.location.replace(`/core${certo}`)
+    return null
+  }
+  return <Navigate to={{ pathname: certo, search, hash }} replace />
+}
+
+/**
  * Envolve a rota interna na guarda de sessao — e, quando a tela pede,
  * tambem na de permissao do cargo.
  */
@@ -454,6 +470,7 @@ export default function AppRoutes() {
         }
       />
 
+      <Route path="/core/*" element={<CoreRepetido />} />
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   )

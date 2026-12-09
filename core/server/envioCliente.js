@@ -50,10 +50,14 @@ const TELEFONE = process.env.EXCELENCIA_TELEFONE || '(11) 91265-3036'
 /* o setor que cuida da excelencia (cargo.chave): recebe as pendencias */
 export const SETOR_EXCELENCIA = 'excelencia'
 
-/* a etapa que abriu ha mais tempo que isto nao dispara nada: e o que
-   impede o primeiro check depois da implantacao de mandar mensagem para
-   o cliente de uma obra que passou da 2a etapa ha meses */
-const JANELA_DA_ETAPA = 15 * 60 * 1000
+/* desde quando o envio e automatico: a etapa que abriu ANTES disto nao
+   dispara nada — a obra que ja estava na 2a (ou na 5a) etapa quando o
+   envio passou a existir fica com a equipe (o "Preencher agora" do check).
+   Antes era uma janela de 15 minutos depois de a etapa abrir, e o envio
+   que nao saia nela (o caminho que nao avisou, o servidor ocupado) nao
+   saia mais: agora vale o estado da obra, e o proximo check marcado nela
+   (ou a propria criacao) dispara o que ficou para tras */
+export const AUTOMATICO_DESDE = Date.parse('2026-12-09T00:00:00-03:00')
 
 export const TIPOS = ['apresentacao', 'experiencia', 'satisfacao']
 export const FORMULARIOS = ['experiencia', 'satisfacao']
@@ -350,7 +354,12 @@ async function marcarCheckDoEnvio(obraId, tipo) {
       obraId,
       checkId,
     ]).catch((erro) => (erro.code === '42703' ? null : Promise.reject(erro)))
-    if (r.rowCount > 0) await avisarEtapasConcluidas(obraId)
+    if (r.rowCount > 0) {
+      await avisarEtapasConcluidas(obraId)
+      /* a marca do sistema pode ter fechado a etapa: a seguinte, se for a
+         da pesquisa, ja dispara (o envio e um por obra, entao nao repete) */
+      await verificarEnviosDaObra(obraId)
+    }
     return r.rowCount > 0
   } catch (erro) {
     logger.error('envio/check', erro.message)
@@ -546,11 +555,15 @@ export async function marcarManual(envioId, quem) {
    ------------------------------------------------------------ */
 
 /**
- * Depois de qualquer check marcado (membrosObra.depoisDeMarcar) e na obra
- * nova (`criada`): a etapa do "Contato com o cliente" (ou da "Pesquisa de
- * satisfacao") que ABRIU AGORA — todas as anteriores fechadas, a ultima
- * ha menos de 15 minutos — dispara o envio, uma vez por obra. Na obra de
- * EMERGENCIA as etapas nascem abertas: o contato sai ja na criacao.
+ * Depois de qualquer check marcado (membrosObra.depoisDeMarcar, e o que o
+ * proprio sistema marca) e na obra nova (`criada`): a etapa do "Contato
+ * com o cliente" (ou da "Pesquisa de satisfacao") que ESTA ABERTA — todas
+ * as anteriores fechadas, o check dela ainda nao feito — dispara o envio
+ * sozinho, uma vez por obra, sem depender de quem marcou nem da permissao
+ * dele. So fica com a equipe o cliente sem contato que sirva (sem contato,
+ * so ligacao, sem nome...): ai a Excelencia e avisada. Na obra de
+ * EMERGENCIA as etapas nascem abertas: o contato sai ja na criacao. A
+ * etapa aberta antes de AUTOMATICO_DESDE nao dispara.
  */
 export async function verificarEnviosDaObra(obraId, { criada = false } = {}) {
   try {
@@ -570,12 +583,13 @@ export async function verificarEnviosDaObra(obraId, { criada = false } = {}) {
       const abertaNaCriacao = criada && tipo === 'apresentacao' && obra.tipo === 'emergencia'
       if (!abertaNaCriacao) {
         if (!antes.every((e) => e.completa)) continue
-        /* a etapa e a primeira: so na criacao */
+        /* a etapa e a primeira: abre com a obra — so na criacao */
         if (antes.length === 0 && !criada) continue
-        /* a anterior fechou agora (o ultimo check dela), e nao ha meses */
+        /* quando ela abriu: o ultimo check das anteriores. Antes de o envio
+           ser automatico, fica com a equipe */
         if (antes.length > 0) {
-          const ultimo = Math.max(...antes.flatMap((e) => e.contados.map((k) => k.feitoEm ?? 0)))
-          if (Date.now() - ultimo > JANELA_DA_ETAPA) continue
+          const abriu = Math.max(...antes.flatMap((e) => e.contados.map((k) => k.feitoEm ?? 0)))
+          if (abriu < AUTOMATICO_DESDE) continue
         }
       }
 

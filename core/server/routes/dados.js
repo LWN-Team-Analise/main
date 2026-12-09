@@ -2488,9 +2488,10 @@ router.post('/obras', exigeSessao, exige('criar_obras'), async (req, res) => {
     await incluirNaObra(rows[0].id, req.dono.sub)
     /* a notificacao no Teams de quem tem aviso_obra_nova */
     await avisarObraNova(rows[0].id, { quemId: req.dono.sub, emergencia: tipo === 'emergencia' })
-    /* a obra de emergencia nasce com as etapas abertas: a mensagem de
-       contato ja vai ao cliente (server/envioCliente.js) */
-    if (tipo === 'emergencia') await verificarEnviosDaObra(rows[0].id, { criada: true })
+    /* a etapa que nasce aberta (todas, na de emergencia; a primeira, nas
+       outras) ja manda a mensagem de contato ao cliente, se o check dela
+       estiver ali (server/envioCliente.js) */
+    await verificarEnviosDaObra(rows[0].id, { criada: true })
     /* a obra criada aqui fica so em Obras: nao vira negocio no Comercial
        (atualizacao 51). O caminho e o contrario — o negocio compartilhado
        no Comercial e que vira obra (POST /api/comercial/negocios/:id/compartilhar) */
@@ -6389,7 +6390,7 @@ router.put('/obras/:id/horarios/:checkId', exigeSessao, obraAberta, async (req, 
           {
             titulo: `Ponto de encontro · ${clienteNome}`,
             linhas: [`Equipe ${clienteNome}. ${frase} ${colaboradores}.`],
-            link: linkDoSite(`/app/obras/${obraId}`),
+            link: linkDoSite(`/core/app/obras/${obraId}`),
             rotuloLink: 'Abrir a obra',
           },
           { exceto: req.dono.sub },

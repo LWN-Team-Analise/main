@@ -331,3 +331,9 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+.pq__expira {
+  margin-top: 10px;
+  font-size: 0.82rem;
+  opacity: 0.75;
+}

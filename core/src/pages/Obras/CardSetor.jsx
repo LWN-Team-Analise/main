@@ -53,7 +53,14 @@ const SELO_PENDENCIA = {
   canal_desligado: 'WhatsApp desligado',
 }
 function seloDoEnvio(envio) {
-  if (!envio) return { texto: 'enviar', os: 'nenhuma' }
+  /* ainda nao saiu: o sistema manda sozinho quando a etapa abrir */
+  if (!envio) {
+    return {
+      texto: 'automático',
+      os: 'nenhuma',
+      dica: 'O sistema envia sozinho ao cliente quando esta etapa começar. Se o cliente não tiver contato cadastrado, a Excelência é avisada.',
+    }
+  }
   const apresentacao = envio.tipo === 'apresentacao'
   if (envio.respondidoEm) return { texto: envio.nota !== null ? `respondida · nota ${envio.nota}` : 'respondida', os: 'aprovada' }
   if (envio.situacao === 'enviado') return { texto: apresentacao ? 'mensagem enviada' : 'aguardando resposta', os: apresentacao ? 'aprovada' : 'aguardando' }
@@ -301,7 +308,8 @@ export default function CardSetor({
               : contatoCliente
                 ? (enviosCliente?.apresentacao ?? null)
                 : null
-          const seloEnvio = pesquisa || (contatoCliente && envioDoCheck) ? seloDoEnvio(envioDoCheck) : null
+          /* o feito sem envio (marcado a mao) nao precisa de selo */
+          const seloEnvio = (pesquisa || contatoCliente) && (envioDoCheck || !feito) ? seloDoEnvio(envioDoCheck) : null
           const corPesquisa =
             pesquisa && !modelo
               ? envioDoCheck?.respondidoEm
@@ -526,7 +534,7 @@ export default function CardSetor({
                 {focalPoint && !modelo && !feito && <span className="tarefa__ensaios">escolher</span>}
                 {/* a pesquisa e a mensagem ao cliente: em que pe esta o envio */}
                 {seloEnvio && !modelo && !semInformacao && (
-                  <span className="tarefa__ensaios" data-os={seloEnvio.os}>
+                  <span className="tarefa__ensaios" data-os={seloEnvio.os} title={seloEnvio.dica}>
                     {seloEnvio.texto}
                   </span>
                 )}

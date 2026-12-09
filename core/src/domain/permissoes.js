@@ -154,6 +154,10 @@ export const ALTERACAO = [
      atualizacao 55 */
   { chave: 'gerenciar_ponto', rotulo: 'Ver a folha de ponto de todos e importar', dependeDe: 'ver_ponto' },
   { chave: 'editar_avaliacoes', rotulo: 'Adicionar / editar avaliações e enviar formulários ao cliente', dependeDe: 'ver_avaliacoes' },
+  /* as RESPOSTAS dos formularios do cliente (atualizacao 69): so quem tem
+     esta ve o que o cliente respondeu e a nota (a Excelencia). Sem ela,
+     Avaliacoes > Formularios mostra so em que pe esta cada envio */
+  { chave: 'ver_respostas_cliente', rotulo: 'Ver as respostas dos formulários do cliente', dependeDe: 'ver_avaliacoes' },
   /* cadastrar os treinamentos (o video e quem deve assistir) e acompanhar
      quem nao iniciou, quem esta assistindo e quem terminou (atualizacao 67:
      a Excelencia e o acesso total) */

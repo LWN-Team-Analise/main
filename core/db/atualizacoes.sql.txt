@@ -7690,3 +7690,38 @@ SELECT 'veiculo_manutencao.proximo_km' AS item,
                   AND column_name = 'proximo_km') AS ok
 UNION ALL SELECT 'setores com aviso_troca_frota: ' || count(*), true
   FROM public.cargo WHERE 'aviso_troca_frota' = ANY (permissoes);
+-- @@@ db/atualizacao-69.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 69 — QUEM VE AS RESPOSTAS DO CLIENTE
+--
+--  A permissao nova ver_respostas_cliente: so quem tem ve o que o
+--  cliente respondeu nos formularios (Compartilhe sua experiencia e
+--  Avalie sua experiencia) e a nota. Vai, uma vez, para a Excelencia
+--  (cargo.chave = 'excelencia'); o acesso total ja ve tudo. Sem ela,
+--  Avaliacoes > Formularios mostra so em que pe esta cada envio, e o
+--  aviso da resposta nova vai para a Excelencia e para quem tem a chave.
+--
+--  Roda de novo sem estragar nada.
+-- ============================================================
+
+BEGIN;
+
+UPDATE public.cargo
+   SET permissoes = permissoes || ARRAY['ver_respostas_cliente']
+ WHERE NOT ('ver_respostas_cliente' = ANY (permissoes))
+   AND chave = 'excelencia'
+   AND NOT EXISTS (SELECT 1 FROM public.configuracao WHERE chave = 'marco_atualizacao_69');
+
+INSERT INTO public.configuracao (chave, valor)
+VALUES ('marco_atualizacao_69', 'ver_respostas_cliente dada a Excelencia')
+ON CONFLICT (chave) DO NOTHING;
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'setores com ver_respostas_cliente: ' || coalesce(string_agg(nome, ', '), '(nenhum)') AS item, count(*) > 0 AS ok
+  FROM public.cargo WHERE 'ver_respostas_cliente' = ANY (permissoes);
