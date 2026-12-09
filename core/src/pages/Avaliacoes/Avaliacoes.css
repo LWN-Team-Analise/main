@@ -53,6 +53,12 @@
   gap: 6px;
 }
 
+/* o "Exportar planilha" sem nenhuma resposta ainda */
+.avaliacoes__enviar:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .avaliacoes__vazio {
   margin: 0;
   padding: 46px 20px;

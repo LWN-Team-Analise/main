@@ -6,7 +6,9 @@ import { LinkDoFormulario } from '@/components/FormularioCliente/ModalEnviarForm
 import { useDados } from '@/context/DadosContext'
 import { MEIO_DE_CONTATO, NOME_DO_ENVIO, PENDENCIA, estadoDoEnvio, perguntasERespostas } from '@/domain/formularios'
 import { carregarEnvios, excluirEnvio, mandarPendentes, marcarManual, marcarVista } from '@/services/enviosService'
-import { dataHora } from '@/utils/formato'
+import { dataHora, hojeISO } from '@/utils/formato'
+import { baixarPlanilha } from '@/utils/planilha'
+import { abasDosFormularios, respondidosNaPlanilha } from './planilhaFormularios'
 import '@/components/FormularioCliente/FormularioCliente.css'
 import './Formularios.css'
 
@@ -17,7 +19,9 @@ import './Formularios.css'
    2a etapa, o "Compartilhe sua experiência" e a pesquisa de satisfacao
    da 5a etapa — com o estado de cada um e, respondido, as respostas.
    O que ficou pendente (WhatsApp ainda nao ligado, contato sem nome,
-   falha) sai daqui pelo "Enviar agora".
+   falha) sai daqui pelo "Enviar agora". O "Exportar planilha" baixa as
+   respostas no formato da planilha do Microsoft Forms
+   (planilhaFormularios.js) — so para quem ve as respostas.
    ============================================================ */
 
 const SUBFILTROS = [
@@ -97,6 +101,9 @@ export default function Formularios({ recarregar = 0, abrirId = null, aoAbrirCon
   const trocar = (novo) => setEnvios((atual) => (atual ?? []).map((e) => (e.id === novo.id ? novo : e)))
   const tirar = (id) => setEnvios((atual) => (atual ?? []).filter((e) => e.id !== id))
   const envioAberto = aberto ? (envios ?? []).find((e) => e.id === aberto) ?? null : null
+  const veRespostas = pode('ver_respostas_cliente')
+  const paraExportar = useMemo(() => respondidosNaPlanilha(envios), [envios])
+  const exportar = () => baixarPlanilha(abasDosFormularios(envios ?? []), `formularios-do-cliente-${hojeISO()}.xlsx`)
 
   return (
     <div className="formularios">
@@ -132,6 +139,25 @@ export default function Formularios({ recarregar = 0, abrirId = null, aoAbrirCon
             {f.rotulo} ({contagem[f.valor] ?? 0})
           </button>
         ))}
+        {/* as respostas numa planilha, como a do Forms: na linha dos filtros, a direita */}
+        {veRespostas && (
+          <button
+            type="button"
+            className="chip avaliacoes__enviar"
+            onClick={exportar}
+            disabled={paraExportar === 0}
+            title={
+              paraExportar === 0
+                ? 'Nenhum formulário respondido ainda'
+                : 'Baixar as respostas numa planilha do Excel, no formato da planilha do Forms'
+            }
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 3.5v11.5M7 10.5l5 5 5-5M4.5 20.5h15" />
+            </svg>
+            Exportar planilha
+          </button>
+        )}
       </div>
 
       {erro && <p className="fc__erro">{erro}</p>}
@@ -173,7 +199,7 @@ export default function Formularios({ recarregar = 0, abrirId = null, aoAbrirCon
       <ModalEnvio
         envio={envioAberto}
         podeMexer={pode('editar_avaliacoes')}
-        veRespostas={pode('ver_respostas_cliente')}
+        veRespostas={veRespostas}
         aoFechar={() => setAberto(null)}
         aoMudar={trocar}
         aoTirar={tirar}

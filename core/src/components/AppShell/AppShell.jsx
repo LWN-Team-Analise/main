@@ -200,11 +200,14 @@ const Icone = {
       <path d="m8.8 12 2.3 2.3 4.2-4.4" />
     </svg>
   ),
-  /* Acompanhamento dos documentos: a folha com as linhas e a seta de andamento */
+  /* Acompanhamento dos documentos: a folha e o relogio do andamento, ocupando
+     o quadro inteiro como os outros (a folha estreita sozinha ficava miuda) */
   documentos: () => (
     <svg viewBox="0 0 24 24" width="21" height="21" {...traco}>
-      <path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z" />
-      <path d="M14 3.5V8h4.5M9 12.5h6M9 16h3.5" />
+      <path d="M11 21H5.5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5l5 5v2.5" />
+      <path d="M13 3v5h5M7 9.5h5M7 13h4M7 16.5h2.5" />
+      <circle cx="17" cy="17" r="4.6" />
+      <path d="M17 14.6V17l1.6 1.2" />
     </svg>
   ),
   /* Solicitacao de correio: o envelope */

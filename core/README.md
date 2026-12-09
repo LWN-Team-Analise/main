@@ -3533,6 +3533,14 @@ nota, o NPS e a satisfacao media so para quem tem `ver_respostas_cliente`**
 manda o envio sem `respostas` e sem `nota`. A resposta nova avisa a
 Excelencia e quem tem a chave.
 
+**Exportar planilha** (na linha dos filtros de Formularios, a direita; so com
+`ver_respostas_cliente`): as respostas num .xlsx no formato da planilha que o
+Microsoft Forms exportava — Id em ordem de resposta, hora de inicio (quando o
+cliente abriu o link) e de conclusao, "anonymous" no e-mail, o texto de cada
+pergunta no cabecalho e os setores como "A;B;". Uma aba para o *Avalie sua
+experiencia* (com a Obra no fim) e outra para o *Compartilhe sua experiencia*.
+Monta em `src/pages/Avaliacoes/planilhaFormularios.js`.
+
 **O link e publico e expira.** `/core/pesquisa/<token>` abre sem login. Depois
 da resposta o link expira: a pagina so diz que o formulario ja foi respondido,
 sem a empresa nem as respostas. O endereco vem de `linkDoSite`
