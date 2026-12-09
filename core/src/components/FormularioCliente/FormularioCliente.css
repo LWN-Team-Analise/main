@@ -1,0 +1,350 @@
+/* ============================================================
+   Os formularios ao cliente (atualizacao 67): o pop-up de envio,
+   o de pendentes do cadastro e o selo de estado do envio.
+   ============================================================ */
+
+.fc {
+  --fc-amarelo: #a86b00;
+  --fc-amarelo-bg: rgba(214, 150, 20, 0.14);
+  --fc-verde-bg: rgba(31, 111, 74, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fc__nota {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--text-base);
+}
+
+.fc__fraco {
+  color: var(--text-muted);
+}
+
+.fc__pergunta {
+  margin: 4px 0 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.fc__erro,
+.fc__aviso {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--danger);
+}
+
+.fc__aviso {
+  border-color: var(--line);
+  background: var(--control-bg);
+  color: var(--text-base);
+}
+
+.fc__ok {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--fc-verde-bg);
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--success);
+}
+
+.fc__acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  padding-top: 4px;
+}
+
+/* ---------------- A empresa ---------------- */
+
+.fc__empresa {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+}
+
+.fc__empresa-topo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fc__empresa-logo {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--surface);
+}
+
+.fc__empresa-logo--vazia {
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.fc__empresa-nome {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.fc__empresa-sub {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.fc__empresa-dados {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-base);
+}
+
+.fc__empresa-dados dt {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  padding-top: 2px;
+}
+
+.fc__empresa-dados dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.fc__contatos-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------------- O link ---------------- */
+
+.fc__link {
+  display: flex;
+  gap: 6px;
+}
+
+.fc__link input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.fc__link-botao {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 13px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.fc__link-botao:hover {
+  background: var(--control-bg-hover);
+}
+
+/* ---------------- Automatico / manual ---------------- */
+
+.fc__modos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fc__modo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 13px 14px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+  color: var(--text-base);
+  font: inherit;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.fc__modo strong {
+  font-size: 0.9rem;
+  color: var(--text-strong);
+}
+
+.fc__modo:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--control-bg-hover);
+}
+
+.fc__modo:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.fc__escolhas {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fc__escolha {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  color: var(--text-base);
+  cursor: pointer;
+}
+
+.fc__escolha input {
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
+.fc__escolha em {
+  display: block;
+  font-style: normal;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.fc__escolha.is-travada {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---------------- O selo do estado ---------------- */
+
+.fc__estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--control-bg);
+  color: var(--text-muted);
+}
+
+.fc__estado::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.fc__estado--verde {
+  background: rgba(31, 111, 74, 0.12);
+  color: var(--success);
+}
+
+.fc__estado--amarelo {
+  background: rgba(214, 150, 20, 0.14);
+  color: #a86b00;
+}
+
+.fc__estado--vermelho {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+[data-theme='dark'] .fc__estado--amarelo,
+[data-theme='dark'] .fc {
+  --fc-amarelo: #f0b443;
+}
+
+[data-theme='dark'] .fc__estado--amarelo {
+  color: #f0b443;
+}
+
+/* ---------------- Os pendentes do cadastro ---------------- */
+
+.fc__pendentes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fc__pendente {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  font-size: 0.82rem;
+  color: var(--text-base);
+}
+
+.fc__pendente strong {
+  color: var(--text-strong);
+}
+
+.fc__pendente span {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+@media (max-width: 560px) {
+  .fc__modos {
+    grid-template-columns: 1fr;
+  }
+}

@@ -59,6 +59,8 @@ import {
   regraDoUsuario,
   regraLibera,
 } from '../../src/domain/regrasCheck.js'
+import { lerContato } from '../../src/domain/formularios.js'
+import { verificarEnviosDaObra } from '../envioCliente.js'
 
 const router = Router()
 
@@ -230,6 +232,17 @@ const paraCliente = (l) => ({
     email: p.email ?? '',
     telefone: p.telefone ?? '',
   })),
+  /* o CONTATO das mensagens automaticas (atualizacao 67): o meio, o
+     numero ou e-mail, o nome de quem atende e se e automatico. O primeiro
+     e o principal (o da obra). A unidade sem contato proprio usa o do
+     cliente dela (server/envioCliente.js) */
+  contatos: (l.contatos ?? []).map((k) => ({
+    id: String(k.id),
+    meio: k.meio,
+    nome: k.nome ?? '',
+    valor: k.valor,
+    automatico: k.meio !== 'ligacao' && k.automatico !== false,
+  })),
   /* a UNIDADE (atualizacao 33): o cliente de que ela e unidade, o lugar
      ("Anapolis") e o servico dela (atualizacao 34, "Faturamento"). O
      `nome` ja vem inteiro ("Albert Einstein Anapolis - Faturamento"); a
@@ -327,7 +340,7 @@ const COLUNAS_CLIENTE_ANTIGAS = `id, nome, recorte_logo, recorte_capa, setor_id,
   md5(coalesce(logo, '') || '|' || coalesce(capa, '')) AS imagem_versao`
 
 async function lerClientes(imagens) {
-  const [clientes, pessoas] = await Promise.all([
+  const [clientes, pessoas, contatos] = await Promise.all([
     query(
       /* os prioritarios (as unidades da LWN, atualizacao 23) primeiro, na
          ordem deles; cada unidade logo depois do cliente dela */
@@ -405,6 +418,13 @@ async function lerClientes(imagens) {
         return { rows: [] }
       },
     ),
+    /* o CONTATO das mensagens automaticas (atualizacao 67); sem a tabela, nenhum */
+    query('SELECT id, cliente_id, meio, nome, valor, automatico FROM cliente_contato ORDER BY cliente_id, ordem, id').catch(
+      (erro) => {
+        if (erro.code !== '42P01') throw erro
+        return { rows: [] }
+      },
+    ),
   ])
   const porCliente = new Map()
   pessoas.rows.forEach((p) => {
@@ -412,8 +432,15 @@ async function lerClientes(imagens) {
     if (!porCliente.has(chave)) porCliente.set(chave, [])
     porCliente.get(chave).push(p)
   })
+  const contatosPorCliente = new Map()
+  contatos.rows.forEach((k) => {
+    const chave = String(k.cliente_id)
+    if (!contatosPorCliente.has(chave)) contatosPorCliente.set(chave, [])
+    contatosPorCliente.get(chave).push(k)
+  })
   clientes.rows.forEach((c) => {
     c.pessoas = porCliente.get(String(c.id)) ?? []
+    c.contatos = contatosPorCliente.get(String(c.id)) ?? []
   })
   return clientes
 }
@@ -799,7 +826,7 @@ export async function lerTudo(usuarioId, { imagens = true } = {}) {
 
   return {
     termos,
-    clientes: clientes.rows.map(paraCliente).map((c) => (veContatos ? c : { ...c, pessoas: [] })),
+    clientes: clientes.rows.map(paraCliente).map((c) => (veContatos ? c : { ...c, pessoas: [], contatos: [] })),
     setores: setores.rows.map(paraSetor),
     /* o catalogo inteiro, inclusive o que saiu (ativo = false): a obra
        que ja planejou um ensaio retirado continua mostrando o nome dele */
@@ -1304,6 +1331,7 @@ function comAPrimeira(corpo, unidades, nomeDoCliente) {
 }
 
 const PESSOAS_MAXIMO = 50
+const CONTATOS_MAXIMO = 10
 
 /**
  * Uma UNIDADE como veio da tela: o lugar ("Anapolis"), o servico
@@ -1518,11 +1546,22 @@ function lerExtrasDoCliente(corpo) {
       telefone: texto(p?.telefone).slice(0, 40) || null,
     })
   }
+  /* o contato das mensagens automaticas (atualizacao 67) */
+  const brutos = Array.isArray(corpo?.contatos) ? corpo.contatos : null
+  if (brutos && brutos.length > CONTATOS_MAXIMO) return { erro: `No máximo ${CONTATOS_MAXIMO} contatos por cliente.` }
+  const contatos = []
+  for (const bruto of brutos ?? []) {
+    if (!texto(bruto?.valor) && !texto(bruto?.nome)) continue
+    const lido = lerContato(bruto)
+    if (lido.erro) return { erro: lido.erro }
+    contatos.push(lido.contato)
+  }
   const proximo = texto(corpo?.proximoContato).slice(0, 10)
   if (proximo && !/^\d{4}-\d{2}-\d{2}$/.test(proximo)) return { erro: 'Confira a data do próximo contato.' }
   const dono = texto(corpo?.proprietarioId)
   return {
     pessoas: pessoas ? limpas : null,
+    contatos: brutos ? contatos : null,
     proximoContato: proximo || null,
     proprietarioId: /^\d{1,15}$/.test(dono) ? dono : null,
     /* "Oferece alimentação?": sim, nao ou sem resposta (null). Fora do
@@ -1554,6 +1593,39 @@ function lerExtrasDoCliente(corpo) {
           ? corpo.faturaAposDocumento
           : null
         : undefined,
+  }
+}
+
+/**
+ * O contato das mensagens automaticas (atualizacao 67), na ordem da tela
+ * (o primeiro e o principal). O que saiu da lista sai do banco. Banco sem
+ * a tabela: o resto do cadastro ja foi gravado.
+ */
+async function gravarContatos(clienteId, contatos) {
+  try {
+    await emTransacao(async (db) => {
+      const ficam = contatos.filter((k) => k.id).map((k) => k.id)
+      await db.query('DELETE FROM cliente_contato WHERE cliente_id = $1 AND NOT (id = ANY($2::bigint[]))', [clienteId, ficam])
+      for (const [ordem, k] of contatos.entries()) {
+        const valores = [k.meio, k.nome || null, k.valor, k.automatico, ordem]
+        const r = k.id
+          ? await db.query(
+              `UPDATE cliente_contato SET meio = $1, nome = $2, valor = $3, automatico = $4, ordem = $5
+                WHERE id = $6 AND cliente_id = $7`,
+              [...valores, k.id, clienteId],
+            )
+          : { rowCount: 0 }
+        if (r.rowCount === 0) {
+          await db.query(
+            `INSERT INTO cliente_contato (meio, nome, valor, automatico, ordem, cliente_id)
+             VALUES ($1, $2, $3, $4, $5, $6)`,
+            [...valores, clienteId],
+          )
+        }
+      }
+    })
+  } catch (erro) {
+    if (erro.code !== '42P01') throw erro
   }
 }
 
@@ -1607,6 +1679,7 @@ async function gravarExtrasDoCliente(clienteId, extras, { novo, usuarioId }) {
         }
       }
     })
+    if (extras.contatos) await gravarContatos(clienteId, extras.contatos)
     if (extras.ofereceAlimentacao !== undefined) await gravarAlimentacao(clienteId, extras.ofereceAlimentacao)
     if (extras.bonusApartamento !== undefined) await gravarBonusApartamento(clienteId, extras.bonusApartamento)
     if (extras.hospedagem !== undefined) await gravarCampoDoCliente(clienteId, 'hospedagem', extras.hospedagem)
@@ -2415,6 +2488,9 @@ router.post('/obras', exigeSessao, exige('criar_obras'), async (req, res) => {
     await incluirNaObra(rows[0].id, req.dono.sub)
     /* a notificacao no Teams de quem tem aviso_obra_nova */
     await avisarObraNova(rows[0].id, { quemId: req.dono.sub, emergencia: tipo === 'emergencia' })
+    /* a obra de emergencia nasce com as etapas abertas: a mensagem de
+       contato ja vai ao cliente (server/envioCliente.js) */
+    if (tipo === 'emergencia') await verificarEnviosDaObra(rows[0].id, { criada: true })
     /* a obra criada aqui fica so em Obras: nao vira negocio no Comercial
        (atualizacao 51). O caminho e o contrario — o negocio compartilhado
        no Comercial e que vira obra (POST /api/comercial/negocios/:id/compartilhar) */
@@ -3185,6 +3261,13 @@ async function faltaNoCheck(obraId, checkId, regra, resposta) {
         falta: 'o prazo da execução',
       }
     }
+  }
+
+  /* A "Pesquisa de satisfacao" (atualizacao 67) marca quando o formulario
+     vai ao cliente (o automatico da 5a etapa, ou o pop-up do proprio check:
+     automatico ou "nos mesmos entraremos em contato") — server/envioCliente.js */
+  if (regra.tipo === 'pesquisa_satisfacao') {
+    return { status: 409, erro: 'Envie o formulário ao cliente pelo próprio check.', falta: 'o envio do formulário ao cliente' }
   }
 
   /* O "Focal Point" (atualizacao 55) marca quando o setor escolhe a pessoa

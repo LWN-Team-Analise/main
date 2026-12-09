@@ -10,6 +10,8 @@ import {
   CHECK_RETIRADA,
   CHECK_TIPO_ENSAIO,
   CHECK_FOCAL_POINT,
+  CHECK_CONTATO_CLIENTE,
+  CHECK_PESQUISA,
   CHECK_ENVIAR_OS,
   CHECK_SEPARAR_OS,
   CHECK_RETIRADA_OS,
@@ -39,6 +41,26 @@ import {
 } from '@/domain/obras'
 import { dataBR } from '@/utils/formato'
 import { Icone } from './IconesObra'
+
+/* o que o site mandou ao cliente, do lado do check (atualizacao 67): a
+   mensagem da 2a etapa ("Contato com o cliente") e a pesquisa da 5a */
+const SELO_PENDENCIA = {
+  escolher: 'escolher o envio',
+  sem_contato: 'cliente sem contato',
+  sem_nome: 'contato sem nome',
+  ligacao: 'contato por ligação',
+  contato_manual: 'contato manual',
+  canal_desligado: 'WhatsApp desligado',
+}
+function seloDoEnvio(envio) {
+  if (!envio) return { texto: 'enviar', os: 'nenhuma' }
+  const apresentacao = envio.tipo === 'apresentacao'
+  if (envio.respondidoEm) return { texto: envio.nota !== null ? `respondida · nota ${envio.nota}` : 'respondida', os: 'aprovada' }
+  if (envio.situacao === 'enviado') return { texto: apresentacao ? 'mensagem enviada' : 'aguardando resposta', os: apresentacao ? 'aprovada' : 'aguardando' }
+  if (envio.situacao === 'manual') return { texto: apresentacao ? 'feito pela equipe' : 'com a equipe', os: apresentacao ? 'aprovada' : 'aguardando' }
+  if (envio.situacao === 'falhou') return { texto: 'envio falhou', os: 'reprovada' }
+  return { texto: SELO_PENDENCIA[envio.pendencia] ?? 'pendente', os: 'aguardando' }
+}
 
 /**
  * Card de um setor dentro da etapa: contorno e nome na cor SUAVE do
@@ -91,6 +113,8 @@ export default function CardSetor({
   /* { liberado, faturado } da obra (estadoDoFaturamento): o "Faturar"
      espera o "Liberado para faturamento" do Administrativo */
   faturamento = null,
+  /* { apresentacao, satisfacao }: o envio ao cliente de cada um (atualizacao 67) */
+  enviosCliente = null,
   aoEditarCard,
   aoNovoCheck,
   aoEditarCheck,
@@ -265,6 +289,28 @@ export default function CardSetor({
           /* o "Determinar Focal Point" (atualizacao 55): o pop-up de escolher a pessoa */
           const focalPoint = check.tipo === CHECK_FOCAL_POINT
           const doSistema = planejamento || execucaoDosEnsaios || tipoDeEnsaio || focalPoint
+          /* os dois da Excelencia (atualizacao 67): a pesquisa abre o pop-up de
+             envio (para quem envia formulario); amarela enviada sem resposta,
+             verde respondida. O contato mostra o que saiu da mensagem */
+          const pesquisa = check.tipo === CHECK_PESQUISA
+          const contatoCliente = check.tipo === CHECK_CONTATO_CLIENTE
+          const envioDoCheck = modelo
+            ? null
+            : pesquisa
+              ? (enviosCliente?.satisfacao ?? null)
+              : contatoCliente
+                ? (enviosCliente?.apresentacao ?? null)
+                : null
+          const seloEnvio = pesquisa || (contatoCliente && envioDoCheck) ? seloDoEnvio(envioDoCheck) : null
+          const corPesquisa =
+            pesquisa && !modelo
+              ? envioDoCheck?.respondidoEm
+                ? 'verde'
+                : feito || envioDoCheck?.enviadoEm
+                  ? 'amarela'
+                  : null
+              : null
+          const abrePesquisa = pesquisa && !modelo && podeFazer(usuario, 'editar_avaliacoes')
           /* a proposta tecnica (1a etapa) abre o pop-up do documento */
           const proposta = !modelo && ehPropostaTecnica(etapa, check)
           const documento = proposta ? anexoDaProposta(obra) : null
@@ -282,7 +328,7 @@ export default function CardSetor({
           /* o mesmo dia pode ter mais de um ponto (o grupo, atualizacao
              60): o selo conta as DATAS, e avisa quando ha pontos a mais */
           const diasMarcados = new Set(horarios.map((h) => h.dia)).size
-          const abreSemPermissao = (doSistema || proposta || doCarro || (comHorario && !modelo)) && !travado
+          const abreSemPermissao = (doSistema || proposta || doCarro || abrePesquisa || (comHorario && !modelo)) && !travado
           /* "Material de gases": obrigatorio so com ensaio de GASES na obra.
              O porque vai na dica, antes das informacoes do check. */
           const gases = check.tipo === CHECK_GASES
@@ -378,7 +424,9 @@ export default function CardSetor({
                 className={`tarefa ${feito ? 'is-feita' : ''} ${resposta === false ? 'is-nao' : ''} ${
                   /* os da O.S. nao sao "de outro setor": ninguem marca, so o sistema */
                   !modelo && !meu && !abreSemPermissao && !ehCheckDaOS(check) ? 'is-deoutro' : ''
-                } ${doSistema || proposta || doCarro || ehCheckDaOS(check) ? 'is-sistema' : ''} ${
+                } ${doSistema || proposta || doCarro || pesquisa || ehCheckDaOS(check) ? 'is-sistema' : ''} ${
+                  corPesquisa ? `is-pesquisa-${corPesquisa}` : ''
+                } ${
                   ((retiradaBloqueada || devolucaoBloqueada) && !meu) || faturarBloqueado ? 'is-bloqueada' : ''
                 } ${modelo ? 'is-modelo' : ''}`.trim()}
                 onClick={() => {
@@ -408,6 +456,8 @@ export default function CardSetor({
                       ? 'Reservar o carro da obra'
                       : retiradaCarro
                       ? 'Registrar a retirada do carro reservado'
+                      : pesquisa && abrePesquisa
+                      ? 'Enviar a pesquisa de satisfação ao cliente'
                       : planejamento
                       ? 'Escolher os ensaios desta obra'
                       : execucaoDosEnsaios
@@ -474,6 +524,12 @@ export default function CardSetor({
                   </span>
                 )}
                 {focalPoint && !modelo && !feito && <span className="tarefa__ensaios">escolher</span>}
+                {/* a pesquisa e a mensagem ao cliente: em que pe esta o envio */}
+                {seloEnvio && !modelo && !semInformacao && (
+                  <span className="tarefa__ensaios" data-os={seloEnvio.os}>
+                    {seloEnvio.texto}
+                  </span>
+                )}
                 {/* os do sistema dizem em que pe estao */}
                 {planejamento && !modelo && !semInformacao && (
                   <span className="tarefa__ensaios">

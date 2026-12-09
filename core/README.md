@@ -3458,6 +3458,69 @@ menos uma nota: para zerar tudo existe o *Remover avaliacao*.
 numa obra e 5 em outra dao 6.5. Ela aparece na tela de Usuarios. No banco isso e
 a view `usuario_media`; no front, o `mediaDoUsuario()` do `DadosContext`.
 
+### Formularios e mensagens ao cliente (atualizacao 67)
+
+**O contato do cliente.** No cadastro (Clientes > editar), o bloco *Contato
+com o cliente*: o meio (WhatsApp, e-mail ou ligacao), o nome de quem atende, o
+numero ou e-mail e se as mensagens saem **automaticas**. Ligacao nunca e
+automatica. O **primeiro contato automatico** e o que as obras usam (a seta
+poe outro em primeiro). A unidade sem contato proprio usa os do cliente dela.
+Tabela `cliente_contato`.
+
+**2a etapa — "Contato com o cliente".** Quando a obra entra na etapa do check
+`contato_cliente` (todas as anteriores fechadas, a ultima ha menos de 15
+minutos; na emergencia, ja na criacao), o site manda a mensagem de
+apresentacao do Parizi pelo contato automatico e **marca o check sozinho**
+(`feito_por` NULL: ninguem vira membro). Nao sai quando:
+
+- o contato e **ligacao** ou manual: aviso (sino, celular e Teams) ao setor
+  do check, que liga e marca;
+- o contato **nao tem nome**: aviso a Excelencia pedindo o nome. Salvo o
+  cadastro com o nome, o pop-up *Tarefas automaticas pendentes* pergunta se
+  manda agora (Sim/Nao — o "Nao" deixa pendente em Avaliacoes > Formularios);
+- nao ha contato, ou so ha WhatsApp e ele ainda nao esta ligado: aviso a
+  Excelencia; o "Enviar agora" fica em Avaliacoes > Formularios.
+
+**5a etapa — "Pesquisa de satisfacao".** Do mesmo jeito, o formulario *Avalie
+sua experiencia com a LWN Team Analise* sai sozinho (uma pesquisa por obra).
+O check fica **amarelo** enviado e sem resposta, **verde** respondido; ele nao
+se marca no clique (abre o pop-up de envio) e nao trava a conclusao da obra.
+
+**Avaliacoes > "Enviar formulario para o cliente".** Escolhe-se a empresa,
+confere os dados, o Confirmar gera o **link aleatorio** (`/core/pesquisa/<token>`,
+com o Copiar) e pergunta: automatico (escolhe o contato e o site manda) ou
+manual (a equipe leva o link). O formulario e o *Compartilhe sua experiencia
+conosco* (como conheceu, recomendacao de 0 a 10 e o motivo). O filtro
+**Formularios** lista tudo o que foi mandado, com o estado, as respostas, o NPS
+e a satisfacao media; a resposta nova avisa a Excelencia e quem edita
+avaliacoes.
+
+A pagina do cliente e `core/pesquisa.html` (src/pesquisa, sem login nem o
+sistema); as perguntas e a conferencia estao em `src/domain/formularios.js`,
+o mesmo arquivo que a API usa. Tabela `envio_cliente`; servidor em
+`server/envioCliente.js`, `server/routes/envios.js` e `server/routes/pesquisa.js`.
+
+**Variaveis de ambiente.** `EXCELENCIA_EMAIL` (a caixa que manda os e-mails,
+padrao parizi@lwnengenharia.com.br), `EXCELENCIA_NOME`, `EXCELENCIA_TELEFONE`.
+O WhatsApp (API oficial da Meta, `server/whatsapp.js`) liga com
+`WHATSAPP_TOKEN` e `WHATSAPP_NUMERO_ID`; fora da janela de 24 h a Meta so
+aceita **modelo aprovado** — `WHATSAPP_MODELO` (com um parametro, o texto) e
+`WHATSAPP_IDIOMA`. Sem o WhatsApp, vai pelo e-mail automatico do cliente, se
+houver.
+
+### Treinamentos (atualizacao 67)
+
+*Seu espaco > Treinamentos* (`ver_treinamentos`, todo setor): os videos de
+cada um, com a situacao — nao iniciou, assistindo (quanto) e concluido. No
+YouTube, no Vimeo e no arquivo de video o site acompanha ate onde a pessoa
+assistiu **sem pular** e conclui sozinho aos 95%; link de fora (SharePoint,
+Drive) abre numa aba e a pessoa marca "Concluí". *Area da excelencia >
+Treinamentos* (`gerenciar_treinamentos`: Excelencia e acesso total): cadastrar
+(o link do video pode vir depois), quem assiste (todos, setores ou pessoas),
+prazo, e a lista de cada pessoa. Cadastrar avisa no sino e no celular.
+Tabelas `treinamento` e `treinamento_progresso`; a CSP do `/core` libera os
+players do YouTube e do Vimeo (`frame-src`).
+
 ### Concluir a obra
 
 Marcar o ultimo check **nao fecha mais a obra sozinho**. Ele so faz aparecer, a

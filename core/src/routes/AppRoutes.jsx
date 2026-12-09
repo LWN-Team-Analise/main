@@ -26,6 +26,7 @@ import RetornoOutlook from '@/pages/Login/RetornoOutlook'
 import ChatEquipe from '@/pages/Chat/ChatEquipe'
 import Dashboard from '@/pages/Diretoria/Dashboard'
 import Insumos from '@/pages/Insumos/Insumos'
+import Treinamentos from '@/pages/Treinamentos/Treinamentos'
 import ObrasCanceladas from '@/pages/Concluidas/ObrasCanceladas'
 import Equipamentos from '@/pages/Equipamentos/Equipamentos'
 import Organograma from '@/pages/Usuarios/Organograma'
@@ -206,6 +207,24 @@ export default function AppRoutes() {
         element={
           <Interna permissao="gerenciar_insumos">
             <Insumos equipe />
+          </Interna>
+        }
+      />
+      {/* os treinamentos (atualizacao 67): cada um assiste os seus; cadastrar
+          e acompanhar quem assistiu e `gerenciar_treinamentos` */}
+      <Route
+        path="/app/treinamentos"
+        element={
+          <Interna permissao="ver_treinamentos">
+            <Treinamentos />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/treinamentos/acompanhamento"
+        element={
+          <Interna permissao="gerenciar_treinamentos">
+            <Treinamentos acompanhamento />
           </Interna>
         }
       />

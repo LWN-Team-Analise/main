@@ -95,7 +95,7 @@ export async function avisarInclusao({ obraId, usuarioId, quemId }) {
  * proprios, o "Material de gases" que so conta com ensaio de gases e a
  * "Retirada do carro" que so conta com carro reservado.
  */
-async function roteiroDaObra(obraId) {
+export async function roteiroDaObra(obraId) {
   const { rows } = await query(
     `SELECT et.id AS etapa_id, et.ordem AS etapa_ordem, et.nome AS etapa_nome,
             kd.id AS card_id, kd.titulo AS card_titulo,

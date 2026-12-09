@@ -1,0 +1,202 @@
+import { Router } from 'express'
+import { query } from '../db.js'
+import { cargoPode, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
+import { concluir } from '../notificacoes.js'
+import { registrarAtividade } from '../atividade.js'
+import {
+  canalLigado,
+  contatosDoCliente,
+  criarEnvio,
+  despachar,
+  lerEnvio,
+  lerEnvios,
+  marcarManual,
+  pendentesDoCliente,
+} from '../envioCliente.js'
+import { whatsappLigado } from '../whatsapp.js'
+import { temEmail } from '../email.js'
+
+/* ============================================================
+   /api/envios — o que o site manda ao cliente (atualizacao 67,
+   server/envioCliente.js)
+
+     GET    /?obra=&cliente=    { envios, canais } — a lista (Avaliacoes >
+                                Formularios: `ver_avaliacoes`; a de uma
+                                obra: `ver_obras`)
+     GET    /pendentes?cliente= { pendentes } — os que esperam o cadastro
+                                do cliente (o pop-up depois de pôr o nome)
+     POST   /                   { tipo, clienteId, obraId? } — gera o link
+                                do formulario. A pesquisa da obra e uma so:
+                                volta a que ja existe
+     POST   /:id/enviar         { contatoId } — manda pelo contato escolhido
+     POST   /:id/manual         "nos mesmos entraremos em contato"
+     POST   /pendentes/enviar   { ids } — manda os pendentes (o "Sim" do
+                                pop-up e o "Enviar agora" da lista)
+     POST   /:id/vista          a resposta foi aberta: sai do sino
+     DELETE /:id                apaga o envio (o link deixa de abrir)
+
+   Gerar, mandar e apagar e `editar_avaliacoes`; o "Sim" do pop-up do
+   cadastro tambem vale para quem edita cliente (`editar_clientes`).
+   ============================================================ */
+
+const router = Router()
+
+const idValido = (valor) => /^\d{1,15}$/.test(String(valor ?? ''))
+
+function falhou(erro, res, onde) {
+  if (erro.code === '42P01' || erro.code === '42703') {
+    return res.status(503).json({
+      erro: 'O banco ainda não tem os formulários ao cliente (atualização 67 em core/db). Rode npm run db:atualizar.',
+    })
+  }
+  if (erro.status === 400) return res.status(400).json({ erro: erro.message })
+  return tratar(erro, res, onde)
+}
+
+/** O que funciona neste servidor: a tela avisa antes de a pessoa escolher. */
+const canais = () => ({ email: temEmail(), whatsapp: whatsappLigado() })
+
+router.get('/', exigeSessao, async (req, res) => {
+  try {
+    const cargo = await meuCargo(req.dono.sub)
+    const obraId = idValido(req.query.obra) ? String(req.query.obra) : null
+    const clienteId = idValido(req.query.cliente) ? String(req.query.cliente) : null
+    const pode = obraId ? cargoPode(cargo, 'ver_obras') || cargoPode(cargo, 'ver_avaliacoes') : cargoPode(cargo, 'ver_avaliacoes')
+    if (!pode) return res.status(403).json({ erro: 'Seu setor não tem permissão para ver os formulários.' })
+    const envios = await lerEnvios({ obraId, clienteId })
+    return res.json({ envios, canais: canais() })
+  } catch (erro) {
+    return falhou(erro, res, 'envios/listar')
+  }
+})
+
+async function podeMandarPendentes(req) {
+  const cargo = await meuCargo(req.dono.sub)
+  return cargoPode(cargo, 'editar_avaliacoes') || cargoPode(cargo, 'editar_clientes')
+}
+
+router.get('/pendentes', exigeSessao, async (req, res) => {
+  try {
+    if (!(await podeMandarPendentes(req))) return res.json({ pendentes: [] })
+    if (!idValido(req.query.cliente)) return res.status(400).json({ erro: 'Diga o cliente.' })
+    return res.json({ pendentes: await pendentesDoCliente(String(req.query.cliente)) })
+  } catch (erro) {
+    if (erro.code === '42P01' || erro.code === '42703') return res.json({ pendentes: [] })
+    return falhou(erro, res, 'envios/pendentes')
+  }
+})
+
+router.post('/pendentes/enviar', exigeSessao, async (req, res) => {
+  try {
+    if (!(await podeMandarPendentes(req))) {
+      return res.status(403).json({ erro: 'Seu setor não tem permissão para enviar as mensagens.' })
+    }
+    const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).filter(idValido).slice(0, 50)
+    if (ids.length === 0) return res.status(400).json({ erro: 'Nenhum envio escolhido.' })
+    const resultados = []
+    for (const id of ids) {
+      const envio = await lerEnvio(id)
+      if (!envio || envio.respondidoEm || envio.situacao === 'enviado') continue
+      const r = await despachar(id, { quem: req.dono.sub })
+      resultados.push({ id: String(id), ok: r.ok, motivo: r.motivo ?? null, pendencia: r.pendencia ?? null, envio: r.envio })
+    }
+    return res.json({ resultados })
+  } catch (erro) {
+    return falhou(erro, res, 'envios/pendentes-enviar')
+  }
+})
+
+router.post('/', exigeSessao, exige('editar_avaliacoes'), async (req, res) => {
+  try {
+    const tipo = req.body?.tipo
+    if (!['experiencia', 'satisfacao'].includes(tipo)) return res.status(400).json({ erro: 'Escolha o formulário.' })
+    let clienteId = idValido(req.body?.clienteId) ? String(req.body.clienteId) : null
+    const obraId = idValido(req.body?.obraId) ? String(req.body.obraId) : null
+    if (tipo === 'satisfacao') {
+      if (!obraId) return res.status(400).json({ erro: 'A pesquisa de satisfação é de uma obra.' })
+      const { rows } = await query('SELECT cliente_id FROM obra WHERE id = $1', [obraId])
+      if (!rows[0]) return res.status(404).json({ erro: 'Obra não encontrada.' })
+      clienteId = String(rows[0].cliente_id)
+    }
+    if (!clienteId) return res.status(400).json({ erro: 'Escolha a empresa.' })
+    const existe = await query('SELECT 1 FROM cliente WHERE id = $1', [clienteId])
+    if (!existe.rows[0]) return res.status(404).json({ erro: 'Cliente não encontrado.' })
+
+    const { envio, novo } = await criarEnvio({
+      tipo,
+      clienteId,
+      obraId: tipo === 'satisfacao' ? obraId : null,
+      criadoPor: req.dono.sub,
+    })
+    if (novo) {
+      await registrarAtividade(req, {
+        acao: 'cliente.formulario_gerado',
+        categoria: 'cliente',
+        entidade: obraId ? ['obra', obraId] : ['cliente', clienteId],
+        descricao: 'Link de formulário gerado para o cliente',
+        detalhes: { cliente: envio.clienteNome, formulario: tipo },
+      })
+    }
+    const contatos = await contatosDoCliente(clienteId)
+    return res.status(novo ? 201 : 200).json({
+      envio,
+      contatos: contatos.map((k) => ({ ...k, canalLigado: canalLigado(k.meio) })),
+      canais: canais(),
+    })
+  } catch (erro) {
+    return falhou(erro, res, 'envios/criar')
+  }
+})
+
+router.post('/:id/enviar', exigeSessao, exige('editar_avaliacoes'), async (req, res) => {
+  if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Envio não encontrado.' })
+  try {
+    if (!idValido(req.body?.contatoId)) return res.status(400).json({ erro: 'Escolha o contato.' })
+    const r = await despachar(req.params.id, { contatoId: String(req.body.contatoId), quem: req.dono.sub })
+    if (!r.envio) return res.status(404).json({ erro: 'Envio não encontrado.' })
+    if (!r.ok) return res.status(409).json({ erro: r.motivo ?? 'Não foi possível enviar.', envio: r.envio })
+    return res.json({ envio: r.envio })
+  } catch (erro) {
+    return falhou(erro, res, 'envios/enviar')
+  }
+})
+
+router.post('/:id/manual', exigeSessao, exige('editar_avaliacoes'), async (req, res) => {
+  if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Envio não encontrado.' })
+  try {
+    const envio = await marcarManual(req.params.id, req.dono.sub)
+    if (!envio) return res.status(404).json({ erro: 'Envio não encontrado.' })
+    return res.json({ envio })
+  } catch (erro) {
+    return falhou(erro, res, 'envios/manual')
+  }
+})
+
+router.post('/:id/vista', exigeSessao, exige('ver_avaliacoes'), async (req, res) => {
+  if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Envio não encontrado.' })
+  await concluir(`resposta:${req.params.id}`)
+  return res.json({ ok: true })
+})
+
+router.delete('/:id', exigeSessao, exige('editar_avaliacoes'), async (req, res) => {
+  if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Envio não encontrado.' })
+  try {
+    const envio = await lerEnvio(req.params.id)
+    if (!envio) return res.status(404).json({ erro: 'Envio não encontrado.' })
+    await query('DELETE FROM envio_cliente WHERE id = $1', [req.params.id])
+    await concluir(`envio:${req.params.id}`)
+    await concluir(`resposta:${req.params.id}`)
+    await registrarAtividade(req, {
+      acao: 'cliente.envio_excluido',
+      categoria: 'cliente',
+      entidade: envio.obraId ? ['obra', envio.obraId] : ['cliente', envio.clienteId],
+      descricao: 'Envio ao cliente excluído',
+      detalhes: { cliente: envio.clienteNome, tipo: envio.tipo, respondido: envio.respondidoEm ? 'sim' : 'não' },
+    })
+    return res.json({ ok: true })
+  } catch (erro) {
+    return falhou(erro, res, 'envios/excluir')
+  }
+})
+
+export default router

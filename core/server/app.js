@@ -24,6 +24,9 @@ import pontoRouter from './routes/ponto.js'
 import insumosRouter from './routes/insumos.js'
 import notificacoesRouter from './routes/notificacoes.js'
 import qualidadeRouter from './routes/qualidade.js'
+import enviosRouter from './routes/envios.js'
+import treinamentosRouter from './routes/treinamentos.js'
+import { lerPesquisa, responderPesquisa } from './routes/pesquisa.js'
 import almoxarifeRouter, { notificacoesDiarias } from './almoxarife/index.js'
 import cargaRouter, { cargaJunto } from './carga.js'
 import { receberAvisosDoTeams } from './respostasTeams.js'
@@ -115,6 +118,12 @@ app.use('/api', (req, res, next) => {
    aviso forjado nao grava nada. */
 app.post('/api/teams/notificacoes', express.json({ limit: '256kb' }), receberAvisosDoTeams)
 
+/* O FORMULARIO PUBLICO (atualizacao 67, routes/pesquisa.js): quem responde
+   e o cliente, pelo link que recebeu — sem sessao. O token e a chave, o
+   corpo e pequeno e ha limite por IP. */
+app.get('/api/pesquisa/:token', lerPesquisa)
+app.post('/api/pesquisa/:token', express.json({ limit: '32kb' }), responderPesquisa)
+
 /* O login e o "esqueci minha senha" abrem sem sessao: ali o corpo fica
    pequeno, para ninguem fazer o servidor ler 8 MB por tentativa. (O
    parser de baixo ve o corpo ja lido e nao le de novo.) */
@@ -180,6 +189,11 @@ app.use('/api/insumos', insumosRouter)
 app.use('/api/notificacoes', notificacoesRouter)
 /* a Area da qualidade: o acompanhamento dos documentos e o correio (atualizacao 58) */
 app.use('/api/qualidade', qualidadeRouter)
+/* o que o site manda ao cliente: a apresentacao da 2a etapa e os
+   formularios (atualizacao 67) */
+app.use('/api/envios', enviosRouter)
+/* Seu espaco > Treinamentos (atualizacao 67) */
+app.use('/api/treinamentos', treinamentosRouter)
 
 /* O ALMOXARIFE (o antigo lwncontrol, server/almoxarife). Os avisos do dia
    (ultimo dia da obra, certificado vencendo) nao tem clique que os

@@ -22,6 +22,7 @@ import {
   CHECK_RETIRADA,
   CHECK_TIPO_ENSAIO,
   CHECK_FOCAL_POINT,
+  CHECK_PESQUISA,
   CHECK_ENVIAR_OS,
   CHECK_LIBERADO_FATURAMENTO,
   RECADO_LIBERACAO_FATURADA,
@@ -82,6 +83,8 @@ import ModalAnexos from './ModalAnexos'
 import ModalFerramentas from './ModalFerramentas'
 import ModalObra from './ModalObra'
 import CardSetor from './CardSetor'
+import ModalEnviarFormulario from '@/components/FormularioCliente/ModalEnviarFormulario'
+import { carregarEnvios } from '@/services/enviosService'
 import { useArrasteDeChecks } from './arrasteChecks'
 import { Icone } from './IconesObra'
 import './ObraDetalhe.css'
@@ -184,6 +187,10 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
   const [tipoEnsaio, setTipoEnsaio] = useState(null)
   /* o "Determinar Focal Point" (atualizacao 55): { card, check } */
   const [focal, setFocal] = useState(null)
+  /* a pesquisa de satisfacao (5a etapa, atualizacao 67): o pop-up de envio */
+  const [pesquisa, setPesquisa] = useState(false)
+  /* o que o site mandou ao cliente desta obra: { apresentacao, satisfacao } */
+  const [enviosCliente, setEnviosCliente] = useState(null)
   /* o "Solicitar OS" aberto aqui (a tela do Almoxarife num pop-up) */
   const [solicitandoOS, setSolicitandoOS] = useState(false)
   const [executando, setExecutando] = useState(null)
@@ -236,6 +243,26 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
   const trilhoRef = useRef(null)
   const rolouNaObra = useRef(null)
   const obraId = obra?.id ?? null
+
+  /* os envios ao cliente desta obra: relidos a cada check marcado, que e
+     quando a 2a ou a 5a etapa podem ter disparado a mensagem */
+  const marcasDaObra = obra ? Object.keys(obra.checks ?? {}).length : 0
+  useEffect(() => {
+    if (!obraId) return undefined
+    let vivo = true
+    carregarEnvios({ obraId })
+      .then(({ envios }) => {
+        if (!vivo) return
+        const ultimo = (tipo) => envios.find((e) => e.tipo === tipo) ?? null
+        setEnviosCliente({ apresentacao: ultimo('apresentacao'), satisfacao: ultimo('satisfacao') })
+      })
+      .catch(() => {
+        /* sem permissao de ver (ou sem a atualizacao 67): os checks seguem sem o selo */
+      })
+    return () => {
+      vivo = false
+    }
+  }, [obraId, marcasDaObra])
   const etapasNaTela = obra ? roteiroDaObra(obra).length : 0
   useEffect(() => {
     const trilho = trilhoRef.current
@@ -386,6 +413,11 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
     }
     if (check.tipo === CHECK_FOCAL_POINT) {
       setFocal({ card, check })
+      return
+    }
+    /* a pesquisa nao se marca no clique: marca quando o formulario vai ao cliente */
+    if (check.tipo === CHECK_PESQUISA) {
+      setPesquisa(true)
       return
     }
     if (check.tipo === CHECK_EXECUCAO) {
@@ -1130,6 +1162,7 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
                         aoMarcar={(check) => clicarCheck(etapa, card, check)}
                         aoSolicitarOS={() => setSolicitandoOS(true)}
                         faturamento={faturamento}
+                        enviosCliente={enviosCliente}
                         execucao={execucaoDaObra(obra)}
                         aoEditarCard={() => setEditandoCard({ etapa, card })}
                         aoNovoCheck={() => setEditandoCheck({ card })}
@@ -1434,6 +1467,19 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
         obraId={obra.id}
         aoEnviada={() => recarregar()}
         aoFechar={() => setSolicitandoOS(false)}
+      />
+
+      <ModalEnviarFormulario
+        aberto={pesquisa}
+        tipo="satisfacao"
+        obraId={obra.id}
+        autoConfirmar={Boolean(enviosCliente?.satisfacao)}
+        aoFechar={() => setPesquisa(false)}
+        aoMudar={(novo) => {
+          setEnviosCliente((atual) => ({ ...(atual ?? {}), satisfacao: novo }))
+          /* enviado (ou com a equipe), o servidor marcou o check: a obra relê */
+          if (novo?.situacao === 'enviado' || novo?.situacao === 'manual') recarregar()
+        }}
       />
 
       <ModalFocalPoint

@@ -16,6 +16,7 @@ import { logger } from './logger.js'
 import { cargoPode, meuCargo } from './sessao.js'
 import { avisarEtapasConcluidas } from './avisosObra.js'
 import { acertarAcessoDaObra } from './acessoSharePoint.js'
+import { verificarEnviosDaObra } from './envioCliente.js'
 
 /** A pessoa passa a fazer parte da obra (ja aceita). */
 export async function incluirNaObra(obraId, usuarioId) {
@@ -54,4 +55,7 @@ export async function depoisDeMarcar(usuarioId, obraId) {
     logger.error('membros/marcou', erro.message)
   }
   await avisarEtapasConcluidas(obraId)
+  /* a obra que entrou agora na 2a (ou na 5a) etapa: a mensagem de contato
+     (ou a pesquisa de satisfacao) vai ao cliente (envioCliente.js) */
+  await verificarEnviosDaObra(obraId)
 }

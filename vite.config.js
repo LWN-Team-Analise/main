@@ -18,8 +18,11 @@ const coreFallback = (req, _res, next) => {
   const [pathname] = req.url.split('?')
   const isPage = (pathname === '/core' || pathname.startsWith('/core/')) && !path.extname(pathname)
   const isControl = pathname === '/core/app/control' || pathname.startsWith('/core/app/control/')
+  // the form a client opens from the link (/core/pesquisa/<token>): a page of
+  // its own, without the platform (core/pesquisa.html)
+  const isSurvey = pathname.startsWith('/core/pesquisa/')
   if (isPage && req.headers.accept?.includes('text/html')) {
-    req.url = isControl ? '/almoxarife/almoxarife.html' : '/core/index.html'
+    req.url = isControl ? '/almoxarife/almoxarife.html' : isSurvey ? '/core/pesquisa.html' : '/core/index.html'
   }
   next()
 }
@@ -58,6 +61,7 @@ export default defineConfig({
       input: {
         main: path.resolve(import.meta.dirname, 'index.html'),
         core: path.resolve(import.meta.dirname, 'core/index.html'),
+        pesquisa: path.resolve(import.meta.dirname, 'core/pesquisa.html'),
       },
     },
   },

@@ -128,6 +128,10 @@ const ARQUIVOS = [
   /* quem usa o equipamento sem ter cadastro: o nome e o setor escritos a
      mao (equipamento_ti.quem_usa, quem_usa_setor) */
   'db/atualizacao-66.sql.txt',
+  /* o contato do cliente, o que o site manda a ele (a apresentacao e os
+     formularios), os checks Contato com o cliente e Pesquisa de satisfacao
+     e os treinamentos do Seu espaco */
+  'db/atualizacao-67.sql.txt',
 ]
 
 /**
@@ -360,6 +364,10 @@ const CONFERENCIA = [
   ['editar_planta no acesso total', permissaoNoAcessoTotal('editar_planta')],
   ['equipamento_ti.quem_usa (quem esta usando)', col('equipamento_ti', 'quem_usa')],
   ['equipamento_ti.quem_usa_setor (o setor de quem usa)', col('equipamento_ti', 'quem_usa_setor')],
+  ['cliente_contato (o contato do cliente)', "SELECT to_regclass('public.cliente_contato') IS NOT NULL AS ok"],
+  ['envio_cliente (mensagens e formularios ao cliente)', "SELECT to_regclass('public.envio_cliente') IS NOT NULL AS ok"],
+  ['treinamento', "SELECT to_regclass('public.treinamento') IS NOT NULL AS ok"],
+  ['treinamento_progresso', "SELECT to_regclass('public.treinamento_progresso') IS NOT NULL AS ok"],
 ]
 
 function col(tabela, coluna) {

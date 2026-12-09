@@ -413,6 +413,12 @@ export const CHECK_TIPO_ENSAIO = 'tipo_ensaio'
 /* o "Determinar Focal Point" da 2a etapa (atualizacao 55): o setor escolhe
    uma pessoa dele, e escolher marca o check */
 export const CHECK_FOCAL_POINT = 'focal_point'
+/* os dois da Excelencia (atualizacao 67): o "Contato com o cliente" (2a
+   etapa) marca sozinho quando a mensagem de apresentacao sai; a "Pesquisa
+   de satisfacao" (5a etapa) marca quando o formulario vai ao cliente e fica
+   amarela (sem resposta) ou verde (respondida) — server/envioCliente.js */
+export const CHECK_CONTATO_CLIENTE = 'contato_cliente'
+export const CHECK_PESQUISA = 'pesquisa_satisfacao'
 
 /* onde o Ponto de encontro acontece (atualizacao 56): no local da obra (o
    endereco do cliente), na empresa ou num endereco escrito */
@@ -1240,6 +1246,7 @@ export function oQueOCheckPede(etapa, check, obra) {
   if (check.tipo === CHECK_PRAZO_EXECUCAO) return obra.execucaoPrazo ? null : 'o prazo da execução'
   if (check.tipo === CHECK_TIPO_ENSAIO) return (obra.tiposEnsaio ?? []).length > 0 ? null : 'o tipo de ensaio'
   if (check.tipo === CHECK_FOCAL_POINT) return obra.checks?.[check.id]?.escolhidoId ? null : 'o focal point'
+  if (check.tipo === CHECK_PESQUISA) return 'o envio do formulário ao cliente'
   if (check.tipo === CHECK_PLANEJAMENTO) {
     return (obra.ensaios ?? []).length > 0 ? null : 'os ensaios do Planejamento de ensaios'
   }
@@ -1269,6 +1276,7 @@ export function checkAbrePopup(etapa, check) {
       CHECK_EXECUCAO,
       CHECK_TIPO_ENSAIO,
       CHECK_FOCAL_POINT,
+      CHECK_PESQUISA,
     ].includes(check?.tipo) ||
     ehPropostaTecnica(etapa, check) ||
     Boolean(check?.horario) ||

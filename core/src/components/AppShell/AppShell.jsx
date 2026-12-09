@@ -214,6 +214,13 @@ const Icone = {
       <path d="m4 7 8 6 8-6" />
     </svg>
   ),
+  /* Treinamentos: a tela com o play */
+  treinamentos: () => (
+    <svg viewBox="0 0 24 24" width="21" height="21" {...traco}>
+      <rect x="3" y="4.5" width="18" height="12.5" rx="2.2" />
+      <path d="m10.3 8.3 4.4 2.5-4.4 2.5zM8 20.5h8" />
+    </svg>
+  ),
   /* Insumos: a caixa */
   insumos: () => (
     <svg viewBox="0 0 24 24" width="21" height="21" {...traco}>
@@ -466,6 +473,8 @@ const AREAS = [
         tambem: ['/app/despesas/envios'],
       },
       { id: 'pedir-insumos', icone: 'insumos', rotulo: 'Pedir insumos', rota: '/app/insumos', exato: true, permissao: 'ver_insumos', semTv: true },
+      /* os videos de treinamento de cada um (atualizacao 67) */
+      { id: 'treinamentos', icone: 'treinamentos', rotulo: 'Treinamentos', rota: '/app/treinamentos', exato: true, permissao: 'ver_treinamentos', semTv: true },
     ],
   },
   {
@@ -566,6 +575,14 @@ const AREAS = [
       { id: 'usuarios', rotulo: 'Usuários', rota: '/app/usuarios', permissao: 'ver_usuarios' },
       /* os notebooks e PCs da empresa (atualizacao 59) */
       { id: 'equipamentos', icone: 'painel', rotulo: 'Inventário', rota: '/app/equipamentos', permissao: 'ver_equipamentos' },
+      /* quem nao iniciou, quem esta assistindo e quem terminou (atualizacao 67) */
+      {
+        id: 'acompanhar-treinamentos',
+        icone: 'treinamentos',
+        rotulo: 'Treinamentos',
+        rota: '/app/treinamentos/acompanhamento',
+        permissao: 'gerenciar_treinamentos',
+      },
     ],
   },
   {

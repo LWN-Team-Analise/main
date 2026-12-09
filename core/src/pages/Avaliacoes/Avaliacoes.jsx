@@ -9,6 +9,8 @@ import { CampoArea } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
 import { obraCancelada, tituloDaObra } from '@/domain/obras'
 import useCorDaLogo from '@/hooks/useCorDaLogo'
+import ModalEnviarFormulario from '@/components/FormularioCliente/ModalEnviarFormulario'
+import Formularios from './Formularios'
 import { dataBR, dataHora } from '@/utils/formato'
 
 /** 'AAAA-MM-DD' de um carimbo ISO — o que `dataBR` sabe ler. */
@@ -21,6 +23,8 @@ import './Avaliacoes.css'
 const FILTROS = [
   { valor: 'sem', rotulo: 'Sem avaliação' },
   { valor: 'com', rotulo: 'Avaliadas' },
+  /* o que foi mandado ao cliente e as respostas dele (atualizacao 67) */
+  { valor: 'formularios', rotulo: 'Formulários' },
 ]
 
 /* A escala. Cinco degraus, um por estrela — antes ia ate 10 e a
@@ -54,7 +58,7 @@ const Lixo = () => (
  * separada) abre no clique.
  */
 export default function Avaliacoes() {
-  const { obras: todas, clientePorId, pessoaPorId } = useDados()
+  const { obras: todas, clientePorId, pessoaPorId, pode } = useDados()
   /* a obra cancelada (atualizacao 59) nao foi entregue: nao se avalia */
   const obras = useMemo(() => todas.filter((o) => !obraCancelada(o)), [todas])
   const [filtro, setFiltro] = useState('sem')
@@ -71,17 +75,30 @@ export default function Avaliacoes() {
     setParams({}, { replace: true })
   }, [pedida, obras, setParams])
 
+  /* os formularios ao cliente (atualizacao 67): o aviso da resposta traz
+     ?resposta=ID (abre ela) e o do envio pendente, ?formularios=1 */
+  const [enviando, setEnviando] = useState(false)
+  const [recarregar, setRecarregar] = useState(0)
+  const [respostaPedida, setRespostaPedida] = useState(null)
+  useEffect(() => {
+    const resposta = params.get('resposta')
+    if (!resposta && !params.get('formularios')) return
+    setFiltro('formularios')
+    if (resposta) setRespostaPedida(resposta)
+    setParams({}, { replace: true })
+  }, [params, setParams])
+
   /* da obra cadastrada por ultimo ate a primeira */
   const lista = useMemo(
     () =>
       obras
-        .filter((o) => (filtro === 'com' ? Boolean(o.avaliacao) : !o.avaliacao))
+        .filter((o) => (filtro === 'formularios' ? false : filtro === 'com' ? Boolean(o.avaliacao) : !o.avaliacao))
         .sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm))),
     [obras, filtro],
   )
 
   const avaliadas = obras.filter((o) => o.avaliacao)
-  const contagem = { sem: obras.length - avaliadas.length, com: avaliadas.length }
+  const contagem = { sem: obras.length - avaliadas.length, com: avaliadas.length, formularios: null }
   const media =
     avaliadas.length > 0
       ? avaliadas.reduce((soma, o) => soma + Number(o.avaliacao.nota), 0) / avaliadas.length
@@ -93,7 +110,11 @@ export default function Avaliacoes() {
         <header className="avaliacoes__topo">
           <h1 className="tela__titulo">Avaliações</h1>
 
-          {media !== null && (
+          {pode('editar_avaliacoes') && (
+            <Button onClick={() => setEnviando(true)}>Enviar formulário para o cliente</Button>
+          )}
+
+          {media !== null && filtro !== 'formularios' && (
             <div className="avaliacoes__media">
               <span className="avaliacoes__medianum">{media.toFixed(1)}</span>
               <span className="avaliacoes__medialeg">
@@ -111,12 +132,19 @@ export default function Avaliacoes() {
               className={`chip ${filtro === f.valor ? 'is-atual' : ''}`.trim()}
               onClick={() => setFiltro(f.valor)}
             >
-              {f.rotulo} ({contagem[f.valor]})
+              {f.rotulo}
+              {contagem[f.valor] === null ? '' : ` (${contagem[f.valor]})`}
             </button>
           ))}
         </div>
 
-        {lista.length === 0 ? (
+        {filtro === 'formularios' ? (
+          <Formularios
+            recarregar={recarregar}
+            abrirId={respostaPedida}
+            aoAbrirConsumido={() => setRespostaPedida(null)}
+          />
+        ) : lista.length === 0 ? (
           <p className="avaliacoes__vazio">
             {filtro === 'com' ? 'Nenhuma obra avaliada ainda.' : 'Todas as obras já foram avaliadas.'}
           </p>
@@ -136,6 +164,13 @@ export default function Avaliacoes() {
       </section>
 
       <ModalAvaliar obraId={abrindo} aoFechar={() => setAbrindo(null)} />
+
+      <ModalEnviarFormulario
+        aberto={enviando}
+        tipo="experiencia"
+        aoFechar={() => setEnviando(false)}
+        aoMudar={() => setRecarregar((n) => n + 1)}
+      />
     </AppShell>
   )
 }

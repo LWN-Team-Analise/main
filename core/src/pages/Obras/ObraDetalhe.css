@@ -1938,3 +1938,15 @@ body.arrastando-check * {
   background: var(--danger-bg);
   color: var(--text-strong);
 }
+
+/* a Pesquisa de satisfacao (5a etapa, atualizacao 67): amarela enviada e
+   ainda sem resposta, verde respondida. Nao trava a conclusao da obra */
+.tarefa.is-pesquisa-amarela .tarefa__marca {
+  background: #d97706;
+  border-color: #d97706;
+}
+
+.tarefa.is-pesquisa-verde .tarefa__marca {
+  background: #16a34a;
+  border-color: #16a34a;
+}

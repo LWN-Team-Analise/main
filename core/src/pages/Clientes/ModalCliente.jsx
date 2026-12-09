@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Modal from '@/components/Modal/Modal'
 import Button from '@/components/Button/Button'
 import Avatar from '@/components/Avatar/Avatar'
+import Seletor from '@/components/Seletor/Seletor'
 import EditorImagem, { PreviaHeader } from '@/components/EditorImagem/EditorImagem'
 import { CampoSelecao, CampoTexto } from '@/components/Campo/Campo'
 import { CampoData } from '@/components/CampoData/CampoData'
@@ -19,6 +20,7 @@ import {
 } from '@/domain/clientes'
 import { valorCurto } from '@/domain/comercial'
 import { PAIS_PADRAO, ehBrasil, opcoesDePaises } from '@/domain/paises'
+import { MEIOS_DE_CONTATO, MEIO_DE_CONTATO, lerContato } from '@/domain/formularios'
 import { carregarImagemDoCliente } from '@/services/dadosService'
 import { buscarCEP, estadosCarregados, listarCidades, listarEstados } from '@/services/enderecoService'
 import { sortearExemplo } from '@/utils/exemplos'
@@ -51,6 +53,9 @@ const VAZIO = {
   proprietarioId: '',
   proximoContato: '',
   pessoas: [],
+  /* o contato com o cliente (atualizacao 67): WhatsApp, e-mail ou ligacao,
+     com o nome de quem atende e se as mensagens das obras saem sozinhas */
+  contatos: [],
   /* "Fixar no topo das listas": o cliente vem antes dos outros em todo
      select de cliente e na aba Clientes (a ordem_prioridade da atualizacao
      23, a mesma das unidades da LWN) */
@@ -76,6 +81,10 @@ const VAZIO = {
 }
 
 const PESSOA_VAZIA = { id: null, nome: '', cargo: '', email: '', telefone: '' }
+const CONTATO_VAZIO = { id: null, meio: 'whatsapp', nome: '', valor: '', automatico: true }
+const OPCOES_DE_MEIO = MEIOS_DE_CONTATO.map((m) => ({ valor: m.id, rotulo: m.rotulo }))
+/* a linha toda em branco nao vai (nem o meio conta: ele vem escolhido) */
+const contatoEmBranco = (k) => !k.nome.trim() && !k.valor.trim()
 const UNIDADE_VAZIA = { id: null, unidade: '', pais: PAIS_PADRAO, cep: '', endereco: '', bairro: '', estado: '', cidade: '' }
 /* a chave da unidade na tela: a nova ainda nao tem id */
 let proximaChave = 0
@@ -179,6 +188,7 @@ export default function ModalCliente({ aberto, cliente = null, resumo = null, no
               hospedagem: cliente.hospedagem ?? null,
               faturaAposDocumento: typeof cliente.faturaAposDocumento === 'boolean' ? cliente.faturaAposDocumento : null,
               pessoas: (cliente.pessoas ?? []).map((p) => ({ ...PESSOA_VAZIA, ...p })),
+              contatos: (cliente.contatos ?? []).map((k) => ({ ...CONTATO_VAZIO, ...k, nome: k.nome ?? '' })),
               matrizId: cliente.matrizId ?? '',
               unidade: cliente.unidade ?? '',
               unidades: clientes
@@ -326,6 +336,46 @@ export default function ModalCliente({ aberto, cliente = null, resumo = null, no
 
   const novaPessoa = () => setForm((atual) => ({ ...atual, pessoas: [...atual.pessoas, { ...PESSOA_VAZIA }] }))
 
+  /* ---------------- Contato com o cliente (atualizacao 67) ----------------
+
+     O primeiro contato automatico e quem recebe as mensagens das obras: a
+     apresentacao da 2a etapa e a pesquisa de satisfacao da 5a (server/
+     envioCliente.js). Ligacao nunca sai sozinha — avisa o setor do check. */
+
+  const mudarContato = (i, mudanca) => {
+    setForm((atual) => ({
+      ...atual,
+      contatos: atual.contatos.map((k, j) => {
+        if (j !== i) return k
+        const novo = { ...k, ...mudanca }
+        /* ligacao nao e automatica; voltar para WhatsApp ou e-mail volta a ser */
+        if (mudanca.meio) novo.automatico = mudanca.meio !== 'ligacao'
+        return novo
+      }),
+    }))
+    setErros((atual) => ({ ...atual, [`contato${i}`]: undefined }))
+  }
+
+  const tirarContato = (i) => {
+    setForm((atual) => ({ ...atual, contatos: atual.contatos.filter((_, j) => j !== i) }))
+    setErros((atual) => Object.fromEntries(Object.entries(atual).filter(([chave]) => !chave.startsWith('contato'))))
+  }
+
+  /* sobe para o topo: o primeiro automatico e o que as obras usam */
+  const contatoPrincipal = (i) => {
+    setForm((atual) => {
+      const lista = [...atual.contatos]
+      const [escolhido] = lista.splice(i, 1)
+      return { ...atual, contatos: [escolhido, ...lista] }
+    })
+    setErros((atual) => Object.fromEntries(Object.entries(atual).filter(([chave]) => !chave.startsWith('contato'))))
+  }
+
+  const novoContato = () => setForm((atual) => ({ ...atual, contatos: [...atual.contatos, { ...CONTATO_VAZIO }] }))
+
+  /* quem as obras usam hoje: o primeiro automatico preenchido */
+  const usadoNasObras = form.contatos.findIndex((k) => k.automatico && k.meio !== 'ligacao' && !contatoEmBranco(k))
+
   const pessoasDaEquipe = equipe
     .filter((p) => p.ativo !== false || String(p.id) === String(form.proprietarioId))
     .map((p) => ({ valor: String(p.id), rotulo: p.nome }))
@@ -414,6 +464,11 @@ export default function ModalCliente({ aberto, cliente = null, resumo = null, no
       if (!p.nome.trim()) novosErros[`pessoa${i}`] = 'Escreva o nome da pessoa.'
       else if (p.email.trim() && !emailCerto(p.email.trim())) novosErros[`pessoa${i}`] = 'O e-mail não parece certo.'
     })
+    form.contatos.forEach((k, i) => {
+      if (contatoEmBranco(k)) return
+      const lido = lerContato(k)
+      if (lido.erro) novosErros[`contato${i}`] = lido.erro
+    })
     const nomesDasUnidades = new Set()
     form.unidades.forEach((u) => {
       const qual = chaveDaUnidade(form.nome, u.unidade)
@@ -443,6 +498,7 @@ export default function ModalCliente({ aberto, cliente = null, resumo = null, no
         telefone: p.telefone.trim(),
       }))
       .filter((p) => p.nome || p.email || p.telefone || p.cargo)
+    const contatos = form.contatos.filter((k) => !contatoEmBranco(k)).map((k) => lerContato(k).contato)
 
     /* a unidade leva so o que e dela; a logo, o setor e o nome do
        cliente ficam com ele */
@@ -457,6 +513,7 @@ export default function ModalCliente({ aberto, cliente = null, resumo = null, no
         estado: form.estado,
         cidade: form.cidade.trim(),
         pessoas,
+        contatos,
         proprietarioId: form.proprietarioId || null,
         proximoContato: form.proximoContato || null,
         ofereceAlimentacao: form.ofereceAlimentacao,
@@ -472,6 +529,7 @@ export default function ModalCliente({ aberto, cliente = null, resumo = null, no
     /* a vitrine vai sem endereco: o dele ja esta na Unidade 1, e sai do banco */
     if (vitrine) Object.assign(campos, { cep: '', endereco: '', bairro: '', estado: '', cidade: '' })
     campos.pessoas = pessoas
+    campos.contatos = contatos
     campos.unidades = form.unidades.map((u) => ({
       id: u.id,
       unidade: u.unidade.trim(),
@@ -753,6 +811,97 @@ export default function ModalCliente({ aberto, cliente = null, resumo = null, no
             </button>
           )}
         </div>
+
+        {/* ---------------- Contato com o cliente (atualizacao 67) ---------------- */}
+        <fieldset className="formcli__pessoas formcli__contatos">
+          <legend>Contato com o cliente</legend>
+          <p className="formcli__contatos-nota">
+            O primeiro contato automático recebe as mensagens das obras (a apresentação da 2ª etapa e a pesquisa de
+            satisfação). Ligação não sai sozinha: avisa o setor responsável pelo check.
+            {modoUnidade && form.contatos.length === 0 && matriz
+              ? ` Sem contato aqui, valem os de ${matriz.nome}.`
+              : ''}
+          </p>
+          {form.contatos.map((k, i) => {
+            const meio = MEIO_DE_CONTATO[k.meio] ?? MEIO_DE_CONTATO.whatsapp
+            const ligacao = k.meio === 'ligacao'
+            return (
+              <div key={k.id ?? `novo-${i}`} className="formcli__contato">
+                <Seletor
+                  valor={k.meio}
+                  aoMudar={(valor) => mudarContato(i, { meio: valor })}
+                  opcoes={OPCOES_DE_MEIO}
+                  aria-label={`Meio do contato ${i + 1}`}
+                />
+                <input
+                  aria-label={`Nome do contato ${i + 1}`}
+                  placeholder="Nome do contato"
+                  value={k.nome}
+                  onChange={(e) => mudarContato(i, { nome: e.target.value })}
+                  maxLength={120}
+                />
+                <input
+                  aria-label={`${meio.campo} do contato ${i + 1}`}
+                  type={k.meio === 'email' ? 'email' : 'text'}
+                  inputMode={k.meio === 'email' ? 'email' : 'tel'}
+                  placeholder={meio.exemplo}
+                  value={k.valor}
+                  onChange={(e) => mudarContato(i, { valor: e.target.value })}
+                  maxLength={200}
+                />
+                <label
+                  className={`formcli__auto ${ligacao ? 'is-travado' : ''}`.trim()}
+                  title={ligacao ? 'Ligação não é automática: a equipe liga.' : 'Desmarcado, a equipe entra em contato.'}
+                >
+                  <input
+                    type="checkbox"
+                    checked={!ligacao && k.automatico}
+                    disabled={ligacao}
+                    onChange={(e) => mudarContato(i, { automatico: e.target.checked })}
+                  />
+                  Automático
+                </label>
+                <div className="formcli__contato-acoes">
+                  {i > 0 && (
+                    <button
+                      type="button"
+                      className="formcli__tirar"
+                      onClick={() => contatoPrincipal(i)}
+                      aria-label={`Pôr ${k.nome || 'este contato'} em primeiro`}
+                      title="Pôr em primeiro"
+                    >
+                      ↑
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="formcli__tirar"
+                    onClick={() => tirarContato(i)}
+                    aria-label={`Tirar ${k.nome || 'este contato'}`}
+                    title="Tirar"
+                  >
+                    ×
+                  </button>
+                </div>
+                {i === usadoNasObras && (
+                  <span className="formcli__contato-uso">
+                    Usado nas obras{k.nome.trim() ? '' : ' — falta o nome: sem ele, nada é enviado'}
+                  </span>
+                )}
+                {erros[`contato${i}`] && (
+                  <span className="campo__nota campo__nota--erro formcli__pessoa-erro" role="alert">
+                    {erros[`contato${i}`]}
+                  </span>
+                )}
+              </div>
+            )
+          })}
+          {form.contatos.length < 10 && (
+            <button type="button" className="formcli__mais" onClick={novoContato}>
+              + Adicionar contato
+            </button>
+          )}
+        </fieldset>
 
         {/* ---------------- Pessoas de contato ---------------- */}
         <fieldset className="formcli__pessoas">
