@@ -82,9 +82,6 @@ export default function Treinamentos({ acompanhamento = false }) {
         <header className="tr__topo">
           <div>
             <h1 className="tela__titulo">Treinamentos</h1>
-            {acompanhamento && (
-              <p className="tela__lead">Cadastre os vídeos e acompanhe quem não iniciou, quem está assistindo e quem terminou.</p>
-            )}
           </div>
           {podeGerenciar && (
             <nav className="tr__abas" aria-label="Treinamentos">

@@ -343,10 +343,15 @@
   gap: 6px;
 }
 
+/* no computador, os dois botoes lado a lado no tamanho do texto; no
+   celular (abaixo), um embaixo do outro, de ponta a ponta do card */
 .tracomp__acoes {
   display: flex;
-  flex-wrap: wrap;
   gap: 6px;
+}
+
+.tracomp__acoes .btn {
+  width: auto;
 }
 
 .tracomp__acoes .btn svg {
@@ -554,6 +559,10 @@
   gap: 6px;
 }
 
+.trcapaform__acoes .btn {
+  width: auto;
+}
+
 .trcapaform__dica {
   margin: 0;
   font-size: 0.72rem;
@@ -677,6 +686,22 @@
 @media (max-width: 640px) {
   .trcapaform {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* o .btn nasce com width: 100%, mas o grupo, quebrado numa linha so dele,
+     ficava do tamanho do texto — e os botoes nao chegavam a borda do card */
+  .tracomp__acoes {
+    flex: 1 1 100%;
+    flex-direction: column;
+  }
+
+  .tracomp__acoes .btn,
+  .trcapaform__acoes .btn {
+    width: 100%;
+  }
+
+  .trcapaform__acoes {
+    flex-direction: column;
   }
 
   .tr__andamento {
