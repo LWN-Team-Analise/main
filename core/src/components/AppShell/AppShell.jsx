@@ -26,6 +26,7 @@ import { painelPorChave } from '@/domain/permissoes'
    ...Black = para fundo preto  (modo escuro) */
 import logoModoClaro from '@/assets/firstLogoWhite.png'
 import logoModoEscuro from '@/assets/firstLogoBlack.webp'
+import { definirRecarga, publicarNovidades, useSeloDaAba, useSeloDaArea } from './novidades'
 import './AppShell.css'
 
 const traco = {
@@ -678,6 +679,32 @@ function ondeEstou(soltos, areas, caminho) {
 /** O desenho do item: o glifo dele (abas do Almoxarife) ou o do Icone. */
 const glifoDo = (item) => item.Glifo ?? Icone[item.icone ?? item.id] ?? Icone.painel
 
+/**
+ * O numero vermelho no canto de cima, a direita, do icone da aba — hoje,
+ * os treinamentos que a pessoa ainda nao concluiu. Sai da leitura das
+ * notificacoes que o sino ja faz (novidades.js). `emLinha`: no menu do
+ * celular, que nao tem icone, ele vai do lado do nome.
+ */
+function SeloDaAba({ item, emLinha = false }) {
+  const quantos = useSeloDaAba(item.id)
+  if (quantos <= 0) return null
+  /* o numero e so para ver; o leitor de tela ouve o nome da aba e ", 2 pendentes" */
+  return (
+    <>
+      <span className={`menu-selo ${emLinha ? 'menu-selo--linha' : ''}`.trim()} aria-hidden="true">
+        {quantos > 99 ? '99+' : quantos}
+      </span>
+      <span className="sr-only">{`, ${quantos} pendente${quantos === 1 ? '' : 's'}`}</span>
+    </>
+  )
+}
+
+/** A area fechada com alguma aba de numero: um pontinho vermelho no icone dela. */
+function PontoDaArea({ area }) {
+  const tem = useSeloDaArea(area.itens)
+  return tem ? <span className="menu-selo menu-selo--ponto" aria-hidden="true" /> : null
+}
+
 /* ------------------------------------------------------------
    Onde o indicador estava na tela anterior
 
@@ -890,14 +917,21 @@ function Notificacoes() {
       if (document.visibilityState !== 'visible') return
       notifApi
         .carregarNotificacoes()
-        .then((r) => vivo && setNovidades(r))
+        .then((r) => {
+          if (!vivo) return
+          setNovidades(r)
+          /* o menu le daqui o numero de cada aba (os treinamentos) */
+          publicarNovidades(r)
+        })
         .catch(() => {})
     }
     ler()
+    definirRecarga(ler)
     const intervalo = setInterval(ler, 60000)
     document.addEventListener('visibilitychange', ler)
     return () => {
       vivo = false
+      definirRecarga(null)
       clearInterval(intervalo)
       document.removeEventListener('visibilitychange', ler)
     }
@@ -1140,6 +1174,7 @@ function SubmenuArea({ area, ancora, aoFechar, aoSolicitar }) {
               <>
                 <span className="submenu__glifo">
                   <Glifo />
+                  <SeloDaAba item={item} />
                 </span>
                 {item.rotulo}
               </>
@@ -1271,6 +1306,7 @@ function MenuCompleto({ aberto, aoFechar, aoSolicitar }) {
                     const miolo = (
                       <>
                         <span className="menutudo__rotulo">{item.rotulo}</span>
+                        <SeloDaAba item={item} emLinha />
                         <SetaDaLinha />
                       </>
                     )
@@ -1978,6 +2014,7 @@ export default function AppShell({
                   >
                     <span className="rail__glifo">
                       <Glifo />
+                      {!aberta && <PontoDaArea area={area} />}
                     </span>
                     <span className="rail__rotulo">{largo ? area.rotulo : area.curto}</span>
                     {largo && (
@@ -1996,6 +2033,7 @@ export default function AppShell({
               <>
                 <span className="rail__glifo">
                   <Glifo />
+                  <SeloDaAba item={item} />
                 </span>
                 <span className="rail__rotulo">{item.rotulo}</span>
               </>
@@ -2078,6 +2116,8 @@ export default function AppShell({
             >
               <span className="rail__glifo">
                 <Icone.hamburguer />
+                {/* no celular a aba fica dentro do Menu: o pontinho avisa */}
+                {!gaveta && <PontoDaArea area={{ itens: areas.flatMap((a) => a.itens) }} />}
               </span>
               <span className="rail__rotulo">Menu</span>
             </button>

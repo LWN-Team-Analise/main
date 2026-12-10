@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
 import Modal from '@/components/Modal/Modal'
@@ -25,6 +25,8 @@ import {
   guardarProgresso,
 } from '@/services/treinamentosService'
 import { dataBR, dataHora, hojeISO } from '@/utils/formato'
+import { prepararCapa } from '@/utils/imagem'
+import { pedirNovidades } from '@/components/AppShell/novidades'
 import Player from './Player'
 import './Treinamentos.css'
 
@@ -38,8 +40,9 @@ import './Treinamentos.css'
    "Concluí".
 
    /app/treinamentos/acompanhamento (`gerenciar_treinamentos`, a
-   Excelencia): cadastrar o video e quem deve assistir, e ver quem nao
-   iniciou, quem esta assistindo e quem terminou.
+   Excelencia): cadastrar o video (com a thumbnail, atualizacao 72) e
+   quem deve assistir; o "Ver estatisticas" de cada um mostra, com nome e
+   foto, quem concluiu, quem esta assistindo e quem nao iniciou.
    ============================================================ */
 
 const Mais = () => (
@@ -79,11 +82,9 @@ export default function Treinamentos({ acompanhamento = false }) {
         <header className="tr__topo">
           <div>
             <h1 className="tela__titulo">Treinamentos</h1>
-            <p className="tela__lead">
-              {acompanhamento
-                ? 'Cadastre os vídeos e acompanhe quem não iniciou, quem está assistindo e quem terminou.'
-                : 'Os vídeos de treinamento que você precisa assistir.'}
-            </p>
+            {acompanhamento && (
+              <p className="tela__lead">Cadastre os vídeos e acompanhe quem não iniciou, quem está assistindo e quem terminou.</p>
+            )}
           </div>
           {podeGerenciar && (
             <nav className="tr__abas" aria-label="Treinamentos">
@@ -113,10 +114,15 @@ function MeusTreinamentos() {
   const [lista, setLista] = useState(null)
   const [erro, setErro] = useState('')
   const [assistindo, setAssistindo] = useState(null)
+  /* os ja concluidos: concluir um novo apaga o numero vermelho da aba na hora */
+  const concluidos = useRef(new Set())
 
   useEffect(() => {
     carregarMeusTreinamentos()
-      .then(setLista)
+      .then((treinamentos) => {
+        concluidos.current = new Set(treinamentos.filter((t) => t.progresso?.concluidoEm).map((t) => t.id))
+        setLista(treinamentos)
+      })
       .catch((e) => {
         setErro(e.message)
         setLista([])
@@ -126,6 +132,10 @@ function MeusTreinamentos() {
   const mudarProgresso = useCallback((id, progresso) => {
     if (!progresso) return
     setLista((atual) => (atual ?? []).map((t) => (t.id === id ? { ...t, progresso } : t)))
+    if (progresso.concluidoEm && !concluidos.current.has(id)) {
+      concluidos.current.add(id)
+      pedirNovidades()
+    }
   }, [])
 
   const pendentes = (lista ?? []).filter((t) => !t.progresso?.concluidoEm)
@@ -169,11 +179,15 @@ function MeusTreinamentos() {
   )
 }
 
-/** A capa do cartao: a miniatura do video no YouTube; sem ela, o fundo com o "play". */
-function Capa({ url, pequena = false }) {
+/**
+ * A capa do cartao: a thumbnail escolhida (`miniatura`) ou, sem ela, a
+ * miniatura do video no YouTube; sem nenhuma, o fundo com o "play".
+ */
+function Capa({ url, miniatura = null, pequena = false }) {
   const [falhou, setFalhou] = useState(false)
-  const imagem = miniaturaDoVideo(url)
-  const semVideo = tipoDoVideo(url).tipo === 'nenhum'
+  const imagem = miniatura || miniaturaDoVideo(url)
+  const semVideo = tipoDoVideo(url).tipo === 'nenhum' && !miniatura
+  useEffect(() => setFalhou(false), [imagem])
   return (
     <span className={`trcapa ${pequena ? 'trcapa--pequena' : ''}`.trim()} aria-hidden="true">
       {imagem && !falhou ? (
@@ -196,7 +210,7 @@ function CardMeu({ treinamento: t, aoAbrir }) {
   return (
     <li>
       <button type="button" className="trcard" onClick={aoAbrir}>
-        <Capa url={t.videoUrl} />
+        <Capa url={t.videoUrl} miniatura={t.miniatura} />
         <span className="trcard__topo">
           <strong>{t.titulo}</strong>
           <Situacao progresso={t.progresso} />
@@ -274,9 +288,6 @@ function ModalAssistir({ treinamento: t, aoFechar, aoProgresso }) {
             </span>
           )}
         </div>
-        {['youtube', 'vimeo', 'arquivo'].includes(video.tipo) && !t.progresso?.concluidoEm && (
-          <p className="tr__nota">Assista sem pular: o treinamento conclui sozinho ao chegar perto do fim.</p>
-        )}
         {t.descricao && <p className="tr__descricao">{t.descricao}</p>}
         {erro && <p className="tr__erro">{erro}</p>}
       </div>
@@ -294,14 +305,13 @@ const PUBLICOS = [
   { valor: 'pessoas', rotulo: 'Pessoas' },
 ]
 
-const ORDEM_DA_SITUACAO = { nao_iniciou: 0, assistindo: 1, concluido: 2 }
-
 function Acompanhamento() {
-  const { pessoaPorId, cargoPorChave } = useDados()
+  const { cargoPorChave } = useDados()
   const [lista, setLista] = useState(null)
   const [erro, setErro] = useState('')
   const [editando, setEditando] = useState(null)
-  const [aberto, setAberto] = useState(null)
+  /* o treinamento das estatisticas abertas (o id: os numeros seguem a lista) */
+  const [vendo, setVendo] = useState(null)
 
   const ler = useCallback(async () => {
     try {
@@ -324,7 +334,14 @@ function Acompanhamento() {
         ? `${t.pessoas.length} pessoa${t.pessoas.length === 1 ? '' : 's'}`
         : 'Toda a equipe'
 
+  /* abre as estatisticas e ja busca o progresso de agora */
+  const verEstatisticas = (id) => {
+    setVendo(id)
+    ler()
+  }
+
   if (lista === null) return <p className="tr__vazio">Carregando...</p>
+  const estatisticas = vendo ? lista.find((t) => t.id === vendo) ?? null : null
 
   return (
     <>
@@ -342,22 +359,16 @@ function Acompanhamento() {
           t.participantes.forEach((p) => {
             contagem[situacaoDoTreinamento(p.progresso)] += 1
           })
-          const expandido = aberto === t.id
-          const pessoas = [...t.participantes].sort(
-            (a, b) =>
-              ORDEM_DA_SITUACAO[situacaoDoTreinamento(a.progresso)] - ORDEM_DA_SITUACAO[situacaoDoTreinamento(b.progresso)] ||
-              String(pessoaPorId(a.usuarioId)?.nome ?? '').localeCompare(String(pessoaPorId(b.usuarioId)?.nome ?? ''), 'pt-BR'),
-          )
           const video = tipoDoVideo(t.videoUrl)
           return (
             <li key={t.id} className={`tracomp ${t.ativo ? '' : 'is-inativo'}`.trim()}>
               <div className="tracomp__topo">
-                <Capa url={t.videoUrl} pequena />
+                <Capa url={t.videoUrl} miniatura={t.miniatura} pequena />
                 <button
                   type="button"
                   className="tracomp__titulo"
-                  onClick={() => setAberto(expandido ? null : t.id)}
-                  aria-expanded={expandido}
+                  onClick={() => verEstatisticas(t.id)}
+                  title="Ver estatísticas"
                 >
                   <strong>{t.titulo}</strong>
                   <span>
@@ -378,47 +389,273 @@ function Acompanhamento() {
                     {contagem.concluido} concluído{contagem.concluido === 1 ? '' : 's'}
                   </span>
                 </div>
-                <Button variant="ghost" onClick={() => setEditando(t)}>
-                  Editar
-                </Button>
+                <div className="tracomp__acoes">
+                  <Button variant="ghost" onClick={() => verEstatisticas(t.id)}>
+                    <Grafico /> Ver estatísticas
+                  </Button>
+                  <Button variant="ghost" onClick={() => setEditando(t)}>
+                    Editar
+                  </Button>
+                </div>
               </div>
-              {expandido && (
-                <ul className="tracomp__pessoas">
-                  {pessoas.length === 0 && <li className="tr__vazio">Ninguém deve assistir este treinamento.</li>}
-                  {pessoas.map(({ usuarioId, progresso }) => {
-                    const pessoa = pessoaPorId(usuarioId)
-                    return (
-                      <li key={usuarioId} className="tracomp__pessoa">
-                        <Avatar nome={pessoa?.nome ?? '?'} foto={pessoa?.foto} tamanho={26} />
-                        <span className="tracomp__nome">
-                          {pessoa?.nome ?? 'Pessoa'}
-                          <em>{cargoPorChave(pessoa?.cargo)?.nome ?? ''}</em>
-                        </span>
-                        <Barra progresso={progresso} />
-                        <Situacao progresso={progresso} />
-                        <span className="tracomp__quando">
-                          {progresso?.concluidoEm
-                            ? `concluiu ${dataHora(progresso.concluidoEm)}`
-                            : progresso?.ultimoEm
-                              ? `visto ${dataHora(progresso.ultimoEm)}`
-                              : atrasado(t, progresso)
-                                ? 'atrasado'
-                                : '—'}
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
             </li>
           )
         })}
       </ul>
 
       <ModalTreinamento treinamento={editando} aoFechar={() => setEditando(null)} aoSalvar={ler} />
+      <ModalEstatisticas treinamento={estatisticas} aoFechar={() => setVendo(null)} />
     </>
   )
 }
+
+const Grafico = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <path d="M4 20h16M7 16v-5M12 16V6M17 16v-8" />
+  </svg>
+)
+
+/* as tres turmas das estatisticas, na ordem em que aparecem */
+const GRUPOS = [
+  { situacao: 'concluido', titulo: 'Concluíram', vazio: 'Ninguém concluiu ainda.' },
+  { situacao: 'assistindo', titulo: 'Assistindo', vazio: 'Ninguém está no meio do vídeo.' },
+  { situacao: 'nao_iniciou', titulo: 'Não iniciaram', vazio: 'Todo mundo já começou.' },
+]
+
+/* busca sem acento e sem caixa: "joao" acha "João" */
+const semAcento = (texto) =>
+  String(texto ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+
+/**
+ * Quem deve assistir o treinamento, em tres colunas — concluiram,
+ * assistindo e nao iniciaram —, cada pessoa com a foto e o nome, e o
+ * resumo em cima (quantos, a porcentagem e os atrasados).
+ */
+function ModalEstatisticas({ treinamento: t, aoFechar }) {
+  const { pessoaPorId, cargoPorChave } = useDados()
+  const [busca, setBusca] = useState('')
+  useEffect(() => setBusca(''), [t?.id])
+  if (!t) return null
+
+  const total = t.participantes.length
+  const termo = semAcento(busca.trim())
+  const grupos = GRUPOS.map((g) => {
+    const pessoas = t.participantes
+      .filter((p) => situacaoDoTreinamento(p.progresso) === g.situacao)
+      .map((p) => ({ ...p, pessoa: pessoaPorId(p.usuarioId) }))
+      .sort((a, b) => String(a.pessoa?.nome ?? '').localeCompare(String(b.pessoa?.nome ?? ''), 'pt-BR'))
+    return { ...g, pessoas, visiveis: termo ? pessoas.filter((p) => semAcento(p.pessoa?.nome).includes(termo)) : pessoas }
+  })
+  const quantos = Object.fromEntries(grupos.map((g) => [g.situacao, g.pessoas.length]))
+  const porcento = (n) => (total ? Math.round((n * 100) / total) : 0)
+  const atrasados = t.participantes.filter((p) => atrasado(t, p.progresso)).length
+
+  const detalhe = (situacao, progresso) => {
+    if (situacao === 'concluido') return `concluiu ${dataHora(progresso.concluidoEm)}`
+    const tarde = atrasado(t, progresso) ? 'atrasado' : ''
+    if (situacao === 'assistindo') {
+      return [`${percentual(progresso)}%`, progresso?.ultimoEm ? `visto ${dataHora(progresso.ultimoEm)}` : '', tarde]
+        .filter(Boolean)
+        .join(' · ')
+    }
+    return tarde
+  }
+
+  return (
+    <Modal aberto aoFechar={aoFechar} titulo="Estatísticas" subtitulo={t.titulo} largura={960}>
+      <div className="trstat">
+        {total === 0 ? (
+          <p className="tr__vazio">Ninguém deve assistir este treinamento.</p>
+        ) : (
+          <>
+            <div className="trstat__resumo">
+              <div className="trstat__numeros">
+                <span>
+                  <strong>{total}</strong> {total === 1 ? 'pessoa deve' : 'pessoas devem'} assistir
+                </span>
+                <span>
+                  <strong>{porcento(quantos.concluido)}%</strong> concluíram
+                </span>
+                {atrasados > 0 && (
+                  <span className="is-atrasado">
+                    <strong>{atrasados}</strong> {atrasados === 1 ? 'atrasado' : 'atrasados'}
+                  </span>
+                )}
+                {t.prazo && <span>prazo {dataBR(t.prazo)}</span>}
+              </div>
+              <span
+                className="trstat__barra"
+                role="img"
+                aria-label={grupos.map((g) => `${g.pessoas.length} ${g.titulo.toLowerCase()}`).join(', ')}
+              >
+                {grupos.map(
+                  (g) =>
+                    g.pessoas.length > 0 && (
+                      <span key={g.situacao} data-situacao={g.situacao} style={{ flexGrow: g.pessoas.length }} />
+                    ),
+                )}
+              </span>
+            </div>
+
+            {total > 8 && (
+              <input
+                className="trform__busca"
+                placeholder="Buscar pessoa..."
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                aria-label="Buscar pessoa"
+              />
+            )}
+
+            <div className="trstat__grupos">
+              {grupos.map((g) => (
+                <section key={g.situacao} className="trstat__grupo" data-situacao={g.situacao}>
+                  <h3 className="trstat__titulo">
+                    <span className="trstat__ponto" aria-hidden="true" />
+                    {g.titulo}
+                    <em>
+                      {g.pessoas.length} · {porcento(g.pessoas.length)}%
+                    </em>
+                  </h3>
+                  {g.visiveis.length === 0 ? (
+                    <p className="trstat__vazio">{termo && g.pessoas.length > 0 ? 'Ninguém com esse nome aqui.' : g.vazio}</p>
+                  ) : (
+                    <ul className="trstat__lista">
+                      {g.visiveis.map(({ usuarioId, progresso, pessoa }) => (
+                        <li key={usuarioId} className="trstat__pessoa">
+                          <Avatar nome={pessoa?.nome ?? '?'} foto={pessoa?.foto} tamanho={34} />
+                          <span className="trstat__nome">
+                            <strong>{pessoa?.nome ?? 'Pessoa'}</strong>
+                            <em>{cargoPorChave(pessoa?.cargo)?.nome ?? ''}</em>
+                            {detalhe(g.situacao, progresso) && (
+                              <span className={atrasado(t, progresso) ? 'is-atrasado' : ''}>{detalhe(g.situacao, progresso)}</span>
+                            )}
+                          </span>
+                          {g.situacao === 'assistindo' && <Barra progresso={progresso} />}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+/**
+ * A thumbnail do treinamento, logo abaixo do link: escolher um arquivo,
+ * colar (Ctrl+V) ou arrastar uma imagem. Ela sai cortada em 16:9 e
+ * reduzida (prepararCapa); `capa` e o que aparece agora — a data URL nova
+ * ou o endereco da que ja esta gravada.
+ */
+function CampoCapa({ url, capa, doYoutube, aoEscolher, aoTirar }) {
+  const entrada = useRef(null)
+  const [erro, setErro] = useState('')
+  const [lendo, setLendo] = useState(false)
+  const [arrastando, setArrastando] = useState(false)
+
+  const usar = useCallback(
+    async (arquivo) => {
+      if (!arquivo) return
+      setErro('')
+      setLendo(true)
+      try {
+        aoEscolher(await prepararCapa(arquivo))
+      } catch (e) {
+        setErro(e.message)
+      } finally {
+        setLendo(false)
+      }
+    },
+    [aoEscolher],
+  )
+
+  /* Ctrl+V com uma imagem copiada (print, imagem do navegador) com o
+     formulario aberto; colar texto nos campos continua normal */
+  useEffect(() => {
+    const colar = (evento) => {
+      const arquivo = [...(evento.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'))
+      if (!arquivo) return
+      evento.preventDefault()
+      usar(arquivo)
+    }
+    document.addEventListener('paste', colar)
+    return () => document.removeEventListener('paste', colar)
+  }, [usar])
+
+  const temArquivo = (evento) => [...(evento.dataTransfer?.types ?? [])].includes('Files')
+
+  return (
+    <div
+      className={`trcapaform ${arrastando ? 'is-arrastando' : ''}`.trim()}
+      onDragOver={(e) => {
+        if (!temArquivo(e)) return
+        e.preventDefault()
+        setArrastando(true)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setArrastando(false)
+      }}
+      onDrop={(e) => {
+        if (!temArquivo(e)) return
+        e.preventDefault()
+        setArrastando(false)
+        usar([...e.dataTransfer.files].find((f) => f.type.startsWith('image/')) ?? e.dataTransfer.files[0])
+      }}
+    >
+      <span className="trcapaform__previa">
+        <Capa url={url} miniatura={capa} />
+      </span>
+      <div className="trcapaform__lado">
+        <span className="trcapaform__rotulo">Thumbnail</span>
+        <p className="tr__nota">
+          {capa
+            ? 'A capa do treinamento nos cartões e no aviso do Teams.'
+            : doYoutube
+              ? 'Sem thumbnail, a capa é a imagem do próprio YouTube.'
+              : 'Sem thumbnail, o cartão do treinamento fica sem imagem.'}
+        </p>
+        <div className="trcapaform__acoes">
+          <Button variant="ghost" onClick={() => entrada.current?.click()} loading={lendo}>
+            <Imagem /> {capa ? 'Trocar thumbnail' : 'Inserir thumbnail'}
+          </Button>
+          {capa && (
+            <Button variant="ghost" onClick={aoTirar}>
+              Tirar
+            </Button>
+          )}
+        </div>
+        <p className="trcapaform__dica">Ou cole (Ctrl+V) ou arraste uma imagem aqui. Ela é cortada em 16:9.</p>
+        {erro && <p className="tr__erro">{erro}</p>}
+      </div>
+      <input
+        ref={entrada}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+        hidden
+        onChange={(e) => {
+          usar(e.target.files?.[0])
+          e.target.value = ''
+        }}
+      />
+    </div>
+  )
+}
+
+const Imagem = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <circle cx="9" cy="10" r="2" />
+    <path d="m21 16-5-5-9 9" />
+  </svg>
+)
 
 const VAZIO = { titulo: '', descricao: '', videoUrl: '', publico: 'todos', setores: [], pessoas: [], prazo: '', ativo: true }
 
@@ -429,7 +666,10 @@ function ModalTreinamento({ treinamento, aoFechar, aoSalvar }) {
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
   const [apagando, setApagando] = useState(false)
+  /* a thumbnail: undefined = a de agora fica; '' = tirar; data URL = a nova */
+  const [novaCapa, setNovaCapa] = useState(undefined)
   const editando = Boolean(treinamento?.id)
+  const capa = novaCapa === undefined ? (treinamento?.miniatura ?? null) : novaCapa || null
 
   useEffect(() => {
     if (!treinamento) return
@@ -446,6 +686,7 @@ function ModalTreinamento({ treinamento, aoFechar, aoSalvar }) {
     )
     setBusca('')
     setErro('')
+    setNovaCapa(undefined)
   }, [treinamento])
 
   const ativos = useMemo(
@@ -474,6 +715,8 @@ function ModalTreinamento({ treinamento, aoFechar, aoSalvar }) {
       pessoas: form.pessoas,
       prazo: form.prazo || null,
       ativo: form.ativo,
+      /* a thumbnail so vai quando mudou */
+      ...(novaCapa !== undefined ? { miniatura: novaCapa || null } : {}),
     }
     try {
       if (editando) await alterarTreinamento(treinamento.id, campos)
@@ -526,10 +769,14 @@ function ModalTreinamento({ treinamento, aoFechar, aoSalvar }) {
                   : `${video.tipo === 'youtube' ? 'YouTube' : video.tipo === 'vimeo' ? 'Vimeo' : 'Arquivo de vídeo'}: o site acompanha até onde cada um assistiu.`
             }
           />
-          {video.tipo === 'youtube' && (
-            <span className="trform__miniatura">
-              <Capa url={form.videoUrl} />
-            </span>
+          {(video.tipo !== 'nenhum' || capa) && (
+            <CampoCapa
+              url={form.videoUrl}
+              capa={capa}
+              doYoutube={video.tipo === 'youtube'}
+              aoEscolher={setNovaCapa}
+              aoTirar={() => setNovaCapa('')}
+            />
           )}
           {/* quem assiste e o prazo na mesma linha (o prazo ocupava uma linha sozinho) */}
           <div className="trform__linha trform__linha--publico">

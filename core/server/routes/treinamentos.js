@@ -4,7 +4,9 @@ import { exige, exigeSessao, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { avisar } from '../notificacoes.js'
 import { logger } from '../logger.js'
-import { acompanhado, concluiu } from '../../src/domain/treinamentos.js'
+import { linkDoSite, mandarNoTeams } from '../teams.js'
+import { IMAGEM_INVALIDA, imagemValida } from '../utils/imagem.js'
+import { acompanhado, concluiu, tipoDoVideo } from '../../src/domain/treinamentos.js'
 
 /* ============================================================
    /api/treinamentos — Seu espaco > Treinamentos (atualizacao 67)
@@ -19,14 +21,21 @@ import { acompanhado, concluiu } from '../../src/domain/treinamentos.js'
      GET    /                  { treinamentos, pessoas } — todos, com quem
                                deve assistir cada um e a situacao de cada
                                pessoa (`gerenciar_treinamentos`)
-     POST   /                  { titulo, descricao, videoUrl, publico,
-                               setores, pessoas, prazo }
+     POST   /                  { titulo, descricao, videoUrl, miniatura,
+                               publico, setores, pessoas, prazo }
      PATCH  /:id               os mesmos campos, e `ativo`
      DELETE /:id
+     GET    /:id/miniatura     a thumbnail (atualizacao 72), com cache: o
+                               endereco muda quando ela muda
 
    Quem deve assistir: `publico` todos (a equipe ativa, menos o Painel
    TV), setores (as chaves de cargo) ou pessoas (os ids). Cadastrar avisa
-   essas pessoas no sino (e no celular); concluir tira o aviso delas.
+   essas pessoas no sino (e no celular) e no Teams; concluir tira o aviso
+   do sino. O aviso pendente do sino e tambem o que acende o numero
+   vermelho na aba Treinamentos do menu.
+
+   A thumbnail (`miniatura`, data URL) nao vem nas listas: elas trazem so
+   o endereco dela, e o navegador guarda a imagem.
    ============================================================ */
 
 const router = Router()
@@ -36,6 +45,26 @@ const GERENCIAR = 'gerenciar_treinamentos'
 
 const idValido = (valor) => /^\d{1,15}$/.test(String(valor ?? ''))
 const texto = (valor) => String(valor ?? '').trim()
+
+/* a thumbnail chega reduzida (16:9, ~100-200 KB); isto e so o teto */
+const MINIATURA_MAXIMA = 1_500_000
+
+/* As colunas do treinamento SEM a imagem da thumbnail (que pode ter
+   centenas de KB): so se ela existe e quando mudou. Banco sem a
+   atualizacao 72 cai no t.* de antes (ver `consultar`) */
+const COLUNAS = `t.id, t.titulo, t.descricao, t.video_url, t.publico, t.setores, t.pessoas, t.prazo,
+                 t.ativo, t.criado_por, t.criado_em, t.atualizado_em,
+                 (t.miniatura IS NOT NULL) AS tem_miniatura, t.miniatura_em`
+
+/** Roda `sql` com as colunas novas; sem a atualizacao 72, com o t.* de antes. */
+async function consultar(sql, parametros) {
+  try {
+    return await query(sql.replaceAll('{COLUNAS}', COLUNAS), parametros)
+  } catch (erro) {
+    if (erro.code !== '42703') throw erro
+    return query(sql.replaceAll('{COLUNAS}', 't.*'), parametros)
+  }
+}
 
 function falhou(erro, res, onde) {
   if (erro.code === '42P01' || erro.code === '42703') {
@@ -56,6 +85,11 @@ const paraTreinamento = (l) => ({
   pessoas: (l.pessoas ?? []).map(String),
   prazo: l.prazo ? String(l.prazo instanceof Date ? l.prazo.toISOString() : l.prazo).slice(0, 10) : null,
   ativo: l.ativo !== false,
+  /* o endereco da thumbnail escolhida (null = a do YouTube, se houver) */
+  miniatura:
+    l.tem_miniatura && l.miniatura_em
+      ? `/api/treinamentos/${l.id}/miniatura?v=${new Date(l.miniatura_em).getTime()}`
+      : null,
   criadoPorNome: l.criado_por_nome ?? null,
   criadoEm: l.criado_em,
 })
@@ -126,25 +160,62 @@ function lerCampos(corpo, { parcial = false } = {}) {
     if (prazo && !/^\d{4}-\d{2}-\d{2}$/.test(prazo)) return { erro: 'Confira a data do prazo.' }
     campos.prazo = prazo || null
   }
+  /* a thumbnail so vai quando muda: null ou '' tira, data URL troca */
+  if ('miniatura' in corpo) {
+    const miniatura = corpo.miniatura ?? ''
+    if (!imagemValida(miniatura)) return { erro: IMAGEM_INVALIDA }
+    if (String(miniatura).length > MINIATURA_MAXIMA) return { erro: 'A thumbnail ficou grande demais. Use outra imagem.' }
+    campos.miniatura = miniatura || null
+    campos.miniatura_em = miniatura ? new Date() : null
+  }
   if ('ativo' in corpo) campos.ativo = corpo.ativo !== false
   return { campos }
 }
 
 async function lerUm(id) {
-  const { rows } = await query(
-    `SELECT t.*, u.name AS criado_por_nome FROM treinamento t
+  const { rows } = await consultar(
+    `SELECT {COLUNAS}, u.name AS criado_por_nome FROM treinamento t
        LEFT JOIN usuario u ON u.id = t.criado_por WHERE t.id = $1`,
     [id],
   )
   return rows[0] ? paraTreinamento(rows[0]) : null
 }
 
+/** 'data:image/png;base64,...' -> { tipo, base64 } (ou null). */
+function partesDaImagem(dataUrl) {
+  const achado = /^data:(image\/[a-z+]+);base64,(.+)$/i.exec(String(dataUrl ?? ''))
+  return achado ? { tipo: achado[1], base64: achado[2] } : null
+}
+
 /**
- * Avisa quem deve assistir (os que ainda nao concluiram). `soNovos`: so
- * quem ainda nao tem o aviso pendente (a edicao nao toca o celular de
- * quem ja foi avisado).
+ * A imagem que vai dentro do aviso do Teams: a thumbnail escolhida, ou
+ * a miniatura do YouTube. Sem nenhuma (ou se a busca falhar), o aviso
+ * vai sem imagem.
  */
-async function avisarQuemAssiste(treinamento, { soNovos = false } = {}) {
+async function imagemDoAviso(treinamento) {
+  try {
+    if (treinamento.miniatura) {
+      const { rows } = await query('SELECT miniatura FROM treinamento WHERE id = $1', [treinamento.id])
+      return partesDaImagem(rows[0]?.miniatura)
+    }
+    const video = tipoDoVideo(treinamento.videoUrl)
+    if (video.tipo !== 'youtube') return null
+    const resposta = await fetch(`https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`, { signal: AbortSignal.timeout(4000) })
+    if (!resposta.ok) return null
+    const bytes = Buffer.from(await resposta.arrayBuffer())
+    return bytes.length > 0 && bytes.length < MINIATURA_MAXIMA ? { tipo: 'image/jpeg', base64: bytes.toString('base64') } : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Avisa quem deve assistir (os que ainda nao concluiram), no sino e no
+ * Teams. `soNovos`: so quem ainda nao tem o aviso pendente (a edicao nao
+ * toca o celular nem manda Teams a quem ja foi avisado). `quem` e quem
+ * postou: nao recebe o proprio aviso no Teams.
+ */
+async function avisarQuemAssiste(treinamento, { soNovos = false, quem = null } = {}) {
   try {
     if (!treinamento.ativo) return
     const ids = quemAssiste(treinamento, await equipe())
@@ -159,8 +230,10 @@ async function avisarQuemAssiste(treinamento, { soNovos = false } = {}) {
       ])
       ja.rows.forEach((l) => feitos.add(String(l.usuario_id)))
     }
+    const destinatarios = ids.filter((id) => !feitos.has(id))
+    if (destinatarios.length === 0) return
     await avisar(
-      ids.filter((id) => !feitos.has(id)),
+      destinatarios,
       {
         tipo: 'treinamento',
         chave: `treinamento:${treinamento.id}`,
@@ -171,6 +244,25 @@ async function avisarQuemAssiste(treinamento, { soNovos = false } = {}) {
         url: '/core/app/treinamentos',
         detalhes: { treinamentoId: treinamento.id },
       },
+    )
+    /* o Teams: o mesmo aviso, com a capa do video quando ha */
+    const descricao = treinamento.descricao.length > 300 ? `${treinamento.descricao.slice(0, 297)}...` : treinamento.descricao
+    const imagem = await imagemDoAviso(treinamento)
+    await mandarNoTeams(
+      destinatarios,
+      {
+        titulo: `Novo treinamento: ${treinamento.titulo}`,
+        linhas: [
+          descricao,
+          treinamento.prazo
+            ? `Assista até ${treinamento.prazo.split('-').reverse().join('/')} em Seu espaço > Treinamentos.`
+            : 'Assista em Seu espaço > Treinamentos.',
+        ].filter(Boolean),
+        link: linkDoSite('/core/app/treinamentos'),
+        rotuloLink: 'Assistir o treinamento',
+        ...(imagem ? { imagem } : {}),
+      },
+      { exceto: quem },
     )
   } catch (erro) {
     logger.error('treinamentos/aviso', erro.message)
@@ -186,8 +278,8 @@ router.get('/meus', exigeSessao, exige(VER), async (req, res) => {
       [req.dono.sub],
     )
     const meu = { id: String(req.dono.sub), setor: eu[0]?.setor ?? null }
-    const { rows } = await query(
-      `SELECT t.*, p.assistido_seg, p.duracao_seg, p.iniciado_em, p.ultimo_em, p.concluido_em
+    const { rows } = await consultar(
+      `SELECT {COLUNAS}, p.assistido_seg, p.duracao_seg, p.iniciado_em, p.ultimo_em, p.concluido_em
          FROM treinamento t
          LEFT JOIN treinamento_progresso p ON p.treinamento_id = t.id AND p.usuario_id = $1
         WHERE t.ativo
@@ -269,8 +361,8 @@ router.put('/:id/progresso', exigeSessao, exige(VER), async (req, res) => {
 router.get('/', exigeSessao, exige(GERENCIAR), async (_req, res) => {
   try {
     const [lista, progressos, pessoas] = await Promise.all([
-      query(
-        `SELECT t.*, u.name AS criado_por_nome FROM treinamento t
+      consultar(
+        `SELECT {COLUNAS}, u.name AS criado_por_nome FROM treinamento t
            LEFT JOIN usuario u ON u.id = t.criado_por
           ORDER BY t.ativo DESC, t.criado_em DESC`,
       ),
@@ -301,11 +393,19 @@ router.post('/', exigeSessao, exige(GERENCIAR), async (req, res) => {
   const { erro, campos } = lerCampos(req.body ?? {})
   if (erro) return res.status(400).json({ erro })
   try {
-    const { rows } = await query(
-      `INSERT INTO treinamento (titulo, descricao, video_url, publico, setores, pessoas, prazo, criado_por)
-       VALUES ($1, $2, $3, $4, $5, $6::bigint[], $7, $8) RETURNING id`,
-      [campos.titulo, campos.descricao, campos.video_url, campos.publico, campos.setores, campos.pessoas, campos.prazo, req.dono.sub],
-    )
+    const { rows } = campos.miniatura
+      ? await query(
+          `INSERT INTO treinamento (titulo, descricao, video_url, publico, setores, pessoas, prazo, criado_por,
+                                    miniatura, miniatura_em)
+           VALUES ($1, $2, $3, $4, $5, $6::bigint[], $7, $8, $9, $10) RETURNING id`,
+          [campos.titulo, campos.descricao, campos.video_url, campos.publico, campos.setores, campos.pessoas, campos.prazo,
+            req.dono.sub, campos.miniatura, campos.miniatura_em],
+        )
+      : await query(
+          `INSERT INTO treinamento (titulo, descricao, video_url, publico, setores, pessoas, prazo, criado_por)
+           VALUES ($1, $2, $3, $4, $5, $6::bigint[], $7, $8) RETURNING id`,
+          [campos.titulo, campos.descricao, campos.video_url, campos.publico, campos.setores, campos.pessoas, campos.prazo, req.dono.sub],
+        )
     const treinamento = await lerUm(rows[0].id)
     await registrarAtividade(req, {
       acao: 'treinamento.criado',
@@ -314,7 +414,7 @@ router.post('/', exigeSessao, exige(GERENCIAR), async (req, res) => {
       descricao: 'Treinamento cadastrado',
       detalhes: { treinamento: treinamento.titulo },
     })
-    await avisarQuemAssiste(treinamento)
+    await avisarQuemAssiste(treinamento, { quem: String(req.dono.sub) })
     return res.status(201).json({ treinamento })
   } catch (e) {
     return falhou(e, res, 'treinamentos/criar')
@@ -337,11 +437,20 @@ router.patch('/:id', exigeSessao, exige(GERENCIAR), async (req, res) => {
     const treinamento = await lerUm(req.params.id)
     /* quem passou a dever o treinamento (ou ele voltou a valer) e avisado; o
        aviso de quem ja tinha e so atualizado */
-    await avisarQuemAssiste(treinamento, { soNovos: true })
+    await avisarQuemAssiste(treinamento, { soNovos: true, quem: String(req.dono.sub) })
     if (!treinamento.ativo) {
       await query("UPDATE notificacao SET concluida_em = now() WHERE chave = $1 AND concluida_em IS NULL", [
         `treinamento:${treinamento.id}`,
       ]).catch(() => null)
+    } else {
+      /* quem saiu do publico perde o aviso — senao o numero vermelho da
+         aba Treinamentos ficava aceso para sempre */
+      const continuam = quemAssiste(treinamento, await equipe())
+      await query(
+        `UPDATE notificacao SET concluida_em = now()
+          WHERE chave = $1 AND concluida_em IS NULL AND NOT (usuario_id = ANY($2::bigint[]))`,
+        [`treinamento:${treinamento.id}`, continuam],
+      ).catch(() => null)
     }
     await registrarAtividade(req, {
       acao: 'treinamento.editado',
@@ -353,6 +462,24 @@ router.patch('/:id', exigeSessao, exige(GERENCIAR), async (req, res) => {
     return res.json({ treinamento })
   } catch (e) {
     return falhou(e, res, 'treinamentos/editar')
+  }
+})
+
+/* a thumbnail: quem ve treinamento ve a capa. O endereco traz ?v= com a
+   hora da troca, entao o navegador pode guardar a imagem para sempre */
+router.get('/:id/miniatura', exigeSessao, async (req, res) => {
+  if (!idValido(req.params.id)) return res.status(404).end()
+  try {
+    const { rows } = await query('SELECT miniatura FROM treinamento WHERE id = $1', [req.params.id])
+    const imagem = partesDaImagem(rows[0]?.miniatura)
+    if (!imagem) return res.status(404).end()
+    res.set('Content-Type', imagem.tipo)
+    res.set('Cache-Control', 'private, max-age=31536000, immutable')
+    res.set('X-Content-Type-Options', 'nosniff')
+    return res.end(Buffer.from(imagem.base64, 'base64'))
+  } catch (erro) {
+    if (erro.code === '42703' || erro.code === '42P01') return res.status(404).end()
+    return tratar(erro, res, 'treinamentos/miniatura')
   }
 })
 

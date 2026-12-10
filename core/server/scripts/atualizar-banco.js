@@ -144,6 +144,8 @@ const ARQUIVOS = [
   /* o check Hospedagem vira do sistema, e os periodos da hospedagem viram
      checks que travam so a conclusao da obra */
   'db/atualizacao-71.sql.txt',
+  /* a thumbnail do treinamento */
+  'db/atualizacao-72.sql.txt',
 ]
 
 /**
@@ -385,6 +387,7 @@ const CONFERENCIA = [
   ['tabela teams_ultimo_aviso (o aviso do chat editado)', "SELECT to_regclass('public.teams_ultimo_aviso') IS NOT NULL AS ok"],
   ['etapa_check.tipo aceita hospedagem', "SELECT coalesce((SELECT pg_get_constraintdef(oid) LIKE '%hospedagem%' FROM pg_constraint WHERE conname = 'etapa_check_tipo_valido'), false) AS ok"],
   ['tabela obra_hospedagem (os periodos da hospedagem)', "SELECT to_regclass('public.obra_hospedagem') IS NOT NULL AS ok"],
+  ['treinamento.miniatura (a thumbnail do treinamento)', col('treinamento', 'miniatura')],
   ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
 ]
 

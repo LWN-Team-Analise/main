@@ -69,6 +69,41 @@ export async function prepararImagem(arquivo, { lado = LADO_MAXIMO } = {}) {
   }
 }
 
+/**
+ * A capa (thumbnail de video): recorta o meio da imagem na proporcao
+ * pedida (16:9) e sai em JPEG de ate `largura` px — ~100-200 KB, cabe no
+ * banco e no aviso do Teams. Aceita File/Blob (arquivo escolhido, colado
+ * ou arrastado).
+ */
+export async function prepararCapa(arquivo, { proporcao = 16 / 9, largura = 1280 } = {}) {
+  if (!arquivo) return null
+  if (!arquivo.type?.startsWith('image/')) throw new ImagemInvalida('Escolha um arquivo de imagem.')
+  if (arquivo.size > BYTES_MAXIMOS) throw new ImagemInvalida('A imagem é grande demais. Use uma de até 25 MB.')
+
+  const url = URL.createObjectURL(arquivo)
+  try {
+    const img = await carregar(url)
+    const { sx, sy, sl, sa } = areaRecortada(img.width, img.height, proporcao, RECORTE_PADRAO)
+    const saidaL = Math.max(1, Math.round(Math.min(largura, sl)))
+    const saidaA = Math.max(1, Math.round(saidaL / proporcao))
+
+    const tela = document.createElement('canvas')
+    tela.width = saidaL
+    tela.height = saidaA
+    const ctx = tela.getContext('2d')
+    ctx.imageSmoothingQuality = 'high'
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, saidaL, saidaA)
+    ctx.drawImage(img, sx, sy, sl, sa, 0, 0, saidaL, saidaA)
+    return tela.toDataURL('image/jpeg', QUALIDADE)
+  } catch (erro) {
+    if (erro instanceof ImagemInvalida) throw erro
+    throw new ImagemInvalida('Não foi possível ler esta imagem. Tente outra.')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
 export function carregar(url) {
   return new Promise((resolve, reject) => {
     const img = new Image()

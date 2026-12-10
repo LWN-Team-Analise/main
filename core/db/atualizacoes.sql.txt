@@ -7889,3 +7889,44 @@ UNION ALL
 SELECT 'checks hospedagem: ' || count(*), true FROM public.etapa_check WHERE tipo = 'hospedagem'
 UNION ALL
 SELECT 'obra_hospedagem', to_regclass('public.obra_hospedagem') IS NOT NULL;
+
+-- @@@ db/atualizacao-72.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 72 — A THUMBNAIL DO TREINAMENTO
+--
+--  treinamento.miniatura: a imagem de capa que a Excelencia escolhe
+--  (data URL, ja reduzida e recortada em 16:9 no navegador). Sem ela, a
+--  capa continua sendo a miniatura do YouTube. miniatura_em diz quando
+--  ela mudou: entra no endereco da imagem (GET /api/treinamentos/:id/
+--  miniatura?v=...), e o navegador guarda a imagem ate ela mudar — a
+--  lista dos treinamentos nao carrega a imagem junto.
+--
+--  Roda de novo sem estragar nada.
+-- ============================================================
+
+BEGIN;
+
+ALTER TABLE public.treinamento ADD COLUMN IF NOT EXISTS miniatura    text;
+ALTER TABLE public.treinamento ADD COLUMN IF NOT EXISTS miniatura_em timestamptz;
+
+ALTER TABLE public.treinamento DROP CONSTRAINT IF EXISTS treinamento_miniatura_ok;
+ALTER TABLE public.treinamento ADD CONSTRAINT treinamento_miniatura_ok
+    CHECK (miniatura IS NULL OR (miniatura LIKE 'data:image/%' AND char_length(miniatura) <= 2000000));
+
+COMMENT ON COLUMN public.treinamento.miniatura IS
+    'A thumbnail escolhida para o treinamento (data URL 16:9). Nula = a miniatura do YouTube, quando houver.';
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'treinamento.miniatura' AS item,
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'treinamento' AND column_name = 'miniatura') AS ok
+UNION ALL
+SELECT 'treinamento.miniatura_em',
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'treinamento' AND column_name = 'miniatura_em');

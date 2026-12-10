@@ -343,47 +343,220 @@
   gap: 6px;
 }
 
-.tracomp__pessoas {
+.tracomp__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tracomp__acoes .btn svg {
+  flex-shrink: 0;
+}
+
+/* ---------------- As estatisticas ---------------- */
+
+.trstat {
   display: flex;
   flex-direction: column;
-  margin: 0;
-  padding: 4px 14px 12px;
-  border-top: 1px solid var(--line);
-  list-style: none;
+  gap: 14px;
 }
 
-.tracomp__pessoa {
-  display: grid;
-  grid-template-columns: 26px minmax(0, 1.4fr) minmax(60px, 1fr) auto minmax(0, 1fr);
-  align-items: center;
+.trstat__resumo {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 0.82rem;
 }
 
-.tracomp__pessoa:last-child {
-  border-bottom: 0;
+.trstat__numeros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 0.84rem;
+  color: var(--text-muted);
 }
 
-.tracomp__nome {
+.trstat__numeros strong {
+  font-size: 1.15rem;
+  color: var(--text-strong);
+}
+
+.trstat__numeros .is-atrasado,
+.trstat__numeros .is-atrasado strong,
+.trstat__nome .is-atrasado {
+  color: var(--pri-alta);
+}
+
+/* a barra das tres turmas, do tamanho de cada uma */
+.trstat__barra {
+  display: flex;
+  gap: 3px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.trstat__barra > span {
+  flex-basis: 0;
+  min-width: 6px;
+  background: var(--control-bg-hover);
+}
+
+.trstat__barra > span[data-situacao='assistindo'],
+.trstat__grupo[data-situacao='assistindo'] .trstat__ponto {
+  background: #d97706;
+}
+
+.trstat__barra > span[data-situacao='concluido'],
+.trstat__grupo[data-situacao='concluido'] .trstat__ponto {
+  background: #16a34a;
+}
+
+.trstat__grupos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.trstat__grupo {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  color: var(--text-strong);
-  font-weight: 600;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
 }
 
-.tracomp__nome em {
+.trstat__titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.trstat__titulo em {
+  margin-left: auto;
   font-style: normal;
-  font-weight: 400;
+  font-weight: 600;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.trstat__ponto {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.trstat__lista {
+  display: flex;
+  flex-direction: column;
+  max-height: min(52vh, 460px);
+  margin: 0;
+  padding: 4px 12px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.trstat__pessoa {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.trstat__pessoa:last-child {
+  border-bottom: 0;
+}
+
+.trstat__pessoa .tr__barra {
+  grid-column: 2;
+}
+
+.trstat__nome {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.82rem;
+  line-height: 1.3;
+}
+
+.trstat__nome strong {
+  overflow: hidden;
+  color: var(--text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trstat__nome em,
+.trstat__nome span {
+  font-style: normal;
   font-size: 0.72rem;
   color: var(--text-muted);
 }
 
-.tracomp__quando {
-  font-size: 0.74rem;
-  text-align: right;
+.trstat__vazio {
+  margin: 0;
+  padding: 14px 12px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* ---------------- A thumbnail no formulario ---------------- */
+
+.trcapaform {
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 10px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-md);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+
+.trcapaform.is-arrastando {
+  border-color: var(--accent, currentColor);
+  background: var(--control-bg);
+}
+
+.trcapaform__previa {
+  display: block;
+}
+
+.trcapaform__lado {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.trcapaform__rotulo {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.trcapaform__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.trcapaform__dica {
+  margin: 0;
+  font-size: 0.72rem;
   color: var(--text-muted);
 }
 
@@ -491,15 +664,19 @@
   flex: 1;
 }
 
-@media (max-width: 640px) {
-  .tracomp__pessoa {
-    grid-template-columns: 26px minmax(0, 1fr) auto;
+@media (max-width: 760px) {
+  .trstat__grupos {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .tracomp__pessoa .tr__barra,
-  .tracomp__quando {
-    grid-column: 2 / -1;
-    text-align: left;
+  .trstat__lista {
+    max-height: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .trcapaform {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .tr__andamento {
@@ -565,10 +742,6 @@
   height: 22px;
 }
 
-.trform__miniatura {
-  display: block;
-  max-width: 240px;
-}
 
 /* quem assiste e o prazo lado a lado; na tela estreita, um embaixo do outro */
 .trform__linha--publico {

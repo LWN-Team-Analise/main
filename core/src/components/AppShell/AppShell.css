@@ -2334,10 +2334,51 @@ button.submenu__item {
 }
 
 .submenu__glifo {
+  position: relative;
   display: grid;
   place-items: center;
   width: 20px;
   color: var(--text-muted);
+}
+
+/* O numero vermelho de pendencias no canto de cima, a direita, do icone
+   da aba (os treinamentos ainda nao concluidos). Mesmo vermelho do sino */
+.menu-selo {
+  position: absolute;
+  top: -7px;
+  right: -9px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  box-shadow: 0 0 0 2px var(--page-bg);
+  background: var(--pri-alta);
+  color: #fff;
+  font-size: 0.6rem;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+}
+
+/* a area fechada so com um pontinho: o numero aparece na aba, ao abrir */
+.menu-selo--ponto {
+  top: -3px;
+  right: -4px;
+  min-width: 9px;
+  width: 9px;
+  height: 9px;
+  padding: 0;
+}
+
+/* no menu do celular nao ha icone: o numero vai do lado do nome */
+.menu-selo--linha {
+  position: static;
+  flex-shrink: 0;
+  margin-left: 8px;
+  box-shadow: none;
 }
 
 .submenu__item:hover .submenu__glifo,

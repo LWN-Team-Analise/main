@@ -331,6 +331,7 @@ O schema esta em **quatro arquivos, nesta ordem**:
 | `db/atualizacao-69.sql.txt` | quem ve as **respostas dos formularios do cliente**: a permissao `ver_respostas_cliente`, dada a Excelencia |
 | `db/atualizacao-70.sql.txt` | o **aviso do chat da obra com a previa**: a fila dos 5 minutos (`chat_aviso_pendente`) e o ultimo aviso de cada chat do Teams (`teams_ultimo_aviso`), para editar |
 | `db/atualizacao-71.sql.txt` | a **hospedagem por periodos**: o check "Hospedagem" vira do sistema (tipo `hospedagem`) e os periodos escolhidos no calendario viram checks da obra (`obra_hospedagem`) que travam so a conclusao |
+| `db/atualizacao-72.sql.txt` | a **thumbnail do treinamento**: `treinamento.miniatura` (data URL 16:9) e `miniatura_em` (entra no endereco da imagem, para o navegador guardar) |
 | `db/atualizacao-51.sql.txt` | a aba Ponto: `ponto_dia` (o Calculo Diario importado) e `ponto_assinatura` (a conferencia assinada). Tambem aposenta a 48 (a obra criada em Obras nao vira mais negocio) |
 | `db/ensaios-lwn.sql.txt`    | o catalogo de ensaios da LWN (HVAC e Gases); roda de novo sem duplicar |
 
@@ -3634,6 +3635,27 @@ Tabelas `treinamento` e `treinamento_progresso`; a CSP do `/core` libera os
 players do YouTube e do Vimeo (`frame-src`). A capa de cada treinamento e a
 **miniatura do proprio YouTube** (`i.ytimg.com`, liberado no `img-src`); sem
 YouTube, um fundo com o "play".
+
+Desde a atualizacao 72:
+
+- **Thumbnail.** Com o link preenchido, o formulario mostra a capa e o botao
+  "Inserir thumbnail" (escolher arquivo, colar com Ctrl+V ou arrastar). A
+  imagem sai cortada no meio em 16:9 e reduzida no navegador (JPEG ate
+  1280px, `prepararCapa` em `src/utils/imagem.js`) e vale no lugar da do
+  YouTube. As listas nao trazem a imagem, so o endereco
+  `/api/treinamentos/:id/miniatura?v=<hora da troca>`, que o navegador guarda.
+- **Ver estatisticas.** No Acompanhamento, o botao (ou o titulo) abre quem
+  deve assistir em tres colunas — concluiram, assistindo e nao iniciaram —,
+  cada pessoa com foto, nome, setor e quando, mais o resumo (quantos, a
+  porcentagem, os atrasados) e a busca por nome.
+- **Teams.** Cadastrar (ou incluir gente nova no publico) manda tambem o aviso
+  no Teams, com a capa do video, para quem deve assistir (menos quem postou).
+- **Numero vermelho na aba.** O aviso pendente do sino (`tipo` treinamento)
+  acende o numero no canto do icone de Treinamentos no menu; a area fechada e
+  o Menu do celular ganham um pontinho. `GET /api/notificacoes` devolve
+  `porTipo`, e `src/components/AppShell/novidades.js` reparte a leitura do
+  sino com o menu. Concluir o video apaga o numero na hora; tirar a pessoa do
+  publico ou desativar o treinamento tambem.
 
 ### Concluir a obra
 
