@@ -79,10 +79,12 @@ agora se chama **Published application**, na aba **Routes** do túnel.)
    `24:5E:BE:9A:CA:B9`. É esse endereço que o `atmosfera.env` usa.
 
 **O banco** é o aplicativo **`banco`** do Container Station, com o texto de
-`nas/banco.yml`. Os dados moram na pasta `lwn-postgres` do compartilhamento
-Container: apagar o aplicativo ou o container não apaga o banco — criar de novo
-com o mesmo texto traz tudo de volta (aconteceu em 10/12/2026). Nunca apague a
-pasta `lwn-postgres`.
+`nas/banco.yml`. Os dados moram no volume do Docker **`lwn-postgres-data`**
+(Container Station → Volumes), não na pasta `lwn-postgres` do compartilhamento.
+Apagar o aplicativo ou o container não apaga o banco: criar de novo com o mesmo
+texto traz tudo de volta (aconteceu em 10/12/2026). Ao remover um aplicativo,
+**nunca marque** "Automatically remove custom-defined volumes", e nunca apague o
+volume `lwn-postgres-data`.
 
 1. No Windows Explorer, abra `\\192.168.68.57\Container` (a pasta compartilhada
    que o Container Station usa) e crie a pasta **`atmosfera`**.
