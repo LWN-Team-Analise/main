@@ -49,14 +49,25 @@ está no provedor de hospedagem (`mysecurecloudhost`). A conta e o plano são gr
 
 ## Parte 2 — Cloudflare: o túnel (~10 min)
 
-1. No painel da Cloudflare: **Zero Trust** → **Networks** → **Tunnels** →
-   **Create a tunnel** → **Cloudflared** → nome `atmosfera-nas`.
-2. A tela mostra um comando com um token longo (`eyJ...`). Copie **só o token**.
-3. Ainda no túnel, em **Public Hostname** → **Add a public hostname**:
+(Telas de 2026: o túnel saiu do "Zero Trust" e o antigo "Public Hostname"
+agora se chama **Published application**, na aba **Routes** do túnel.)
+
+1. Em https://dash.cloudflare.com, menu da esquerda: **Networking** → **Tunnels**
+   → **Create a tunnel** → nome `atmosfera-nas` → **Create Tunnel**.
+2. Em sistema, escolha **Docker**. A tela mostra um comando
+   `docker run cloudflare/cloudflared:latest tunnel --no-autoupdate run --token eyJ...`.
+   Copie **só o token** (tudo depois de `--token `, começa com `eyJ`) e cole no
+   `tunel.env` do NAS, logo depois de `TUNNEL_TOKEN=` (parte 3).
+3. A tela fica esperando o túnel conectar — e ele só conecta quando o container
+   subir (parte 3). Pode fechar; a rota se põe depois.
+4. Com o container no ar: **Networking** → **Tunnels** → `atmosfera-nas` (já
+   "Healthy") → aba **Routes** → **Add route** → **Published application**:
    - Subdomain: `atmosfera`
-   - Domain: `lwnengenharia.com.br`
-   - Service: **HTTP** — URL: `atmosfera:8080`
-4. Salve. O túnel aparece como "Inactive" até a parte 3.
+   - Domain: `lwnengenharia.com.br` (se não aparecer na lista, o domínio ainda
+     está "pendente": na página dele, **Check nameservers now**)
+   - Path: vazio
+   - Service URL: `http://atmosfera:8080`
+   - **Add route**. A Cloudflare cria sozinha o registro `atmosfera` no DNS.
 
 ## Parte 3 — NAS: os arquivos e o container (~15 min, da rede da empresa)
 
