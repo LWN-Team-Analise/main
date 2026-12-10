@@ -3632,7 +3632,8 @@ Treinamentos* (`gerenciar_treinamentos`: Excelencia e acesso total): cadastrar
 (o link do video pode vir depois), quem assiste (todos, setores ou pessoas),
 prazo, e a lista de cada pessoa. Cadastrar avisa no sino e no celular.
 Tabelas `treinamento` e `treinamento_progresso`; a CSP do `/core` libera os
-players do YouTube e do Vimeo (`frame-src`). A capa de cada treinamento e a
+players do YouTube e do Vimeo (`frame-src`), sem esquecer o `'self'`: sem ele o
+quadro da Area almoxarife e o pop-up do Solicitar OS ficam "bloqueados". A capa de cada treinamento e a
 **miniatura do proprio YouTube** (`i.ytimg.com`, liberado no `img-src`); sem
 YouTube, um fundo com o "play".
 
