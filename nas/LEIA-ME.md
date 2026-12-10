@@ -67,7 +67,7 @@ agora se chama **Published application**, na aba **Routes** do túnel.)
    - Domain: `lwnengenharia.com.br` (se não aparecer na lista, o domínio ainda
      está "pendente": na página dele, **Check nameservers now**)
    - Path: vazio
-   - Service URL: `http://atmosfera:8080`
+   - Service URL: `http://localhost:8095`
    - **Add route**. A Cloudflare cria sozinha o registro `atmosfera` no DNS.
 
 ## Parte 3 — NAS: os arquivos e o container (~15 min, da rede da empresa)
@@ -92,7 +92,7 @@ agora se chama **Published application**, na aba **Routes** do túnel.)
    nome `atmosfera` → cole todo o conteúdo de `nas/docker-compose.yml` → **Criar**.
 4. Na primeira vez ele baixa o Node, o código do GitHub, instala e monta as
    telas: **5 a 10 minutos**. Acompanhe pelo log do container `atmosfera`. Está
-   pronto quando aparece `Atmosfera ouvindo na porta 8080`.
+   pronto quando aparece `Atmosfera ouvindo na porta 8095`.
 5. Teste de dentro da empresa: http://192.168.68.57:8095/api/health deve
    mostrar `{"ok":true}` (o servidor está de pé e falando com o banco). O
    Atmosfera em si só funciona pelo endereço com **https**: pelo `http` da porta

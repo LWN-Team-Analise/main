@@ -10,6 +10,13 @@
 #             ate o servico de cima sem abrir porta nenhuma no roteador. O
 #             banco nao aparece para a internet.
 #
+#  Os dois usam a rede do proprio NAS (network_mode: host): de dentro da
+#  rede do Docker o Container Station recusa a conexao no IP do NAS
+#  (ECONNREFUSED na 5432, 10/12/2026), e assim o Atmosfera fala com o
+#  Postgres como qualquer programa do NAS. Por isso a porta e a 8095 (a 8080
+#  do NAS e a tela da QNAP) e, na Cloudflare, o Service URL do tunel e
+#  http://localhost:8095.
+#
 #  Os segredos (senhas, chaves) ficam fora daqui, na pasta compartilhada
 #  Container do NAS:
 #    /share/Container/atmosfera/atmosfera.env   (modelo: nas/atmosfera.env.exemplo)
@@ -22,11 +29,12 @@ services:
   atmosfera:
     image: node:24-bookworm
     restart: unless-stopped
+    network_mode: host
     env_file:
       - /share/Container/atmosfera/atmosfera.env
     environment:
       NODE_ENV: production
-      PORT: "8080"
+      PORT: "8095"
       RAMO: main
       REPOSITORIO: https://github.com/LWN-Team-Analise/main.git
       ATUALIZAR_A_CADA_MIN: "5"
@@ -35,10 +43,8 @@ services:
       TZ: America/Sao_Paulo
     volumes:
       - codigo:/srv/codigo
-    ports:
-      # para conferir de dentro da rede da empresa: http://192.168.68.57:8095/api/health
-      # (o Atmosfera em si so pelo https do tunel; a 8080 do NAS e a tela da QNAP)
-      - "8095:8080"
+    # para conferir de dentro da rede da empresa: http://192.168.68.57:8095/api/health
+    # (o Atmosfera em si so pelo https do tunel)
     command:
       - sh
       - -c
@@ -48,7 +54,7 @@ services:
         fi
         exec sh /srv/codigo/nas/iniciar.sh
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8095/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 1m
       timeout: 10s
       start_period: 10m
@@ -57,6 +63,7 @@ services:
   tunel:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
+    network_mode: host
     command: tunnel --no-autoupdate run
     env_file:
       - /share/Container/atmosfera/tunel.env
