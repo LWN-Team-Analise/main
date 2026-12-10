@@ -9,6 +9,7 @@ import express from 'express'
 import api from './app.js'
 import { checarConexao } from './db.js'
 import { agendarTarefas } from './tarefas.js'
+import { processarAvisosDoChat } from './avisosObra.js'
 import { logger } from './logger.js'
 
 /* o logger esconde INFO em producao; o que o processo do NAS conta tem que
@@ -175,6 +176,12 @@ const servidor = site.listen(PORTA, async () => {
     contar('tarefas', 'tarefas do dia DESLIGADAS (TAREFAS_DIARIAS=sim liga, so depois da virada)')
   }
   vigiarAtualizacoes()
+  /* o aviso do chat da obra no Teams espera 5 minutos pelas proximas
+     mensagens (server/avisosObra.js): aqui ha um processo de pe, entao
+     um relogio confere a fila a cada minuto, sem depender de tela aberta */
+  setInterval(() => {
+    processarAvisosDoChat({ forcar: true }).catch((erro) => logger.error('servidor/avisos-chat', erro.message))
+  }, 60_000).unref()
 })
 
 /* o container para com SIGTERM: fecha as conexoes antes de sair */

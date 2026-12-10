@@ -24,6 +24,16 @@
  * (server/respostasTeams.js). Ler as respostas pede mais uma permissao
  * delegada, Chat.Read, pedida a parte (tokenDeLeitura): sem ela os avisos
  * continuam saindo e so as respostas ficam desligadas.
+ *
+ * O AVISO DO CHAT DA OBRA (atualizacao 70, mandarAvisoDoChat) leva a
+ * PREVIA das mensagens — um cartao (Adaptive Card) desenhado como o print
+ * do chat: quem escreveu, a hora, o texto e as imagens. Cada aviso que a
+ * conta manda fica guardado como o ULTIMO daquele chat 1:1
+ * (teams_ultimo_aviso). Mensagem nova na mesma obra EDITA o aviso, trocando
+ * o cartao por um com as mensagens novas, enquanto ele for o ultimo; se
+ * outro aviso saiu depois, vai um aviso novo. Editar pede a permissao
+ * delegada Chat.ReadWrite (tokenDeEdicao, tambem a parte): sem ela, toda
+ * leva de mensagens vai como aviso novo.
  */
 import crypto from 'node:crypto'
 import { query } from './db.js'
@@ -200,6 +210,35 @@ async function tokenDoRemetente(conexao) {
    mandar faz (os avisos continuam saindo). */
 let guardadoLeitura = { token: null, vence: 0 }
 
+/* o token que EDITA as mensagens da conta (Chat.ReadWrite): o aviso do
+   chat da obra que ainda e o ultimo do chat ganha as mensagens novas.
+   Sem o consentimento, null — e o aviso vai como novo */
+let guardadoEdicao = { token: null, vence: 0, falhou: 0 }
+const ESPERA_SEM_EDICAO = 30 * 60 * 1000
+
+export async function tokenDeEdicao() {
+  if (!appConfigurado()) return null
+  if (guardadoEdicao.token && Date.now() < guardadoEdicao.vence) return guardadoEdicao.token
+  /* recusado ha pouco (sem consentimento): nao pergunta de novo a cada aviso */
+  if (Date.now() - guardadoEdicao.falhou < ESPERA_SEM_EDICAO) return null
+  const conexao = await lerConexao()
+  if (!conexao?.refresh || conexao.erro) return null
+  try {
+    const tokens = await pedirToken({
+      grant_type: 'refresh_token',
+      refresh_token: decifrar(conexao.refresh),
+      scope: `${ESCOPOS_RENOVAR} Chat.ReadWrite`,
+    })
+    guardadoEdicao = { token: tokens.access_token, vence: Date.now() + (Number(tokens.expires_in ?? 3600) - 60) * 1000, falhou: 0 }
+    if (tokens.refresh_token) await gravarConexao({ ...conexao, refresh: cifrar(tokens.refresh_token) })
+    return guardadoEdicao.token
+  } catch (erro) {
+    guardadoEdicao = { token: null, vence: 0, falhou: Date.now() }
+    logger.warn('teams', `editar os avisos (Chat.ReadWrite): ${erro.message}`)
+    return null
+  }
+}
+
 /**
  * { token, remetenteId } com permissao de ler os chats da conta, ou null
  * (conta nao conectada, Chat.Read sem consentimento...). `novo` ignora o
@@ -325,7 +364,10 @@ export function imagemDoDataUrl(dataUrl) {
   return { tipo: achado[1] === 'image/jpg' ? 'image/jpeg' : achado[1], base64: achado[2] }
 }
 
-function mensagemEmHtml({ titulo, linhas, link, rotuloLink, imagem, responder, rotuloResponder, rodape }, { comImagem = true } = {}) {
+function mensagemEmHtml(
+  { titulo, linhas, link, rotuloLink, imagem, cartao, responder, rotuloResponder, rodape },
+  { comImagem = true } = {},
+) {
   const links = [
     link ? `<a href="${escapar(link)}">${escapar(rotuloLink || 'Abrir no site')}</a>` : '',
     responder ? `<a href="${escapar(responder)}">${escapar(rotuloResponder || 'Responder aqui')}</a>` : '',
@@ -335,16 +377,37 @@ function mensagemEmHtml({ titulo, linhas, link, rotuloLink, imagem, responder, r
     `<p><strong>${escapar(titulo)}</strong></p>`,
     ...(linhas ?? []).filter(Boolean).map((l) => `<p>${linhaEmHtml(l)}</p>`),
     imagem && comImagem ? `<p><img src="../hostedContents/${ID_DA_IMAGEM}/$value" alt="Imagem enviada no chat"></p>` : '',
+    /* o cartao (a previa do chat da obra) entra aqui, no lugar da marca */
+    cartao ? `<attachment id="${escapar(cartao.id)}"></attachment>` : '',
     links.length ? `<p>${links.join(' &nbsp;·&nbsp; ')}</p>` : '',
     `<p><em>${escapar(rodape || 'Não responda esta mensagem.')}</em></p>`,
   ].join('')
 }
 
-/* o corpo do POST /chats/{id}/messages: o html e, com imagem, os bytes dela */
-function corpoDaMensagem(mensagem, { comImagem = true } = {}) {
+/* o corpo do POST /chats/{id}/messages (e do PATCH da edicao): o html e,
+   com imagem, os bytes dela; com cartao, o anexo dele. Na edicao a lista
+   de anexos vai inteira: o cartao antigo sai e o novo entra */
+function corpoDaMensagem(mensagem, { comImagem = true, edicao = false } = {}) {
   const imagem = comImagem ? mensagem.imagem : null
+  const cartao = mensagem.cartao
   return {
     body: { contentType: 'html', content: mensagemEmHtml(mensagem, { comImagem: Boolean(imagem) }) },
+    ...(cartao || edicao
+      ? {
+          attachments: cartao
+            ? [
+                {
+                  id: cartao.id,
+                  contentType: 'application/vnd.microsoft.card.adaptive',
+                  contentUrl: null,
+                  content: JSON.stringify(cartao.conteudo),
+                  name: null,
+                  thumbnailUrl: null,
+                },
+              ]
+            : [],
+        }
+      : {}),
     ...(imagem
       ? {
           hostedContents: [
@@ -379,19 +442,8 @@ export async function mandarNoTeams(usuarioIds, montar, { exceto = null } = {}) 
     const token = await tokenDoRemetente(conexao)
     if (!token) return { enviados: 0 }
 
-    const { rows } = await query(
-      `SELECT u.id, u.name, u.cargo, lower(coalesce(nullif(u.outlook_email, ''), u.email)) AS email
-         FROM usuario u
-         LEFT JOIN cargo c ON c.id = u.cargo_id
-        WHERE u.id = ANY($1::bigint[]) AND coalesce(u.ativo, true)
-          AND NOT coalesce((to_jsonb(c) ->> 'painel_tv')::boolean, false)`,
-      [ids],
-    )
-    const vistos = new Set()
-    const envios = rows
-      /* a propria conta nao conversa com ela mesma; duas contas com o mesmo
-         endereco caem no mesmo chat: uma mensagem so */
-      .filter((p) => p.email && p.email !== conexao.email && !vistos.has(p.email) && vistos.add(p.email))
+    const saiu = []
+    const envios = (await destinatarios(ids, conexao))
       .map((p) => {
         const mensagem = typeof montar === 'function' ? montar({ id: String(p.id), nome: p.name, setor: p.cargo }) : montar
         if (!mensagem) return null
@@ -403,12 +455,15 @@ export async function mandarNoTeams(usuarioIds, montar, { exceto = null } = {}) 
         if (jaSaiu(p.email, html)) return Promise.resolve(true)
         return chatCom(token, conexao.id, p.email)
           .then((chatId) =>
-            chamarGraph(token, `/chats/${chatId}/messages`, corpoDaMensagem(mensagem)).catch((erro) => {
-              /* a imagem recusada nao segura o aviso: vai sem ela */
-              if (!mensagem.imagem) throw erro
-              logger.warn('teams', `imagem do aviso recusada (${erro.message}); vai sem ela`)
-              return chamarGraph(token, `/chats/${chatId}/messages`, corpoDaMensagem(mensagem, { comImagem: false }))
-            }),
+            chamarGraph(token, `/chats/${chatId}/messages`, corpoDaMensagem(mensagem))
+              .catch((erro) => {
+                /* a imagem recusada nao segura o aviso: vai sem ela */
+                if (!mensagem.imagem) throw erro
+                logger.warn('teams', `imagem do aviso recusada (${erro.message}); vai sem ela`)
+                return chamarGraph(token, `/chats/${chatId}/messages`, corpoDaMensagem(mensagem, { comImagem: false }))
+              })
+              /* o aviso que saiu e agora o ultimo deste chat */
+              .then((nova) => nova?.id && saiu.push({ chatId, mensagemId: nova.id })),
           )
           .then(
             () => true,
@@ -423,9 +478,164 @@ ${html}`)
       })
       .filter(Boolean)
     const feitos = await Promise.all(envios)
+    await registrarAvisos(saiu)
     return { enviados: feitos.filter(Boolean).length }
   } catch (erro) {
     logger.error('teams', erro.message)
     return { enviados: 0 }
   }
+}
+
+/* quem recebe: o endereco da conta Microsoft da pessoa (ou o e-mail do
+   cadastro), sem o painel da TV, sem a propria conta e um por endereco */
+async function destinatarios(ids, conexao) {
+  const { rows } = await query(
+    `SELECT u.id, u.name, u.cargo, lower(coalesce(nullif(u.outlook_email, ''), u.email)) AS email
+       FROM usuario u
+       LEFT JOIN cargo c ON c.id = u.cargo_id
+      WHERE u.id = ANY($1::bigint[]) AND coalesce(u.ativo, true)
+        AND NOT coalesce((to_jsonb(c) ->> 'painel_tv')::boolean, false)`,
+    [ids],
+  )
+  const vistos = new Set()
+  /* a propria conta nao conversa com ela mesma; duas contas com o mesmo
+     endereco caem no mesmo chat: uma mensagem so */
+  return rows.filter((p) => p.email && p.email !== conexao.email && !vistos.has(p.email) && vistos.add(p.email))
+}
+
+/* ------------------------------------------------------------
+   O ULTIMO AVISO DE CADA CHAT (atualizacao 70)
+   ------------------------------------------------------------ */
+
+/**
+ * Guarda os avisos que acabaram de sair (ou de ser editados) como o ultimo
+ * de cada chat 1:1. `avisos`: [{ chatId, mensagemId, obraId?, de?, ate? }] —
+ * o do chat da obra leva a obra e as mensagens que ele mostra (ids do
+ * obra_chat); qualquer outro aviso (obraId vazio) tira do anterior a
+ * chance de ser editado.
+ */
+export async function registrarAvisos(avisos) {
+  const lista = (avisos ?? []).filter((a) => a?.chatId && a?.mensagemId)
+  if (lista.length === 0) return
+  try {
+    await query(
+      `INSERT INTO teams_ultimo_aviso (chat_id, mensagem_id, obra_id, chat_de, chat_ate, atualizado_em)
+       SELECT chat_id, mensagem_id, obra_id, chat_de, chat_ate, now()
+         FROM unnest($1::text[], $2::text[], $3::bigint[], $4::bigint[], $5::bigint[])
+              AS a(chat_id, mensagem_id, obra_id, chat_de, chat_ate)
+       ON CONFLICT (chat_id) DO UPDATE
+          SET mensagem_id = EXCLUDED.mensagem_id, obra_id = EXCLUDED.obra_id,
+              chat_de = EXCLUDED.chat_de, chat_ate = EXCLUDED.chat_ate, atualizado_em = now()`,
+      [
+        lista.map((a) => String(a.chatId)),
+        lista.map((a) => String(a.mensagemId)),
+        lista.map((a) => a.obraId ?? null),
+        lista.map((a) => a.de ?? null),
+        lista.map((a) => a.ate ?? null),
+      ],
+    )
+  } catch (erro) {
+    /* sem a atualizacao 70: os avisos saem, so nao ha edicao */
+    if (erro.code !== '42P01') logger.warn('teams', `ultimo aviso nao foi guardado (${erro.message})`)
+  }
+}
+
+/**
+ * O aviso do chat da obra, pessoa por pessoa: EDITA o ultimo aviso do chat
+ * dela quando ele e desta obra (e a conta pode editar), senao manda um
+ * novo. `montar(pessoa, anterior)` devolve { mensagem, de, ate } — a
+ * mensagem (com o `cartao` da previa) e as mensagens do chat da obra que
+ * ela mostra — ou null (nada novo para a pessoa); `anterior` e o { de, ate }
+ * do aviso que vai ser editado, ou null quando vai um novo.
+ */
+export async function mandarAvisoDoChat(usuarioIds, obraId, montar) {
+  if (!appConfigurado()) return { enviados: 0, editados: 0 }
+  const ids = [...new Set((usuarioIds ?? []).map(String))].filter(Boolean)
+  if (ids.length === 0) return { enviados: 0, editados: 0 }
+  try {
+    const conexao = await lerConexao()
+    if (!conexao?.refresh || conexao.erro) return { enviados: 0, editados: 0 }
+    const token = await tokenDoRemetente(conexao)
+    if (!token) return { enviados: 0, editados: 0 }
+
+    const pessoas = await destinatarios(ids, conexao)
+    const chatsDe = await Promise.all(
+      pessoas.map((p) =>
+        chatCom(token, conexao.id, p.email).catch((erro) => {
+          logger.warn('teams', `chat com ${p.id} nao abriu (${erro.message})`)
+          return null
+        }),
+      ),
+    )
+    const comChat = pessoas.map((p, i) => ({ ...p, chatId: chatsDe[i] })).filter((p) => p.chatId)
+    if (comChat.length === 0) return { enviados: 0, editados: 0 }
+
+    const ultimos = await query(
+      'SELECT chat_id, mensagem_id, obra_id, chat_de, chat_ate FROM teams_ultimo_aviso WHERE chat_id = ANY($1::text[])',
+      [comChat.map((p) => p.chatId)],
+    ).then(
+      ({ rows }) => new Map(rows.map((l) => [l.chat_id, l])),
+      (erro) => {
+        if (erro.code !== '42P01') logger.warn('teams', `ultimos avisos: ${erro.message}`)
+        return new Map()
+      },
+    )
+    const daObra = (l) => l && String(l.obra_id ?? '') === String(obraId)
+    const editor = [...ultimos.values()].some(daObra) ? await tokenDeEdicao() : null
+
+    const feitos = await Promise.all(
+      comChat.map(async (p) => {
+        const ultimo = ultimos.get(p.chatId)
+        const editavel = Boolean(editor) && daObra(ultimo)
+        const pronto = montar({ id: String(p.id), nome: p.name }, editavel ? { de: ultimo.chat_de, ate: ultimo.chat_ate } : null)
+        if (!pronto) return null
+        const { mensagem, de, ate } = pronto
+        if (editavel) {
+          try {
+            await pedirGraph(editor, `/chats/${p.chatId}/messages/${ultimo.mensagem_id}`, {
+              metodo: 'PATCH',
+              corpo: corpoDaMensagem(mensagem, { edicao: true }),
+            })
+            return { chatId: p.chatId, mensagemId: ultimo.mensagem_id, obraId, de, ate, editado: true }
+          } catch (erro) {
+            /* nao deu para editar (apagada, sem permissao): vai como aviso novo */
+            logger.warn('teams', `aviso do chat nao foi editado (${erro.message}); vai um novo`)
+          }
+        }
+        try {
+          const nova = await chamarGraph(token, `/chats/${p.chatId}/messages`, corpoDaMensagem(mensagem))
+          return nova?.id ? { chatId: p.chatId, mensagemId: nova.id, obraId, de, ate } : null
+        } catch (erro) {
+          logger.warn('teams', `aviso do chat para ${p.id} nao saiu (${erro.message})`)
+          return null
+        }
+      }),
+    )
+    const certos = feitos.filter(Boolean)
+    await registrarAvisos(certos)
+    return { enviados: certos.filter((f) => !f.editado).length, editados: certos.filter((f) => f.editado).length }
+  } catch (erro) {
+    logger.error('teams', erro.message)
+    return { enviados: 0, editados: 0 }
+  }
+}
+
+/* ------------------------------------------------------------
+   A IMAGEM DO CHAT NO CARTAO
+   O cartao do Teams so mostra imagem por endereco publico: o da imagem
+   de uma mensagem do chat da obra leva uma assinatura tirada do
+   JWT_SECRET, e so abre com ela (GET /api/teams/imagem/:id/:assinatura)
+   ------------------------------------------------------------ */
+
+const assinaturaDaImagem = (id) =>
+  crypto.createHmac('sha256', `${SEGREDO}:imagem-do-chat`).update(String(id)).digest('base64url').slice(0, 32)
+
+/** O endereco publico da imagem de uma mensagem do chat da obra. */
+export const linkDaImagemDoChat = (id) => linkDoSite(`/api/teams/imagem/${id}/${assinaturaDaImagem(id)}`)
+
+/** A assinatura confere com a da mensagem? */
+export function imagemAssinada(id, assinatura) {
+  const certa = Buffer.from(assinaturaDaImagem(id))
+  const veio = Buffer.from(String(assinatura ?? ''))
+  return certa.length === veio.length && crypto.timingSafeEqual(certa, veio)
 }

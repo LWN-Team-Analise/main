@@ -11,7 +11,9 @@ import { query } from './db.js'
 import { cargoPode, meuCargo } from './sessao.js'
 import { descreverObra } from './atividade.js'
 import { notificar } from './push.js'
-import { avisarChat } from './avisosObra.js'
+import { agendarAvisoDoChat } from './avisosObra.js'
+import { imagemAssinada, imagemDoDataUrl } from './teams.js'
+import { logger } from './logger.js'
 
 /** A pessoa esta na obra: marcou check nela, ou foi incluida e ACEITOU (a pendente nao vale). */
 export async function estaNaObra(obraId, usuarioId) {
@@ -134,8 +136,36 @@ export async function publicarNoChatDaObra({
     url: `/core/app/obras/${obraId}`,
     tag: `chat-obra-${obraId}`,
   })
-  /* e no Teams: o aviso de que chegou mensagem (com a imagem, se veio uma) */
-  await avisarChat(obraId, usuarioId, linha.id)
+  /* e no Teams: o aviso com a previa sai depois de 5 minutos, juntando as
+     proximas mensagens (server/avisosObra.js, agendarAvisoDoChat) */
+  await agendarAvisoDoChat(obraId, linha.id)
 
   return { linha, mencoes: citados.map(String) }
+}
+
+/**
+ * GET /api/teams/imagem/:id/:assinatura — a imagem de uma mensagem do chat
+ * da obra, para o cartao do aviso no Teams (o cartao so mostra imagem por
+ * endereco publico). Sem sessao: so abre com a assinatura certa, tirada do
+ * JWT_SECRET (server/teams.js); a mensagem apagada nao abre mais.
+ */
+export async function servirImagemDoChat(req, res) {
+  const { id, assinatura } = req.params
+  if (!/^\d{1,15}$/.test(String(id ?? '')) || !imagemAssinada(id, assinatura)) return res.status(404).end()
+  try {
+    const { rows } = await query(
+      `SELECT arquivo_conteudo FROM obra_chat
+        WHERE id = $1 AND apagada_em IS NULL AND arquivo_tipo LIKE 'image/%'`,
+      [id],
+    )
+    const imagem = imagemDoDataUrl(rows[0]?.arquivo_conteudo)
+    if (!imagem) return res.status(404).end()
+    res.set('Content-Type', imagem.tipo)
+    res.set('Cache-Control', 'private, max-age=86400')
+    res.set('X-Content-Type-Options', 'nosniff')
+    return res.send(Buffer.from(imagem.base64, 'base64'))
+  } catch (erro) {
+    logger.error('chat/imagem-teams', erro.message)
+    return res.status(500).end()
+  }
 }

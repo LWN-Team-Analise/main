@@ -329,6 +329,7 @@ O schema esta em **quatro arquivos, nesta ordem**:
 | `db/atualizacao-67.sql.txt` | o **contato do cliente** (`cliente_contato`), o que o site manda ao cliente (`envio_cliente`: a apresentacao e os formularios com link publico), os checks do sistema **Contato com o cliente** e **Pesquisa de satisfacao** e os **treinamentos** do Seu espaco (`treinamento`, `treinamento_progresso`, `ver_treinamentos` / `gerenciar_treinamentos`) |
 | `db/atualizacao-68.sql.txt` | o **proximo km de troca** do carro (`veiculo_manutencao.proximo_km`) e o aviso no Teams `aviso_troca_frota`, dado aos setores que ja tinham `aviso_problema_frota` |
 | `db/atualizacao-69.sql.txt` | quem ve as **respostas dos formularios do cliente**: a permissao `ver_respostas_cliente`, dada a Excelencia |
+| `db/atualizacao-70.sql.txt` | o **aviso do chat da obra com a previa**: a fila dos 5 minutos (`chat_aviso_pendente`) e o ultimo aviso de cada chat do Teams (`teams_ultimo_aviso`), para editar |
 | `db/atualizacao-51.sql.txt` | a aba Ponto: `ponto_dia` (o Calculo Diario importado) e `ponto_assinatura` (a conferencia assinada). Tambem aposenta a 48 (a obra criada em Obras nao vira mais negocio) |
 | `db/ensaios-lwn.sql.txt`    | o catalogo de ensaios da LWN (HVAC e Gases); roda de novo sem duplicar |
 
@@ -1214,8 +1215,11 @@ aplicativo do login com Outlook** (o de `OUTLOOK_CLIENT_ID`):
 
 1. **Permissões de API > Adicionar uma permissão > Microsoft Graph >
    Permissões delegadas**: `Chat.Create` e `ChatMessage.Send` (o
-   `offline_access` e o `User.Read` o login com Outlook ja usa) e, para o
-   "Responder aqui" (abaixo), `Chat.Read`.
+   `offline_access` e o `User.Read` o login com Outlook ja usa), para o
+   "Responder aqui" (abaixo) `Chat.Read` e, para EDITAR o aviso do chat da
+   obra com as mensagens novas (abaixo), `Chat.ReadWrite`. Depois do
+   consentimento nao e preciso conectar a conta de novo: o servidor pede a
+   permissao nova com o token de renovacao que ja tem.
 2. **Conceder consentimento do administrador** para o diretorio.
 3. Nada muda em Autenticacao: a conexao usa o mesmo endereco de retorno do
    login com Outlook (`/core/outlook`).
@@ -1237,12 +1241,32 @@ nada e enviado, e o resto do sistema segue igual. Rotas: `GET /api/push/teams`,
 `POST /api/push/teams/conexao/inicio`, `POST /api/push/teams/conexao` (as
 duas so com acesso total) e `POST /api/push/teams/teste`.
 
-### Imagem e "Responder aqui" no aviso do chat da obra
+### O aviso do chat da obra: a previa, os 5 minutos e a edicao (atualizacao 70)
 
-A mensagem do chat da obra que traz uma **imagem** leva a imagem dentro do
-aviso (`hostedContents` do Graph; png, jpeg ou gif — a do site ja chega
-reduzida). Esse aviso vai para todos os membros, sem a janela dos 10 minutos
-dos avisos sem imagem. Se o Graph recusar a imagem, o aviso sai sem ela.
+**A previa.** O aviso "Nova mensagem no chat da obra" leva um cartao do
+Teams (Adaptive Card) desenhado como o print do chat: quem escreveu, a hora,
+o texto (como foi escrito) e as imagens — as ultimas 6 mensagens, com o texto
+cortado em 500 letras. A imagem entra no cartao por um endereco publico
+assinado (`GET /api/teams/imagem/:id/:assinatura`, a assinatura tirada do
+`JWT_SECRET`; a mensagem apagada nao abre mais).
+
+**Os 5 minutos.** O aviso nao sai na hora: espera 5 minutos, contados da
+primeira mensagem ainda nao avisada, juntando as que vierem
+(`chat_aviso_pendente`). Recebem os membros da obra, menos quem so
+escreveu. Na Vercel nao ha processo esperando, entao o aviso vencido sai no
+primeiro pedido que confere a fila: a **presenca** que toda tela aberta manda a
+cada minuto (`routes/presenca.js`), o cron diario do Teams e, no servidor do
+NAS, um relogio de 1 minuto (`servidor.js`). Sem ninguem com o site aberto, o
+aviso espera a proxima pessoa entrar (ou o cron do dia).
+
+**A edicao.** Cada aviso que a conta manda fica guardado como o **ultimo**
+daquele chat 1:1 (`teams_ultimo_aviso`). Mensagem nova na mesma obra
+**edita** o aviso — o cartao antigo sai e entra um com as mensagens dele mais
+as novas — enquanto ele for o ultimo aviso da pessoa. Se outro aviso saiu
+depois (de qualquer coisa, ou o recado de uma resposta pelo Teams), vai um
+aviso novo, so com as mensagens novas, e esse passa a ser o editado. Editar
+pede `Chat.ReadWrite`; sem ela, cada leva vai como aviso novo. Atencao: a
+edicao nao toca o Teams da pessoa como uma mensagem nova.
 
 Ao lado de **Abrir a obra** vem **Responder aqui** (`server/respostasTeams.js`):
 o link abre o proprio chat com a conta `lwnteamanalise@` com o comeco da

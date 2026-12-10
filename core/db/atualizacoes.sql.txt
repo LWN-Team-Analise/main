@@ -7725,3 +7725,56 @@ COMMIT;
 
 SELECT 'setores com ver_respostas_cliente: ' || coalesce(string_agg(nome, ', '), '(nenhum)') AS item, count(*) > 0 AS ok
   FROM public.cargo WHERE 'ver_respostas_cliente' = ANY (permissoes);
+-- @@@ db/atualizacao-70.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 70 — O AVISO DO CHAT DA OBRA COM A PREVIA
+--
+--  chat_aviso_pendente: a obra cujo chat tem mensagem esperando o aviso
+--  do Teams. O aviso espera 5 minutos (desde a primeira mensagem ainda
+--  nao avisada) pelas proximas, e sai com a previa de todas.
+--
+--  teams_ultimo_aviso: o ultimo aviso que a conta do Teams mandou em
+--  cada chat 1:1 (o id do chat e o da mensagem). Se e o aviso do chat de
+--  uma obra, guarda a obra e as mensagens que ele mostra (de/ate, ids do
+--  obra_chat): mensagem nova nessa obra edita esse aviso enquanto ele for
+--  o ultimo.
+--
+--  Roda de novo sem estragar nada.
+-- ============================================================
+
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS public.chat_aviso_pendente (
+    obra_id      bigint PRIMARY KEY REFERENCES public.obra(id) ON DELETE CASCADE,
+    primeira_id  bigint NOT NULL,
+    desde        timestamp with time zone NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS chat_aviso_pendente_desde ON public.chat_aviso_pendente (desde);
+
+CREATE TABLE IF NOT EXISTS public.teams_ultimo_aviso (
+    chat_id        text PRIMARY KEY,
+    mensagem_id    text NOT NULL,
+    obra_id        bigint REFERENCES public.obra(id) ON DELETE SET NULL,
+    chat_de        bigint,
+    chat_ate       bigint,
+    atualizado_em  timestamp with time zone NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS teams_ultimo_aviso_obra ON public.teams_ultimo_aviso (obra_id) WHERE obra_id IS NOT NULL;
+
+COMMENT ON TABLE public.chat_aviso_pendente IS
+    'O aviso do chat da obra no Teams esperando os 5 minutos (server/avisosObra.js).';
+COMMENT ON TABLE public.teams_ultimo_aviso IS
+    'O ultimo aviso da conta do Teams em cada chat 1:1; o do chat da obra e editado com as mensagens novas (server/teams.js).';
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'chat_aviso_pendente' AS item, to_regclass('public.chat_aviso_pendente') IS NOT NULL AS ok
+UNION ALL
+SELECT 'teams_ultimo_aviso', to_regclass('public.teams_ultimo_aviso') IS NOT NULL;

@@ -5,6 +5,7 @@ import { cargoPode, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { estadoDoTeams, sincronizarAgora, sincronizarSeVelho } from '../turnosTeams.js'
 import { garantirEscuta } from '../respostasTeams.js'
+import { processarAvisosDoChat } from '../avisosObra.js'
 import {
   ANOTACAO_MAXIMA,
   CORES,
@@ -1012,6 +1013,8 @@ router.get('/teams/cron', async (req, res) => {
   /* de carona: renova a escuta das respostas pelo Teams (server/respostasTeams.js),
      que vale 70 h — o cron diario nunca a deixa vencer */
   const respostas = await garantirEscuta({ renovar: true })
+  /* e o aviso do chat da obra que ficou na fila sem ninguem no site */
+  await processarAvisosDoChat({ forcar: true }).catch(() => 0)
   try {
     const resumo = await sincronizarAgora(somarDias(hoje, -7), somarDias(hoje, 56))
     return res.json({ resumo, respostasTeams: respostas })

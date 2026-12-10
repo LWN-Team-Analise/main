@@ -16,6 +16,7 @@ import atividadesRouter from './routes/atividades.js'
 import pushRouter from './routes/push.js'
 import comercialRouter from './routes/comercial.js'
 import presencaRouter from './routes/presenca.js'
+import { servirImagemDoChat } from './chatObra.js'
 import turnosRouter from './routes/turnos.js'
 import agendaRouter from './routes/agenda.js'
 import avisosRouter from './routes/avisos.js'
@@ -117,6 +118,9 @@ app.use('/api', (req, res, next) => {
    servidor busca ela com o proprio token e confere o clientState, entao um
    aviso forjado nao grava nada. */
 app.post('/api/teams/notificacoes', express.json({ limit: '256kb' }), receberAvisosDoTeams)
+/* a imagem do chat da obra no cartao do aviso: quem busca e o Teams, sem
+   sessao — so abre com a assinatura (server/chatObra.js) */
+app.get('/api/teams/imagem/:id/:assinatura', servirImagemDoChat)
 
 /* O FORMULARIO PUBLICO (atualizacao 67, routes/pesquisa.js): quem responde
    e o cliente, pelo link que recebeu — sem sessao. O token e a chave, o

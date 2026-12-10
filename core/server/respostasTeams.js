@@ -47,7 +47,7 @@ import crypto from 'node:crypto'
 import { query } from './db.js'
 import { logger } from './logger.js'
 import { SEGREDO } from './sessao.js'
-import { appConfigurado, linkDoSite, pedirGraph, tokenDeLeitura } from './teams.js'
+import { appConfigurado, linkDoSite, pedirGraph, registrarAvisos, tokenDeLeitura } from './teams.js'
 import { podeVerObra, publicarNoChatDaObra } from './chatObra.js'
 
 const CHAVE = 'teams_respostas'
@@ -291,7 +291,11 @@ async function recado(acesso, chatId, texto) {
         content: `<p><em>Mensagem automática · Atmosfera LWN</em></p><p>${escapar(texto)}</p>`,
       },
     },
-  }).catch((erro) => logger.warn('teams/respostas', `recado nao saiu (${erro.message})`))
+  })
+    /* o recado e o ultimo aviso do chat agora: o do chat da obra acima dele
+       nao e mais editado (server/teams.js, mandarAvisoDoChat) */
+    .then((nova) => registrarAvisos([{ chatId, mensagemId: nova?.id }]))
+    .catch((erro) => logger.warn('teams/respostas', `recado nao saiu (${erro.message})`))
 }
 
 /** De qual obra e a resposta: a marca no texto, ou o aviso citado (o link da obra). */

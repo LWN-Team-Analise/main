@@ -138,6 +138,9 @@ const ARQUIVOS = [
   /* quem ve as respostas dos formularios do cliente (ver_respostas_cliente,
      dada a Excelencia) */
   'db/atualizacao-69.sql.txt',
+  /* o aviso do chat da obra com a previa: a fila dos 5 minutos e o ultimo
+     aviso de cada chat do Teams */
+  'db/atualizacao-70.sql.txt',
 ]
 
 /**
@@ -375,6 +378,8 @@ const CONFERENCIA = [
   ['treinamento', "SELECT to_regclass('public.treinamento') IS NOT NULL AS ok"],
   ['treinamento_progresso', "SELECT to_regclass('public.treinamento_progresso') IS NOT NULL AS ok"],
   ['veiculo_manutencao.proximo_km (proximo km de troca)', col('veiculo_manutencao', 'proximo_km')],
+  ['tabela chat_aviso_pendente (o aviso do chat espera 5 minutos)', "SELECT to_regclass('public.chat_aviso_pendente') IS NOT NULL AS ok"],
+  ['tabela teams_ultimo_aviso (o aviso do chat editado)', "SELECT to_regclass('public.teams_ultimo_aviso') IS NOT NULL AS ok"],
   ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
 ]
 
