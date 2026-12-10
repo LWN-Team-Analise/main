@@ -60,7 +60,13 @@ está no provedor de hospedagem (`mysecurecloudhost`). A conta e o plano são gr
 
 ## Parte 3 — NAS: os arquivos e o container (~15 min, da rede da empresa)
 
-1. No Windows Explorer, abra `\\192.168.68.52\Container` (a pasta compartilhada
+0. **Endereço fixo do NAS.** O roteador dá endereço novo ao NAS de tempos em
+   tempos (em 10/12/2026 ele saiu de `.52` para `.57`, e o banco "sumiu" para
+   o notebook e o pgAdmin). No app do roteador (Deco), reserve o endereço
+   `192.168.68.57` para o NAS — o aparelho QNAP, endereço físico
+   `24:5E:BE:9A:CA:B9`. É esse endereço que o `atmosfera.env` usa.
+
+1. No Windows Explorer, abra `\\192.168.68.57\Container` (a pasta compartilhada
    que o Container Station usa) e crie a pasta **`atmosfera`**.
 2. Dentro dela, crie dois arquivos de texto (no Bloco de Notas, "Salvar como",
    tipo "Todos os arquivos"):
@@ -75,7 +81,7 @@ está no provedor de hospedagem (`mysecurecloudhost`). A conta e o plano são gr
 4. Na primeira vez ele baixa o Node, o código do GitHub, instala e monta as
    telas: **5 a 10 minutos**. Acompanhe pelo log do container `atmosfera`. Está
    pronto quando aparece `Atmosfera ouvindo na porta 8080`.
-5. Teste de dentro da empresa: http://192.168.68.52:8095/api/health deve
+5. Teste de dentro da empresa: http://192.168.68.57:8095/api/health deve
    mostrar `{"ok":true}` (o servidor está de pé e falando com o banco). O
    Atmosfera em si só funciona pelo endereço com **https**: pelo `http` da porta
    8095 a página quebra e o login não guarda a sessão, de propósito, por segurança.
@@ -101,9 +107,11 @@ https://atmosfera.lwnengenharia.com.br/core/outlook
 
 Faça na ordem, com o notebook **na rede da empresa**:
 
-1. **Me avise** que eu preparo a mudança na Vercel: o `/core` de lá passa a levar
-   para `atmosfera.lwnengenharia.com.br`, e as tarefas do dia da Vercel saem.
-   Você faz o deploy, como sempre.
+1. **Me avise** que eu preparo a mudança na Vercel: o `/core` (e o `/almoxarife`)
+   de lá passa a levar para `atmosfera.lwnengenharia.com.br`, o `/api` de lá
+   passa a ser entregue ao NAS (os avisos do Teams e os links já mandados
+   continuam chegando) e as tarefas do dia saem do `vercel.json` — elas moram
+   em `nas/tarefas.json`. Você faz o deploy, como sempre, e leva o `main`.
 2. Copie o Neon para o NAS pela última vez (o `--substituir` troca a cópia de
    teste pelos dados de agora):
    ```powershell

@@ -20,7 +20,7 @@ types.setTypeParser(20, (valor) => Number(valor))
                     Vercel guarda. Senha com @ (ou : / #) vai escrita
                     com %40 (%3A %2F %23) dentro do endereco.
      DB_HOST/...    os campos separados: o Postgres do NAS da empresa
-                    (192.168.68.52, banco lwn_atmosfera) ou o instalado
+                    (192.168.68.57, banco lwn_atmosfera) ou o instalado
                     na maquina. A senha vai como e, sem trocar nada.
 
    O tamanho do pool muda conforme onde o codigo esta rodando. Num
