@@ -143,6 +143,14 @@ function coletarFundos() {
   return itens;
 }
 
+/* onde a regua termina embaixo: no pe da tela ou, com o BAL (o mascote
+   do canto, BalBot.jsx) ali, logo acima da cabeca dele, para os nomes e
+   a agulha nao passarem por tras dele */
+function peDaRegua(altura) {
+  const topo = document.querySelector('.bal')?.getBoundingClientRect().top;
+  return Number.isFinite(topo) && topo > altura / 2 ? Math.min(altura, topo + 4) : altura;
+}
+
 const corNoPonto = (f, y) => (f.b > f.a ? f.corA.map((v, k) => misturar(v, f.corB[k], (y - f.a) / (f.b - f.a))) : f.corA);
 
 /* as faixas horizontais da tela e o fundo de cada uma: pinta o fundo da
@@ -452,8 +460,9 @@ export default function ScrollRuler() {
 
       /* fita e agulha: a agulha desce de cima a baixo com o progresso e a
          fita anda para o traco daquele % ficar sob ela */
+      const pe = peDaRegua(altura);
       const topo = layout.y0 - 16;
-      const fundo = altura - 12;
+      const fundo = pe - 12;
       const cursorY = topo + p * (fundo - topo);
       const fitaY = cursorY - p * alturaDoc;
       const sub = Math.max(1, Math.round(alturaDoc / 10000));
@@ -468,7 +477,7 @@ export default function ScrollRuler() {
       definir(cursorRef.current, 'opacity', rolagem > 0.5 ? '1' : '0');
       alternar(cursorRef.current, 'is-escuro', escuroEm(cursorY));
       /* no pe da tela a leitura passa para cima da agulha */
-      alternar(cursorRef.current, 'is-acima', cursorY > altura - 28);
+      alternar(cursorRef.current, 'is-acima', cursorY > pe - 28);
       const pct = String(Math.round(p * 100)).padStart(3, '0');
       [...(digitosRef.current?.children ?? [])].forEach((coluna, i) => {
         definir(coluna, 'transform', `translateY(-${pct[i]}em)`);
@@ -506,7 +515,7 @@ export default function ScrollRuler() {
       const grandeY = layout.y0 + PASSO * anteriores + 26;
       const direita = largura - FAIXA + 4;
       const trilhoX = largura - FAIXA / 2;
-      const baseLista = altura - 36;
+      const baseLista = pe - 36;
 
       /* E: quanto cada letra ja saiu da pilha de baixo para a fita */
       const E = entries.map((_, j) => {
@@ -514,7 +523,7 @@ export default function ScrollRuler() {
         if (j === 0 || X[j] >= 1 || layout.reduzir) return m.daDireita.map(() => 0);
         return m.daDireita.map((d) => {
           const yFita = marca[j] + 6 + (DEITADO / m.corpo) * d;
-          return limitar((altura + 40 - yFita) / 180);
+          return limitar((pe + 40 - yFita) / 180);
         });
       });
       const saiu = E.map((lista, j) => (j === 0 || X[j] > 0 ? 1 : lista.reduce((s, v) => s + v, 0) / lista.length));
@@ -687,7 +696,7 @@ export default function ScrollRuler() {
     const topoCabecalho = parseFloat(estilo.getPropertyValue('--header-top')) || 12;
     const alturaCabecalho = parseFloat(estilo.getPropertyValue('--header-h')) || 70;
     const topo = topoCabecalho + alturaCabecalho + 28 - 16;
-    const fundo = altura - 12;
+    const fundo = peDaRegua(altura) - 12;
     const destino = limitar((clienteY - topo) / (fundo - topo)) * (document.documentElement.scrollHeight - altura);
     if (lenis) lenis.scrollTo(destino, { immediate: imediato, force: true });
     else window.scrollTo({ top: destino, behavior: imediato ? 'instant' : 'smooth' });
