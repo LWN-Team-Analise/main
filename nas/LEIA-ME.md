@@ -78,6 +78,12 @@ agora se chama **Published application**, na aba **Routes** do túnel.)
    `192.168.68.57` para o NAS — o aparelho QNAP, endereço físico
    `24:5E:BE:9A:CA:B9`. É esse endereço que o `atmosfera.env` usa.
 
+**O banco** é o aplicativo **`banco`** do Container Station, com o texto de
+`nas/banco.yml`. Os dados moram na pasta `lwn-postgres` do compartilhamento
+Container: apagar o aplicativo ou o container não apaga o banco — criar de novo
+com o mesmo texto traz tudo de volta (aconteceu em 10/12/2026). Nunca apague a
+pasta `lwn-postgres`.
+
 1. No Windows Explorer, abra `\\192.168.68.57\Container` (a pasta compartilhada
    que o Container Station usa) e crie a pasta **`atmosfera`**.
 2. Dentro dela, crie dois arquivos de texto (no Bloco de Notas, "Salvar como",

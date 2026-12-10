@@ -1,0 +1,27 @@
+# ============================================================
+#  O BANCO DO ATMOSFERA NO NAS (Container Station, aplicativo "banco")
+#
+#  O Postgres 18. Os dados ficam na pasta compartilhada
+#  /share/Container/lwn-postgres (dentro dela, 18/docker): apagar o
+#  aplicativo ou o container NAO apaga o banco — criar de novo com este
+#  mesmo texto traz tudo de volta, com o mesmo usuario e senha.
+#
+#  Fica separado do aplicativo "atmosfera" de proposito: recriar o site
+#  nao derruba o banco.
+#
+#  Na rede do proprio NAS (network_mode: host), na porta 5432: o
+#  Atmosfera (tambem na rede do NAS) entra por 127.0.0.1, e o notebook e
+#  o pgAdmin por 192.168.68.57.
+# ============================================================
+
+name: banco
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - /share/Container/lwn-postgres:/var/lib/postgresql
+    environment:
+      TZ: America/Sao_Paulo
