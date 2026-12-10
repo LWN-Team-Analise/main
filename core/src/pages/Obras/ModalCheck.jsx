@@ -9,6 +9,7 @@ import {
   CHECK_APROVACAO_PROTOCOLOS,
   CHECK_FOCAL_POINT,
   CHECK_GASES,
+  CHECK_HOSPEDAGEM,
   checkDoSistema,
 } from '@/domain/obras'
 import './ModalRoteiro.css'
@@ -79,6 +80,8 @@ export default function ModalCheck({
   /* o Determinar Focal Point e do sistema, mas pode sair do roteiro (ele
      mora em mais de um card e nenhum fluxo depende dele) */
   const focalPoint = check?.tipo === CHECK_FOCAL_POINT
+  /* o Hospedagem (atualizacao 71) tambem sai do roteiro, e continua pergunta */
+  const hospedagem = check?.tipo === CHECK_HOSPEDAGEM
   const doCard = (card?.cargos ?? []).map(nomeDoCargo).join(' e ')
   /* o prazo e por obra: fora de uma obra nao ha onde gravar */
   const podePrazo = Boolean(obraId) && pode('definir_prazos')
@@ -107,8 +110,9 @@ export default function ModalCheck({
       const campos = {
         titulo: titulo.trim(),
         cargos: donos,
-        simNao: doSistema ? false : simNao,
-        horario: doSistema ? false : horario,
+        /* no check do sistema a pergunta e o horario nao mudam: nem vao */
+        simNao: doSistema ? undefined : simNao,
+        horario: doSistema ? undefined : horario,
         informacoes: informacoes.trim(),
         obraId,
       }
@@ -156,7 +160,14 @@ export default function ModalCheck({
             fica e ele não vira pergunta, mas pode ser excluído.
           </p>
         )}
-        {doSistema && !focalPoint && (
+        {doSistema && hospedagem && (
+          <p className="formrot__sistema" role="note">
+            Check do sistema: respondido Sim, abre o calendário da hospedagem e cada trecho de dias seguidos vira
+            um check, que precisa ser marcado para a obra ser concluída. O nome e a pergunta Sim/Não ficam, mas
+            ele pode ser excluído.
+          </p>
+        )}
+        {doSistema && !focalPoint && !hospedagem && (
           <p className="formrot__sistema" role="note">
             {check?.tipo === CHECK_GASES
               ? 'Check do sistema: obrigatório na obra que tiver ensaio de GASES. '
@@ -256,7 +267,7 @@ export default function ModalCheck({
 
         <footer className="formobra__acoes">
           {editando &&
-            (!doSistema || focalPoint) &&
+            (!doSistema || focalPoint || hospedagem) &&
             (confirmando ? (
               <button
                 type="button"

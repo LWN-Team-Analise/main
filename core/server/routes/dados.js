@@ -60,6 +60,7 @@ import {
   regraLibera,
 } from '../../src/domain/regrasCheck.js'
 import { lerContato } from '../../src/domain/formularios.js'
+import { DIAS_MAXIMOS_HOSPEDAGEM, listaDePeriodos, periodosDosDias, textoDoPeriodo } from '../../src/domain/hospedagem.js'
 import { verificarEnviosDaObra } from '../envioCliente.js'
 
 const router = Router()
@@ -487,6 +488,7 @@ export async function lerTudo(usuarioId, { imagens = true } = {}) {
     chats,
     ordens,
     escolhidos,
+    hospedagens,
   ] = await Promise.all([
     lerClientes(imagens),
     /* os setores vem junto: sao poucos e a tela de Clientes precisa
@@ -607,6 +609,11 @@ export async function lerTudo(usuarioId, { imagens = true } = {}) {
             WHERE oc.escolhido_id IS NOT NULL`).catch((erro) =>
       erro.code === '42703' || erro.code === '42P01' ? { rows: [] } : Promise.reject(erro),
     ),
+    /* os periodos da hospedagem (atualizacao 71): cada um e um check que
+       trava so a conclusao da obra. Sem a tabela, nenhum */
+    query(`SELECT id, obra_id, check_id, to_char(de, 'YYYY-MM-DD') AS de, to_char(ate, 'YYYY-MM-DD') AS ate,
+                  feito_por, feito_em
+             FROM obra_hospedagem ORDER BY de, id`).catch(semTabelaVazia),
   ])
 
   const junta = (linhas, chave, monta) => {
@@ -618,6 +625,15 @@ export async function lerTudo(usuarioId, { imagens = true } = {}) {
     })
     return mapa
   }
+
+  const hospedagensDaObra = junta(hospedagens.rows, 'obra_id', (l) => ({
+    id: String(l.id),
+    checkId: String(l.check_id),
+    de: l.de,
+    ate: l.ate,
+    feitoPor: l.feito_por === null ? null : String(l.feito_por),
+    feitoEm: l.feito_em ?? null,
+  }))
 
   const osDaObra = junta(ordens.rows, 'obra_id', (l) => ({
     id: String(l.id),
@@ -896,6 +912,8 @@ export async function lerTudo(usuarioId, { imagens = true } = {}) {
       chatQtd: qtdDoChat[o.id] ?? 0,
       /* check com horario -> [{ dia, hora, membros }] (atualizacao 31) */
       horarios: horariosDaObra[o.id] ?? {},
+      /* os periodos do check Hospedagem: [{ id, checkId, de, ate, feitoPor, feitoEm }] (atualizacao 71) */
+      hospedagens: hospedagensDaObra[o.id] ?? [],
       observacoes: veObras || (membrosDaObra[o.id] ?? []).includes(String(usuarioId)) ? (obsDaObra[o.id] ?? []) : [],
       avisos: avisosDaObra[o.id] ?? [],
       etiquetas: etiquetasDaObra[o.id] ?? [],
@@ -2752,6 +2770,26 @@ router.post('/obras/:id/concluir', exigeSessao, exige('editar_obras'), async (re
       })
     }
 
+    /* os periodos da hospedagem (atualizacao 71) nao seguram a etapa, mas
+       seguram a conclusao: so os do check Hospedagem que esta marcado e
+       nao respondeu Nao (src/domain/hospedagem.js faz a mesma conta) */
+    const hospedagem = await query(
+      `SELECT count(*)::int AS n
+         FROM obra_hospedagem h
+         JOIN obra_check m ON m.obra_id = h.obra_id AND m.check_id = h.check_id AND m.resposta IS NOT FALSE
+        WHERE h.obra_id = $1 AND h.feito_em IS NULL`,
+      [req.params.id],
+    ).catch((erro) => (erro.code === '42P01' ? { rows: [{ n: 0 }] } : Promise.reject(erro)))
+    const hospedagensAbertas = Number(hospedagem.rows[0]?.n ?? 0)
+    if (hospedagensAbertas > 0) {
+      return res.status(409).json({
+        erro:
+          hospedagensAbertas === 1
+            ? 'Ainda há 1 hospedagem pendente nesta obra. Marque-a antes de encerrá-la.'
+            : `Ainda há ${hospedagensAbertas} hospedagens pendentes nesta obra. Marque todas antes de encerrá-la.`,
+      })
+    }
+
     await query(
       `UPDATE obra
           SET concluida_em = now(), concluida_por = $1,
@@ -3249,6 +3287,12 @@ async function faltaNoCheck(obraId, checkId, regra, resposta) {
     return { status: 400, erro: 'Este check pede uma resposta: Sim ou Não.', falta: 'a resposta Sim ou Não' }
   }
 
+  /* o "Hospedagem" (atualizacao 71): o Sim vem com os dias, pelo
+     PUT /obras/:id/hospedagem/:checkId. Sem periodo nenhum, o Sim nao fecha */
+  if (regra.tipo === 'hospedagem' && resposta === true && !(await temHospedagem(obraId, checkId))) {
+    return { status: 409, erro: 'Escolha os dias da hospedagem no próprio check.', falta: 'os dias da hospedagem' }
+  }
+
   /* A etapa de EXECUCAO nao anda sem o PRAZO DA EXECUCAO: e ele que
      diz ate quando a 3a etapa tem de fechar, e e dele que sai a
      urgencia do card no quadro enquanto ela esta aberta. (O prazo
@@ -3450,6 +3494,9 @@ router.put('/obras/:id/checks/:checkId', exigeSessao, obraAberta, async (req, re
        a informacao, agora ela chegou (a resposta, o documento...) */
     await informacaoChegou(req.params.id, req.params.checkId)
 
+    /* o "Hospedagem" respondido Nao fica sem os periodos (atualizacao 71) */
+    if (regra.tipo === 'hospedagem' && resposta === false) await apagarHospedagens(req.params.id, req.params.checkId)
+
     /* ja estava marcado (e com a mesma resposta): nada aconteceu, nada
        entra no historico */
     if (marcado.rowCount > 0) {
@@ -3582,6 +3629,8 @@ router.delete('/obras/:id/checks/:checkId', exigeSessao, obraAberta, async (req,
       req.params.id,
       req.params.checkId,
     ])
+    /* o "Hospedagem" desmarcado leva os periodos junto (atualizacao 71) */
+    if (tipo === 'hospedagem') await apagarHospedagens(req.params.id, req.params.checkId)
     if (desmarcado.rowCount > 0) {
       await registrarAtividade(req, {
         acao: 'check.desmarcado',
@@ -3594,6 +3643,171 @@ router.delete('/obras/:id/checks/:checkId', exigeSessao, obraAberta, async (req,
     return res.status(204).end()
   } catch (e) {
     return tratar(e, res, 'dados/check-desmarcar')
+  }
+})
+
+/* ------------------------------------------------------------
+   A HOSPEDAGEM (atualizacao 71) — ver src/domain/hospedagem.js
+
+   PUT /obras/:id/hospedagem/:checkId   { dias: ['AAAA-MM-DD', ...] }
+     O Sim do check Hospedagem com os dias da hospedagem (soltos). Marca
+     o check com a resposta Sim e grava um periodo por trecho de dias
+     seguidos. Mandar de novo TROCA os dias: o periodo que nao mudou
+     fica (com a marca dele), o que mudou ou saiu e apagado, o novo entra
+     pendente.
+
+   PUT /obras/:id/hospedagens/:periodoId   { feito: true | false }
+     Marca (ou desmarca) um periodo. Quem marca e quem marca o check
+     Hospedagem.
+
+   Os periodos nao estao no roteiro: nao contam para a etapa andar. A
+   conclusao da obra (POST /obras/:id/concluir) e que espera todos.
+   ------------------------------------------------------------ */
+
+/** O check Hospedagem desta obra ja tem algum periodo? */
+async function temHospedagem(obraId, checkId) {
+  const { rows } = await query('SELECT 1 FROM obra_hospedagem WHERE obra_id = $1 AND check_id = $2 LIMIT 1', [
+    obraId,
+    checkId,
+  ]).catch(semTabelaVazia)
+  return rows.length > 0
+}
+
+/** Responder Nao ou desmarcar o Hospedagem apaga os periodos dele. */
+async function apagarHospedagens(obraId, checkId) {
+  await query('DELETE FROM obra_hospedagem WHERE obra_id = $1 AND check_id = $2', [obraId, checkId]).catch(
+    semTabelaVazia,
+  )
+}
+
+const SEM_HOSPEDAGEM = 'O banco ainda não tem a hospedagem por períodos (atualização 71). Rode npm run db:atualizar.'
+
+router.put('/obras/:id/hospedagem/:checkId', exigeSessao, obraAberta, async (req, res) => {
+  const { id: obraId, checkId } = req.params
+  if (!idValido(obraId) || !idValido(checkId)) return res.status(400).json({ erro: 'Check inválido.' })
+  const bruto = Array.isArray(req.body?.dias) ? req.body.dias.map((d) => texto(d)) : null
+  if (!bruto) return res.status(400).json({ erro: 'Mande os dias da hospedagem.' })
+  if (bruto.length === 0) return res.status(400).json({ erro: 'Escolha ao menos um dia da hospedagem.' })
+  if (bruto.length > DIAS_MAXIMOS_HOSPEDAGEM) {
+    return res.status(400).json({ erro: `No máximo ${DIAS_MAXIMOS_HOSPEDAGEM} dias de hospedagem.` })
+  }
+  if (bruto.some((d) => !dataValida(d))) return res.status(400).json({ erro: 'Um dos dias é inválido.' })
+  const periodos = periodosDosDias(bruto)
+
+  try {
+    if (await recusouMarcar(res, req.dono.sub, checkId, obraId, 'Este check é de outro setor.')) return
+    const regra = await regraDoCheck(checkId)
+    if (regra.tipo !== 'hospedagem') return res.status(409).json({ erro: 'Este check não é o da hospedagem.' })
+
+    const { marcou, trocou, mudou } = await emTransacao(async (cliente) => {
+      /* o Sim: marca, ou troca o Nao (ou o "sem informacao") por Sim.
+         Quem marcou primeiro continua sendo quem marcou */
+      const marca = await cliente.query(
+        `INSERT INTO obra_check (obra_id, check_id, feito_por, resposta)
+         VALUES ($1, $2, $3, true)
+         ON CONFLICT (obra_id, check_id) DO UPDATE SET resposta = true
+           WHERE obra_check.resposta IS DISTINCT FROM true
+         RETURNING (xmax = 0) AS inserido`,
+        [obraId, checkId, req.dono.sub],
+      )
+      const { rows: antes } = await cliente.query(
+        `SELECT id, to_char(de, 'YYYY-MM-DD') AS de, to_char(ate, 'YYYY-MM-DD') AS ate
+           FROM obra_hospedagem WHERE obra_id = $1 AND check_id = $2`,
+        [obraId, checkId],
+      )
+      const chave = (p) => `${p.de}|${p.ate}`
+      const novos = new Set(periodos.map(chave))
+      const velhos = new Set(antes.map(chave))
+      const sair = antes.filter((p) => !novos.has(chave(p)))
+      const entrar = periodos.filter((p) => !velhos.has(chave(p)))
+      /* sai antes de entrar: o periodo que so mudou o fim comeca no mesmo dia */
+      if (sair.length > 0) {
+        await cliente.query('DELETE FROM obra_hospedagem WHERE id = ANY($1::bigint[])', [sair.map((p) => p.id)])
+      }
+      for (const p of entrar) {
+        await cliente.query(
+          'INSERT INTO obra_hospedagem (obra_id, check_id, de, ate, criado_por) VALUES ($1, $2, $3, $4, $5)',
+          [obraId, checkId, p.de, p.ate, req.dono.sub],
+        )
+      }
+      const inserido = marca.rows[0]?.inserido
+      return {
+        marcou: inserido === true,
+        trocou: marca.rowCount > 0 && inserido === false,
+        mudou: sair.length > 0 || entrar.length > 0,
+      }
+    })
+
+    /* concluido antes sem a informacao: agora ela chegou */
+    await informacaoChegou(obraId, checkId)
+
+    if (mudou) {
+      await registrarAtividade(req, {
+        acao: 'obra.hospedagem',
+        categoria: 'obra',
+        entidade: ['obra', obraId],
+        descricao: 'Dias da hospedagem definidos',
+        detalhes: { ...(await descreverObra(obraId)), periodos: listaDePeriodos(periodos) },
+      })
+    }
+    if (marcou || trocou) {
+      await registrarAtividade(req, {
+        acao: marcou ? 'check.marcado' : 'check.resposta',
+        categoria: 'check',
+        entidade: ['obra', obraId],
+        descricao: marcou ? 'Check concluído' : 'Resposta do check alterada',
+        detalhes: { ...(await descreverObra(obraId)), ...(await descreverCheck(checkId)), resposta: rotuloResposta(true) },
+      })
+    }
+    /* quem marca sem precisar estar na obra entra nela; a etapa que fechou vai para os membros no Teams */
+    if (marcou) await depoisDeMarcar(req.dono.sub, obraId)
+    return res.json({ ok: true, periodos: periodos.length })
+  } catch (e) {
+    if (e.code === '42P01') return res.status(503).json({ erro: SEM_HOSPEDAGEM })
+    if (e.code === '23503') return res.status(404).json({ erro: 'Obra ou check não encontrado.' })
+    return tratar(e, res, 'dados/hospedagem')
+  }
+})
+
+router.put('/obras/:id/hospedagens/:periodoId', exigeSessao, obraAberta, async (req, res) => {
+  const { id: obraId, periodoId } = req.params
+  if (!idValido(obraId) || !idValido(periodoId)) return res.status(400).json({ erro: 'Período inválido.' })
+  const feito = req.body?.feito !== false
+
+  try {
+    const { rows } = await query(
+      `SELECT check_id, to_char(de, 'YYYY-MM-DD') AS de, to_char(ate, 'YYYY-MM-DD') AS ate
+         FROM obra_hospedagem WHERE id = $1 AND obra_id = $2`,
+      [periodoId, obraId],
+    )
+    const periodo = rows[0]
+    if (!periodo) {
+      return res.status(404).json({ erro: 'Este período da hospedagem não existe mais. Atualize a página.' })
+    }
+    if (await recusouMarcar(res, req.dono.sub, periodo.check_id, obraId, 'Este check é de outro setor.')) return
+
+    const mudou = feito
+      ? await query('UPDATE obra_hospedagem SET feito_por = $1, feito_em = now() WHERE id = $2 AND feito_em IS NULL', [
+          req.dono.sub,
+          periodoId,
+        ])
+      : await query('UPDATE obra_hospedagem SET feito_por = NULL, feito_em = NULL WHERE id = $1 AND feito_em IS NOT NULL', [
+          periodoId,
+        ])
+    if (mudou.rowCount > 0) {
+      await registrarAtividade(req, {
+        acao: feito ? 'hospedagem.marcada' : 'hospedagem.desmarcada',
+        categoria: 'check',
+        entidade: ['obra', obraId],
+        descricao: feito ? 'Hospedagem concluída' : 'Hospedagem desmarcada',
+        detalhes: { ...(await descreverObra(obraId)), hospedagem: textoDoPeriodo(periodo) },
+      })
+      if (feito) await depoisDeMarcar(req.dono.sub, obraId)
+    }
+    return res.json({ ok: true })
+  } catch (e) {
+    if (e.code === '42P01') return res.status(503).json({ erro: SEM_HOSPEDAGEM })
+    return tratar(e, res, 'dados/hospedagem-marcar')
   }
 })
 

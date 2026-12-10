@@ -18,6 +18,7 @@
 import { podeFazer } from './permissoes'
 import { resumoDasLinhas } from './itensEnsaio'
 import { PREFIXO_PROPOSTA } from './anexos'
+import { hospedagensPendentes } from './hospedagem'
 import {
   MOTIVO_DA_TRAVA,
   RECADO_FATURAR_TRAVADO,
@@ -327,24 +328,46 @@ export function obraFechada(obra) {
    que a API tambem importa */
 export { MOTIVOS_CANCELAMENTO, motivoDoCancelamento, obraCancelada } from './cancelamento'
 
+/* a hospedagem da obra (atualizacao 71): os periodos viram checks que
+   travam so a conclusao. Moram em hospedagem.js, que a API tambem importa */
+export {
+  CHECK_HOSPEDAGEM,
+  diasDosPeriodos,
+  hospedagensDaObra,
+  hospedagensDoCheck,
+  hospedagensPendentes,
+  listaDePeriodos,
+  periodosDosDias,
+  textoDoPeriodo,
+} from './hospedagem'
+
 /**
  * A obra esta pronta para ser concluida?
  *
- * Tres condicoes, e as tres precisam valer:
+ * Quatro condicoes, e as quatro precisam valer:
  *   - ainda esta aberta (nao adianta concluir duas vezes);
  *   - o roteiro dela tem check (obra sem roteiro nao "acaba");
- *   - nao sobrou nenhum check por marcar.
+ *   - nao sobrou nenhum check por marcar;
+ *   - nenhum periodo da hospedagem esta pendente (atualizacao 71): eles
+ *     nao seguram a etapa, mas seguram a conclusao.
  */
 export function prontaParaConcluir(roteiro, obra) {
   if (obraFechada(obra)) return false
-  return obraConcluida(roteiro, obra?.checks)
+  return obraConcluida(roteiro, obra?.checks) && hospedagensPendentes(obra).length === 0
 }
 
-/** Percentual concluido da obra (0–100), usado nas barras de progresso. */
-export function progressoDaObra(roteiro, marcados) {
+/**
+ * Percentual concluido da obra (0–100), usado nas barras de progresso.
+ *
+ * `hospedagens` sao os periodos da hospedagem que valem na obra
+ * (hospedagensDaObra): entram na conta como checks, para a barra so
+ * fechar em 100% quando o "Concluir obra" puder aparecer.
+ */
+export function progressoDaObra(roteiro, marcados, hospedagens = []) {
   const todos = (roteiro ?? []).flatMap((e) => e.cards.flatMap(checksExigidos))
   if (todos.length === 0) return 0
-  return Math.round((todos.filter((c) => feito(marcados, c.id)).length / todos.length) * 100)
+  const feitos = todos.filter((c) => feito(marcados, c.id)).length + hospedagens.filter((h) => h.feitoEm).length
+  return Math.round((feitos / (todos.length + hospedagens.length)) * 100)
 }
 
 /**

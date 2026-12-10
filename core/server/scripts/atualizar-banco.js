@@ -141,6 +141,9 @@ const ARQUIVOS = [
   /* o aviso do chat da obra com a previa: a fila dos 5 minutos e o ultimo
      aviso de cada chat do Teams */
   'db/atualizacao-70.sql.txt',
+  /* o check Hospedagem vira do sistema, e os periodos da hospedagem viram
+     checks que travam so a conclusao da obra */
+  'db/atualizacao-71.sql.txt',
 ]
 
 /**
@@ -380,6 +383,8 @@ const CONFERENCIA = [
   ['veiculo_manutencao.proximo_km (proximo km de troca)', col('veiculo_manutencao', 'proximo_km')],
   ['tabela chat_aviso_pendente (o aviso do chat espera 5 minutos)', "SELECT to_regclass('public.chat_aviso_pendente') IS NOT NULL AS ok"],
   ['tabela teams_ultimo_aviso (o aviso do chat editado)', "SELECT to_regclass('public.teams_ultimo_aviso') IS NOT NULL AS ok"],
+  ['etapa_check.tipo aceita hospedagem', "SELECT coalesce((SELECT pg_get_constraintdef(oid) LIKE '%hospedagem%' FROM pg_constraint WHERE conname = 'etapa_check_tipo_valido'), false) AS ok"],
+  ['tabela obra_hospedagem (os periodos da hospedagem)', "SELECT to_regclass('public.obra_hospedagem') IS NOT NULL AS ok"],
   ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
 ]
 

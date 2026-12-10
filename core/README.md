@@ -330,6 +330,7 @@ O schema esta em **quatro arquivos, nesta ordem**:
 | `db/atualizacao-68.sql.txt` | o **proximo km de troca** do carro (`veiculo_manutencao.proximo_km`) e o aviso no Teams `aviso_troca_frota`, dado aos setores que ja tinham `aviso_problema_frota` |
 | `db/atualizacao-69.sql.txt` | quem ve as **respostas dos formularios do cliente**: a permissao `ver_respostas_cliente`, dada a Excelencia |
 | `db/atualizacao-70.sql.txt` | o **aviso do chat da obra com a previa**: a fila dos 5 minutos (`chat_aviso_pendente`) e o ultimo aviso de cada chat do Teams (`teams_ultimo_aviso`), para editar |
+| `db/atualizacao-71.sql.txt` | a **hospedagem por periodos**: o check "Hospedagem" vira do sistema (tipo `hospedagem`) e os periodos escolhidos no calendario viram checks da obra (`obra_hospedagem`) que travam so a conclusao |
 | `db/atualizacao-51.sql.txt` | a aba Ponto: `ponto_dia` (o Calculo Diario importado) e `ponto_assinatura` (a conferencia assinada). Tambem aposenta a 48 (a obra criada em Obras nao vira mais negocio) |
 | `db/ensaios-lwn.sql.txt`    | o catalogo de ensaios da LWN (HVAC e Gases); roda de novo sem duplicar |
 
@@ -1519,6 +1520,38 @@ mesmo para todas as datas: **No local da obra** (o endereco do cliente), **Na em
   so muda pela obra.
 - `PUT /api/dados/obras/:id/horarios/:checkId` grava a lista inteira; marcar o
   check no clique, sem horario nenhum, e recusado.
+
+## A hospedagem por periodos (atualizacao 71)
+
+O check **Hospedagem** (a pergunta Sim/Nao da 2a etapa) e do sistema: tipo
+`hospedagem`. O **Sim** nao marca no clique — ele abre um calendario de dias
+soltos (o mesmo do periodo de execucao: clique, clique e arraste, Shift +
+clique; Ctrl+Z desfaz e Ctrl+Y refaz). Os dias nao precisam ser seguidos, e
+cada trecho de dias seguidos vira um check logo abaixo do Hospedagem:
+
+| Dias marcados | Checks gerados |
+| --- | --- |
+| 09 a 15 | um: 09/12 a 15/12 |
+| 09 a 12, 14 e 15 | dois: 09/12 a 12/12 e 14/12 a 15/12 |
+| 09, 11, 13 e 15 | quatro, um por dia |
+
+- Salvar os dias marca o Hospedagem com **Sim**. Abrir de novo ja cai no
+  calendario: trocar os dias mantem o periodo que nao mudou (com a marca), e o
+  que mudou ou saiu e apagado.
+- Os checks dos periodos **nao contam para a etapa andar** (nao estao no
+  roteiro nem no placar do card). Mas a obra **so se conclui com todos
+  marcados**: o "Concluir obra" nao aparece, o Progresso conta os periodos, ao
+  lado dele aparece "N hospedagens pendentes", e `POST /obras/:id/concluir`
+  recusa com o motivo.
+- Quem marca os periodos e quem marca o Hospedagem.
+- Responder **Nao** ou desmarcar o Hospedagem apaga os periodos (o pop-up
+  avisa antes). O Sim sem dias (marcado antes da atualizacao) mostra
+  "escolher os dias" e nao trava nada.
+- No roteiro, o Hospedagem nao muda de nome nem deixa de ser pergunta, mas
+  pode ser excluido (como o Determinar Focal Point).
+- Rotas: `PUT /api/dados/obras/:id/hospedagem/:checkId` `{ dias }` e
+  `PUT /api/dados/obras/:id/hospedagens/:periodoId` `{ feito }`. O
+  agrupamento mora em `src/domain/hospedagem.js`, que a API tambem usa.
 
 ## Turnos (a escala da equipe)
 

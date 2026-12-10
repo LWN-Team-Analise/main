@@ -343,6 +343,24 @@
   fill: rgba(255, 255, 255, 0.28);
 }
 
+/* as hospedagens ainda por marcar (atualizacao 71): ao lado do
+   Progresso, no lugar onde o "Concluir obra" apareceria */
+.hospedagem-pendente {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  align-self: center;
+  white-space: nowrap;
+  padding: 5px 11px;
+  border: 1px solid color-mix(in srgb, var(--obra-aviso) 70%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--obra-aviso) 16%, transparent);
+  color: var(--text-strong);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: help;
+}
+
 .barrinha {
   display: block;
   height: 6px;
@@ -1099,6 +1117,12 @@
 .setorcard__tarefas .tarefa {
   flex: 1;
   min-width: 0;
+}
+
+/* os periodos da hospedagem (atualizacao 71): checks da obra que nascem
+   do Hospedagem, um degrau para dentro dele */
+.setorcard__tarefas li.tarefa-periodo {
+  padding-left: 18px;
 }
 
 /* Os botoes do check (prazo, editar) FECHADOS nao ocupam largura: com

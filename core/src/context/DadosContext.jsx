@@ -19,6 +19,7 @@ import {
   estadoDaEtapa,
   etapaAtual,
   obraFechada,
+  hospedagensDaObra,
   progressoDaObra,
   progressoExecucao,
   prontaParaConcluir as roteiroCompleto,
@@ -458,6 +459,55 @@ export function DadosProvider({ children }) {
   const definirHorarios = useCallback(
     (obraId, checkId, campos) => gravar(() => dados.salvarHorarios(obraId, checkId, campos)),
     [gravar],
+  )
+
+  /* a hospedagem (atualizacao 71): o Sim do check com os dias soltos.
+     O erro volta para o pop-up mostrar ali mesmo */
+  const definirHospedagem = useCallback(
+    (obraId, checkId, dias) => gravar(() => dados.salvarHospedagem(obraId, checkId, dias)),
+    [gravar],
+  )
+
+  /**
+   * Marca ou desmarca um periodo da hospedagem — o check que nasce do
+   * calendario. Mesma ida otimista do alternarCheck: a tela muda na hora
+   * e o recarregar corrige se o servidor recusar.
+   */
+  const alternarHospedagem = useCallback(
+    async (obraId, periodo) => {
+      const obra = estado.obras.find((o) => o.id === obraId)
+      if (!obra) return
+      if (obraFechada(obra)) {
+        setErro('Esta obra foi concluída. O conteúdo dela fica só para consulta.')
+        return
+      }
+      const feito = !periodo.feitoEm
+      setEstado((atual) => ({
+        ...atual,
+        obras: atual.obras.map((o) =>
+          o.id !== obraId
+            ? o
+            : {
+                ...o,
+                hospedagens: (o.hospedagens ?? []).map((h) =>
+                  h.id !== periodo.id
+                    ? h
+                    : {
+                        ...h,
+                        feitoEm: feito ? new Date().toISOString() : null,
+                        feitoPor: feito ? String(user?.id ?? '') : null,
+                      },
+                ),
+              },
+        ),
+      }))
+      try {
+        await gravar(() => dados.marcarHospedagem(obraId, periodo.id, feito))
+      } catch {
+        /* o gravar ja mostrou o motivo e recarregou */
+      }
+    },
+    [estado.obras, gravar, user?.id],
   )
 
   /* desmarcar de dentro de um pop-up (o Ponto de encontro, o Prazo da
@@ -1240,7 +1290,7 @@ export function DadosProvider({ children }) {
   )
 
   const progresso = useCallback(
-    (obra) => progressoDaObra(roteiroDaObra(obra), obra?.checks),
+    (obra) => progressoDaObra(roteiroDaObra(obra), obra?.checks, hospedagensDaObra(obra)),
     [roteiroDaObra],
   )
 
@@ -1455,6 +1505,8 @@ export function DadosProvider({ children }) {
       responderInclusao,
       tirarMembroParcial,
       definirHorarios,
+      definirHospedagem,
+      alternarHospedagem,
       desmarcarCheck,
 
       adicionarAvaliacao,
@@ -1587,6 +1639,8 @@ export function DadosProvider({ children }) {
       responderInclusao,
       tirarMembroParcial,
       definirHorarios,
+      definirHospedagem,
+      alternarHospedagem,
       desmarcarCheck,
       adicionarAvaliacao,
       atualizarAvaliacao,

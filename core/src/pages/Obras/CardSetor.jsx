@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { Fragment, useMemo } from 'react'
 import { PilhaAvatares } from '@/components/Avatar/Avatar'
 import Dica from '@/components/Dica/Dica'
 import {
@@ -17,6 +17,9 @@ import {
   CHECK_RETIRADA_OS,
   CHECK_DEVOLUCAO_OS,
   CHECK_FATURAR,
+  CHECK_HOSPEDAGEM,
+  hospedagensDoCheck,
+  textoDoPeriodo,
   RECADO_FATURAR_TRAVADO,
   DICA_ENVIAR_OS,
   DICA_SEPARAR_OS,
@@ -115,6 +118,8 @@ export default function CardSetor({
   cargoPorChave,
   pessoaPorId,
   aoMarcar,
+  /* marca ou desmarca um periodo da hospedagem (atualizacao 71) */
+  aoMarcarHospedagem = null,
   /* o "Solicitar OS" aberto na propria obra (sem ela, vai ao Almoxarife) */
   aoSolicitarOS,
   /* { liberado, faturado } da obra (estadoDoFaturamento): o "Faturar"
@@ -407,7 +412,15 @@ export default function CardSetor({
             !vaiSolicitar &&
             !destinoNoControl
           const travadoDeVez = travadoAqui || faturarBloqueado
+          /* o Hospedagem (atualizacao 71): os periodos escolhidos no
+             calendario viram checks logo abaixo dele. Nao contam no placar
+             do card nem na etapa — so na conclusao da obra. Quem marca e
+             quem marca o Hospedagem */
+          const hospedagem = check.tipo === CHECK_HOSPEDAGEM
+          const periodos = hospedagem && !modelo ? hospedagensDoCheck(obra, check.id) : []
+          const marcaPeriodo = Boolean(aoMarcarHospedagem) && meu && !travado && !modelo
           return (
+            <Fragment key={check.id}>
             <Dica
               as="li"
               key={check.id}
@@ -511,6 +524,12 @@ export default function CardSetor({
                 )}
                 {/* o check que ainda pede resposta: o selo avisa antes do clique */}
                 {check.simNao && !feito && <span className="tarefa__pergunta">Sim/Não</span>}
+                {/* o Sim de antes do calendario (ou que perdeu os dias): falta escolher */}
+                {hospedagem && !modelo && feito && resposta === true && periodos.length === 0 && !semInformacao && (
+                  <span className="tarefa__ensaios" data-os="aguardando">
+                    escolher os dias
+                  </span>
+                )}
                 {/* o check com horario: o horario (um so), quantas datas, ou o convite */}
                 {comHorario && !semInformacao && (
                   <span className="tarefa__ensaios">
@@ -730,6 +749,43 @@ export default function CardSetor({
                 </span>
               )}
             </Dica>
+            {periodos.map((periodo) => (
+              <li key={`hospedagem-${periodo.id}`} className="tarefa-periodo">
+                <button
+                  type="button"
+                  className={`tarefa ${periodo.feitoEm ? 'is-feita' : ''} ${!meu ? 'is-deoutro' : ''}`.trim()}
+                  aria-pressed={Boolean(periodo.feitoEm)}
+                  aria-disabled={!marcaPeriodo || undefined}
+                  onClick={() => {
+                    if (marcaPeriodo) aoMarcarHospedagem(periodo)
+                  }}
+                  title={
+                    !meu
+                      ? `Somente ${donosDoCheck} marca este check`
+                      : travado
+                        ? undefined
+                        : periodo.feitoEm
+                          ? 'Desmarcar esta hospedagem'
+                          : 'Marcar esta hospedagem — a obra só é concluída com todas marcadas'
+                  }
+                >
+                  <span className="tarefa__marca" aria-hidden="true">
+                    {periodo.feitoEm && (
+                      <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="m5 12.5 4.5 4.5L19 7" />
+                      </svg>
+                    )}
+                  </span>
+                  <span className="tarefa__texto">Hospedagem {textoDoPeriodo(periodo)}</span>
+                  {!periodo.feitoEm && (
+                    <span className="tarefa__ensaios" data-os="aguardando">
+                      pendente
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+            </Fragment>
           )
         })}
 

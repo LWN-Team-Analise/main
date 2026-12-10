@@ -1,6 +1,14 @@
 import { useMemo, useState } from 'react'
 import { useDados } from '@/context/DadosContext'
-import { chaveDoCargo, checksExigidos, diasAte, obraCancelada, progressoDaObra, situacaoDaObra } from '@/domain/obras'
+import {
+  chaveDoCargo,
+  checksExigidos,
+  diasAte,
+  hospedagensDaObra,
+  obraCancelada,
+  progressoDaObra,
+  situacaoDaObra,
+} from '@/domain/obras'
 import { hojeISO } from '@/utils/formato'
 import { Linha, Rosca } from './graficos'
 import PainelDespesas from './PainelDespesas'
@@ -409,7 +417,7 @@ export default function Painel({ mes, passo = 'mes', secao = 'todos' }) {
       const total = diasAte(obra.dataConclusao, inicio)
       const passou = diasAte(hoje, inicio)
       const tempo = total > 0 ? Math.min(100, Math.max(0, (passou / total) * 100)) : 100
-      const feito = progressoDaObra(roteiroObra, obra.checks)
+      const feito = progressoDaObra(roteiroObra, obra.checks, hospedagensDaObra(obra))
       if (feito >= tempo + ADIANTE_PP) grupos.adiantadas.push(item)
       else grupos.noPrazo.push(item)
     })

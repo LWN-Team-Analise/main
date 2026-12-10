@@ -25,6 +25,10 @@ import {
   CHECK_PESQUISA,
   CHECK_ENVIAR_OS,
   CHECK_LIBERADO_FATURAMENTO,
+  CHECK_HOSPEDAGEM,
+  hospedagensDoCheck,
+  hospedagensPendentes,
+  listaDePeriodos,
   RECADO_LIBERACAO_FATURADA,
   estadoDoFaturamento,
   checkAbrePopup,
@@ -125,6 +129,8 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
     nomeDoCargo,
     alternarCheck,
     responderCheck,
+    definirHospedagem,
+    alternarHospedagem,
     concluirCheck,
     adicionarAnexo,
     baixarAnexo,
@@ -518,6 +524,16 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
     salvarArquivo(conteudo, nome)
   }
 
+  /* o Sim do Hospedagem chega com os dias (atualizacao 71): marca o check
+     e cria um check por trecho de dias seguidos. Na primeira vez, o
+     anuncio da etapa e o mesmo da marcacao comum. O erro volta para o
+     pop-up mostrar ali mesmo */
+  const salvarDiasHospedagem = async (checkId, dias) => {
+    const novo = obra.checks?.[checkId] ? null : avisoDeEtapa(roteiro, obra.checks, checkId, chaveDoCargo(user))
+    await definirHospedagem(obra.id, checkId, dias)
+    if (novo) setAvisoEtapa(novo)
+  }
+
   /* a resposta tambem pode fechar a sua parte da etapa: o anuncio e o
      mesmo da marcacao comum, so na primeira vez */
   const responder = (checkId, resposta) => {
@@ -534,6 +550,9 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
   const numeroAtual = etapaDaObra(obra)
   const etapaCorrente = roteiro.find((e) => e.numero === numeroAtual)
   const pct = progresso(obra)
+  /* os periodos da hospedagem ainda por marcar (atualizacao 71): nao
+     seguram a etapa, mas seguram o "Concluir obra" — e constam aqui */
+  const hospedagensAbertas = hospedagensPendentes(obra)
   const membros = obra.membros.map(pessoaPorId).filter(Boolean)
   /* o dia em que o ultimo check foi marcado; null enquanto faltar check */
   const prazoFinal = prazoFinalDaObra(roteiro, obra)
@@ -912,6 +931,15 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
                 100%. A obra não se encerra mais sozinha ao marcar o
                 último check: marcar tudo faz o botão aparecer, encerrar
                 é o clique — com uma segunda confirmação depois dele. */}
+            {hospedagensAbertas.length > 0 && !concluida(obra) && (
+              <span
+                className="hospedagem-pendente"
+                title={`Hospedagem pendente: ${listaDePeriodos(hospedagensAbertas)}. A obra só é concluída com todas marcadas.`}
+              >
+                {hospedagensAbertas.length === 1 ? '1 hospedagem pendente' : `${hospedagensAbertas.length} hospedagens pendentes`}
+              </span>
+            )}
+
             {podeConcluir && (
               <button
                 type="button"
@@ -1160,6 +1188,7 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
                         cargoPorChave={cargoPorChave}
                         pessoaPorId={pessoaPorId}
                         aoMarcar={(check) => clicarCheck(etapa, card, check)}
+                        aoMarcarHospedagem={(periodo) => alternarHospedagem(obra.id, periodo)}
                         aoSolicitarOS={() => setSolicitandoOS(true)}
                         faturamento={faturamento}
                         enviosCliente={enviosCliente}
@@ -1689,6 +1718,9 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
         marcado={Boolean(respondendo && obra.checks[respondendo.check.id])}
         semInformacao={Boolean(respondendo && obra.checks[respondendo.check.id]?.semInformacao)}
         resposta={respondendo ? (obra.checks[respondendo.check.id]?.resposta ?? null) : null}
+        hospedagem={respondendo?.check.tipo === CHECK_HOSPEDAGEM}
+        periodos={respondendo ? hospedagensDoCheck(obra, respondendo.check.id) : []}
+        aoSalvarDias={(dias) => salvarDiasHospedagem(respondendo.check.id, dias)}
         aoResponder={(valor) => responder(respondendo.check.id, valor)}
         aoDesmarcar={() => alternarCheck(obra.id, respondendo.check.id)}
         aoFechar={() => setRespondendo(null)}
