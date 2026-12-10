@@ -52,7 +52,8 @@ está no provedor de hospedagem (`mysecurecloudhost`). A conta e o plano são gr
 (Telas de 2026: o túnel saiu do "Zero Trust" e o antigo "Public Hostname"
 agora se chama **Published application**, na aba **Routes** do túnel.)
 
-1. Em https://dash.cloudflare.com, menu da esquerda: **Networking** → **Tunnels**
+1. Abra https://dash.cloudflare.com/?to=/:account/tunnels (vai direto aos túneis;
+   no menu é **Networking** → **Tunnels**, ou no Zero Trust **Networks** → **Connectors**)
    → **Create a tunnel** → nome `atmosfera-nas` → **Create Tunnel**.
 2. Em sistema, escolha **Docker**. A tela mostra um comando
    `docker run cloudflare/cloudflared:latest tunnel --no-autoupdate run --token eyJ...`.
