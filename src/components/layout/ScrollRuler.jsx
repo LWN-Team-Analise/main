@@ -60,43 +60,143 @@ function lerCor(valor) {
   return null;
 }
 
-/* as faixas horizontais da tela e a cor de fundo de cada uma: pinta o
-   fundo da pagina e, por cima, cada bloco da home na ordem do documento */
-function mapearFundos(blocos, alturaTela) {
+/* separa uma lista CSS pelas virgulas de fora dos parenteses */
+function separar(valor) {
+  const partes = [];
+  let nivel = 0;
+  let inicio = 0;
+  for (let i = 0; i < valor.length; i += 1) {
+    const ch = valor[i];
+    if (ch === '(') nivel += 1;
+    else if (ch === ')') nivel -= 1;
+    else if (ch === ',' && nivel === 0) {
+      partes.push(valor.slice(inicio, i).trim());
+      inicio = i + 1;
+    }
+  }
+  partes.push(valor.slice(inicio).trim());
+  return partes.filter((p) => p && p !== 'none');
+}
+
+/* um degrade de cima para baixo so com cores opacas vira uma funcao que
+   da a cor em cada ponto (0 a 1) da altura; outro desenho devolve null */
+function degradeVertical(fundo) {
+  const camadas = separar(fundo);
+  const m = camadas.length === 1 && camadas[0].match(/^linear-gradient\((.*)\)$/);
+  if (!m) return null;
+  const partes = separar(m[1]);
+  if (/^(to bottom|180deg)$/.test(partes[0])) partes.shift();
+  const paradas = [];
+  for (const parte of partes) {
+    const p = parte.match(/^rgba?\(([^)]*)\)\s*(?:(-?[\d.]+)%)?$/);
+    if (!p) return null;
+    const n = p[1].match(/-?[\d.]+/g)?.map(Number) ?? [];
+    if (n.length < 3 || (n[3] ?? 1) < 0.98) return null;
+    paradas.push({ cor: n.slice(0, 3), em: p[2] === undefined ? null : Number(p[2]) / 100 });
+  }
+  if (paradas.length < 2) return null;
+  paradas[0].em ??= 0;
+  paradas[paradas.length - 1].em ??= 1;
+  for (let i = 1; i < paradas.length - 1; i += 1) {
+    if (paradas[i].em !== null) continue;
+    let j = i + 1;
+    while (paradas[j].em === null) j += 1;
+    paradas[i].em = misturar(paradas[i - 1].em, paradas[j].em, 1 / (j - i + 1));
+  }
+  return (t) => {
+    if (t <= paradas[0].em) return paradas[0].cor;
+    for (let i = 1; i < paradas.length; i += 1) {
+      const a = paradas[i - 1];
+      const b = paradas[i];
+      if (t <= b.em) {
+        const q = b.em > a.em ? (t - a.em) / (b.em - a.em) : 1;
+        return a.cor.map((v, k) => misturar(v, b.cor[k], q));
+      }
+    }
+    return paradas[paradas.length - 1].cor;
+  };
+}
+
+/* o que cada elemento desenha atras da regua: 'cor' (lisa ou degrade
+   suave, que a nevoa imita), 'vidro' (degrade forte ou brilho: so o
+   desfoque, sem tinta) ou 'imagem' (foto/video: a nevoa sai dali) */
+function classificar(el, ehBloco) {
+  if (/^(IMG|VIDEO|CANVAS|IFRAME)$/.test(el.tagName)) return { el, tipo: 'imagem' };
+  const estilo = getComputedStyle(el);
+  const cor = ehBloco ? lerCor(estilo.backgroundColor) : null;
+  const fundo = estilo.backgroundImage;
+  if (fundo && fundo !== 'none') {
+    const degrade = degradeVertical(fundo);
+    if (degrade) return { el, tipo: 'cor', degrade };
+    return { el, tipo: /url\(/.test(fundo) ? 'imagem' : 'vidro', cor };
+  }
+  return cor ? { el, tipo: 'cor', cor } : null;
+}
+
+function coletarFundos() {
+  const blocos = new Set(document.querySelectorAll(SELETOR_FUNDOS));
+  const itens = [];
+  for (const el of document.querySelectorAll('main *, footer, footer *')) {
+    const item = classificar(el, blocos.has(el));
+    if (item) itens.push(item);
+  }
+  return itens;
+}
+
+const corNoPonto = (f, y) => (f.b > f.a ? f.corA.map((v, k) => misturar(v, f.corB[k], (y - f.a) / (f.b - f.a))) : f.corA);
+
+/* as faixas horizontais da tela e o fundo de cada uma: pinta o fundo da
+   pagina e, por cima, cada elemento que desenha algo na coluna da regua
+   (entre x0 e x1), na ordem do documento */
+function mapearFundos(itens, alturaTela, x0, x1) {
   const corBase =
     lerCor(getComputedStyle(document.body).backgroundColor) ??
     lerCor(getComputedStyle(document.documentElement).backgroundColor) ?? [255, 255, 255];
-  let faixas = [{ a: 0, b: alturaTela, cor: corBase }];
-  for (const el of blocos) {
-    if (!el.isConnected) continue;
-    const r = el.getBoundingClientRect();
+  let faixas = [{ a: 0, b: alturaTela, corA: corBase, corB: corBase, tipo: 'cor' }];
+  for (const item of itens) {
+    if (!item.el.isConnected) continue;
+    const r = item.el.getBoundingClientRect();
+    if (r.right <= x0 || r.left >= x1) continue;
+    if (item.tipo === 'imagem' ? r.width < 60 || r.height < 60 : r.width < 1) continue;
     const a = Math.max(0, r.top);
     const b = Math.min(alturaTela, r.bottom);
-    if (b <= a) continue;
-    const cor = lerCor(getComputedStyle(el).backgroundColor);
-    if (!cor) continue;
+    if (b - a < 1) continue;
+    let corEm = null;
+    if (item.degrade) corEm = (y) => item.degrade(limitar((y - r.top) / Math.max(1, r.height)));
+    else if (item.cor) corEm = () => item.cor;
     const novas = [];
     for (const f of faixas) {
       if (f.b <= a || f.a >= b) {
         novas.push(f);
         continue;
       }
-      if (f.a < a) novas.push({ a: f.a, b: a, cor: f.cor });
-      if (f.b > b) novas.push({ a: b, b: f.b, cor: f.cor });
+      const ia = Math.max(f.a, a);
+      const ib = Math.min(f.b, b);
+      if (f.a < ia) novas.push({ ...f, b: ia, corB: corNoPonto(f, ia) });
+      novas.push({
+        a: ia,
+        b: ib,
+        corA: corEm ? corEm(ia) : corNoPonto(f, ia),
+        corB: corEm ? corEm(ib) : corNoPonto(f, ib),
+        /* um brilho translucido por cima de uma foto nao a esconde */
+        tipo: item.tipo === 'vidro' && !corEm && f.tipo === 'imagem' ? 'imagem' : item.tipo,
+      });
+      if (f.b > ib) novas.push({ ...f, a: ib, corA: corNoPonto(f, ib) });
     }
-    novas.push({ a, b, cor });
-    faixas = novas.sort((x, y) => x.a - y.a);
+    faixas = novas;
   }
   const juntas = [];
   for (const f of faixas) {
     const ultima = juntas[juntas.length - 1];
-    if (ultima && ultima.cor.join() === f.cor.join()) ultima.b = f.b;
-    else juntas.push({ ...f });
+    const igual = (x, y) => x.every((v, k) => Math.abs(v - y[k]) < 0.5);
+    if (ultima && ultima.tipo === f.tipo && igual(ultima.corA, ultima.corB) && igual(f.corA, f.corB) && igual(ultima.corA, f.corA)) {
+      ultima.b = f.b;
+    } else juntas.push({ ...f });
   }
-  return juntas.map((f) => ({
-    ...f,
-    escuro: (f.cor[0] * 299 + f.cor[1] * 587 + f.cor[2] * 114) / 1000 < 140,
-  }));
+  return juntas.map((f) => {
+    const media = f.corA.map((v, k) => (v + f.corB[k]) / 2);
+    return { ...f, escuro: (media[0] * 299 + media[1] * 587 + media[2] * 114) / 1000 < 140 };
+  });
 }
 
 /* largura de cada letra (medida no proprio DOM, com a fonte, o peso, a
@@ -279,14 +379,14 @@ export default function ScrollRuler() {
       el.classList.toggle(nome, ligado);
     };
 
-    const layout = { y0: 110, reduzir: false, blocos: [] };
+    const layout = { y0: 110, reduzir: false, fundos: [] };
     const atualizarLayout = () => {
       const estilo = getComputedStyle(document.documentElement);
       const topoCabecalho = parseFloat(estilo.getPropertyValue('--header-top')) || 12;
       const alturaCabecalho = parseFloat(estilo.getPropertyValue('--header-h')) || 70;
       layout.y0 = topoCabecalho + alturaCabecalho + 28;
       layout.reduzir = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-      layout.blocos = [...document.querySelectorAll(SELETOR_FUNDOS)];
+      layout.fundos = coletarFundos();
     };
     atualizarLayout();
 
@@ -296,7 +396,7 @@ export default function ScrollRuler() {
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
       quadros += 1;
-      if (quadros % 90 === 0) layout.blocos = [...document.querySelectorAll(SELETOR_FUNDOS)];
+      if (quadros % 240 === 0) layout.fundos = coletarFundos();
       const nav = navRef.current;
       if (!nav) return;
       const raiz = document.documentElement;
@@ -306,26 +406,42 @@ export default function ScrollRuler() {
       const rolagem = window.scrollY;
       const p = limitar(rolagem / Math.max(1, alturaDoc - altura));
 
-      /* fundos da tela: cor da faixa fosca, das nevoas e qual fita
-         (tracos escuros ou claros) aparece em cada trecho */
-      const zonas = mapearFundos(layout.blocos, altura);
+      /* fundos da tela: tinta da faixa fosca e das nevoas (a mesma cor do
+         fundo, entao o vidro nao aparece), onde elas saem da frente de
+         fotos e qual fita (tracos escuros ou claros) aparece em cada trecho */
+      const larguraNevoa = nevoaTopoRef.current?.offsetWidth || 520;
+      const zonas = mapearFundos(layout.fundos, altura, largura - larguraNevoa, largura);
       zonasRef.current = zonas;
       const escuroEm = (y) => {
         for (const z of zonas) if (y >= z.a && y < z.b) return z.escuro;
         return zonas[zonas.length - 1]?.escuro ?? false;
       };
+      const rgba = (cor, alfa) => `rgba(${cor.map((v) => Math.round(v)).join(', ')}, ${alfa})`;
       const gradiente = (alfa, deslocamento = 0) =>
         `linear-gradient(to bottom, ${zonas
-          .map((z) => `rgba(${z.cor.join(', ')}, ${alfa}) ${(z.a - deslocamento).toFixed(1)}px ${(z.b - deslocamento).toFixed(1)}px`)
+          .map((z) => {
+            const tinta = z.tipo === 'cor' ? alfa : 0;
+            return `${rgba(z.corA, tinta)} ${(z.a - deslocamento).toFixed(1)}px, ${rgba(z.corB, tinta)} ${(z.b - deslocamento).toFixed(1)}px`;
+          })
+          .join(', ')})`;
+      const recorte = (deslocamento = 0) =>
+        `linear-gradient(to bottom, ${zonas
+          .map((z) => `${z.tipo === 'imagem' ? 'transparent' : '#000'} ${(z.a - deslocamento).toFixed(1)}px ${(z.b - deslocamento).toFixed(1)}px`)
           .join(', ')})`;
       const mascara = (escuro) =>
         `linear-gradient(to bottom, ${zonas
           .map((z) => `${z.escuro === escuro ? '#000' : 'transparent'} ${z.a.toFixed(1)}px ${z.b.toFixed(1)}px`)
           .join(', ')})`;
       definir(foscoRef.current, 'backgroundImage', gradiente(0.55));
+      definir(foscoRef.current, '--r-zonas', recorte());
       definir(nevoaTopoRef.current, 'backgroundImage', gradiente(0.8));
+      definir(nevoaTopoRef.current, '--r-zonas', recorte());
       const nevoaBase = nevoaBaseRef.current;
-      if (nevoaBase) definir(nevoaBase, 'backgroundImage', gradiente(0.8, altura - nevoaBase.offsetHeight));
+      if (nevoaBase) {
+        const deslocamento = altura - nevoaBase.offsetHeight;
+        definir(nevoaBase, 'backgroundImage', gradiente(0.8, deslocamento));
+        definir(nevoaBase, '--r-zonas', recorte(deslocamento));
+      }
       for (const [ref, escuro] of [
         [trilhoClaroRef, false],
         [trilhoEscuroRef, true],
@@ -512,12 +628,12 @@ export default function ScrollRuler() {
       atualizarLayout();
       agendar();
     };
-    /* a troca de tema muda as cores dos blocos: mede de novo durante e
-       depois da transicao */
+    /* a troca de tema muda as cores dos blocos: le os fundos de novo
+       durante e depois da transicao */
+    const esperas = [];
     const observador = new MutationObserver(() => {
-      agendar();
-      setTimeout(agendar, 250);
-      setTimeout(agendar, 600);
+      aoRedimensionar();
+      esperas.push(setTimeout(aoRedimensionar, 250), setTimeout(aoRedimensionar, 600));
     });
     observador.observe(document.documentElement, { attributes: true, attributeFilter: ['data-scheme'] });
     medir();
@@ -528,6 +644,7 @@ export default function ScrollRuler() {
       cancelAnimationFrame(frame);
       tirarLenis?.();
       observador.disconnect();
+      esperas.forEach(clearTimeout);
       agendarRef.current = () => {};
       window.removeEventListener('scroll', aoRolar);
       window.removeEventListener('resize', aoRedimensionar);

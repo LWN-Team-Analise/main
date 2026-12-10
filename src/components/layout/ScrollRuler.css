@@ -38,7 +38,9 @@ html.regua-ativa::-webkit-scrollbar {
 }
 
 /* nevoas: vidro fosco nos cantos de cima e de baixo, atras dos nomes,
-   sumindo em curva para dentro da pagina */
+   sumindo em curva para dentro da pagina. A tinta vem do JS (a cor do
+   fundo de cada trecho) e --r-zonas recorta os trechos com foto ou
+   video, onde o vidro apareceria como uma mancha */
 .scroll-ruler__nevoa {
   position: absolute;
   right: 0;
@@ -50,15 +52,19 @@ html.regua-ativa::-webkit-scrollbar {
 .scroll-ruler__nevoa--topo {
   top: 0;
   height: 300px;
-  -webkit-mask-image: radial-gradient(farthest-corner at 100% 0, #000 36%, rgb(0 0 0 / 0.8) 55%, rgb(0 0 0 / 0.45) 71%, rgb(0 0 0 / 0.18) 85%, rgb(0 0 0 / 0.04) 93%, transparent 97%);
-  mask-image: radial-gradient(farthest-corner at 100% 0, #000 36%, rgb(0 0 0 / 0.8) 55%, rgb(0 0 0 / 0.45) 71%, rgb(0 0 0 / 0.18) 85%, rgb(0 0 0 / 0.04) 93%, transparent 97%);
+  -webkit-mask-image: var(--r-zonas, linear-gradient(#000, #000)), radial-gradient(100% 100% at 100% 0, #000 36%, rgb(0 0 0 / 0.8) 55%, rgb(0 0 0 / 0.45) 71%, rgb(0 0 0 / 0.18) 85%, rgb(0 0 0 / 0.04) 93%, transparent 97%);
+  -webkit-mask-composite: source-in;
+  mask-image: var(--r-zonas, linear-gradient(#000, #000)), radial-gradient(100% 100% at 100% 0, #000 36%, rgb(0 0 0 / 0.8) 55%, rgb(0 0 0 / 0.45) 71%, rgb(0 0 0 / 0.18) 85%, rgb(0 0 0 / 0.04) 93%, transparent 97%);
+  mask-composite: intersect;
 }
 
 .scroll-ruler__nevoa--base {
   bottom: 0;
   height: 220px;
-  -webkit-mask-image: radial-gradient(farthest-corner at 100% 100%, #000 36%, rgb(0 0 0 / 0.8) 55%, rgb(0 0 0 / 0.45) 71%, rgb(0 0 0 / 0.18) 85%, rgb(0 0 0 / 0.04) 93%, transparent 97%);
-  mask-image: radial-gradient(farthest-corner at 100% 100%, #000 36%, rgb(0 0 0 / 0.8) 55%, rgb(0 0 0 / 0.45) 71%, rgb(0 0 0 / 0.18) 85%, rgb(0 0 0 / 0.04) 93%, transparent 97%);
+  -webkit-mask-image: var(--r-zonas, linear-gradient(#000, #000)), radial-gradient(100% 100% at 100% 100%, #000 36%, rgb(0 0 0 / 0.8) 55%, rgb(0 0 0 / 0.45) 71%, rgb(0 0 0 / 0.18) 85%, rgb(0 0 0 / 0.04) 93%, transparent 97%);
+  -webkit-mask-composite: source-in;
+  mask-image: var(--r-zonas, linear-gradient(#000, #000)), radial-gradient(100% 100% at 100% 100%, #000 36%, rgb(0 0 0 / 0.8) 55%, rgb(0 0 0 / 0.45) 71%, rgb(0 0 0 / 0.18) 85%, rgb(0 0 0 / 0.04) 93%, transparent 97%);
+  mask-composite: intersect;
 }
 
 /* a faixa da borda: fosca, de cima a baixo; clicar ou arrastar rola */
@@ -79,8 +85,10 @@ html.regua-ativa::-webkit-scrollbar {
   inset: 0;
   -webkit-backdrop-filter: blur(9px);
   backdrop-filter: blur(9px);
-  -webkit-mask-image: linear-gradient(to left, #000 38%, rgb(0 0 0 / 0.55) 55%, rgb(0 0 0 / 0.22) 72%, rgb(0 0 0 / 0.05) 88%, transparent);
-  mask-image: linear-gradient(to left, #000 38%, rgb(0 0 0 / 0.55) 55%, rgb(0 0 0 / 0.22) 72%, rgb(0 0 0 / 0.05) 88%, transparent);
+  -webkit-mask-image: var(--r-zonas, linear-gradient(#000, #000)), linear-gradient(to left, #000 38%, rgb(0 0 0 / 0.55) 55%, rgb(0 0 0 / 0.22) 72%, rgb(0 0 0 / 0.05) 88%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: var(--r-zonas, linear-gradient(#000, #000)), linear-gradient(to left, #000 38%, rgb(0 0 0 / 0.55) 55%, rgb(0 0 0 / 0.22) 72%, rgb(0 0 0 / 0.05) 88%, transparent);
+  mask-composite: intersect;
 }
 
 /* duas copias da fita (tracos escuros e claros); a mascara de cada uma
