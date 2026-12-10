@@ -22,7 +22,7 @@ const initials = (name) =>
 function Block({ block }) {
   switch (block.type) {
     case 'h':
-      return <h2>{block.text}</h2>;
+      return <h2 data-regua={block.text}>{block.text}</h2>;
     case 'p':
       return <p dangerouslySetInnerHTML={{ __html: block.html }} />;
     case 'callout':
@@ -66,7 +66,7 @@ export default function ArticlePage() {
 
   return (
     <article className="article">
-      <header className="article__hero" data-theme="dark">
+      <header className="article__hero" data-theme="dark" data-regua={t.ruler.artigo}>
         <div className="container article__hero-inner">
           <Link to="/blog" className="back-link">
             <ArrowLeft size={16} aria-hidden="true" />
@@ -127,7 +127,7 @@ export default function ArticlePage() {
       </div>
 
       {others.length > 0 && (
-        <section className="article__more" data-theme="light" aria-labelledby="mais-artigos">
+        <section className="article__more" data-theme="light" aria-labelledby="mais-artigos" data-regua={t.blog.others}>
           <div className="container">
             <h2 className="article__more-title" id="mais-artigos">
               {t.blog.others}

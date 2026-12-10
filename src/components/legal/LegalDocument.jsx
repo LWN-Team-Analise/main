@@ -31,7 +31,7 @@ export default function LegalDocument({ tag, eyebrow, title, updated, document: 
 
   return (
     <article className="privacy">
-      <header className="blog-hero" data-theme="dark">
+      <header className="blog-hero" data-theme="dark" data-regua={eyebrow}>
         <div className="container">
           <p className="eyebrow eyebrow--dark">
             <span className="eyebrow__index">{tag}</span>
@@ -67,7 +67,7 @@ export default function LegalDocument({ tag, eyebrow, title, updated, document: 
               </p>
             ))}
             {doc.sections.map((section, i) => (
-              <section key={section.id} id={section.id} aria-labelledby={`${section.id}-title`}>
+              <section key={section.id} id={section.id} aria-labelledby={`${section.id}-title`} data-regua={section.title}>
                 <h2 id={`${section.id}-title`}>
                   <span className="privacy__num">{String(i + 1).padStart(2, '0')}</span>
                   {section.title}

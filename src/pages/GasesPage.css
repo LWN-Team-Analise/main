@@ -213,6 +213,12 @@
 }
 
 /* ---------- Page progress: a thin vertical rail on the right edge ---------- */
+/* With the site's scroll ruler on screen (ScrollRuler, wide screens) the
+   ruler does this job, so the rail only shows on narrow screens. */
+
+html.regua-ativa .page-progress {
+  display: none;
+}
 
 .page-progress {
   --progress: 0;

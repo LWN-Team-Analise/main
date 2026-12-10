@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
-import { rolarAteElemento } from '../lib/rolagemSuave';
+import { irAoTopo, rolarAteElemento } from '../lib/rolagemSuave';
 
 /** Scrolls to `#hash` targets after navigation, or to the top on a new page. */
 export function useScrollRestoration() {
@@ -10,7 +10,7 @@ export function useScrollRestoration() {
   useLayoutEffect(() => {
     if (navigationType === 'POP' && !hash) return; // let the browser restore history scroll
     if (!hash) {
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      irAoTopo();
       return undefined;
     }
     let frame = 0;

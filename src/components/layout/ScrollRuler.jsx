@@ -8,7 +8,7 @@ import { registrarRolagemSuave } from '../../lib/rolagemSuave';
 import './ScrollRuler.css';
 
 /**
- * A regua do canto direito da home, no visual de "fita metrica":
+ * A regua do canto direito da vitrine, no visual de "fita metrica":
  *
  * - uma faixa fosca na borda com tracos finos a cada 1% da pagina (os
  *   maiores, a cada 5%, levam o numero). A fita desliza junto com a
@@ -27,7 +27,9 @@ import './ScrollRuler.css';
  * arrastar nela rola a pagina). Tudo e calculado a partir da rolagem, entao
  * subir a pagina desfaz o movimento. As cores acompanham o fundo de cada
  * trecho da tela: sobre as secoes navy a regua inverte para tons claros.
- * So existe na home e some em telas estreitas.
+ * Existe em todas as paginas da vitrine (some em telas estreitas): na home
+ * as secoes sao as da lista abaixo; nas outras, os blocos marcados com
+ * data-regua="Nome" (gases, smoke test, clientes, blog, documentos).
  */
 
 /* medidas (px) */
@@ -41,6 +43,7 @@ const MAX_PROXIMAS = 5; // proximas secoes que ficam embaixo
 const JANELA_TROCA = 150; // rolagem que leva o nome da fita ao alto
 const DEFASAGEM = 0.6; // atraso entre a ultima e a primeira letra
 const SELETOR_FUNDOS = 'main > *, main section, footer';
+const SELETOR_SECOES = 'main [data-regua]';
 const TELA_LARGA = '(min-width: 1201px)';
 
 const limitar = (v, min = 0, max = 1) => Math.min(max, Math.max(min, v));
@@ -151,6 +154,10 @@ function peDaRegua(altura) {
   return Number.isFinite(topo) && topo > altura / 2 ? Math.min(altura, topo + 4) : altura;
 }
 
+/* onde esta cada entrada da regua: o bloco marcado na pagina (data-regua)
+   ou, na home, o elemento com aquele id */
+const alvoDa = (entrada) => (entrada.el ? (entrada.el.isConnected ? entrada.el : null) : document.getElementById(entrada.id));
+
 const corNoPonto = (f, y) => (f.b > f.a ? f.corA.map((v, k) => misturar(v, f.corB[k], (y - f.a) / (f.b - f.a))) : f.corA);
 
 /* as faixas horizontais da tela e o fundo de cada uma: pinta o fundo da
@@ -247,8 +254,8 @@ export default function ScrollRuler() {
   const site = useSite();
   const t = useStrings();
   const [larga, setLarga] = useState(() => window.matchMedia?.(TELA_LARGA).matches ?? true);
-  const visivel = pathname === '/';
-  const ativa = visivel && larga;
+  const naHome = pathname === '/';
+  const ativa = larga;
   const [ativo, setAtivo] = useState(0);
   const [medidas, setMedidas] = useState(null);
   const [subdivisao, setSubdivisao] = useState(1);
@@ -284,12 +291,10 @@ export default function ScrollRuler() {
     return () => consulta.removeEventListener('change', aoMudar);
   }, []);
 
-  /* com a regua ativa: some a barra de rolagem do navegador e a pagina
-     passa a rolar suave (fica de fora quem pede menos movimento) */
+  /* com a tela larga a pagina rola suave (fica de fora quem pede menos
+     movimento); a instancia segue de uma pagina para a outra */
   useEffect(() => {
     if (!ativa) return undefined;
-    const raiz = document.documentElement;
-    raiz.classList.add('regua-ativa');
     let instancia = null;
     if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       instancia = new Lenis({ lerp: 0.12, autoRaf: true, allowNestedScroll: true });
@@ -297,7 +302,6 @@ export default function ScrollRuler() {
       setLenis(instancia);
     }
     return () => {
-      raiz.classList.remove('regua-ativa');
       if (instancia) {
         registrarRolagemSuave(null);
         instancia.destroy();
@@ -306,9 +310,56 @@ export default function ScrollRuler() {
     };
   }, [ativa]);
 
+  /* nas outras paginas, as entradas sao os blocos com data-regua, lidos da
+     pagina (que chega depois, por ser carregada sob demanda) e lidos de
+     novo quando ela muda */
+  const [daPagina, setDaPagina] = useState({ pathname: '', lista: [] });
+  useEffect(() => {
+    if (!ativa || naHome) return undefined;
+    /* por tempo, e nao por quadro: numa aba aberta por tras os quadros
+       param, e a regua precisa estar pronta quando ela aparecer */
+    let espera = 0;
+    const ler = () => {
+      espera = 0;
+      let lista = [...document.querySelectorAll(SELETOR_SECOES)].map((el, j) => ({
+        id: `regua-${j}`,
+        el,
+        label: el.dataset.regua,
+      }));
+      /* pagina sem bloco marcado: o titulo dela vira a unica entrada */
+      const titulo = lista.length ? null : document.querySelector('main h1');
+      if (titulo) lista = [{ id: 'regua-0', el: titulo, label: titulo.textContent.trim() }];
+      setDaPagina((atual) =>
+        atual.pathname === pathname &&
+        atual.lista.length === lista.length &&
+        atual.lista.every((e, j) => e.el === lista[j].el && e.label === lista[j].label)
+          ? atual
+          : { pathname, lista },
+      );
+    };
+    ler();
+    const observador = new MutationObserver(() => {
+      if (!espera) espera = setTimeout(ler, 60);
+    });
+    observador.observe(document.querySelector('main') ?? document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-regua'],
+    });
+    return () => {
+      clearTimeout(espera);
+      observador.disconnect();
+    };
+  }, [ativa, naHome, pathname]);
+
   /* as entradas, na ordem em que aparecem na pagina */
   const entries = useMemo(() => {
     if (!ativa) return [];
+    if (!naHome) {
+      const lista = daPagina.pathname === pathname ? daPagina.lista : [];
+      return lista.map((e) => ({ ...e, texto: String(e.label ?? '').toLocaleUpperCase('pt-BR') }));
+    }
     const rotulos = Object.fromEntries(site.navLinks.filter((l) => l.section).map((l) => [l.section, l.label]));
     const lista = [
       { id: 'inicio', label: rotulos.inicio },
@@ -328,7 +379,17 @@ export default function ScrollRuler() {
       { id: 'contato', label: rotulos.contato },
     );
     return lista.map((e) => ({ ...e, texto: String(e.label ?? '').toLocaleUpperCase('pt-BR') }));
-  }, [ativa, site.navLinks, site.services.groups, t.ruler]);
+  }, [ativa, naHome, pathname, daPagina, site.navLinks, site.services.groups, t.ruler]);
+
+  /* a barra de rolagem do navegador so some com a regua na tela (enquanto
+     uma pagina carrega, ela ainda nao tem secoes para mostrar) */
+  const comRegua = ativa && entries.length > 0;
+  useEffect(() => {
+    if (!comRegua) return undefined;
+    const raiz = document.documentElement;
+    raiz.classList.add('regua-ativa');
+    return () => raiz.classList.remove('regua-ativa');
+  }, [comRegua]);
 
   /* mede as letras depois que a Archivo carrega (e de novo ao
      redimensionar, porque a largura maxima depende da tela) */
@@ -490,7 +551,7 @@ export default function ScrollRuler() {
       /* secao atual: cada nome sai da fita e vai ao alto quando o ponto
          da secao na fita cruza a faixa de troca. X = 0 (ainda vindo) a
          1 (ja no alto); a troca de uma termina antes da seguinte comecar */
-      const tops = entries.map((e) => document.getElementById(e.id)?.getBoundingClientRect().top ?? Infinity);
+      const tops = entries.map((e) => alvoDa(e)?.getBoundingClientRect().top ?? Infinity);
       const marca = tops.map((tp) => fitaY + tp + rolagem);
       const inicioTroca = layout.y0 + PASSO * MAX_ANTERIORES + 26 + 170;
       const X = tops.map((tp, j) => {
@@ -682,8 +743,8 @@ export default function ScrollRuler() {
   const prontas = medidas && medidas.length === entries.length && medidas.every((m, j) => m.texto === entries[j].texto);
   const larguraNevoa = prontas ? Math.max(...medidas.map((m) => m.total)) + 130 : 520;
 
-  const ir = (id) => {
-    const el = document.getElementById(id);
+  const ir = (entrada) => {
+    const el = alvoDa(entrada);
     if (!el) return;
     if (lenis) lenis.scrollTo(el);
     else el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -796,7 +857,7 @@ export default function ScrollRuler() {
               className="scroll-ruler__alvo"
               aria-current={ativo === j ? 'location' : undefined}
               tabIndex={-1}
-              onClick={() => ir(entrada.id)}
+              onClick={() => ir(entrada)}
               onPointerEnter={() => {
                 sobreRef.current = j;
                 agendarRef.current();

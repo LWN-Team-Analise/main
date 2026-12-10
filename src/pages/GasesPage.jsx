@@ -26,7 +26,7 @@ function Hero() {
   const onProgress = useCallback((p) => stageRef.current?.style.setProperty('--p', p.toFixed(4)), []);
 
   return (
-    <header ref={trackRef} className="gases-hero" data-theme="light">
+    <header ref={trackRef} className="gases-hero" data-theme="light" data-regua={t.ruler.curtos.gases}>
       <div ref={stageRef} className="gases-hero__stage">
         <ScrollVideo src="/assets/smoke.mp4" trackRef={trackRef} onProgress={onProgress} className="gases-hero__video" />
         <div className="gases-hero__shade" aria-hidden="true" />
@@ -72,7 +72,7 @@ function Why() {
   const t = useStrings();
   const { why } = page;
   return (
-    <section className="gases-why" data-theme="light" aria-labelledby="gases-why-title">
+    <section className="gases-why" data-theme="light" aria-labelledby="gases-why-title" data-regua={t.gases.why}>
       <div className="container gases-why__grid">
         <SectionHeading id="gases-why-title" index="01" eyebrow={t.gases.why} title={why.title} />
         <div className="gases-why__body">
@@ -110,7 +110,7 @@ function Analyses() {
   const page = usePage();
   const t = useStrings();
   return (
-    <section className="gases-analyses" data-theme="light" aria-labelledby="gases-analyses-title">
+    <section className="gases-analyses" data-theme="light" aria-labelledby="gases-analyses-title" data-regua={t.gases.tests}>
       <div className="container">
         <SectionHeading
           id="gases-analyses-title"
@@ -146,7 +146,7 @@ function MobileFlow() {
   const { mobileFlow } = page;
   const { image } = mobileFlow;
   return (
-    <section className="gases-flow" data-theme="light" aria-labelledby="gases-flow-title">
+    <section className="gases-flow" data-theme="light" aria-labelledby="gases-flow-title" data-regua={t.gases.equipment}>
       <div className="container gases-flow__grid">
         <div className="gases-flow__copy">
           <SectionHeading id="gases-flow-title" index="03" eyebrow={t.gases.equipment} title={mobileFlow.title} />
@@ -251,6 +251,7 @@ function Sectors() {
       className="gases-story"
       data-theme="light"
       aria-labelledby="gases-sectors-title"
+      data-regua={t.gases.sectors}
       style={{ '--slides': SLIDES }}
     >
       <div ref={stageRef} className="gases-story__stage">
@@ -326,7 +327,7 @@ function Differentials() {
   const t = useStrings();
   const { differentials, cta } = page;
   return (
-    <section className="gases-diff" data-theme="light" aria-labelledby="gases-diff-title">
+    <section className="gases-diff" data-theme="light" aria-labelledby="gases-diff-title" data-regua={t.gases.whyLwn}>
       <div className="container gases-why__grid">
         <SectionHeading id="gases-diff-title" index="05" eyebrow={t.gases.whyLwn} title={differentials.title} />
         <div className="gases-why__body">

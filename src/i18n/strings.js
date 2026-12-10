@@ -20,6 +20,7 @@ const pt = {
     encontrar: 'Onde encontrar',
     avaliacoes: 'Avaliações',
     selos: 'Selos',
+    artigo: 'Artigo',
     curtos: {
       certificacao: 'Certificação',
       ensaios: 'Ensaios Técnicos',
@@ -248,6 +249,7 @@ const en = {
     encontrar: 'Our locations',
     avaliacoes: 'Reviews',
     selos: 'Seals',
+    artigo: 'Article',
     curtos: {
       certificacao: 'Certification',
       ensaios: 'Technical Testing',

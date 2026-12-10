@@ -27,7 +27,7 @@ function Hero() {
   const onProgress = useCallback((p) => stageRef.current?.style.setProperty('--p', p.toFixed(4)), []);
 
   return (
-    <header ref={trackRef} className="gases-hero" data-theme="light">
+    <header ref={trackRef} className="gases-hero" data-theme="light" data-regua={t.ruler.curtos.smoke}>
       <div ref={stageRef} className="gases-hero__stage">
         <ScrollVideo src="/assets/smoke-hero.mp4" trackRef={trackRef} onProgress={onProgress} className="gases-hero__video" />
         <div className="gases-hero__shade" aria-hidden="true" />
@@ -73,7 +73,7 @@ function Why() {
   const t = useStrings();
   const { why } = page;
   return (
-    <section className="gases-why" data-theme="light" aria-labelledby="smoke-why-title">
+    <section className="gases-why" data-theme="light" aria-labelledby="smoke-why-title" data-regua={t.smoke.why}>
       <div className="container gases-why__grid">
         <SectionHeading id="smoke-why-title" index="01" eyebrow={t.smoke.why} title={why.title} />
         <div className="gases-why__body">
@@ -111,7 +111,7 @@ function Analyses() {
   const page = usePage();
   const t = useStrings();
   return (
-    <section className="gases-analyses" data-theme="light" aria-labelledby="smoke-analyses-title">
+    <section className="gases-analyses" data-theme="light" aria-labelledby="smoke-analyses-title" data-regua={t.smoke.tests}>
       <div className="container">
         <SectionHeading
           id="smoke-analyses-title"
@@ -200,6 +200,7 @@ function Sectors() {
       className="gases-story"
       data-theme="light"
       aria-labelledby="smoke-sectors-title"
+      data-regua={t.smoke.sectors}
       style={{ '--slides': SLIDES }}
     >
       <div ref={stageRef} className="gases-story__stage">
@@ -275,7 +276,7 @@ function Differentials() {
   const t = useStrings();
   const { differentials, cta } = page;
   return (
-    <section className="gases-diff" data-theme="light" aria-labelledby="smoke-diff-title">
+    <section className="gases-diff" data-theme="light" aria-labelledby="smoke-diff-title" data-regua={t.smoke.whyLwn}>
       <div className="container gases-why__grid">
         <SectionHeading id="smoke-diff-title" index="04" eyebrow={t.smoke.whyLwn} title={differentials.title} />
         <div className="gases-why__body">

@@ -13,7 +13,7 @@ export default function BlogPage() {
 
   return (
     <div className="blog-page">
-      <header className="blog-hero" data-theme="dark">
+      <header className="blog-hero" data-theme="dark" data-regua={t.blog.articles}>
         <div className="container">
           <p className="eyebrow eyebrow--dark">
             <span className="eyebrow__index">{String(posts.length).padStart(2, '0')}</span>
