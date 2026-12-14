@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Modal from '@/components/Modal/Modal'
 import { useAuth } from '@/context/AuthContext'
-import { tituloDaObra } from '@/domain/obras'
+import { useDados } from '@/context/DadosContext'
+import { CHECK_HOSPEDAGEM, hospedagensDoCheck } from '@/domain/hospedagem'
+import { cargosDoCheck, chaveDoCargo, tituloDaObra } from '@/domain/obras'
 import * as lembretesApi from '@/services/lembretesService'
 import { hojeISO } from '@/utils/formato'
 
@@ -20,6 +22,10 @@ import { hojeISO } from '@/utils/formato'
  *   tarefa        os checks do setor dela, na etapa aberta, com o prazo
  *                 vencido ou nos proximos 3 dias (as tarefas que a
  *                 pagina inicial ja calcula, useTarefas);
+ *   hospedagem    o check "Hospedagem" das obras abertas, para o setor
+ *                 dono dele, desde que o prazo da execucao foi marcado
+ *                 ate o check ficar concluido: respondido Nao, ou
+ *                 respondido Sim com todos os periodos marcados;
  *   treinamento   os que ela ainda nao concluiu;
  *   documento     os da Qualidade em que ela e a responsavel, perto do
  *                 prazo;
@@ -39,6 +45,7 @@ const ROTULO_DO_TIPO = {
   tarefa: 'Tarefa',
   treinamento: 'Treinamento',
   documento: 'Documento',
+  hospedagem: 'Hospedagem',
   ponto: 'Ponto',
 }
 
@@ -62,12 +69,53 @@ function quandoVence(prazo, hoje) {
 }
 
 /**
+ * O lembrete da HOSPEDAGEM: para o setor dono do check "Hospedagem", em
+ * cada obra aberta que ja tem o prazo da execucao marcado. Sai quando o
+ * check fica concluido: respondido Nao, ou Sim com todos os periodos
+ * (os checks que nascem dos dias escolhidos) marcados.
+ */
+function lembretesDeHospedagem({ obras, roteiroDaObra, concluida, clientePorId }, meuSetor, hoje) {
+  if (!meuSetor) return []
+  const itens = []
+  for (const obra of obras ?? []) {
+    if (!obra.execucaoPrazo || concluida(obra)) continue
+    for (const etapa of roteiroDaObra(obra)) {
+      for (const card of etapa.cards ?? []) {
+        for (const check of card.checks ?? []) {
+          if (check.tipo !== CHECK_HOSPEDAGEM || !cargosDoCheck(check, card).includes(meuSetor)) continue
+          const marca = obra.checks?.[check.id]
+          const faltam = marca ? hospedagensDoCheck(obra, check.id).filter((h) => !h.feitoEm).length : 0
+          if (marca && faltam === 0) continue
+          const inicio = obra.execucaoInicio ?? obra.execucaoPrazo
+          const periodo = inicio === obra.execucaoPrazo ? dataBr(inicio) : `${dataBr(inicio)} a ${dataBr(obra.execucaoPrazo)}`
+          itens.push({
+            id: `hospedagem-${obra.id}:${check.id}`,
+            tarefaId: `${obra.id}:${check.id}`,
+            tipo: 'hospedagem',
+            titulo: tituloDaObra(obra, clientePorId(obra.clienteId)),
+            texto: marca
+              ? `Execução ${periodo}: falta marcar ${faltam === 1 ? '1 período' : `${faltam} períodos`} da hospedagem.`
+              : `Execução ${periodo}: responda a hospedagem e escolha os dias.`,
+            prazo: inicio,
+            atrasado: inicio < hoje,
+            link: `/app/obras/${obra.id}`,
+          })
+        }
+      }
+    }
+  }
+  return itens
+}
+
+/**
  * Os lembretes de quem esta logado: os da API e as tarefas (que a pagina
  * inicial ja tem). Os atrasados primeiro, depois pelo prazo. `ligado`
  * falso (a tela da TV) nao pede nada e devolve a lista vazia.
  */
 export function useLembretes(tarefas = [], ligado = true) {
   const { user } = useAuth()
+  const { obras, roteiroDaObra, concluida, clientePorId } = useDados()
+  const meuSetor = chaveDoCargo(user)
   const [daApi, setDaApi] = useState([])
 
   useEffect(() => {
@@ -98,8 +146,11 @@ export function useLembretes(tarefas = [], ligado = true) {
     if (!ligado) return []
     const hoje = hojeISO()
     const limite = somarDias(hoje, DIAS_TAREFA)
+    const daHospedagem = lembretesDeHospedagem({ obras, roteiroDaObra, concluida, clientePorId }, meuSetor, hoje)
+    /* o check Hospedagem com prazo proprio nao aparece duas vezes */
+    const jaLembrados = new Set(daHospedagem.map((l) => l.tarefaId))
     const dasTarefas = tarefas
-      .filter((t) => t.minha && t.status === 'andamento' && t.prazo && t.prazo <= limite)
+      .filter((t) => t.minha && t.status === 'andamento' && t.prazo && t.prazo <= limite && !jaLembrados.has(t.id))
       .map((t) => ({
         id: `tarefa-${t.id}`,
         tipo: 'tarefa',
@@ -109,13 +160,13 @@ export function useLembretes(tarefas = [], ligado = true) {
         atrasado: t.prazo < hoje,
         link: `/app/obras/${t.obra.id}`,
       }))
-    return [...dasTarefas, ...daApi].sort(
+    return [...dasTarefas, ...daHospedagem, ...daApi].sort(
       (a, b) =>
         Number(b.atrasado) - Number(a.atrasado) ||
         String(a.prazo ?? '9999').localeCompare(String(b.prazo ?? '9999')) ||
         String(a.titulo).localeCompare(String(b.titulo)),
     )
-  }, [tarefas, daApi, ligado])
+  }, [tarefas, daApi, ligado, obras, roteiroDaObra, concluida, clientePorId, meuSetor])
 }
 
 /**
