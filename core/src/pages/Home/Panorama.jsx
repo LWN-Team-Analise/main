@@ -9,7 +9,7 @@ import useCorDaLogo from '@/hooks/useCorDaLogo'
 import ModalAvisoGeral, { ModalHistoricoAvisos, ModalLerAviso } from '@/components/AvisoGeral/ModalAvisoGeral'
 import * as agendaApi from '@/services/agendaService'
 import * as avisosApi from '@/services/avisosService'
-import { LinhaLembretes, useLembretes } from './Lembretes'
+import { BotaoLembretes, useLembretes } from './Lembretes'
 import { Evento, ModalAgenda, ModalEvento } from './ModalAgenda'
 import Rolante from './Rolante'
 import './Panorama.css'
@@ -336,18 +336,18 @@ export function CardAvisos({ tv = false, tarefas = [] }) {
       Icone={Glifo.megafone}
       titulo="Avisos e Comunicados"
       acao={
-        <Link
-          rotulo={todos ? 'Ver menos' : 'Ver todos'}
-          aoClicar={sobra ? () => setTodos((t) => !t) : null}
-          expandido={todos}
-        />
+        <span className="pcard__acoes">
+          {/* os lembretes da pessoa e do setor dela (Lembretes.jsx) */}
+          <BotaoLembretes itens={lembretes} />
+          <Link
+            rotulo={todos ? 'Ver menos' : 'Ver todos'}
+            aoClicar={sobra ? () => setTodos((t) => !t) : null}
+            expandido={todos}
+          />
+        </span>
       }
     >
-      {/* o lembrete so da pessoa: sempre em cima, fora da conta dos 3 avisos */}
-      <LinhaLembretes itens={lembretes} />
-
       {avisos.length === 0 ? (
-        lembretes.length > 0 ? null : (
         <Vazio
           Icone={Glifo.megafone}
           titulo="Nenhum aviso por aqui"
@@ -360,7 +360,6 @@ export function CardAvisos({ tv = false, tarefas = [] }) {
             </button>
           )}
         </Vazio>
-        )
       ) : (
         itens
       )}

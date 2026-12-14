@@ -11,7 +11,9 @@ import { hojeISO } from '@/utils/formato'
  *
  * Ninguem cadastra: ele nasce sozinho, para cada pessoa, do que ela tem
  * pendente, e some quando ela resolve. Mora no alto do card "Avisos e
- * Comunicados" (Panorama), como o primeiro aviso — so dela.
+ * Comunicados" (Panorama), num botao no canto de cima do card (ao lado
+ * do "Ver todos"), para nao tirar espaco dos avisos. Junta os da pessoa e
+ * os do setor dela (as tarefas sao do setor).
  *
  * De onde vem cada linha:
  *
@@ -116,38 +118,34 @@ export function useLembretes(tarefas = [], ligado = true) {
   }, [tarefas, daApi, ligado])
 }
 
-/** O resumo da linha do card: "Folha de ponto de setembro, Acesso a plataforma e mais 2". */
-function resumo(itens) {
-  const nomes = itens.slice(0, 2).map((i) => i.titulo)
-  const resto = itens.length - nomes.length
-  return `${nomes.join(', ')}${resto > 0 ? ` e mais ${resto}` : ''}.`
-}
-
-/** A linha do lembrete no alto do card de avisos. */
-export function LinhaLembretes({ itens }) {
+/**
+ * O botao dos lembretes no canto de cima do card de avisos (ao lado do
+ * "Ver todos"): o sino com quantos sao, vermelho com algo atrasado. Nao
+ * ocupa linha nenhuma da lista de avisos; o clique abre a lista inteira.
+ */
+export function BotaoLembretes({ itens }) {
   const [aberto, setAberto] = useState(false)
   if (itens.length === 0) return null
   const atrasados = itens.filter((i) => i.atrasado).length
+  const titulo = `${itens.length === 1 ? '1 lembrete' : `${itens.length} lembretes`}${
+    atrasados > 0 ? ` (${atrasados} atrasado${atrasados === 1 ? '' : 's'})` : ''
+  }: ${itens.slice(0, 3).map((i) => i.titulo).join(', ')}${itens.length > 3 ? '…' : ''}`
   return (
     <>
       <button
         type="button"
-        className="paviso paviso--lembrete"
+        className="plembretes"
         data-atrasado={atrasados > 0 ? 'sim' : undefined}
         onClick={() => setAberto(true)}
-        title="Ver os seus lembretes"
+        title={titulo}
+        aria-label={`Ver os lembretes: ${titulo}`}
       >
-        <span className="paviso__ponto" aria-hidden="true" />
-        <span className="paviso__texto">
-          <strong>
-            {itens.length === 1 ? 'Você tem 1 lembrete' : `Você tem ${itens.length} lembretes`}
-            <span className="paviso__novo paviso__so">Só seu</span>
-          </strong>
-          <span>{resumo(itens)}</span>
-        </span>
-        <span className="paviso__data">
-          {atrasados > 0 ? `${atrasados} atrasado${atrasados === 1 ? '' : 's'}` : 'Ver'}
-        </span>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="13" r="7.5" />
+          <path d="M12 9.5V13l2.3 1.6M5 4.5 3 6.5M19 4.5l2 2" />
+        </svg>
+        <span className="plembretes__texto">Lembretes</span>
+        <b className="plembretes__conta">{itens.length}</b>
       </button>
       <ModalLembretes aberto={aberto} itens={itens} aoFechar={() => setAberto(false)} />
     </>
@@ -165,7 +163,7 @@ function ModalLembretes({ aberto, itens, aoFechar }) {
       aberto={aberto}
       aoFechar={aoFechar}
       titulo="Seus lembretes"
-      subtitulo="Só você vê. Cada um some sozinho quando você resolve."
+      subtitulo="Os seus e os do seu setor. Cada um some sozinho quando é resolvido."
       largura={520}
     >
       <ul className="lembretes">

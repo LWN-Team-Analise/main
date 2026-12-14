@@ -231,6 +231,24 @@ export default function ModalCargos({ aberto, aoFechar }) {
           </p>
         )}
 
+        {/* a tabela de todos os setores: uma permissao em varios de uma vez */}
+        <button
+          type="button"
+          className="setores__especificas"
+          onClick={() => {
+            aoFechar()
+            navegar('/app/usuarios/permissoes-setores')
+          }}
+        >
+          <span>
+            <strong>Permissões em vários setores</strong>
+            Todos os setores numa tabela: marque uma permissão em quantos quiser e salve de uma vez
+          </span>
+          <span className="setores__seta" aria-hidden="true">
+            Abrir →
+          </span>
+        </button>
+
         {/* uma permissao a mais para um cargo ou uma pessoa, sem dar ao
             setor inteiro (atualizacao 63) */}
         <button

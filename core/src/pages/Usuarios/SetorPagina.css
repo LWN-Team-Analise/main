@@ -42,6 +42,27 @@
   min-width: 0;
 }
 
+/* o atalho para a tabela de todos os setores, no canto do topo */
+.setorpag__varios {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  padding: 8px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.setorpag__varios:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
 .setorpag__titulo {
   margin: 0;
   font-size: 1.2rem;

@@ -1,0 +1,341 @@
+/* ============================================================
+   PERMISSOES EM VARIOS SETORES (/app/usuarios/permissoes-setores):
+   a tabela de todos os setores, com o nome da permissao preso a esquerda
+   e o dos setores preso em cima. Usa o topo e a barra flutuante da tela
+   do setor (SetorPagina.css).
+   ============================================================ */
+
+.psetores__cartao {
+  gap: 14px;
+}
+
+.psetores__barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.psetores__busca {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 220px;
+  max-width: 340px;
+  margin-left: auto;
+  padding: 0 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+  color: var(--text-muted);
+}
+
+.psetores__busca:focus-within {
+  border-color: var(--accent);
+}
+
+.psetores__busca input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.84rem;
+  outline: none;
+}
+
+/* a tabela rola nos dois sentidos dentro do cartao: assim o cabecalho e
+   a primeira coluna ficam presos enquanto rola */
+.psetores__rolagem {
+  max-height: calc(100vh - 250px);
+  min-height: 320px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md, 12px);
+  background: var(--surface);
+}
+
+.psetores__tabela {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.82rem;
+}
+
+.psetores__tabela th,
+.psetores__tabela td {
+  border-bottom: 1px solid var(--line);
+}
+
+/* ---------------- o cabecalho: os setores ---------------- */
+
+.psetores__tabela thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
+  box-shadow: 0 1px 0 var(--line);
+}
+
+.psetores__canto {
+  left: 0;
+  z-index: 3 !important;
+  min-width: 260px;
+  padding: 10px 14px;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+  vertical-align: bottom;
+}
+
+.psetores__setor {
+  width: 100px;
+  min-width: 100px;
+  max-width: 100px;
+  padding: 10px 4px 8px;
+  border-top: 3px solid var(--cargo-cor, transparent);
+  color: var(--text-strong);
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  vertical-align: bottom;
+}
+
+.psetores__setor > * {
+  display: block;
+  margin: 0 auto;
+}
+
+.psetores__setor--todos {
+  width: 62px;
+  min-width: 62px;
+  border-top-color: var(--accent);
+  color: var(--text-muted);
+}
+
+.psetores__setor.is-travado {
+  color: var(--text-muted);
+}
+
+.psetores__setorcor {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: var(--cargo-cor);
+}
+
+/* o nome quebra entre as palavras ("Time / Técnico"), nunca no meio */
+.psetores__setornome {
+  overflow-wrap: break-word;
+}
+
+.psetores__setor svg {
+  margin-top: 3px;
+}
+
+.psetores__total {
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 0.64rem;
+  font-weight: 600;
+}
+
+.psetores__conta {
+  display: flex !important;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 4px !important;
+  font-size: 0.7rem;
+}
+
+.psetores__conta .is-mais {
+  color: var(--success);
+}
+
+.psetores__conta .is-menos {
+  color: var(--danger);
+}
+
+/* ---------------- as linhas: as permissoes ---------------- */
+
+.psetores__rotulo,
+.psetores__titulo {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+  text-align: left;
+}
+
+.psetores__rotulo {
+  min-width: 260px;
+  max-width: 320px;
+  padding: 7px 14px;
+  font-weight: 500;
+  color: var(--text-strong);
+  box-shadow: 1px 0 0 var(--line);
+}
+
+.psetores__linha--area .psetores__rotulo,
+.psetores__titulo {
+  padding: 12px 14px 7px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* o titulo da area e das telas sem caixa ocupa a linha toda, mas so o
+   texto fica preso: o fundo cobre a largura da tabela */
+.psetores__titulo {
+  position: static;
+}
+
+.psetores__titulo > span {
+  position: sticky;
+  left: 14px;
+}
+
+.psetores__linha--tela .psetores__rotulo {
+  padding-left: 22px;
+  font-weight: 700;
+}
+
+.psetores__linha--alteracao .psetores__rotulo {
+  padding-left: 40px;
+  color: var(--text-muted);
+}
+
+.psetores__linha--alteracao .psetores__rotulo span::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 1px;
+  margin: 0 8px 0 -16px;
+  background: var(--line-strong, var(--line));
+  vertical-align: middle;
+}
+
+.psetores__linha:hover > * {
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+}
+
+.psetores__celula {
+  padding: 0;
+  text-align: center;
+}
+
+.psetores__celula input {
+  width: 17px;
+  height: 17px;
+  margin: 7px;
+  accent-color: var(--cargo-cor, var(--accent));
+  cursor: pointer;
+}
+
+.psetores__celula input:disabled {
+  cursor: not-allowed;
+}
+
+.psetores__celula--todos {
+  box-shadow: 1px 0 0 var(--line);
+}
+
+.psetores__celula--todos input {
+  accent-color: var(--accent);
+}
+
+/* a celula mexida e ainda nao salva */
+.psetores__celula.is-mudou {
+  background: color-mix(in srgb, var(--accent) 14%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* marcada, mas sem valer: a tela dela esta desmarcada nesse setor */
+.psetores__celula.is-guardada input {
+  opacity: 0.4;
+}
+
+.psetores__nada {
+  padding: 30px 16px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* ---------------- a barra de baixo e a conferencia ---------------- */
+
+.psetores__pendente {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.psetores__refazer {
+  padding-inline: 10px !important;
+}
+
+.psetores__resumo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.psetores__resumo li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--cargo-cor);
+  border-radius: 10px;
+  font-size: 0.84rem;
+}
+
+.psetores__resumo strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-strong);
+}
+
+.psetores__resumo strong .psetores__setorcor {
+  margin: 0;
+}
+
+.psetores__resumo span {
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+@media (max-width: 900px) {
+  .psetores__rolagem {
+    max-height: calc(100vh - 300px);
+  }
+
+  .psetores__canto,
+  .psetores__rotulo {
+    min-width: 180px;
+  }
+
+  .psetores__busca {
+    max-width: none;
+    margin-left: 0;
+  }
+}
