@@ -148,6 +148,44 @@ router.get('/cargos', exigeSessao, async (_req, res) => {
   }
 })
 
+/**
+ * PUT /api/equipe/cargos-ordem — { ids: [...] }: a ordem dos setores, do
+ * jeito que ficou depois de arrastar no pop-up (o primeiro e o de cima).
+ * Os que nao vierem na lista vao para o fim, como estavam.
+ */
+router.put('/cargos-ordem', exigeSessao, exige('editar_cargo'), async (req, res) => {
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : null
+  if (!ids || ids.length === 0 || ids.length > 200 || !ids.every((id) => /^\d{1,15}$/.test(id))) {
+    return res.status(400).json({ erro: 'Envie a lista dos setores na ordem.' })
+  }
+  if (new Set(ids).size !== ids.length) return res.status(400).json({ erro: 'Setor repetido na lista.' })
+  try {
+    await emTransacao(async (db) => {
+      await db.query(
+        `UPDATE cargo SET ordem = x.n * 10
+           FROM unnest($1::bigint[]) WITH ORDINALITY AS x(id, n)
+          WHERE cargo.id = x.id`,
+        [ids],
+      )
+      await db.query(
+        `UPDATE cargo SET ordem = ($2::int + 1) * 10 + ordem
+          WHERE NOT (id = ANY ($1::bigint[]))`,
+        [ids, ids.length],
+      )
+    })
+    const { rows } = await query('SELECT id, nome FROM cargo ORDER BY ordem, nome')
+    await registrarAtividade(req, {
+      acao: 'setor.ordem',
+      categoria: 'equipe',
+      descricao: 'Ordem dos setores alterada',
+      detalhes: { ordem: rows.map((l) => l.nome).join(', ') },
+    })
+    return res.json({ ids: rows.map((l) => String(l.id)) })
+  } catch (erro) {
+    return tratar(erro, res, 'equipe/cargos-ordem')
+  }
+})
+
 /** Gera a chave a partir do nome: "Recursos Humanos" -> "recursos_humanos". */
 function chaveDe(nome) {
   return String(nome ?? '')
@@ -178,7 +216,7 @@ router.post('/cargos', exigeSessao, exige('editar_cargo'), async (req, res) => {
   try {
     const { rows } = await query(
       `INSERT INTO cargo (chave, nome, curto, cor, acesso_total, fixo, ordem, permissoes)
-       VALUES ($1, $2, $3, $4, $5, false, 100, $6)
+       VALUES ($1, $2, $3, $4, $5, false, (SELECT coalesce(max(ordem), 0) + 10 FROM cargo), $6)
        RETURNING *`,
       [chave, nome, curto, cor, acessoTotal, permissoes],
     )
@@ -827,10 +865,15 @@ router.delete('/titulos/:id', exigeSessao, exige('editar_cargo_titulo'), async (
    PERMISSOES ESPECIFICAS (atualizacao 63) — Usuarios > Permissoes
    especificas
 
-     GET /permissoes-especificas              quem tem: { usuarios, cargos },
-                                              cada um { id, permissoes }
-     PUT /permissoes-especificas/usuarios/:id { permissoes } de UMA pessoa
-     PUT /permissoes-especificas/cargos/:id   { permissoes } de UM cargo
+     GET /permissoes-especificas              quem tem: { usuarios, cargos, negadas },
+                                              cada um { id, permissoes, negadas }
+     PUT /permissoes-especificas/usuarios/:id { permissoes, negadas? } de UMA pessoa
+     PUT /permissoes-especificas/cargos/:id   { permissoes, negadas? } de UM cargo
+
+   As NEGADAS (atualizacao 74) sao o contrario: a permissao que vem do
+   setor e a pessoa (ou o cargo) NAO tem. A pessoa decide por ultimo
+   (somarPermissoes). Sem a coluna, `negadas` vem false e o PUT com elas
+   responde 503.
 
    Uma permissao a mais para a pessoa (ou para quem tem o cargo), sem
    mexer no setor — o resto do setor continua como esta. Vale a soma
@@ -844,23 +887,53 @@ router.delete('/titulos/:id', exigeSessao, exige('editar_cargo_titulo'), async (
 const SEM_ESPECIFICAS =
   'O banco ainda não tem as permissões específicas (atualização 63). Rode npm run db:atualizar.'
 
+const SEM_NEGADAS =
+  'O banco ainda não tem as permissões tiradas de pessoa e de cargo (atualização 74). Rode npm run db:atualizar.'
+
 const ROTULO_DA_PERMISSAO = Object.fromEntries(TODAS.map((p) => [p.chave, p.rotulo]))
 
 router.get('/permissoes-especificas', exigeSessao, exige('ver_usuarios'), async (_req, res) => {
-  try {
-    const [usuarios, cargos] = await Promise.all([
+  /* com as negadas (atualizacao 74) e, sem a coluna, so as extras */
+  const comNegadas = () =>
+    Promise.all([
+      query(
+        "SELECT id, permissoes_extras, permissoes_negadas FROM usuario WHERE coalesce(ativo, true) AND (permissoes_extras <> '{}' OR permissoes_negadas <> '{}')",
+      ),
+      query(
+        "SELECT id, permissoes_extras, permissoes_negadas FROM cargo_titulo WHERE permissoes_extras <> '{}' OR permissoes_negadas <> '{}'",
+      ),
+    ])
+  const soExtras = () =>
+    Promise.all([
       query("SELECT id, permissoes_extras FROM usuario WHERE coalesce(ativo, true) AND permissoes_extras <> '{}'"),
       query("SELECT id, permissoes_extras FROM cargo_titulo WHERE permissoes_extras <> '{}'"),
     ])
-    const limpa = (l) => ({ id: String(l.id), permissoes: normalizarEspecificas(l.permissoes_extras) })
+  try {
+    let negadas = true
+    let usuarios
+    let cargos
+    try {
+      ;[usuarios, cargos] = await comNegadas()
+    } catch (erro) {
+      if (erro.code !== '42703') throw erro
+      negadas = false
+      ;[usuarios, cargos] = await soExtras()
+    }
+    const limpa = (l) => ({
+      id: String(l.id),
+      permissoes: normalizarEspecificas(l.permissoes_extras),
+      negadas: normalizarEspecificas(l.permissoes_negadas ?? []),
+    })
+    const temAlgo = (l) => l.permissoes.length + l.negadas.length > 0
     return res.json({
       disponivel: true,
-      usuarios: usuarios.rows.map(limpa).filter((l) => l.permissoes.length),
-      cargos: cargos.rows.map(limpa).filter((l) => l.permissoes.length),
+      negadas,
+      usuarios: usuarios.rows.map(limpa).filter(temAlgo),
+      cargos: cargos.rows.map(limpa).filter(temAlgo),
     })
   } catch (erro) {
     /* banco sem a atualizacao 63: a tela abre com o recado */
-    if (erro.code === '42703') return res.json({ disponivel: false, usuarios: [], cargos: [] })
+    if (erro.code === '42703') return res.json({ disponivel: false, negadas: false, usuarios: [], cargos: [] })
     return tratar(erro, res, 'equipe/especificas')
   }
 })
@@ -872,20 +945,36 @@ async function gravarEspecificas(req, res, tipo) {
     return res.status(404).json({ erro: daPessoa ? 'Usuário não encontrado.' : 'Cargo não encontrado.' })
   }
   if (!Array.isArray(req.body?.permissoes)) return res.status(400).json({ erro: 'Envie a lista de permissões.' })
+  if (req.body?.negadas !== undefined && !Array.isArray(req.body.negadas)) {
+    return res.status(400).json({ erro: 'A lista das permissões tiradas veio errada.' })
+  }
   const lista = normalizarEspecificas(req.body.permissoes)
+  /* as TIRADAS (atualizacao 74): so as que nao estao na lista das extras */
+  const comNegadas = Array.isArray(req.body?.negadas)
+  const negadas = comNegadas ? normalizarEspecificas(req.body.negadas).filter((c) => !lista.includes(c)) : []
+  const tabela = daPessoa ? 'usuario' : 'cargo_titulo'
 
   try {
-    const alvo = await query(
-      daPessoa
-        ? 'SELECT name AS nome, permissoes_extras FROM usuario WHERE id = $1 AND coalesce(ativo, true)'
-        : 'SELECT nome, permissoes_extras FROM cargo_titulo WHERE id = $1',
-      [id],
-    )
+    let alvo
+    try {
+      alvo = await query(
+        daPessoa
+          ? `SELECT name AS nome, permissoes_extras${comNegadas ? ', permissoes_negadas' : ''} FROM usuario WHERE id = $1 AND coalesce(ativo, true)`
+          : `SELECT nome, permissoes_extras${comNegadas ? ', permissoes_negadas' : ''} FROM cargo_titulo WHERE id = $1`,
+        [id],
+      )
+    } catch (erro) {
+      if (erro.code === '42703' && comNegadas) return res.status(503).json({ erro: SEM_NEGADAS })
+      throw erro
+    }
     if (!alvo.rows[0]) {
       return res.status(404).json({ erro: daPessoa ? 'Usuário não encontrado.' : 'Cargo não encontrado.' })
     }
     const antes = normalizarEspecificas(alvo.rows[0].permissoes_extras)
-    if (antes.join('|') === lista.join('|')) return res.json({ id, permissoes: lista })
+    const negadasAntes = comNegadas ? normalizarEspecificas(alvo.rows[0].permissoes_negadas ?? []) : []
+    if (antes.join('|') === lista.join('|') && negadasAntes.join('|') === negadas.join('|')) {
+      return res.json({ id, permissoes: lista, negadas })
+    }
 
     if (!req.cargo?.acessoTotal) {
       const { rows: eu } = await query('SELECT cargo_titulo_id FROM usuario WHERE id = $1', [req.dono.sub])
@@ -899,18 +988,24 @@ async function gravarEspecificas(req, res, tipo) {
       }
     }
 
-    await query(`UPDATE ${daPessoa ? 'usuario' : 'cargo_titulo'} SET permissoes_extras = $1 WHERE id = $2`, [lista, id])
+    if (comNegadas) {
+      await query(`UPDATE ${tabela} SET permissoes_extras = $1, permissoes_negadas = $2 WHERE id = $3`, [lista, negadas, id])
+    } else {
+      await query(`UPDATE ${tabela} SET permissoes_extras = $1 WHERE id = $2`, [lista, id])
+    }
+    const nomes = (l) => (l.length ? l.map((c) => ROTULO_DA_PERMISSAO[c] ?? c).join(', ') : 'nenhuma')
     await registrarAtividade(req, {
       acao: 'permissoes.especificas',
       categoria: 'equipe',
-      entidade: [daPessoa ? 'usuario' : 'cargo_titulo', id],
-      descricao: lista.length ? 'Permissões específicas alteradas' : 'Permissões específicas retiradas',
+      entidade: [tabela, id],
+      descricao: lista.length + negadas.length ? 'Permissões específicas alteradas' : 'Permissões específicas retiradas',
       detalhes: {
         [daPessoa ? 'pessoa' : 'cargo']: alvo.rows[0].nome,
-        permissoes: lista.length ? lista.map((c) => ROTULO_DA_PERMISSAO[c] ?? c).join(', ') : 'nenhuma',
+        permissoes: nomes(lista),
+        ...(comNegadas ? { tiradas: nomes(negadas) } : {}),
       },
     })
-    return res.json({ id, permissoes: lista })
+    return res.json({ id, permissoes: lista, negadas })
   } catch (erro) {
     if (erro.code === '42703') return res.status(503).json({ erro: SEM_ESPECIFICAS })
     return tratar(erro, res, 'equipe/especificas-gravar')

@@ -834,6 +834,31 @@ export function juntarPermissoes(setor, ...especificas) {
 }
 
 /**
+ * Uma CAMADA por cima do que ja vale (atualizacao 74): as extras entram e
+ * as negadas saem — e a negada leva junto o que mora dentro dela (tirar
+ * "Obras" tira "Criar obra"). Serve para o cargo e para a pessoa.
+ */
+export function aplicarCamada(base, extras, negadas) {
+  const lista = new Set(Array.isArray(base) ? base : [])
+  ;(Array.isArray(extras) ? extras : []).forEach((c) => lista.add(c))
+  ;(Array.isArray(negadas) ? negadas : []).forEach((c) => {
+    lista.delete(c)
+    dependentes(c).forEach((d) => lista.delete(d))
+  })
+  return normalizar([...lista])
+}
+
+/**
+ * O que vale para a pessoa com as negadas (atualizacao 74), nesta ordem:
+ * o setor, a camada do cargo e, por ultimo, a da pessoa — a pessoa decide.
+ * Sem as colunas, as negadas chegam null e fica igual a `juntarPermissoes`.
+ */
+export function somarPermissoes(setor, { cargoExtras, cargoNegadas, pessoaExtras, pessoaNegadas } = {}) {
+  const doCargo = aplicarCamada(normalizar(setor ?? []), cargoExtras, cargoNegadas)
+  return aplicarCamada(doCargo, pessoaExtras, pessoaNegadas)
+}
+
+/**
  * A lista especifica limpa: so chave que existe, na ordem de CHAVES (e
  * assim que o servidor grava). Com `base` (o que a pessoa ja tem pelo
  * setor — a tela passa), cada alteracao leva a aba junto quando a aba nao

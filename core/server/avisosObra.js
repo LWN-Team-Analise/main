@@ -20,7 +20,7 @@
  * Nada aqui derruba quem chamou: o aviso que falhar fica no log.
  */
 import { query } from './db.js'
-import { idsComPermissaoEspecifica } from './sessao.js'
+import { comAsEspecificas } from './sessao.js'
 import { descreverObra, registrarAtividade } from './atividade.js'
 import { logger } from './logger.js'
 import {
@@ -479,8 +479,8 @@ export async function avisarAvaliacaoPendente(obraId) {
           AND NOT coalesce((to_jsonb(c) ->> 'painel_tv')::boolean, false)
           AND (c.acesso_total OR 'editar_avaliacoes' = ANY (c.permissoes))`,
     )
-    /* o setor com a chave e quem a tem como permissao especifica (atualizacao 63) */
-    const ids = [...new Set([...rows.map((l) => String(l.id)), ...(await idsComPermissaoEspecifica('editar_avaliacoes'))])]
+    /* o setor com a chave, mais as especificas, menos as tiradas (atualizacoes 63 e 74) */
+    const ids = await comAsEspecificas(rows.map((l) => l.id), 'editar_avaliacoes')
     if (!ids.length) return
     const obra = await nomeDaObra(obraId)
     await mandarNoTeams(

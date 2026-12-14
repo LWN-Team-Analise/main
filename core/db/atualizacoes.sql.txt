@@ -7973,3 +7973,49 @@ UNION ALL
 SELECT 'cargo.avisos_whatsapp',
        EXISTS (SELECT 1 FROM information_schema.columns
                 WHERE table_schema = 'public' AND table_name = 'cargo' AND column_name = 'avisos_whatsapp');
+
+-- @@@ db/atualizacao-74.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 74 — TIRAR UMA PERMISSAO DE UMA PESSOA OU DE UM CARGO
+--
+--  A tela "Gerenciar permissões" junta setor, cargo e pessoa. Ate aqui o
+--  cargo e a pessoa so podiam GANHAR permissao a mais (permissoes_extras,
+--  atualizacao 63). Agora tambem podem PERDER uma que vem do setor, sem
+--  mexer no setor inteiro: a permissao tirada mora em permissoes_negadas.
+--
+--  O que vale para a pessoa passa a ser, nesta ordem:
+--
+--    o setor
+--    + as extras do cargo  − as negadas do cargo
+--    + as extras da pessoa − as negadas da pessoa
+--
+--  (a pessoa decide por ultimo). Tirar a tela tira junto o que mora
+--  dentro dela. O setor com acesso total continua passando por tudo.
+--
+--  Vazias = como antes. Roda de novo sem estragar nada.
+-- ============================================================
+
+BEGIN;
+
+ALTER TABLE public.usuario      ADD COLUMN IF NOT EXISTS permissoes_negadas text[] NOT NULL DEFAULT '{}';
+ALTER TABLE public.cargo_titulo ADD COLUMN IF NOT EXISTS permissoes_negadas text[] NOT NULL DEFAULT '{}';
+
+COMMENT ON COLUMN public.usuario.permissoes_negadas IS
+    'As permissoes que a pessoa NAO tem, mesmo vindo do setor ou do cargo (chaves de permissoes.js). A pessoa decide por ultimo.';
+COMMENT ON COLUMN public.cargo_titulo.permissoes_negadas IS
+    'As permissoes que quem tem este cargo NAO tem, mesmo vindo do setor (chaves de permissoes.js).';
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'usuario.permissoes_negadas' AS item,
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'usuario' AND column_name = 'permissoes_negadas') AS ok
+UNION ALL
+SELECT 'cargo_titulo.permissoes_negadas',
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'cargo_titulo' AND column_name = 'permissoes_negadas');

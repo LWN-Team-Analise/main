@@ -7,7 +7,7 @@ import { apagarSessao, donoDoToken, gravarSessao, marcaDaSenha, revogarSessao, S
 import { anotar, chaveDaConta, esquecer, estourou, ipDe } from '../limite.js'
 import { enviarCodigo, temEmail } from '../email.js'
 import { configurado as temOutlook, perfilDoCodigo, urlDeEntrada } from '../outlook.js'
-import { CHAVES_PAINEL, juntarPermissoes, normalizarPessoais } from '../../src/domain/permissoes.js'
+import { CHAVES_PAINEL, normalizarPessoais, somarPermissoes } from '../../src/domain/permissoes.js'
 import { regraDoUsuario } from '../../src/domain/regrasCheck.js'
 import { logger } from '../logger.js'
 import { validarForcaSenha } from '../utils/senha.js'
@@ -87,12 +87,14 @@ function paraUsuario(linha) {
     // o que o cargo pode fazer; e por esta lista que o menu e os botoes
     // se escondem (db/atualizacao.sql.txt cria a coluna)
     // ...somado as permissoes ESPECIFICAS do cargo e da propria pessoa
-    // (atualizacao 63; sem as colunas, vem null e fica so o setor)
-    cargoPermissoes: juntarPermissoes(
-      linha.cargo_permissoes ?? [],
-      linha.titulo_permissoes_extras,
-      linha.permissoes_extras,
-    ),
+    // (atualizacao 63) e sem as que foram TIRADAS deles (atualizacao 74;
+    // sem as colunas, vem null e fica so o setor)
+    cargoPermissoes: somarPermissoes(linha.cargo_permissoes ?? [], {
+      cargoExtras: linha.titulo_permissoes_extras,
+      cargoNegadas: linha.titulo_permissoes_negadas,
+      pessoaExtras: linha.permissoes_extras,
+      pessoaNegadas: linha.permissoes_negadas,
+    }),
     // true = ainda esta com a senha padrao; a tela obriga a trocar no primeiro acesso
     senhaTemporaria: linha.senha_temporaria ?? false,
     // setor da TV da empresa (atualizacao 27): tela inicial que se troca
@@ -133,6 +135,9 @@ const CAMPOS_CARGO = `, u.foto, u.cargo_id, u.cargo_titulo, u.outlook_email,
                       (to_jsonb(u) -> 'permissoes_extras') AS permissoes_extras,
                       (SELECT to_jsonb(t) -> 'permissoes_extras' FROM cargo_titulo t
                         WHERE t.id::text = (to_jsonb(u) ->> 'cargo_titulo_id')) AS titulo_permissoes_extras,
+                      (to_jsonb(u) -> 'permissoes_negadas') AS permissoes_negadas,
+                      (SELECT to_jsonb(t) -> 'permissoes_negadas' FROM cargo_titulo t
+                        WHERE t.id::text = (to_jsonb(u) ->> 'cargo_titulo_id')) AS titulo_permissoes_negadas,
                       (to_jsonb(u) ->> 'aviso_cadastro_dispensado')::boolean AS aviso_cadastro_dispensado`
 
 /**
