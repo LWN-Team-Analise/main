@@ -10,7 +10,7 @@ import { useAuth } from '@/context/AuthContext'
 import Estrelas from '@/components/Estrelas/Estrelas'
 import { usePresencaDaEquipe } from '@/hooks/usePresenca'
 import useSenhaPadrao from '@/hooks/useSenhaPadrao'
-import { carregarPermissoesEspecificas, trazerFotosDoOutlook } from '@/services/equipeService'
+import { trazerFotosDoOutlook } from '@/services/equipeService'
 
 import { formatarTelefone } from '@/utils/formato'
 import ModalCargos from './ModalCargos'
@@ -132,18 +132,6 @@ export default function Usuarios() {
   const podeSenhaPadrao = pode('ver_senha_padrao')
   const comSenhaPadrao = useSenhaPadrao(podeSenhaPadrao)
   const [inconforme, setInconforme] = useState(null)
-  /* quantos (pessoas e cargos) tem permissao especifica: o numero do botao */
-  const [especificas, setEspecificas] = useState(0)
-  useEffect(() => {
-    if (!podeCargos) return undefined
-    let vivo = true
-    carregarPermissoesEspecificas()
-      .then((d) => vivo && setEspecificas((d.usuarios?.length ?? 0) + (d.cargos?.length ?? 0)))
-      .catch(() => {})
-    return () => {
-      vivo = false
-    }
-  }, [podeCargos])
 
   const [modalCargos, setModalCargos] = useState(false)
   const [modalTitulos, setModalTitulos] = useState(false)
@@ -172,7 +160,8 @@ export default function Usuarios() {
     if (state?.busca) setBusca(state.busca)
     /* quem volta da tela de um setor cai de novo na lista de setores */
     if (state?.abrir === 'setores' && podeCargos) setModalCargos(true)
-  }, [state, podeCargos])
+    if (state?.abrir === 'cargos' && podeTitulos) setModalTitulos(true)
+  }, [state, podeCargos, podeTitulos])
   const [filtros, setFiltros] = useState([])
 
   const alternarCargo = (chave) =>
@@ -276,14 +265,6 @@ export default function Usuarios() {
                 <Icone.setor />
                 Setor
               </button>
-            )}
-            {/* as permissoes a mais de um cargo ou de uma pessoa, sem mexer
-                no setor (atualizacao 63); o numero e quantos tem */}
-            {podeCargos && (
-              <Link to="/app/usuarios/permissoes-especificas" className="acao acao--fraca">
-                Permissões específicas
-                {especificas > 0 && <span className="usuarios__conta">{especificas}</span>}
-              </Link>
             )}
             {/* Cargos anda ao lado de Setor porque as duas listas se
                 leem juntas: o setor diz de que grupo a pessoa e, o

@@ -1,7 +1,7 @@
 /* ============================================================
-   PERMISSOES EM VARIOS SETORES (/app/usuarios/permissoes-setores):
-   a tabela de todos os setores, com o nome da permissao preso a esquerda
-   e o dos setores preso em cima. Usa o topo e a barra flutuante da tela
+   GERENCIAR PERMISSOES (/app/usuarios/permissoes): a tabela de todos os
+   setores, cargos ou pessoas, com o nome da permissao preso a esquerda e
+   o das colunas preso em cima. Usa o topo e a barra flutuante da tela
    do setor (SetorPagina.css).
    ============================================================ */
 
@@ -28,6 +28,102 @@
   border-radius: var(--radius-pill);
   background: var(--control-bg);
   color: var(--text-muted);
+}
+
+.psetores__busca--colunas {
+  max-width: 300px;
+}
+
+/* ---------------- o jeito: por setor, por cargo ou por pessoa ---------------- */
+
+.psetores__modos {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+}
+
+.psetores__modosrotulo {
+  padding: 0 6px 0 10px;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.psetores__modo {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.psetores__modo:hover {
+  background: var(--control-bg-hover);
+  color: var(--text-strong);
+}
+
+.psetores__modo.is-atual {
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+}
+
+.psetores__modo:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* quantas colunas daquele jeito tem mudanca por salvar */
+.psetores__modoconta {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.68rem;
+  line-height: 18px;
+  text-align: center;
+}
+
+.psetores__nota {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+/* a legenda das tres caixas (cargo e pessoa) */
+.psetores__legenda {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.psetores__legenda > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.psetores__legenda .psetores__caixa {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  cursor: default;
 }
 
 .psetores__busca:focus-within {
@@ -123,6 +219,27 @@
 
 .psetores__setor.is-travado {
   color: var(--text-muted);
+}
+
+/* a coluna pedida no endereco (?id=): a de quem abriu pela tela do setor */
+.psetores__setor.is-destaque {
+  background: color-mix(in srgb, var(--cargo-cor) 16%, var(--surface));
+}
+
+/* o setor (ou quantas pessoas) embaixo do nome, mais miudo */
+.psetores__setorsub {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.64rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.psetores__foto {
+  margin-bottom: 4px !important;
+  box-shadow: 0 0 0 2px var(--cargo-cor);
 }
 
 .psetores__setorcor {
@@ -252,6 +369,60 @@
   box-shadow: 1px 0 0 var(--line);
 }
 
+/* ---------------- a caixa do cargo e da pessoa: quatro caras ---------------- */
+
+.psetores__caixa {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  margin: 7px;
+  padding: 0;
+  border: 1.5px solid color-mix(in srgb, var(--text-muted) 60%, transparent);
+  border-radius: 4px;
+  background: var(--surface);
+  color: #fff;
+  font: inherit;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.psetores__caixa:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.psetores__caixa:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.psetores__caixa:disabled {
+  cursor: not-allowed;
+}
+
+/* dada aqui, a mais */
+.psetores__caixa.is-extra {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+/* ja vem do setor (ou do cargo): cinza */
+.psetores__caixa.is-herdada {
+  border-color: color-mix(in srgb, var(--text-muted) 55%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 55%, transparent);
+}
+
+/* tirada aqui, mesmo vindo do setor */
+.psetores__caixa.is-negada {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+
+.psetores__celula.is-guardada .psetores__caixa {
+  opacity: 0.4;
+}
+
 .psetores__celula--todos input {
   accent-color: var(--accent);
 }
@@ -319,6 +490,14 @@
   margin: 0;
 }
 
+.psetores__resumo strong small {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
 .psetores__resumo span {
   color: var(--text-muted);
   line-height: 1.5;
@@ -337,5 +516,9 @@
   .psetores__busca {
     max-width: none;
     margin-left: 0;
+  }
+
+  .psetores__modosrotulo {
+    display: none;
   }
 }

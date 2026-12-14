@@ -14,6 +14,9 @@ import './Modal.css'
  * `nivel`: pop-up aberto por cima de outro (editar um cargo a partir da
  * lista de cargos, por exemplo) usa nivel={1} para ficar na frente.
  *
+ * `acoes`: botoes no topo, a direita do titulo e antes do X (o
+ * "Gerenciar permissões" e o "Selecionar" da lista de setores).
+ *
  * `ajustavel`: a chave onde guardar o tamanho que a pessoa escolheu.
  * Passando uma, o pop-up ganha a alca do canto inferior direito e passa
  * a lembrar a largura e a altura entre as aberturas. Serve para pop-up
@@ -55,6 +58,7 @@ export default function Modal({
   largura = 520,
   nivel = 0,
   ajustavel = null,
+  acoes = null,
   children,
 }) {
   const caixa = useRef(null)
@@ -179,6 +183,7 @@ export default function Modal({
             <h2 className="modal__titulo">{titulo}</h2>
             {subtitulo && <p className="modal__sub">{subtitulo}</p>}
           </div>
+          {acoes && <div className="modal__acoes">{acoes}</div>}
           <button type="button" className="modal__x" onClick={aoFechar} aria-label="Fechar">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
               <path d="m6 6 12 12M18 6 6 18" />
