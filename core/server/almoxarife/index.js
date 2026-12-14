@@ -2530,7 +2530,7 @@ app.put("/solicitacoes/:id/editar-aprovar", async (req, res) => {
          RETURNING *
         `, [
             String(b.cliente || '').trim() || null,
-            (ligacao && ligacao.obraRotulo) || String(b.obra || '').trim() || null,
+            (ligacao && ligacao.obraRotulo) || caberNaObra(b.obra) || null,
             responsavelNome,
             responsavelId,
             b.data_inicio || null,
@@ -2782,7 +2782,7 @@ app.post("/solicitacoes", async (req, res) => {
             numeroGerado,
             cliente,
             responsavel,
-            ligacao.obraRotulo || obra || null,
+            ligacao.obraRotulo || caberNaObra(obra) || null,
             data_inicio,
             data_fim,
             instrumentosJson,
@@ -8376,6 +8376,13 @@ async function desmarcarChecksDaOS(obraId, excetoOsId) {
      - mais de uma: escolher a obra é obrigatório.
    Devolve { clienteId, obraId, obraRotulo } ou { erro }.
    ------------------------------------------------------------ */
+/* almox.solicitacoes.obra e varchar(200), e a descricao da obra passa de mil
+   letras: o rotulo inteiro fazia o INSERT da OS falhar (erro 500). */
+function caberNaObra(texto) {
+    const t = String(texto ?? '').trim();
+    return t.length > 200 ? t.slice(0, 199).trimEnd() + '…' : t;
+}
+
 async function lerClienteEObra(clienteIdBruto, obraIdBruto) {
     const clienteId = /^\d{1,18}$/.test(String(clienteIdBruto ?? '')) ? Number(clienteIdBruto) : null;
     const obraId = /^\d{1,18}$/.test(String(obraIdBruto ?? '')) ? Number(obraIdBruto) : null;
@@ -8386,7 +8393,7 @@ async function lerClienteEObra(clienteIdBruto, obraIdBruto) {
           ORDER BY criado_em DESC`,
         [clienteId]
     );
-    const rotulo = (o) => [o.proposta, o.descricao].filter(Boolean).join(' — ') || `Obra ${o.id}`;
+    const rotulo = (o) => caberNaObra([o.proposta, o.descricao].filter(Boolean).join(' — ')) || `Obra ${o.id}`;
     if (obraId) {
         const obra = rows.find((o) => Number(o.id) === obraId);
         if (!obra) return { erro: "Esta obra não é do cliente escolhido (ou já foi concluída). Escolha de novo." };
