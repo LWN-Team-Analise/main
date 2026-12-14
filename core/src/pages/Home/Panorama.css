@@ -1242,3 +1242,123 @@ button.pdest:hover .pdest__foto {
     opacity: 1;
   }
 }
+
+/* ============================================================
+   O LEMBRETE INDIVIDUAL (Lembretes.jsx): a primeira linha do card de
+   avisos, so de quem esta logado. Ambar; vermelho com algo atrasado.
+   ============================================================ */
+
+:root {
+  --panorama-lembrete: #c27c00;
+}
+
+:root[data-theme='dark'] {
+  --panorama-lembrete: #f2b84b;
+}
+
+.paviso--lembrete {
+  --ponto: var(--panorama-lembrete);
+  margin-bottom: 2px;
+  background: color-mix(in srgb, var(--panorama-lembrete) 8%, transparent);
+}
+
+.paviso--lembrete:hover {
+  background: color-mix(in srgb, var(--panorama-lembrete) 14%, transparent);
+}
+
+.paviso--lembrete[data-atrasado='sim'] {
+  --ponto: var(--danger);
+}
+
+.paviso--lembrete[data-atrasado='sim'] .paviso__data {
+  color: var(--danger);
+}
+
+.paviso--lembrete .paviso__ponto {
+  animation: panorama-pulso 2.4s var(--ease-out) infinite;
+}
+
+.paviso__so {
+  background: color-mix(in srgb, var(--panorama-lembrete) 16%, transparent);
+  color: var(--panorama-lembrete);
+}
+
+/* a lista do pop-up "Seus lembretes" */
+.lembretes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lembrete {
+  --tom: var(--panorama-azul);
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.lembrete:hover {
+  border-color: color-mix(in srgb, var(--tom) 45%, var(--line));
+  background: var(--control-bg);
+}
+
+.lembrete[data-atrasado='sim'] {
+  --tom: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
+}
+
+.lembrete__tipo {
+  justify-self: start;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--tom) 13%, transparent);
+  color: var(--tom);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.lembrete__texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lembrete__texto strong {
+  overflow: hidden;
+  font-size: 0.88rem;
+  color: var(--text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lembrete__texto span {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.lembrete__ir {
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paviso--lembrete .paviso__ponto {
+    animation: none;
+  }
+}

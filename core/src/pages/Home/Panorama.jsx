@@ -9,6 +9,7 @@ import useCorDaLogo from '@/hooks/useCorDaLogo'
 import ModalAvisoGeral, { ModalHistoricoAvisos, ModalLerAviso } from '@/components/AvisoGeral/ModalAvisoGeral'
 import * as agendaApi from '@/services/agendaService'
 import * as avisosApi from '@/services/avisosService'
+import { LinhaLembretes, useLembretes } from './Lembretes'
 import { Evento, ModalAgenda, ModalEvento } from './ModalAgenda'
 import Rolante from './Rolante'
 import './Panorama.css'
@@ -109,14 +110,15 @@ const Glifo = {
   ),
 }
 
-export default function Panorama() {
+/* `tarefas`: as da pagina inicial (useTarefas), para o lembrete individual */
+export default function Panorama({ tarefas = [] }) {
   return (
     /* a caixa de fora e a medida da grade: duas colunas ou uma conforme
        a largura que SOBRA para os cards (com ou sem o menu do lado), e
        nao a da janela */
     <div className="panorama-caixa">
       <div className="panorama">
-        <CardAvisos />
+        <CardAvisos tarefas={tarefas} />
         <CardAniversarios />
         <CardAgenda />
         <CardDestaques />
@@ -208,8 +210,10 @@ const AVISOS_NO_CARD = 3
 
 /* `tv` (a tela da TV, PainelTv): a lista inteira descendo sozinha, sem o
    "Ver todos", o historico e o clique — na TV ninguem clica */
-export function CardAvisos({ tv = false }) {
+export function CardAvisos({ tv = false, tarefas = [] }) {
   const { minhasNotificacoes, clientePorId, rotuloEtapa, pode } = useDados()
+  /* o lembrete individual (Lembretes.jsx): so na pagina inicial, nunca na TV */
+  const lembretes = useLembretes(tarefas, !tv)
   const navigate = useNavigate()
   const podeAvisar = pode('publicar_avisos')
   const [todos, setTodos] = useState(false)
@@ -339,7 +343,11 @@ export function CardAvisos({ tv = false }) {
         />
       }
     >
+      {/* o lembrete so da pessoa: sempre em cima, fora da conta dos 3 avisos */}
+      <LinhaLembretes itens={lembretes} />
+
       {avisos.length === 0 ? (
+        lembretes.length > 0 ? null : (
         <Vazio
           Icone={Glifo.megafone}
           titulo="Nenhum aviso por aqui"
@@ -352,6 +360,7 @@ export function CardAvisos({ tv = false }) {
             </button>
           )}
         </Vazio>
+        )
       ) : (
         itens
       )}

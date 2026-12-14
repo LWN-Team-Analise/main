@@ -27,6 +27,7 @@ import notificacoesRouter from './routes/notificacoes.js'
 import qualidadeRouter from './routes/qualidade.js'
 import enviosRouter from './routes/envios.js'
 import treinamentosRouter from './routes/treinamentos.js'
+import lembretesRouter from './routes/lembretes.js'
 import { lerPesquisa, responderPesquisa } from './routes/pesquisa.js'
 import almoxarifeRouter, { notificacoesDiarias } from './almoxarife/index.js'
 import cargaRouter, { cargaJunto } from './carga.js'
@@ -198,6 +199,8 @@ app.use('/api/qualidade', qualidadeRouter)
 app.use('/api/envios', enviosRouter)
 /* Seu espaco > Treinamentos (atualizacao 67) */
 app.use('/api/treinamentos', treinamentosRouter)
+/* o lembrete individual da pagina inicial (14/12) */
+app.use('/api/lembretes', lembretesRouter)
 
 /* O ALMOXARIFE (o antigo lwncontrol, server/almoxarife). Os avisos do dia
    (ultimo dia da obra, certificado vencendo) nao tem clique que os
