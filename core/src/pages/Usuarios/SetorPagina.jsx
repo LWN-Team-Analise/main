@@ -22,6 +22,7 @@ import {
   separar,
   travada,
 } from '@/domain/permissoes'
+import * as equipeApi from '@/services/equipeService'
 import QuadroPermissoes from './QuadroPermissoes'
 import { CORES_SETOR } from './ModalCargos'
 import './ModalCargos.css'
@@ -61,6 +62,14 @@ import './SetorPagina.css'
  * areas do menu em cartoes, um ao lado do outro. Os "Checks por cargo" e
  * a "Exceção por pessoa" sairam da tela: o que ja estava gravado no
  * setor continua como esta (a tela so nao manda mais esse campo).
+ *
+ * VARIOS SETORES DE UMA VEZ (14/12): na conferencia do Salvar, "Fazer o
+ * mesmo em outros setores" leva as mesmas caixas marcadas e desmarcadas
+ * aos setores escolhidos, sem abrir um por um. Cada setor so recebe o
+ * que mexeu aqui (o resto da lista dele fica como esta); a permissao de
+ * dentro de uma aba leva a aba junto, senao nao valeria la. O seu
+ * proprio setor so entra para quem tem acesso total (a API confere igual,
+ * setor por setor).
  */
 
 /* as abas da parte de baixo: o que o setor pode e o que ele recebe */
@@ -77,7 +86,7 @@ function marcadasDo(cargo) {
 export default function SetorPagina() {
   const { id } = useParams()
   const navegar = useNavigate()
-  const { cargos, equipe, carregando, atualizarCargo, removerCargo } = useDados()
+  const { cargos, equipe, carregando, atualizarCargo, removerCargo, recarregar } = useDados()
   const { user } = useAuth()
 
   const cargo = cargos.find((c) => String(c.id) === String(id)) ?? null
@@ -93,6 +102,8 @@ export default function SetorPagina() {
   const [copiado, setCopiado] = useState('')
   /* a aba de baixo: 'principais' (permissoes) ou 'avisos' (notificacoes) */
   const [abaId, setAbaId] = useState('principais')
+  /* os outros setores (ids) que recebem as mesmas mudancas ao salvar */
+  const [outros, setOutros] = useState([])
 
   /* o recado (salvo, nada mudou) sai sozinho do balao flutuante; o erro fica */
   useEffect(() => {
@@ -247,6 +258,34 @@ export default function SetorPagina() {
   const mudou =
     dadosMudados.length + incluidas.length + retiradas.length + naoGuardadas.length + novasGuardadas.length > 0
 
+  /* O QUE FOI MEXIDO nas caixas (as marcadas: as que valem e as
+     guardadas): e isso, e so isso, que vai igual para os outros setores */
+  const antesMarcadas = marcadasDo(cargo)
+  const ligadas = form.marcadas.filter((c) => !antesMarcadas.includes(c))
+  const desligadas = antesMarcadas.filter((c) => !form.marcadas.includes(c))
+  const mexeuNaLista = ligadas.length + desligadas.length > 0
+
+  /* cada outro setor: o que muda nele e se ele pode receber */
+  const linhasOutros = mexeuNaLista
+    ? fontes.map((setor) => {
+        const mud = mudancasNoSetor(setor, ligadas, desligadas, guarda)
+        const meu = user?.cargoId && String(user.cargoId) === String(setor.id)
+        const motivo =
+          meu && !souTotal
+            ? 'Seu setor: só quem tem acesso total muda'
+            : !mud.mudou
+              ? 'Já está assim'
+              : null
+        return { setor, mud, livre: !motivo, motivo, escolhido: !motivo && outros.includes(String(setor.id)) }
+      })
+    : []
+  const livres = linhasOutros.filter((l) => l.livre)
+  const escolhidos = linhasOutros.filter((l) => l.escolhido)
+  const todosEscolhidos = livres.length > 0 && livres.every((l) => l.escolhido)
+  const alternarOutro = (idSetor) =>
+    setOutros((atual) => (atual.includes(idSetor) ? atual.filter((i) => i !== idSetor) : [...atual, idSetor]))
+  const alternarTodos = () => setOutros(todosEscolhidos ? [] : livres.map((l) => String(l.setor.id)))
+
   /* o "Salvar" so confere e abre a confirmacao — e so se algo mudou */
   const enviar = (evento) => {
     evento.preventDefault()
@@ -279,13 +318,41 @@ export default function SetorPagina() {
           : {}),
         ...(guarda ? { permissoesGuardadas: guardadasAgora } : {}),
       })
-      setConferindo(false)
-      setRecado('Setor salvo. As permissões já valem para quem está nele.')
     } catch (e) {
       setErro(e.message)
       setConferindo(false)
-    } finally {
       setSalvando(false)
+      return
+    }
+
+    /* os outros setores escolhidos, um por um (a API confere cada um);
+       a releitura vem uma vez so, no fim */
+    const feitos = []
+    const falhas = []
+    for (const { setor, mud } of escolhidos) {
+      try {
+        await equipeApi.editarCargo(setor.id, {
+          permissoes: mud.permissoes,
+          ...(guarda ? { permissoesGuardadas: mud.guardadas } : {}),
+        })
+        feitos.push(setor.nome)
+      } catch (e) {
+        falhas.push(`${setor.nome} (${e.message})`)
+      }
+    }
+    if (escolhidos.length > 0) await recarregar()
+
+    setConferindo(false)
+    setSalvando(false)
+    setOutros([])
+    if (falhas.length > 0) {
+      setErro(
+        `${cargo.nome}${feitos.length ? ` e ${juntarNomes(feitos)}` : ''} salvo${feitos.length ? 's' : ''}, mas não deu em ${juntarNomes(falhas)}.`,
+      )
+    } else if (feitos.length > 0) {
+      setRecado(`Salvo em ${cargo.nome} e em ${juntarNomes(feitos)}. As permissões já valem para quem está neles.`)
+    } else {
+      setRecado('Setor salvo. As permissões já valem para quem está nele.')
     }
   }
 
@@ -647,6 +714,66 @@ export default function SetorPagina() {
                 Deixam de ficar guardadas: {naoGuardadas.map(rotuloComAba).join(', ')}.
               </p>
             )}
+
+            {/* as mesmas caixas nos outros setores, sem abrir um por um */}
+            {linhasOutros.length > 0 && (
+              <section className="setorconf__outros" aria-labelledby="setorconf-outros">
+                <header className="setorconf__outroscab">
+                  <h4 id="setorconf-outros">
+                    Fazer o mesmo em outros setores
+                    {escolhidos.length > 0 && <b>{escolhidos.length}</b>}
+                  </h4>
+                  {livres.length > 1 && (
+                    <button type="button" className="setorconf__todos" onClick={alternarTodos}>
+                      {todosEscolhidos ? 'Desmarcar todos' : 'Marcar todos'}
+                    </button>
+                  )}
+                </header>
+                <div className="setorconf__setores">
+                  {linhasOutros.map(({ setor, mud, livre, motivo, escolhido }) => (
+                    <label
+                      key={setor.id}
+                      className={`setorconf__setor ${livre ? '' : 'is-travado'}`.trim()}
+                      style={{ '--cargo-cor': setor.cor }}
+                      title={
+                        motivo ??
+                        (setor.acessoTotal
+                          ? 'Este setor tem acesso total: a lista vale se o acesso total for desligado.'
+                          : undefined)
+                      }
+                    >
+                      <input
+                        type="checkbox"
+                        checked={escolhido}
+                        disabled={!livre}
+                        onChange={() => alternarOutro(String(setor.id))}
+                      />
+                      <span className="setorconf__setorcor" aria-hidden="true" />
+                      <span className="setorconf__setornome">{setor.nome}</span>
+                      <span className="setorconf__setorinfo">
+                        {motivo ? (
+                          motivo === 'Já está assim' ? motivo : 'Seu setor'
+                        ) : (
+                          <>
+                            {mud.entram.length > 0 && <b className="is-mais">+{mud.entram.length}</b>}
+                            {mud.saem.length > 0 && <b className="is-menos">−{mud.saem.length}</b>}
+                          </>
+                        )}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                {escolhidos.length > 0 && (
+                  <ul className="setorconf__resumo">
+                    {escolhidos.map(({ setor, mud }) => (
+                      <li key={setor.id}>
+                        <strong>{setor.nome}</strong>: {fraseDaMudanca(mud)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
           </div>
         }
         aviso={
@@ -654,7 +781,7 @@ export default function SetorPagina() {
             ? 'Acesso total é permissão de diretoria: quem estiver neste setor passa por todas as travas do sistema.'
             : undefined
         }
-        rotuloConfirmar="Salvar setor"
+        rotuloConfirmar={escolhidos.length > 0 ? `Salvar ${escolhidos.length + 1} setores` : 'Salvar setor'}
         aoConfirmar={gravar}
         aoFechar={() => setConferindo(false)}
       />
@@ -715,6 +842,52 @@ function rotuloComAba(chave) {
   if (!p) return chave
   if (!p.dependeDe) return `Aba ${p.rotulo}`
   return `${PERMISSAO[p.dependeDe]?.rotulo ?? 'Aba'} › ${p.rotulo}`
+}
+
+/**
+ * O outro setor depois de receber as mesmas caixas: o que foi desmarcado
+ * aqui sai de la, o que foi marcado entra (a permissao de dentro leva a
+ * aba junto, senao ficaria guardada sem valer). O resto da lista dele
+ * fica como esta. Volta a lista que vale, as guardadas, o que entra, o
+ * que sai e se mudou alguma coisa.
+ */
+function mudancasNoSetor(setor, ligadas, desligadas, guarda) {
+  const lista = new Set(guarda ? marcadasDo(setor) : normalizar(setor.permissoes ?? []))
+  desligadas.forEach((chave) => {
+    lista.delete(chave)
+    /* sem as guardadas no banco, desmarcar a aba derruba as de dentro */
+    if (!guarda) dependentes(chave).forEach((c) => lista.delete(c))
+  })
+  ligadas.forEach((chave) => {
+    lista.add(chave)
+    const aba = PERMISSAO[chave]?.dependeDe
+    if (aba && !desligadas.includes(aba)) lista.add(aba)
+  })
+  const { permissoes, guardadas } = separar(CHAVES.filter((c) => lista.has(c)))
+  const antes = normalizar(setor.permissoes ?? [])
+  const guardadasAntes = guarda ? limparGuardadas(setor.permissoesGuardadas ?? [], antes) : []
+  return {
+    permissoes,
+    guardadas,
+    entram: permissoes.filter((c) => !antes.includes(c)),
+    saem: antes.filter((c) => !permissoes.includes(c)),
+    mudou: permissoes.join('|') !== antes.join('|') || (guarda && guardadas.join('|') !== guardadasAntes.join('|')),
+  }
+}
+
+/** "entra Aba Treinamentos; saem Aba Obras, Obras › Criar obra (fica guardada)" */
+function fraseDaMudanca({ entram, saem, guardadas }) {
+  const partes = []
+  const sai = (c) => `${rotuloComAba(c)}${guardadas.includes(c) ? ' (fica guardada)' : ''}`
+  if (entram.length) partes.push(`${entram.length === 1 ? 'entra' : 'entram'} ${entram.map(rotuloComAba).join(', ')}`)
+  if (saem.length) partes.push(`${saem.length === 1 ? 'sai' : 'saem'} ${saem.map(sai).join(', ')}`)
+  return partes.length ? partes.join('; ') : 'muda só o que fica guardado'
+}
+
+/** "A", "A e B", "A, B e C" */
+function juntarNomes(nomes) {
+  if (nomes.length <= 1) return nomes.join('')
+  return `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`
 }
 
 function BotaoVoltar({ aoClicar }) {

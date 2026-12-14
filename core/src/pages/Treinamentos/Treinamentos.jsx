@@ -612,13 +612,15 @@ function CampoCapa({ url, capa, doYoutube, aoEscolher, aoTirar }) {
       </span>
       <div className="trcapaform__lado">
         <span className="trcapaform__rotulo">Thumbnail</span>
-        <p className="tr__nota">
-          {capa
-            ? 'A capa do treinamento nos cartões e no aviso do Teams.'
-            : doYoutube
-              ? 'Sem thumbnail, a capa é a imagem do próprio YouTube.'
+        {/* com o link do YouTube e sem thumbnail, nenhuma frase: a previa
+            ja mostra a imagem do proprio video */}
+        {(capa || !doYoutube) && (
+          <p className="tr__nota">
+            {capa
+              ? 'A capa do treinamento nos cartões e no aviso do Teams.'
               : 'Sem thumbnail, o cartão do treinamento fica sem imagem.'}
-        </p>
+          </p>
+        )}
         <div className="trcapaform__acoes">
           <Button variant="ghost" onClick={() => entrada.current?.click()} loading={lendo}>
             <Imagem /> {capa ? 'Trocar thumbnail' : 'Inserir thumbnail'}
@@ -629,7 +631,6 @@ function CampoCapa({ url, capa, doYoutube, aoEscolher, aoTirar }) {
             </Button>
           )}
         </div>
-        <p className="trcapaform__dica">Ou cole (Ctrl+V) ou arraste uma imagem aqui. Ela é cortada em 16:9.</p>
         {erro && <p className="tr__erro">{erro}</p>}
       </div>
       <input
