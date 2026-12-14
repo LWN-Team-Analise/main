@@ -1244,8 +1244,9 @@ button.pdest:hover .pdest__foto {
 }
 
 /* ============================================================
-   O LEMBRETE INDIVIDUAL (Lembretes.jsx): a primeira linha do card de
-   avisos, so de quem esta logado. Ambar; vermelho com algo atrasado.
+   OS LEMBRETES (Lembretes.jsx): o botao no canto de cima do card de
+   avisos, com os da pessoa e os do setor. Ambar; vermelho com algo
+   atrasado.
    ============================================================ */
 
 :root {
@@ -1256,31 +1257,79 @@ button.pdest:hover .pdest__foto {
   --panorama-lembrete: #f2b84b;
 }
 
-.paviso--lembrete {
-  --ponto: var(--panorama-lembrete);
-  margin-bottom: 2px;
-  background: color-mix(in srgb, var(--panorama-lembrete) 8%, transparent);
+/* o canto de cima do card de avisos: os lembretes e o "Ver todos" */
+.pcard__acoes {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }
 
-.paviso--lembrete:hover {
-  background: color-mix(in srgb, var(--panorama-lembrete) 14%, transparent);
+.pcard__acoes .pcard__link {
+  align-self: auto;
+  margin-top: 0;
 }
 
-.paviso--lembrete[data-atrasado='sim'] {
-  --ponto: var(--danger);
+.plembretes {
+  --tom: var(--panorama-lembrete);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--tom) 40%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--tom) 10%, transparent);
+  color: var(--tom);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
 }
 
-.paviso--lembrete[data-atrasado='sim'] .paviso__data {
-  color: var(--danger);
+.plembretes:hover {
+  background: color-mix(in srgb, var(--tom) 18%, transparent);
 }
 
-.paviso--lembrete .paviso__ponto {
+.plembretes[data-atrasado='sim'] {
+  --tom: var(--danger);
+}
+
+.plembretes:focus-visible {
+  outline: 2px solid var(--tom);
+  outline-offset: 2px;
+}
+
+.plembretes__conta {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--tom);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.plembretes[data-atrasado='sim'] .plembretes__conta {
   animation: panorama-pulso 2.4s var(--ease-out) infinite;
 }
 
-.paviso__so {
-  background: color-mix(in srgb, var(--panorama-lembrete) 16%, transparent);
-  color: var(--panorama-lembrete);
+/* card estreito: so o relogio e o numero */
+@container pcard (max-width: 440px) {
+  .plembretes__texto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
 }
 
 /* a lista do pop-up "Seus lembretes" */
@@ -1358,7 +1407,7 @@ button.pdest:hover .pdest__foto {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .paviso--lembrete .paviso__ponto {
+  .plembretes[data-atrasado='sim'] .plembretes__conta {
     animation: none;
   }
 }
