@@ -10,15 +10,19 @@ import { useAuth } from '@/context/AuthContext'
 import { useDados } from '@/context/DadosContext'
 import {
   ALTERACAO,
+  CANAIS_AVISO,
   CHAVES,
   CHAVES_AVISO,
   CHAVES_PRINCIPAIS,
   VISUALIZACAO,
+  canalValendo,
   dependentes,
   limparGuardadas,
   normalizar,
+  normalizarCanal,
   ondeNoQuadro,
   painelPorChave,
+  rotuloCurto,
   separar,
   travada,
 } from '@/domain/permissoes'
@@ -70,13 +74,33 @@ import './SetorPagina.css'
  * dentro de uma aba leva a aba junto, senao nao valeria la. O seu
  * proprio setor so entra para quem tem acesso total (a API confere igual,
  * setor por setor).
+ *
+ * OS CANAIS (atualizacao 73): na aba Notificações, a escolha "Teams ·
+ * E-mail · WhatsApp" troca a lista que as caixas mostram. Cada canal tem a
+ * sua: o setor pode receber a obra nova no Teams e por e-mail e o reembolso
+ * so pelo WhatsApp. O Teams continua sendo a chave em `permissoes`; o
+ * e-mail e o WhatsApp vao em `avisosEmail` e `avisosWhatsapp`. Sem as
+ * colunas no banco (null), so o Teams aparece.
  */
 
 /* as abas da parte de baixo: o que o setor pode e o que ele recebe */
 const ABAS = [
   { id: 'principais', rotulo: 'Permissões', chaves: CHAVES_PRINCIPAIS },
-  { id: 'avisos', rotulo: 'Notificações no Teams', chaves: CHAVES_AVISO },
+  { id: 'avisos', rotulo: 'Notificações', chaves: CHAVES_AVISO },
 ]
+
+/* os canais fora do Teams: cada um com a sua lista no setor */
+const CANAIS_EXTRAS = CANAIS_AVISO.filter((c) => c.campo)
+
+/* o que a aba diz de cada canal */
+const LEGENDA_DO_CANAL = {
+  teams:
+    'Quem estiver neste setor recebe a mensagem no chat do Teams, pela conta da LWN. É aviso, e não acesso: só vale a caixa marcada — o acesso total não recebe sozinho. Cada notificação precisa da tela dela marcada na aba Permissões.',
+  email:
+    'Quem estiver neste setor recebe por e-mail, no endereço do cadastro (ou o do Outlook). Esta lista é só do e-mail: o que está marcado no Teams ou no WhatsApp não muda. Cada notificação precisa da tela dela marcada na aba Permissões.',
+  whatsapp:
+    'Quem estiver neste setor recebe no WhatsApp, no telefone do cadastro. Esta lista é só do WhatsApp. Só sai depois que o WhatsApp da LWN estiver ligado no sistema; quem não tem celular no cadastro não recebe.',
+}
 
 /** As marcadas de um setor: as que valem e as guardadas, juntas. */
 function marcadasDo(cargo) {
@@ -104,6 +128,8 @@ export default function SetorPagina() {
   const [abaId, setAbaId] = useState('principais')
   /* os outros setores (ids) que recebem as mesmas mudancas ao salvar */
   const [outros, setOutros] = useState([])
+  /* o canal aberto na aba Notificações: 'teams', 'email' ou 'whatsapp' */
+  const [canalId, setCanalId] = useState('teams')
 
   /* o recado (salvo, nada mudou) sai sozinho do balao flutuante; o erro fica */
   useEffect(() => {
@@ -126,6 +152,8 @@ export default function SetorPagina() {
       /* "Meu painel" (atualizacao 53): o painel do setor e se ele e so dele */
       painel: cargo.painel ?? null,
       painelExclusivo: Boolean(cargo.painelExclusivo),
+      /* as notificacoes por e-mail e pelo WhatsApp (atualizacao 73) */
+      ...Object.fromEntries(CANAIS_EXTRAS.map((c) => [c.campo, normalizarCanal(cargo[c.campo] ?? [])])),
     })
   }, [cargo, form])
 
@@ -193,10 +221,43 @@ export default function SetorPagina() {
     setRecado('')
   }
 
-  /* "Marcar todas" e "Desmarcar todas" valem so para a aba aberta */
+  /* OS CANAIS das notificacoes que o banco ja tem (atualizacao 73): o
+     Teams sempre; o e-mail e o WhatsApp so com a coluna */
+  const canais = CANAIS_AVISO.filter((c) => !c.campo || Array.isArray(cargo[c.campo]))
+  const extras = canais.filter((c) => c.campo)
+  const canal = canais.find((c) => c.id === canalId) ?? canais[0]
+  /* a lista de um canal como esta na tela (a do Teams sao as marcadas) */
+  const listaDo = (c) => (c.campo ? form[c.campo] ?? [] : form.marcadas.filter((k) => CHAVES_AVISO.includes(k)))
+  /* as notificacoes que valem em pelo menos um canal (a tela delas marcada) */
+  const avisosValendo = new Set([
+    ...valem.filter((c) => CHAVES_AVISO.includes(c)),
+    ...extras.flatMap((c) => canalValendo(form[c.campo], valem)),
+  ])
+
+  /* a caixa de uma notificacao no canal aberto: no Teams e a de sempre */
+  const alternarNoCanal = (chave) => {
+    if (!canal.campo) return alternar(chave)
+    setForm((atual) => {
+      const lista = atual[canal.campo] ?? []
+      return {
+        ...atual,
+        [canal.campo]: normalizarCanal(lista.includes(chave) ? lista.filter((c) => c !== chave) : [...lista, chave]),
+      }
+    })
+    setErro('')
+    setRecado('')
+  }
+
+  /* "Marcar todas" e "Desmarcar todas" valem so para a aba aberta (e, nas
+     notificacoes, so para o canal aberto) */
   const aba = ABAS.find((a) => a.id === abaId) ?? ABAS[0]
-  const marcarTodas = () => mudar('marcadas')(CHAVES.filter((c) => form.marcadas.includes(c) || aba.chaves.includes(c)))
-  const desmarcarTodas = () => mudar('marcadas')(form.marcadas.filter((c) => !aba.chaves.includes(c)))
+  const noCanal = aba.id === 'avisos' && canal.campo
+  const marcarTodas = () =>
+    noCanal
+      ? mudar(canal.campo)(normalizarCanal(CHAVES_AVISO))
+      : mudar('marcadas')(CHAVES.filter((c) => form.marcadas.includes(c) || aba.chaves.includes(c)))
+  const desmarcarTodas = () =>
+    noCanal ? mudar(canal.campo)([]) : mudar('marcadas')(form.marcadas.filter((c) => !aba.chaves.includes(c)))
 
   /* copiar SUBSTITUI a lista (e o acesso total, para quem pode dar) */
   const copiarDe = (idFonte) => {
@@ -208,6 +269,8 @@ export default function SetorPagina() {
       acessoTotal: souTotal ? Boolean(fonte.acessoTotal) : atual.acessoTotal,
       /* as guardadas da fonte vem junto: a copia e o setor como ele esta */
       marcadas: guarda ? marcadasDo(fonte) : normalizar(fonte.permissoes ?? []),
+      /* e as notificacoes do e-mail e do WhatsApp dela */
+      ...Object.fromEntries(extras.map((c) => [c.campo, normalizarCanal(fonte[c.campo] ?? [])])),
     }))
     setErro('')
     setRecado('')
@@ -255,20 +318,43 @@ export default function SetorPagina() {
         : 'Nenhum',
     ])
   }
+  /* as notificacoes do e-mail e do WhatsApp: o que entra e o que sai em
+     cada canal (a lista dele, guardadas inclusive) */
+  const mexidoNoCanal = Object.fromEntries(
+    extras.map((c) => {
+      const antes = normalizarCanal(cargo[c.campo] ?? [])
+      const agora = normalizarCanal(form[c.campo] ?? [])
+      return [c.id, { ligadas: agora.filter((k) => !antes.includes(k)), desligadas: antes.filter((k) => !agora.includes(k)) }]
+    }),
+  )
+  extras.forEach((c) => {
+    const { ligadas: entram, desligadas: saem } = mexidoNoCanal[c.id]
+    if (entram.length + saem.length === 0) return
+    dadosMudados.push([
+      `Notificações por ${c.rotulo}`,
+      [entram.length ? `entram ${entram.map(rotuloCurto).join(', ')}` : '', saem.length ? `saem ${saem.map(rotuloCurto).join(', ')}` : '']
+        .filter(Boolean)
+        .join('; '),
+    ])
+  })
+
   const mudou =
     dadosMudados.length + incluidas.length + retiradas.length + naoGuardadas.length + novasGuardadas.length > 0
 
   /* O QUE FOI MEXIDO nas caixas (as marcadas: as que valem e as
-     guardadas): e isso, e so isso, que vai igual para os outros setores */
+     guardadas; e as listas do e-mail e do WhatsApp): e isso, e so isso,
+     que vai igual para os outros setores */
   const antesMarcadas = marcadasDo(cargo)
   const ligadas = form.marcadas.filter((c) => !antesMarcadas.includes(c))
   const desligadas = antesMarcadas.filter((c) => !form.marcadas.includes(c))
-  const mexeuNaLista = ligadas.length + desligadas.length > 0
+  const mexeuNaLista =
+    ligadas.length + desligadas.length > 0 ||
+    Object.values(mexidoNoCanal).some((m) => m.ligadas.length + m.desligadas.length > 0)
 
   /* cada outro setor: o que muda nele e se ele pode receber */
   const linhasOutros = mexeuNaLista
     ? fontes.map((setor) => {
-        const mud = mudancasNoSetor(setor, ligadas, desligadas, guarda)
+        const mud = mudancasNoSetor(setor, ligadas, desligadas, guarda, mexidoNoCanal)
         const meu = user?.cargoId && String(user.cargoId) === String(setor.id)
         const motivo =
           meu && !souTotal
@@ -309,6 +395,8 @@ export default function SetorPagina() {
     setSalvando(true)
     try {
       const { marcadas: _marcadas, painel: _painel, painelExclusivo: _exclusivo, ...resto } = form
+      /* as listas dos canais vao so quando o banco ja as tem (atualizacao 73) */
+      CANAIS_EXTRAS.forEach((c) => delete resto[c.campo])
       await atualizarCargo(cargo.id, {
         ...resto,
         nome: form.nome.trim(),
@@ -317,6 +405,7 @@ export default function SetorPagina() {
           ? { painel: painelFinal, painelExclusivo: Boolean(painelFinal) && form.painelExclusivo }
           : {}),
         ...(guarda ? { permissoesGuardadas: guardadasAgora } : {}),
+        ...Object.fromEntries(extras.map((c) => [c.campo, normalizarCanal(form[c.campo] ?? [])])),
       })
     } catch (e) {
       setErro(e.message)
@@ -334,6 +423,7 @@ export default function SetorPagina() {
         await equipeApi.editarCargo(setor.id, {
           permissoes: mud.permissoes,
           ...(guarda ? { permissoesGuardadas: mud.guardadas } : {}),
+          ...Object.fromEntries(Object.values(mud.canais).map((c) => [c.campo, c.lista])),
         })
         feitos.push(setor.nome)
       } catch (e) {
@@ -370,7 +460,11 @@ export default function SetorPagina() {
   }
 
   const marcadas = valem.filter((c) => CHAVES_PRINCIPAIS.includes(c)).length
-  const avisos = valem.filter((c) => CHAVES_AVISO.includes(c)).length
+  const avisos = avisosValendo.size
+  /* no canal aberto: as marcadas cuja tela esta desmarcada (guardadas, nao saem) */
+  const guardadasDoCanal = canal.campo
+    ? normalizarCanal(form[canal.campo]).filter((c) => !canalValendo([c], valem).length)
+    : guardadasAgora
 
   return (
     <AppShell semChat>
@@ -385,7 +479,8 @@ export default function SetorPagina() {
             </h1>
             <p className="setorpag__sub">
               {emUso} pessoa{emUso === 1 ? '' : 's'} neste setor · {marcadas} de {CHAVES_PRINCIPAIS.length} permissões ·{' '}
-              {avisos} {avisos === 1 ? 'notificação' : 'notificações'} no Teams
+              {avisos} {avisos === 1 ? 'notificação' : 'notificações'}
+              {extras.length === 0 && ' no Teams'}
               {guardadasAgora.length > 0 && ` · ${guardadasAgora.length} guardada${guardadasAgora.length === 1 ? '' : 's'}`}
             </p>
           </div>
@@ -499,7 +594,7 @@ export default function SetorPagina() {
               <div className="setorpag__abasbarra">
                 <div className="setorpag__abas" role="tablist" aria-label="Permissões ou notificações">
                   {ABAS.map((a) => {
-                    const n = valem.filter((c) => a.chaves.includes(c)).length
+                    const n = a.id === 'avisos' ? avisosValendo.size : valem.filter((c) => a.chaves.includes(c)).length
                     return (
                       <button
                         key={a.id}
@@ -551,15 +646,36 @@ export default function SetorPagina() {
                         so (o Almoxarife) e continua gravado como estava */}
                   </>
                 ) : (
-                  <p className="perm__legenda">
-                    Quem estiver neste setor recebe a mensagem no chat do Teams, pela conta da LWN. É aviso, e não
-                    acesso: só vale a caixa marcada — o acesso total não recebe sozinho. Cada notificação precisa da
-                    tela dela marcada na aba Permissões.
-                  </p>
+                  <>
+                    {/* o canal: cada um com a sua lista (atualizacao 73) */}
+                    {extras.length > 0 && (
+                      <div className="setorpag__canais" role="radiogroup" aria-label="Canal da notificação">
+                        <span className="setorpag__canaisrotulo">Receber por</span>
+                        {canais.map((c) => {
+                          const n = c.campo ? canalValendo(form[c.campo], valem).length : valem.filter((k) => CHAVES_AVISO.includes(k)).length
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={c.id === canal.id}
+                              className={`setorpag__canal ${c.id === canal.id ? 'is-atual' : ''}`.trim()}
+                              onClick={() => setCanalId(c.id)}
+                            >
+                              <IconeDoCanal canal={c.id} />
+                              {c.rotulo}
+                              <span className={`permq__conta ${n > 0 ? 'tem' : ''}`.trim()}>{n}</span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                    <p className="perm__legenda">{LEGENDA_DO_CANAL[canal.id]}</p>
+                  </>
                 )}
 
                 <QuadroPermissoes
-                  key={aba.id}
+                  key={aba.id === 'avisos' ? `avisos-${canal.id}` : aba.id}
                   modo="grade"
                   grupo={aba.id}
                   chip={(chave, rotulo, tipo) => (
@@ -568,15 +684,22 @@ export default function SetorPagina() {
                       rotulo={rotulo}
                       tipo={tipo === 'area' ? 'aba' : tipo}
                       marcadas={form.marcadas}
-                      aoAlternar={alternar}
+                      lista={aba.id === 'avisos' && canal.campo ? form[canal.campo] : undefined}
+                      aoAlternar={aba.id === 'avisos' ? alternarNoCanal : alternar}
                     />
                   )}
-                  contar={(chaves) => chaves.filter((c) => valem.includes(c)).length}
+                  contar={(chaves) =>
+                    aba.id === 'avisos' && canal.campo
+                      ? canalValendo(form[canal.campo], valem).filter((c) => chaves.includes(c)).length
+                      : chaves.filter((c) => valem.includes(c)).length
+                  }
                   aviso={(chaves, { tela, area } = {}) => {
                     const presas = chaves.filter((c) => travada(c, form.marcadas))
                     if (presas.length === 0) return null
                     /* as marcadas desta tela que estao guardadas (aba desmarcada) */
-                    const guardadasAqui = presas.filter((c) => guardadasAgora.includes(c)).length
+                    const guardadasAqui = presas.filter((c) =>
+                      (aba.id === 'avisos' ? guardadasDoCanal : guardadasAgora).includes(c),
+                    ).length
                     /* a caixa que destrava esta logo ali (a da tela, ou a da area no
                        alto do cartao): a caixa apagada ja diz tudo. A frase so vem
                        quando ela mora em outro lugar — ou quando ha guardadas */
@@ -755,8 +878,8 @@ export default function SetorPagina() {
                           motivo === 'Já está assim' ? motivo : 'Seu setor'
                         ) : (
                           <>
-                            {mud.entram.length > 0 && <b className="is-mais">+{mud.entram.length}</b>}
-                            {mud.saem.length > 0 && <b className="is-menos">−{mud.saem.length}</b>}
+                            {mud.somam > 0 && <b className="is-mais">+{mud.somam}</b>}
+                            {mud.tiram > 0 && <b className="is-menos">−{mud.tiram}</b>}
                           </>
                         )}
                       </span>
@@ -797,10 +920,12 @@ const PERMISSAO = Object.fromEntries([...VISUALIZACAO, ...ALTERACAO].map((p) => 
  * dentro). Travada quando a aba de que ela depende esta desmarcada; se
  * estava marcada, fica GUARDADA (tracejada) e volta a valer com a aba.
  */
-function ChipPermissao({ chave, rotulo, tipo, marcadas, aoAlternar }) {
+function ChipPermissao({ chave, rotulo, tipo, marcadas, lista, aoAlternar }) {
   const p = PERMISSAO[chave]
   const bloqueada = travada(chave, marcadas)
-  const marcada = marcadas.includes(chave)
+  /* no e-mail e no WhatsApp a marca vem da lista do canal; a trava continua
+     sendo a tela marcada nas Permissoes */
+  const marcada = (lista ?? marcadas).includes(chave)
   const guardada = bloqueada && marcada
   const daAba = p?.dependeDe ? PERMISSAO[p.dependeDe]?.rotulo : ''
   return (
@@ -850,8 +975,12 @@ function rotuloComAba(chave) {
  * aba junto, senao ficaria guardada sem valer). O resto da lista dele
  * fica como esta. Volta a lista que vale, as guardadas, o que entra, o
  * que sai e se mudou alguma coisa.
+ *
+ * `noCanal` (atualizacao 73): o que entrou e saiu nas listas do e-mail e
+ * do WhatsApp, por canal. Vai igual: a notificacao marcada leva a tela
+ * dela junto, como no Teams.
  */
-function mudancasNoSetor(setor, ligadas, desligadas, guarda) {
+function mudancasNoSetor(setor, ligadas, desligadas, guarda, noCanal = {}) {
   const lista = new Set(guarda ? marcadasDo(setor) : normalizar(setor.permissoes ?? []))
   desligadas.forEach((chave) => {
     lista.delete(chave)
@@ -863,24 +992,66 @@ function mudancasNoSetor(setor, ligadas, desligadas, guarda) {
     const aba = PERMISSAO[chave]?.dependeDe
     if (aba && !desligadas.includes(aba)) lista.add(aba)
   })
+  /* as listas do e-mail e do WhatsApp do outro setor */
+  const canais = {}
+  CANAIS_EXTRAS.forEach((c) => {
+    const mexido = noCanal[c.id]
+    if (!mexido || !Array.isArray(setor[c.campo])) return
+    const antesCanal = normalizarCanal(setor[c.campo])
+    const novo = new Set(antesCanal)
+    mexido.desligadas.forEach((k) => novo.delete(k))
+    mexido.ligadas.forEach((k) => {
+      novo.add(k)
+      const tela = PERMISSAO[k]?.dependeDe
+      if (tela && !desligadas.includes(tela)) lista.add(tela)
+    })
+    const listaCanal = normalizarCanal([...novo])
+    if (listaCanal.join('|') === antesCanal.join('|')) return
+    canais[c.id] = {
+      campo: c.campo,
+      rotulo: c.rotulo,
+      lista: listaCanal,
+      entram: listaCanal.filter((k) => !antesCanal.includes(k)),
+      saem: antesCanal.filter((k) => !listaCanal.includes(k)),
+    }
+  })
+
   const { permissoes, guardadas } = separar(CHAVES.filter((c) => lista.has(c)))
   const antes = normalizar(setor.permissoes ?? [])
   const guardadasAntes = guarda ? limparGuardadas(setor.permissoesGuardadas ?? [], antes) : []
+  const entram = permissoes.filter((c) => !antes.includes(c))
+  const saem = antes.filter((c) => !permissoes.includes(c))
+  const doCanal = Object.values(canais)
   return {
     permissoes,
     guardadas,
-    entram: permissoes.filter((c) => !antes.includes(c)),
-    saem: antes.filter((c) => !permissoes.includes(c)),
-    mudou: permissoes.join('|') !== antes.join('|') || (guarda && guardadas.join('|') !== guardadasAntes.join('|')),
+    entram,
+    saem,
+    canais,
+    /* o +N / -N do botao do setor: as caixas e as notificacoes dos canais */
+    somam: entram.length + doCanal.reduce((n, c) => n + c.entram.length, 0),
+    tiram: saem.length + doCanal.reduce((n, c) => n + c.saem.length, 0),
+    mudou:
+      permissoes.join('|') !== antes.join('|') ||
+      (guarda && guardadas.join('|') !== guardadasAntes.join('|')) ||
+      doCanal.length > 0,
   }
 }
 
 /** "entra Aba Treinamentos; saem Aba Obras, Obras › Criar obra (fica guardada)" */
-function fraseDaMudanca({ entram, saem, guardadas }) {
+function fraseDaMudanca({ entram, saem, guardadas, canais = {} }) {
   const partes = []
   const sai = (c) => `${rotuloComAba(c)}${guardadas.includes(c) ? ' (fica guardada)' : ''}`
   if (entram.length) partes.push(`${entram.length === 1 ? 'entra' : 'entram'} ${entram.map(rotuloComAba).join(', ')}`)
   if (saem.length) partes.push(`${saem.length === 1 ? 'sai' : 'saem'} ${saem.map(sai).join(', ')}`)
+  /* "por E-mail: + Obra nova criada − Reembolso enviado" */
+  Object.values(canais).forEach((c) => {
+    const no = [
+      c.entram.length ? `+ ${c.entram.map(rotuloCurto).join(', ')}` : '',
+      c.saem.length ? `− ${c.saem.map(rotuloCurto).join(', ')}` : '',
+    ].filter(Boolean)
+    partes.push(`por ${c.rotulo}: ${no.join(' ')}`)
+  })
   return partes.length ? partes.join('; ') : 'muda só o que fica guardado'
 }
 
@@ -914,6 +1085,35 @@ const IconeSino = () => (
     <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
   </svg>
 )
+
+/** O icone de cada canal das notificacoes. */
+function IconeDoCanal({ canal }) {
+  const props = { viewBox: '0 0 24 24', width: 15, height: 15, fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }
+  if (canal === 'email') {
+    return (
+      <svg {...props}>
+        <rect x="3" y="5" width="18" height="14" rx="2.5" />
+        <path d="m4 7 8 6 8-6" />
+      </svg>
+    )
+  }
+  if (canal === 'whatsapp') {
+    return (
+      <svg {...props}>
+        <path d="M4.5 19.5 5.7 16A8 8 0 1 1 8.4 18.6z" />
+        <path d="M9.3 8.9c.2 2.4 2.6 4.8 5 5l1-1.2-1.7-.9-.8.8c-.9-.4-1.8-1.3-2.2-2.2l.8-.8-.9-1.7z" />
+      </svg>
+    )
+  }
+  return (
+    <svg {...props}>
+      <path d="M4 6.5h11v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z" />
+      <path d="M9.5 9.5v5M7.5 9.5h4" />
+      <circle cx="18" cy="8" r="2.2" />
+      <path d="M17 12h3.5v3.5a2.2 2.2 0 0 1-3.6 1.7" />
+    </svg>
+  )
+}
 
 /** O nome que a permissao tem na tela — a chave crua nao diz nada. */
 function rotuloDaPermissao(chave) {

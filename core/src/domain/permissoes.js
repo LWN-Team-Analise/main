@@ -605,6 +605,42 @@ export const rotuloCurto = (chave) => {
   return p?.curto ?? p?.rotulo ?? chave
 }
 
+/* ------------------------------------------------------------
+   OS CANAIS DAS NOTIFICACOES (atualizacao 73)
+
+   Cada notificacao pode sair por tres caminhos, e cada um tem a SUA
+   lista no setor — um nao depende do outro:
+
+     teams     a chave marcada em cargo.permissoes (como sempre foi);
+     email     cargo.avisos_email;
+     whatsapp  cargo.avisos_whatsapp (o telefone do cadastro da pessoa).
+
+   A notificacao continua precisando da tela dela marcada nas Permissoes:
+   com a tela desmarcada, a do e-mail e a do WhatsApp ficam guardadas (nao
+   saem) e voltam a valer com a tela, como as do Teams.
+   ------------------------------------------------------------ */
+
+export const CANAIS_AVISO = [
+  { id: 'teams', rotulo: 'Teams' },
+  { id: 'email', rotulo: 'E-mail', campo: 'avisosEmail', coluna: 'avisos_email' },
+  { id: 'whatsapp', rotulo: 'WhatsApp', campo: 'avisosWhatsapp', coluna: 'avisos_whatsapp' },
+]
+
+/** A lista de um canal limpa: so notificacao que existe, na ordem de CHAVES. */
+export function normalizarCanal(lista) {
+  const pedidas = new Set(Array.isArray(lista) ? lista : [])
+  return CHAVES_AVISO.filter((c) => pedidas.has(c))
+}
+
+/** As do canal que valem agora: as que tem a tela marcada em `permissoes`. */
+export function canalValendo(lista, permissoes) {
+  const valem = new Set(permissoes ?? [])
+  return normalizarCanal(lista).filter((c) => {
+    const tela = DEPENDENCIA[c]
+    return !tela || valem.has(tela)
+  })
+}
+
 /**
  * As areas do quadro de uma aba: 'principais' (sem as notificacoes),
  * 'avisos' (so as notificacoes, e so as telas que tem alguma) ou 'todas'

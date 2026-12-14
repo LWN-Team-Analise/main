@@ -241,6 +241,56 @@
   margin: 0;
 }
 
+/* o canal das notificacoes (atualizacao 73): Teams, E-mail, WhatsApp —
+   cada um troca a lista que as caixas mostram */
+.setorpag__canais {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.setorpag__canaisrotulo {
+  margin-right: 4px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.setorpag__canal {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px 7px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.setorpag__canal:hover {
+  background: var(--control-bg-hover);
+  color: var(--text-strong);
+}
+
+.setorpag__canal.is-atual {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text-strong);
+}
+
+.setorpag__canal:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 /* ---------------- Os botoes flutuantes ----------------
    Excluir, Voltar e Salvar numa pilula de vidro presa no canto de baixo,
    por cima da tela; os recados (erro, salvo, confirmar exclusao) saem num

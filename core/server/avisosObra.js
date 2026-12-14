@@ -295,16 +295,9 @@ export async function avisarEtapasConcluidas(obraId) {
      aviso_aditivo_obra  obra prolongada, com o motivo: o aditivo
    ------------------------------------------------------------ */
 
-/** Os ids de quem esta num setor com a chave de aviso marcada. */
-async function quemRecebe(chave) {
-  const { rows } = await query(
-    `SELECT u.id FROM usuario u JOIN cargo c ON c.id = u.cargo_id
-      WHERE coalesce(u.ativo, true) AND $1 = ANY (c.permissoes)`,
-    [chave],
-  )
-  /* o setor com a chave e quem a tem como permissao especifica (atualizacao 63) */
-  return [...new Set([...rows.map((l) => String(l.id)), ...(await idsComPermissaoEspecifica(chave))])]
-}
+/* quem recebe e o de sempre (avisarSetores, server/avisosSetor.js): o
+   setor com a chave e quem a tem como permissao especifica no Teams, e os
+   setores que marcaram o e-mail ou o WhatsApp (atualizacao 73) */
 
 /** '2026-11-24' -> '24/11' */
 const diaCurto = (iso) => `${String(iso).slice(8, 10)}/${String(iso).slice(5, 7)}`
@@ -329,7 +322,7 @@ export async function avisarPrazoDaExecucao(obraId, { antes, depois, motivo, que
       : `A execução da obra **${obra}** agora termina **antes**: o último dia passou de ${diaCurto(antes)} para ${diaCurto(depois)}.`
     const linhas = (fim) => [mudanca, motivo ? `Motivo: ${motivo}` : null, quem ? `Alterado por ${quem}.` : null, fim]
 
-    await mandarNoTeams(await quemRecebe('aviso_prazo_obra'), {
+    await avisarSetores('aviso_prazo_obra', {
       titulo: prolongou ? 'Obra prolongada: confira a hospedagem' : 'Obra termina antes: ajuste a hospedagem',
       linhas: linhas(
         prolongou
@@ -340,7 +333,7 @@ export async function avisarPrazoDaExecucao(obraId, { antes, depois, motivo, que
       rotuloLink: 'Abrir a obra',
     })
     if (prolongou) {
-      await mandarNoTeams(await quemRecebe('aviso_aditivo_obra'), {
+      await avisarSetores('aviso_aditivo_obra', {
         titulo: 'Obra prolongada: avalie o aditivo',
         linhas: linhas('Avalie com o cliente a geração do aditivo.'),
         link: linkDaObra(obraId),
@@ -359,7 +352,7 @@ async function avisarExecucaoAntesDoPrazo(obraId, obra) {
     const prazo = rows[0]?.prazo
     const hoje = hojeEmSaoPaulo()
     if (!prazo || hoje >= prazo) return
-    await mandarNoTeams(await quemRecebe('aviso_prazo_obra'), {
+    await avisarSetores('aviso_prazo_obra', {
       titulo: 'Execução concluída antes do prazo',
       linhas: [
         `A execução da obra **${obra}** foi concluída hoje (${diaCurto(hoje)}), antes do último dia previsto (${diaCurto(prazo)}).`,
