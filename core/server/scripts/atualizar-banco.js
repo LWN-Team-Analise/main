@@ -128,6 +128,24 @@ const ARQUIVOS = [
   /* quem usa o equipamento sem ter cadastro: o nome e o setor escritos a
      mao (equipamento_ti.quem_usa, quem_usa_setor) */
   'db/atualizacao-66.sql.txt',
+  /* o contato do cliente, o que o site manda a ele (a apresentacao e os
+     formularios), os checks Contato com o cliente e Pesquisa de satisfacao
+     e os treinamentos do Seu espaco */
+  'db/atualizacao-67.sql.txt',
+  /* o proximo km de troca do carro (veiculo_manutencao.proximo_km) e o
+     aviso aviso_troca_frota */
+  'db/atualizacao-68.sql.txt',
+  /* quem ve as respostas dos formularios do cliente (ver_respostas_cliente,
+     dada a Excelencia) */
+  'db/atualizacao-69.sql.txt',
+  /* o aviso do chat da obra com a previa: a fila dos 5 minutos e o ultimo
+     aviso de cada chat do Teams */
+  'db/atualizacao-70.sql.txt',
+  /* o check Hospedagem vira do sistema, e os periodos da hospedagem viram
+     checks que travam so a conclusao da obra */
+  'db/atualizacao-71.sql.txt',
+  /* a thumbnail do treinamento */
+  'db/atualizacao-72.sql.txt',
 ]
 
 /**
@@ -360,6 +378,17 @@ const CONFERENCIA = [
   ['editar_planta no acesso total', permissaoNoAcessoTotal('editar_planta')],
   ['equipamento_ti.quem_usa (quem esta usando)', col('equipamento_ti', 'quem_usa')],
   ['equipamento_ti.quem_usa_setor (o setor de quem usa)', col('equipamento_ti', 'quem_usa_setor')],
+  ['cliente_contato (o contato do cliente)', "SELECT to_regclass('public.cliente_contato') IS NOT NULL AS ok"],
+  ['envio_cliente (mensagens e formularios ao cliente)', "SELECT to_regclass('public.envio_cliente') IS NOT NULL AS ok"],
+  ['treinamento', "SELECT to_regclass('public.treinamento') IS NOT NULL AS ok"],
+  ['treinamento_progresso', "SELECT to_regclass('public.treinamento_progresso') IS NOT NULL AS ok"],
+  ['veiculo_manutencao.proximo_km (proximo km de troca)', col('veiculo_manutencao', 'proximo_km')],
+  ['tabela chat_aviso_pendente (o aviso do chat espera 5 minutos)', "SELECT to_regclass('public.chat_aviso_pendente') IS NOT NULL AS ok"],
+  ['tabela teams_ultimo_aviso (o aviso do chat editado)', "SELECT to_regclass('public.teams_ultimo_aviso') IS NOT NULL AS ok"],
+  ['etapa_check.tipo aceita hospedagem', "SELECT coalesce((SELECT pg_get_constraintdef(oid) LIKE '%hospedagem%' FROM pg_constraint WHERE conname = 'etapa_check_tipo_valido'), false) AS ok"],
+  ['tabela obra_hospedagem (os periodos da hospedagem)', "SELECT to_regclass('public.obra_hospedagem') IS NOT NULL AS ok"],
+  ['treinamento.miniatura (a thumbnail do treinamento)', col('treinamento', 'miniatura')],
+  ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
 ]
 
 function col(tabela, coluna) {

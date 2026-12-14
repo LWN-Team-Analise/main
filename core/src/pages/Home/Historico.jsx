@@ -40,6 +40,8 @@ const ROTULOS = {
   /* a planta: o posto (no banco) e o assento na tela */
   posto: 'Assento',
   postos: 'Assentos',
+  /* o item que veio de outro lugar da planta (o armario) */
+  veio_de: 'Veio de',
   nota: 'Nota',
   data: 'Data',
   alterado: 'Alterado',

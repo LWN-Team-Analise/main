@@ -177,6 +177,19 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     },
     [pessoaPorId],
   )
+  /* onde cada item esta na planta ("Sala Principal · Armário"): o
+     "Colocar item" mostra de onde sai o disponivel guardado em outro lugar */
+  const lugares = useMemo(() => {
+    const mapa = new Map()
+    for (const s of salas ?? []) {
+      for (const el of s.elementos) if (ehPosto(el)) mapa.set(`${s.id}|${el.id}`, `${s.nome} · ${nomeDoPosto(el)}`)
+    }
+    return mapa
+  }, [salas, nomeDoPosto])
+  const ondeEsta = useCallback(
+    (item) => (item.plantaSalaId && item.plantaPosto ? lugares.get(`${item.plantaSalaId}|${item.plantaPosto}`) ?? null : null),
+    [lugares],
+  )
 
   /* a cor do setor (o cargo do quadro), sem a opacidade */
   const corDoSetor = useCallback((chave) => (chave ? corHex(cargoPorChave(chave)?.cor) : null), [cargoPorChave])
@@ -913,6 +926,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
           todos={todos}
           equipe={equipe}
           opcoesDePessoa={pessoasPara(posto)}
+          ondeEsta={ondeEsta}
           rotulo={nomeDoPosto(posto)}
           podeEditar={podeEditar}
           podeEditarItem={podeEditarItem}

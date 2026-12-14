@@ -9,7 +9,7 @@ export default function NotFoundPage() {
   useDocumentTitle(t.notFound.title);
 
   return (
-    <section className="blog-hero not-found" data-theme="dark">
+    <section className="blog-hero not-found" data-theme="dark" data-regua={t.notFound.title}>
       <div className="container">
         <p className="eyebrow eyebrow--dark">
           <span className="eyebrow__index">404</span>

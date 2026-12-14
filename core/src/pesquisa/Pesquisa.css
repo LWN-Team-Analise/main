@@ -1,0 +1,339 @@
+/* ============================================================
+   O formulario do cliente (atualizacao 67) — pagina publica, clara,
+   com a marca da LWN. Sem o vidro do sistema: abre em qualquer
+   celular, rapido, e le bem.
+   ============================================================ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: linear-gradient(180deg, #eef3fb 0%, #ffffff 340px);
+  color: #0d0d0d;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.pq {
+  --pq-azul: #123b7a;
+  --pq-azul-claro: #1a56c4;
+  --pq-linha: rgba(13, 13, 13, 0.12);
+  --pq-fraco: rgba(13, 13, 13, 0.58);
+  display: flex;
+  justify-content: center;
+  padding: 32px 16px 56px;
+}
+
+.pq__cartao {
+  width: 100%;
+  max-width: 680px;
+  padding: 32px 32px 28px;
+  border: 1px solid var(--pq-linha);
+  border-radius: 22px;
+  background: #ffffff;
+  box-shadow: 0 30px 60px -40px rgba(9, 30, 74, 0.45);
+}
+
+.pq__topo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 22px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--pq-linha);
+  text-align: center;
+}
+
+.pq__logo {
+  width: 150px;
+  max-width: 60%;
+  height: auto;
+  margin-bottom: 12px;
+}
+
+.pq__titulo {
+  margin: 0;
+  font-size: 1.45rem;
+  line-height: 1.25;
+  font-weight: 800;
+  color: var(--pq-azul);
+}
+
+.pq__subtitulo {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: var(--pq-fraco);
+}
+
+.pq__empresa {
+  margin: 10px 0 0;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(18, 59, 122, 0.08);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--pq-azul);
+}
+
+.pq__carregando,
+.pq__falha {
+  margin: 24px 0 8px;
+  text-align: center;
+  font-size: 0.95rem;
+  color: var(--pq-fraco);
+}
+
+.pq__falha {
+  color: #b3261e;
+}
+
+.pq__obrigado {
+  padding: 28px 8px 12px;
+  text-align: center;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--pq-fraco);
+}
+
+.pq__obrigado-titulo {
+  margin: 0 0 4px;
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: #1f6f4a;
+}
+
+.pq__form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pq__pergunta {
+  min-width: 0;
+  margin: 0;
+  padding: 18px 0;
+  border: 0;
+  border-bottom: 1px solid var(--pq-linha);
+}
+
+.pq__pergunta legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #0d0d0d;
+}
+
+.pq__pergunta legend + * {
+  clear: both;
+}
+
+.pq__numero {
+  color: var(--pq-azul);
+}
+
+.pq__obrigatoria {
+  color: #b3261e;
+}
+
+.pq__campo {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid rgba(13, 13, 13, 0.2);
+  border-radius: 12px;
+  background: #fafbfd;
+  color: #0d0d0d;
+  font: inherit;
+  font-size: 16px;
+}
+
+.pq__campo:focus {
+  outline: none;
+  border-color: var(--pq-azul-claro);
+  box-shadow: 0 0 0 3px rgba(26, 86, 196, 0.15);
+}
+
+.pq__area {
+  resize: vertical;
+  min-height: 90px;
+  line-height: 1.45;
+}
+
+.pq__dupla {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pq__opcoes {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.pq__opcoes--linha {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.pq__opcao {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border: 1px solid rgba(13, 13, 13, 0.16);
+  border-radius: 12px;
+  font-size: 0.93rem;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.pq__opcoes--linha .pq__opcao {
+  flex: 1 1 120px;
+}
+
+.pq__opcao input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--pq-azul-claro);
+}
+
+.pq__opcao:hover {
+  border-color: rgba(26, 86, 196, 0.5);
+}
+
+.pq__opcao.is-escolhida {
+  border-color: var(--pq-azul-claro);
+  background: rgba(26, 86, 196, 0.06);
+}
+
+.pq__escala-caixa {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pq__escala {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(38px, 1fr));
+  gap: 6px;
+}
+
+.pq__nota {
+  height: 44px;
+  border: 1px solid rgba(13, 13, 13, 0.18);
+  border-radius: 11px;
+  background: #ffffff;
+  color: #0d0d0d;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.pq__nota:hover {
+  border-color: var(--pq-azul-claro);
+}
+
+.pq__nota.is-escolhida {
+  border-color: var(--pq-azul-claro);
+  background: var(--pq-azul-claro);
+  color: #ffffff;
+}
+
+.pq__escala-rotulos {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--pq-fraco);
+}
+
+.pq__erro {
+  margin: 10px 0 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #b3261e;
+}
+
+.pq__erro--geral {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(179, 38, 30, 0.08);
+}
+
+.pq__pergunta.has-erro .pq__campo,
+.pq__pergunta.has-erro .pq__opcao,
+.pq__pergunta.has-erro .pq__nota {
+  border-color: rgba(179, 38, 30, 0.45);
+}
+
+.pq__enviar {
+  margin-top: 18px;
+  padding: 15px 18px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--pq-azul-claro);
+  color: #ffffff;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 14px 30px -18px rgba(9, 30, 74, 0.75);
+}
+
+.pq__enviar:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.pq__rodape {
+  margin: 6px 0 0;
+  font-size: 0.78rem;
+  color: var(--pq-fraco);
+}
+
+@media (max-width: 560px) {
+  .pq {
+    padding: 14px 10px 40px;
+  }
+
+  .pq__cartao {
+    padding: 24px 18px 22px;
+    border-radius: 18px;
+  }
+
+  .pq__titulo {
+    font-size: 1.25rem;
+  }
+
+  .pq__escala {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .pq__dupla {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pq__expira {
+  margin-top: 10px;
+  font-size: 0.82rem;
+  opacity: 0.75;
+}

@@ -22,8 +22,13 @@ import {
   CHECK_RETIRADA,
   CHECK_TIPO_ENSAIO,
   CHECK_FOCAL_POINT,
+  CHECK_PESQUISA,
   CHECK_ENVIAR_OS,
   CHECK_LIBERADO_FATURAMENTO,
+  CHECK_HOSPEDAGEM,
+  hospedagensDoCheck,
+  hospedagensPendentes,
+  listaDePeriodos,
   RECADO_LIBERACAO_FATURADA,
   estadoDoFaturamento,
   checkAbrePopup,
@@ -82,6 +87,8 @@ import ModalAnexos from './ModalAnexos'
 import ModalFerramentas from './ModalFerramentas'
 import ModalObra from './ModalObra'
 import CardSetor from './CardSetor'
+import ModalEnviarFormulario from '@/components/FormularioCliente/ModalEnviarFormulario'
+import { carregarEnvios } from '@/services/enviosService'
 import { useArrasteDeChecks } from './arrasteChecks'
 import { Icone } from './IconesObra'
 import './ObraDetalhe.css'
@@ -122,6 +129,8 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
     nomeDoCargo,
     alternarCheck,
     responderCheck,
+    definirHospedagem,
+    alternarHospedagem,
     concluirCheck,
     adicionarAnexo,
     baixarAnexo,
@@ -184,6 +193,10 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
   const [tipoEnsaio, setTipoEnsaio] = useState(null)
   /* o "Determinar Focal Point" (atualizacao 55): { card, check } */
   const [focal, setFocal] = useState(null)
+  /* a pesquisa de satisfacao (5a etapa, atualizacao 67): o pop-up de envio */
+  const [pesquisa, setPesquisa] = useState(false)
+  /* o que o site mandou ao cliente desta obra: { apresentacao, satisfacao } */
+  const [enviosCliente, setEnviosCliente] = useState(null)
   /* o "Solicitar OS" aberto aqui (a tela do Almoxarife num pop-up) */
   const [solicitandoOS, setSolicitandoOS] = useState(false)
   const [executando, setExecutando] = useState(null)
@@ -236,6 +249,26 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
   const trilhoRef = useRef(null)
   const rolouNaObra = useRef(null)
   const obraId = obra?.id ?? null
+
+  /* os envios ao cliente desta obra: relidos a cada check marcado, que e
+     quando a 2a ou a 5a etapa podem ter disparado a mensagem */
+  const marcasDaObra = obra ? Object.keys(obra.checks ?? {}).length : 0
+  useEffect(() => {
+    if (!obraId) return undefined
+    let vivo = true
+    carregarEnvios({ obraId })
+      .then(({ envios }) => {
+        if (!vivo) return
+        const ultimo = (tipo) => envios.find((e) => e.tipo === tipo) ?? null
+        setEnviosCliente({ apresentacao: ultimo('apresentacao'), satisfacao: ultimo('satisfacao') })
+      })
+      .catch(() => {
+        /* sem permissao de ver (ou sem a atualizacao 67): os checks seguem sem o selo */
+      })
+    return () => {
+      vivo = false
+    }
+  }, [obraId, marcasDaObra])
   const etapasNaTela = obra ? roteiroDaObra(obra).length : 0
   useEffect(() => {
     const trilho = trilhoRef.current
@@ -388,6 +421,11 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
       setFocal({ card, check })
       return
     }
+    /* a pesquisa nao se marca no clique: marca quando o formulario vai ao cliente */
+    if (check.tipo === CHECK_PESQUISA) {
+      setPesquisa(true)
+      return
+    }
     if (check.tipo === CHECK_EXECUCAO) {
       setExecutando({ card, check })
       return
@@ -486,6 +524,16 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
     salvarArquivo(conteudo, nome)
   }
 
+  /* o Sim do Hospedagem chega com os dias (atualizacao 71): marca o check
+     e cria um check por trecho de dias seguidos. Na primeira vez, o
+     anuncio da etapa e o mesmo da marcacao comum. O erro volta para o
+     pop-up mostrar ali mesmo */
+  const salvarDiasHospedagem = async (checkId, dias) => {
+    const novo = obra.checks?.[checkId] ? null : avisoDeEtapa(roteiro, obra.checks, checkId, chaveDoCargo(user))
+    await definirHospedagem(obra.id, checkId, dias)
+    if (novo) setAvisoEtapa(novo)
+  }
+
   /* a resposta tambem pode fechar a sua parte da etapa: o anuncio e o
      mesmo da marcacao comum, so na primeira vez */
   const responder = (checkId, resposta) => {
@@ -502,6 +550,9 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
   const numeroAtual = etapaDaObra(obra)
   const etapaCorrente = roteiro.find((e) => e.numero === numeroAtual)
   const pct = progresso(obra)
+  /* os periodos da hospedagem ainda por marcar (atualizacao 71): nao
+     seguram a etapa, mas seguram o "Concluir obra" — e constam aqui */
+  const hospedagensAbertas = hospedagensPendentes(obra)
   const membros = obra.membros.map(pessoaPorId).filter(Boolean)
   /* o dia em que o ultimo check foi marcado; null enquanto faltar check */
   const prazoFinal = prazoFinalDaObra(roteiro, obra)
@@ -880,6 +931,15 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
                 100%. A obra não se encerra mais sozinha ao marcar o
                 último check: marcar tudo faz o botão aparecer, encerrar
                 é o clique — com uma segunda confirmação depois dele. */}
+            {hospedagensAbertas.length > 0 && !concluida(obra) && (
+              <span
+                className="hospedagem-pendente"
+                title={`Hospedagem pendente: ${listaDePeriodos(hospedagensAbertas)}. A obra só é concluída com todas marcadas.`}
+              >
+                {hospedagensAbertas.length === 1 ? '1 hospedagem pendente' : `${hospedagensAbertas.length} hospedagens pendentes`}
+              </span>
+            )}
+
             {podeConcluir && (
               <button
                 type="button"
@@ -1128,8 +1188,10 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
                         cargoPorChave={cargoPorChave}
                         pessoaPorId={pessoaPorId}
                         aoMarcar={(check) => clicarCheck(etapa, card, check)}
+                        aoMarcarHospedagem={(periodo) => alternarHospedagem(obra.id, periodo)}
                         aoSolicitarOS={() => setSolicitandoOS(true)}
                         faturamento={faturamento}
+                        enviosCliente={enviosCliente}
                         execucao={execucaoDaObra(obra)}
                         aoEditarCard={() => setEditandoCard({ etapa, card })}
                         aoNovoCheck={() => setEditandoCheck({ card })}
@@ -1436,6 +1498,19 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
         aoFechar={() => setSolicitandoOS(false)}
       />
 
+      <ModalEnviarFormulario
+        aberto={pesquisa}
+        tipo="satisfacao"
+        obraId={obra.id}
+        autoConfirmar={Boolean(enviosCliente?.satisfacao)}
+        aoFechar={() => setPesquisa(false)}
+        aoMudar={(novo) => {
+          setEnviosCliente((atual) => ({ ...(atual ?? {}), satisfacao: novo }))
+          /* enviado (ou com a equipe), o servidor marcou o check: a obra relê */
+          if (novo?.situacao === 'enviado' || novo?.situacao === 'manual') recarregar()
+        }}
+      />
+
       <ModalFocalPoint
         aberto={Boolean(focal)}
         obra={obra}
@@ -1643,6 +1718,9 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
         marcado={Boolean(respondendo && obra.checks[respondendo.check.id])}
         semInformacao={Boolean(respondendo && obra.checks[respondendo.check.id]?.semInformacao)}
         resposta={respondendo ? (obra.checks[respondendo.check.id]?.resposta ?? null) : null}
+        hospedagem={respondendo?.check.tipo === CHECK_HOSPEDAGEM}
+        periodos={respondendo ? hospedagensDoCheck(obra, respondendo.check.id) : []}
+        aoSalvarDias={(dias) => salvarDiasHospedagem(respondendo.check.id, dias)}
         aoResponder={(valor) => responder(respondendo.check.id, valor)}
         aoDesmarcar={() => alternarCheck(obra.id, respondendo.check.id)}
         aoFechar={() => setRespondendo(null)}

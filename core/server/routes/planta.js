@@ -20,11 +20,14 @@ import { nomeDoEquipamento } from '../../src/domain/equipamentos.js'
                               (outra pessoa salvou), 409 com campo 'versao'
      DELETE /salas/:id        a sala sai; os itens dela ficam sem posto
      PUT    /itens/:id        { salaId, postoId, trocaCom? } poe o item no
-                              posto — so o item sem posto: o que ja esta
-                              em outra mesa ou posto da 409 (retira-se de
-                              la primeiro); salaId null tira do posto.
-                              trocaCom: o item que sai desse posto no
-                              mesmo gesto (o "Trocar")
+                              posto: o item sem posto, ou o DISPONIVEL que
+                              esta em outro lugar (assento vazio,
+                              armario), que sai de la; o que esta em uso em outro posto da 409
+                              (retira-se de la primeiro). Em uso so com
+                              alguem (o cadastro ou quem senta no
+                              posto); salaId null tira do posto. trocaCom:
+                              o item que sai desse posto no mesmo gesto
+                              (o "Trocar")
 
    Ver e `ver_planta` (ou `editar_planta`); o resto e `editar_planta`.
    ============================================================ */
@@ -34,6 +37,14 @@ const router = Router()
 const EDITAR = 'editar_planta'
 const idValido = (valor) => /^\d{1,18}$/.test(String(valor ?? ''))
 const texto = (valor) => String(valor ?? '').trim()
+
+/* o nome do posto no historico: o do posto avulso, o do armario ou quem senta na cadeira */
+const nomeDoPosto = (el) =>
+  el.tipo === 'posto'
+    ? el.nome || (el.equipamento ? 'Equipamento' : 'Posto')
+    : el.tipo === 'bloco'
+      ? el.rotulo || 'Armário'
+      : el.apelido || el.posto?.apelido || 'Assento'
 
 /* ver: quem ve a planta ou quem edita */
 async function podeVer(req, res, next) {
@@ -255,14 +266,17 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       }
       mudados.push(rows[0])
     }
-    /* um item fica num lugar so: por num posto so vale para o item sem
-       posto (ou ja neste mesmo). O que esta em outra mesa ou posto e
-       retirado de la primeiro. Retirar (salaId null) vale sempre */
+    /* um item fica num lugar so: por num posto vale para o item sem posto
+       (ou ja neste mesmo) e para o disponivel que esta em outro lugar (o
+       assento vazio, o armario), que sai de la. O que esta em uso em outra
+       mesa ou posto e retirado de la primeiro. Retirar (salaId null) vale
+       sempre. `sala_antes`/`posto_antes`: de onde ele saiu */
     const { rows } = await cliente.query(
-      `UPDATE equipamento_ti SET planta_sala_id = $2, planta_posto = $3, atualizado_em = now(), atualizado_por = $4
-        WHERE id = $1
-          AND ($2::bigint IS NULL OR planta_sala_id IS NULL OR (planta_sala_id = $2::bigint AND planta_posto = $3))
-        RETURNING id, planta_sala_id, planta_posto, situacao, tipo, marca, modelo`,
+      `UPDATE equipamento_ti e SET planta_sala_id = $2, planta_posto = $3, atualizado_em = now(), atualizado_por = $4
+         FROM (SELECT id, planta_sala_id AS sala_antes, planta_posto AS posto_antes FROM equipamento_ti WHERE id = $1) a
+        WHERE e.id = a.id
+          AND ($2::bigint IS NULL OR e.planta_sala_id IS NULL OR (e.planta_sala_id = $2::bigint AND e.planta_posto = $3) OR e.situacao = 'disponivel')
+        RETURNING e.id, e.planta_sala_id, e.planta_posto, e.situacao, e.tipo, e.marca, e.modelo, a.sala_antes, a.posto_antes`,
       [req.params.id, salaId, postoId, req.dono.sub],
     )
     if (!rows[0]) {
@@ -273,7 +287,7 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       )
       if (!existe[0]) return res.status(404).json({ erro: 'Equipamento não encontrado.' })
       return res.status(409).json({
-        erro: `Este item já está em outro lugar da planta${existe[0].sala ? ` (${existe[0].sala})` : ''}. Retire ele de lá antes de colocar aqui.`,
+        erro: `Este item está em uso em outro lugar da planta${existe[0].sala ? ` (${existe[0].sala})` : ''}. Retire ele de lá antes de colocar aqui.`,
       })
     }
     mudados.push(rows[0])
@@ -283,7 +297,15 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       if (item) item.situacao = situacao
     }
 
-    const ondeFica = posto ? `${nomeDaSala} · ${posto.tipo === 'posto' ? posto.nome : posto.posto?.apelido || 'posto'}` : null
+    const ondeFica = posto ? `${nomeDaSala} · ${nomeDoPosto(posto)}` : null
+    /* veio de outro lugar da planta (o armario): de onde, para o historico */
+    const antes = rows[0]
+    let deOnde = null
+    if (salaId && antes.sala_antes && !(String(antes.sala_antes) === salaId && antes.posto_antes === postoId)) {
+      const { rows: velha } = await query('SELECT nome, elementos FROM planta_sala WHERE id = $1', [antes.sala_antes])
+      const el = velha[0] ? limparElementos(velha[0].elementos).find((e) => e.id === antes.posto_antes) : null
+      deOnde = velha[0] ? `${velha[0].nome}${el ? ` · ${nomeDoPosto(el)}` : ''}` : null
+    }
     await registrarAtividade(req, {
       acao: salaId ? 'planta.item_no_posto' : 'planta.item_retirado',
       categoria: 'equipamento',
@@ -292,6 +314,7 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       detalhes: {
         item: nomeDoEquipamento(rows[0]),
         ...(ondeFica ? { posto: ondeFica } : {}),
+        ...(deOnde ? { veio_de: deOnde } : {}),
         ...(trocaCom ? { saiu: nomeDoEquipamento(mudados[0]) } : {}),
       },
     })

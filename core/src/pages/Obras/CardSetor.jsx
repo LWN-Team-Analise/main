@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { Fragment, useMemo } from 'react'
 import { PilhaAvatares } from '@/components/Avatar/Avatar'
 import Dica from '@/components/Dica/Dica'
 import {
@@ -10,11 +10,16 @@ import {
   CHECK_RETIRADA,
   CHECK_TIPO_ENSAIO,
   CHECK_FOCAL_POINT,
+  CHECK_CONTATO_CLIENTE,
+  CHECK_PESQUISA,
   CHECK_ENVIAR_OS,
   CHECK_SEPARAR_OS,
   CHECK_RETIRADA_OS,
   CHECK_DEVOLUCAO_OS,
   CHECK_FATURAR,
+  CHECK_HOSPEDAGEM,
+  hospedagensDoCheck,
+  textoDoPeriodo,
   RECADO_FATURAR_TRAVADO,
   DICA_ENVIAR_OS,
   DICA_SEPARAR_OS,
@@ -39,6 +44,33 @@ import {
 } from '@/domain/obras'
 import { dataBR } from '@/utils/formato'
 import { Icone } from './IconesObra'
+
+/* o que o site mandou ao cliente, do lado do check (atualizacao 67): a
+   mensagem da 2a etapa ("Contato com o cliente") e a pesquisa da 5a */
+const SELO_PENDENCIA = {
+  escolher: 'escolher o envio',
+  sem_contato: 'cliente sem contato',
+  sem_nome: 'contato sem nome',
+  ligacao: 'contato por ligação',
+  contato_manual: 'contato manual',
+  canal_desligado: 'WhatsApp desligado',
+}
+function seloDoEnvio(envio) {
+  /* ainda nao saiu: o sistema manda sozinho quando a etapa abrir */
+  if (!envio) {
+    return {
+      texto: 'automático',
+      os: 'nenhuma',
+      dica: 'O sistema envia sozinho ao cliente quando esta etapa começar. Se o cliente não tiver contato cadastrado, a Excelência é avisada.',
+    }
+  }
+  const apresentacao = envio.tipo === 'apresentacao'
+  if (envio.respondidoEm) return { texto: envio.nota !== null ? `respondida · nota ${envio.nota}` : 'respondida', os: 'aprovada' }
+  if (envio.situacao === 'enviado') return { texto: apresentacao ? 'mensagem enviada' : 'aguardando resposta', os: apresentacao ? 'aprovada' : 'aguardando' }
+  if (envio.situacao === 'manual') return { texto: apresentacao ? 'feito pela equipe' : 'com a equipe', os: apresentacao ? 'aprovada' : 'aguardando' }
+  if (envio.situacao === 'falhou') return { texto: 'envio falhou', os: 'reprovada' }
+  return { texto: SELO_PENDENCIA[envio.pendencia] ?? 'pendente', os: 'aguardando' }
+}
 
 /**
  * Card de um setor dentro da etapa: contorno e nome na cor SUAVE do
@@ -86,11 +118,15 @@ export default function CardSetor({
   cargoPorChave,
   pessoaPorId,
   aoMarcar,
+  /* marca ou desmarca um periodo da hospedagem (atualizacao 71) */
+  aoMarcarHospedagem = null,
   /* o "Solicitar OS" aberto na propria obra (sem ela, vai ao Almoxarife) */
   aoSolicitarOS,
   /* { liberado, faturado } da obra (estadoDoFaturamento): o "Faturar"
      espera o "Liberado para faturamento" do Administrativo */
   faturamento = null,
+  /* { apresentacao, satisfacao }: o envio ao cliente de cada um (atualizacao 67) */
+  enviosCliente = null,
   aoEditarCard,
   aoNovoCheck,
   aoEditarCheck,
@@ -265,6 +301,29 @@ export default function CardSetor({
           /* o "Determinar Focal Point" (atualizacao 55): o pop-up de escolher a pessoa */
           const focalPoint = check.tipo === CHECK_FOCAL_POINT
           const doSistema = planejamento || execucaoDosEnsaios || tipoDeEnsaio || focalPoint
+          /* os dois da Excelencia (atualizacao 67): a pesquisa abre o pop-up de
+             envio (para quem envia formulario); amarela enviada sem resposta,
+             verde respondida. O contato mostra o que saiu da mensagem */
+          const pesquisa = check.tipo === CHECK_PESQUISA
+          const contatoCliente = check.tipo === CHECK_CONTATO_CLIENTE
+          const envioDoCheck = modelo
+            ? null
+            : pesquisa
+              ? (enviosCliente?.satisfacao ?? null)
+              : contatoCliente
+                ? (enviosCliente?.apresentacao ?? null)
+                : null
+          /* o feito sem envio (marcado a mao) nao precisa de selo */
+          const seloEnvio = (pesquisa || contatoCliente) && (envioDoCheck || !feito) ? seloDoEnvio(envioDoCheck) : null
+          const corPesquisa =
+            pesquisa && !modelo
+              ? envioDoCheck?.respondidoEm
+                ? 'verde'
+                : feito || envioDoCheck?.enviadoEm
+                  ? 'amarela'
+                  : null
+              : null
+          const abrePesquisa = pesquisa && !modelo && podeFazer(usuario, 'editar_avaliacoes')
           /* a proposta tecnica (1a etapa) abre o pop-up do documento */
           const proposta = !modelo && ehPropostaTecnica(etapa, check)
           const documento = proposta ? anexoDaProposta(obra) : null
@@ -282,7 +341,7 @@ export default function CardSetor({
           /* o mesmo dia pode ter mais de um ponto (o grupo, atualizacao
              60): o selo conta as DATAS, e avisa quando ha pontos a mais */
           const diasMarcados = new Set(horarios.map((h) => h.dia)).size
-          const abreSemPermissao = (doSistema || proposta || doCarro || (comHorario && !modelo)) && !travado
+          const abreSemPermissao = (doSistema || proposta || doCarro || abrePesquisa || (comHorario && !modelo)) && !travado
           /* "Material de gases": obrigatorio so com ensaio de GASES na obra.
              O porque vai na dica, antes das informacoes do check. */
           const gases = check.tipo === CHECK_GASES
@@ -353,7 +412,15 @@ export default function CardSetor({
             !vaiSolicitar &&
             !destinoNoControl
           const travadoDeVez = travadoAqui || faturarBloqueado
+          /* o Hospedagem (atualizacao 71): os periodos escolhidos no
+             calendario viram checks logo abaixo dele. Nao contam no placar
+             do card nem na etapa — so na conclusao da obra. Quem marca e
+             quem marca o Hospedagem */
+          const hospedagem = check.tipo === CHECK_HOSPEDAGEM
+          const periodos = hospedagem && !modelo ? hospedagensDoCheck(obra, check.id) : []
+          const marcaPeriodo = Boolean(aoMarcarHospedagem) && meu && !travado && !modelo
           return (
+            <Fragment key={check.id}>
             <Dica
               as="li"
               key={check.id}
@@ -378,7 +445,9 @@ export default function CardSetor({
                 className={`tarefa ${feito ? 'is-feita' : ''} ${resposta === false ? 'is-nao' : ''} ${
                   /* os da O.S. nao sao "de outro setor": ninguem marca, so o sistema */
                   !modelo && !meu && !abreSemPermissao && !ehCheckDaOS(check) ? 'is-deoutro' : ''
-                } ${doSistema || proposta || doCarro || ehCheckDaOS(check) ? 'is-sistema' : ''} ${
+                } ${doSistema || proposta || doCarro || pesquisa || ehCheckDaOS(check) ? 'is-sistema' : ''} ${
+                  corPesquisa ? `is-pesquisa-${corPesquisa}` : ''
+                } ${
                   ((retiradaBloqueada || devolucaoBloqueada) && !meu) || faturarBloqueado ? 'is-bloqueada' : ''
                 } ${modelo ? 'is-modelo' : ''}`.trim()}
                 onClick={() => {
@@ -408,6 +477,8 @@ export default function CardSetor({
                       ? 'Reservar o carro da obra'
                       : retiradaCarro
                       ? 'Registrar a retirada do carro reservado'
+                      : pesquisa && abrePesquisa
+                      ? 'Enviar a pesquisa de satisfação ao cliente'
                       : planejamento
                       ? 'Escolher os ensaios desta obra'
                       : execucaoDosEnsaios
@@ -453,6 +524,12 @@ export default function CardSetor({
                 )}
                 {/* o check que ainda pede resposta: o selo avisa antes do clique */}
                 {check.simNao && !feito && <span className="tarefa__pergunta">Sim/Não</span>}
+                {/* o Sim de antes do calendario (ou que perdeu os dias): falta escolher */}
+                {hospedagem && !modelo && feito && resposta === true && periodos.length === 0 && !semInformacao && (
+                  <span className="tarefa__ensaios" data-os="aguardando">
+                    escolher os dias
+                  </span>
+                )}
                 {/* o check com horario: o horario (um so), quantas datas, ou o convite */}
                 {comHorario && !semInformacao && (
                   <span className="tarefa__ensaios">
@@ -474,6 +551,12 @@ export default function CardSetor({
                   </span>
                 )}
                 {focalPoint && !modelo && !feito && <span className="tarefa__ensaios">escolher</span>}
+                {/* a pesquisa e a mensagem ao cliente: em que pe esta o envio */}
+                {seloEnvio && !modelo && !semInformacao && (
+                  <span className="tarefa__ensaios" data-os={seloEnvio.os} title={seloEnvio.dica}>
+                    {seloEnvio.texto}
+                  </span>
+                )}
                 {/* os do sistema dizem em que pe estao */}
                 {planejamento && !modelo && !semInformacao && (
                   <span className="tarefa__ensaios">
@@ -666,6 +749,43 @@ export default function CardSetor({
                 </span>
               )}
             </Dica>
+            {periodos.map((periodo) => (
+              <li key={`hospedagem-${periodo.id}`} className="tarefa-periodo">
+                <button
+                  type="button"
+                  className={`tarefa ${periodo.feitoEm ? 'is-feita' : ''} ${!meu ? 'is-deoutro' : ''}`.trim()}
+                  aria-pressed={Boolean(periodo.feitoEm)}
+                  aria-disabled={!marcaPeriodo || undefined}
+                  onClick={() => {
+                    if (marcaPeriodo) aoMarcarHospedagem(periodo)
+                  }}
+                  title={
+                    !meu
+                      ? `Somente ${donosDoCheck} marca este check`
+                      : travado
+                        ? undefined
+                        : periodo.feitoEm
+                          ? 'Desmarcar esta hospedagem'
+                          : 'Marcar esta hospedagem — a obra só é concluída com todas marcadas'
+                  }
+                >
+                  <span className="tarefa__marca" aria-hidden="true">
+                    {periodo.feitoEm && (
+                      <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="m5 12.5 4.5 4.5L19 7" />
+                      </svg>
+                    )}
+                  </span>
+                  <span className="tarefa__texto">Hospedagem {textoDoPeriodo(periodo)}</span>
+                  {!periodo.feitoEm && (
+                    <span className="tarefa__ensaios" data-os="aguardando">
+                      pendente
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+            </Fragment>
           )
         })}
 

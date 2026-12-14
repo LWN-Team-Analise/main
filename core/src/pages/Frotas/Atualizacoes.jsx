@@ -27,7 +27,9 @@ function NomeDoCarro({ v }) {
  *   pedem atencao     o carro cuja ULTIMA devolucao voltou com o tanque
  *                     abaixo da metade ou com um "Nao" que importa (oleo,
  *                     pneus, agua, faroes, limpeza, abastecido) — o mesmo
- *                     vermelho de Saidas e devolucoes.
+ *                     vermelho de Saidas e devolucoes — e o que esta a
+ *                     menos de 1.000 km da proxima troca, ou passou dela
+ *                     (atualizacao 68).
  *
  * Os registros e o cadastro continuam na aba Frotas (os atalhos ficam no
  * topo). Le os mesmos veiculos de GET /api/frotas/veiculos.
@@ -94,7 +96,7 @@ export default function FrotasAdm() {
             <section className="frotadm__secao">
               <h2>Pedem atenção</h2>
               {frota.comAtencao.length === 0 ? (
-                <p className="adm__vazio vidro">Nenhum carro voltou com problema na última devolução.</p>
+                <p className="adm__vazio vidro">Nenhum carro voltou com problema na última devolução nem está perto da troca.</p>
               ) : (
                 <ul className="frotadm__lista">
                   {frota.comAtencao.map((v) => {
@@ -105,17 +107,30 @@ export default function FrotasAdm() {
                         <div className="frotadm__detalhe">
                           <span className="frotadm__problemas">
                             {atencaoDoVeiculo(v).map((p) => (
-                              <span key={p.chave} className="frotadm__problema">
+                              <span key={p.chave} className="frotadm__problema" data-chave={p.chave}>
                                 {p.texto}
                               </span>
                             ))}
                           </span>
-                          <span className="frotadm__quem">
-                            Devolvido por {d.condutorNome || 'alguém'} {quando(d.data, d.hora)}
-                            {d.km !== null && d.km !== undefined ? ` · ${kmLegivel(d.km)}` : ''}
-                            {v.emUso ? ' · está em uso agora' : ''}
-                          </span>
-                          {d.observacao && <span className="frotadm__obs">“{d.observacao}”</span>}
+                          {d ? (
+                            <span className="frotadm__quem">
+                              Devolvido por {d.condutorNome || 'alguém'} {quando(d.data, d.hora)}
+                              {d.km !== null && d.km !== undefined ? ` · ${kmLegivel(d.km)}` : ''}
+                              {v.emUso ? ' · está em uso agora' : ''}
+                            </span>
+                          ) : (
+                            <span className="frotadm__quem">
+                              KM atual {kmLegivel(v.kmAtual)}
+                              {v.emUso ? ' · está em uso agora' : ''}
+                            </span>
+                          )}
+                          {v.proximaTroca && atencaoDoVeiculo(v).some((p) => p.chave === 'troca') && (
+                            <span className="frotadm__quem">
+                              Próxima troca aos {kmLegivel(v.proximaTroca.km)}
+                              {v.proximaTroca.descricao ? `, marcada em “${v.proximaTroca.descricao}”` : ''}: programe a parada.
+                            </span>
+                          )}
+                          {d?.observacao && <span className="frotadm__obs">“{d.observacao}”</span>}
                         </div>
                       </li>
                     )

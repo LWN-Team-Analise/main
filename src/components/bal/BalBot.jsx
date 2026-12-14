@@ -82,7 +82,9 @@ export default function BalBot() {
         [0.3, 0.65, 0.95].some((fy) =>
           document
             .elementsFromPoint(x + w * fx, y + h * fy)
-            .some((el) => !root.contains(el) && el.closest(INTERACTIVE) && !el.closest('.site-header')),
+            // the header and the home's section ruler (ScrollRuler.jsx, which
+            // keeps its names clear of his corner) don't push him aside
+            .some((el) => !root.contains(el) && el.closest(INTERACTIVE) && !el.closest('.site-header, .scroll-ruler')),
         ),
       );
       setTucked(covered);

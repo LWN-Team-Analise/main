@@ -84,6 +84,10 @@ export const VISUALIZACAO = [
      precisa e acompanha os seus (Seu espaco > Pedir insumos). Atender os de
      todos e `gerenciar_insumos`, embaixo */
   { chave: 'ver_insumos', rotulo: 'Insumos', rota: '/app/insumos' },
+  /* os treinamentos (atualizacao 67): cada um ve e assiste os seus (Seu
+     espaco > Treinamentos). Cadastrar e acompanhar quem assistiu e
+     `gerenciar_treinamentos`, embaixo. A 67 deu a todo setor */
+  { chave: 'ver_treinamentos', rotulo: 'Treinamentos', rota: '/app/treinamentos' },
   { chave: 'ver_frotas', rotulo: 'Frotas', rota: '/app/frotas' },
   /* o Almoxarife (o antigo lwncontrol, atualizacao 38): a aba abre a tela
      dele, em /almoxarife. As abas de dentro dele sao as almox_* de baixo */
@@ -149,7 +153,19 @@ export const ALTERACAO = [
      API confere em server/routes/ponto.js). Mora embaixo do Ponto desde a
      atualizacao 55 */
   { chave: 'gerenciar_ponto', rotulo: 'Ver a folha de ponto de todos e importar', dependeDe: 'ver_ponto' },
-  { chave: 'editar_avaliacoes', rotulo: 'Adicionar / editar avaliações', dependeDe: 'ver_avaliacoes' },
+  { chave: 'editar_avaliacoes', rotulo: 'Adicionar / editar avaliações e enviar formulários ao cliente', dependeDe: 'ver_avaliacoes' },
+  /* as RESPOSTAS dos formularios do cliente (atualizacao 69): so quem tem
+     esta ve o que o cliente respondeu e a nota (a Excelencia). Sem ela,
+     Avaliacoes > Formularios mostra so em que pe esta cada envio */
+  { chave: 'ver_respostas_cliente', rotulo: 'Ver as respostas dos formulários do cliente', dependeDe: 'ver_avaliacoes' },
+  /* cadastrar os treinamentos (o video e quem deve assistir) e acompanhar
+     quem nao iniciou, quem esta assistindo e quem terminou (atualizacao 67:
+     a Excelencia e o acesso total) */
+  {
+    chave: 'gerenciar_treinamentos',
+    rotulo: 'Cadastrar treinamentos e acompanhar quem assistiu',
+    dependeDe: 'ver_treinamentos',
+  },
   { chave: 'editar_equipamentos', rotulo: 'Adicionar / editar o inventário', dependeDe: 'ver_equipamentos' },
   /* a PLANTA do escritorio, dentro do Inventario (atualizacao 65): as salas,
      as mesas e cadeiras, os postos, quem senta em cada um e os itens que
@@ -308,6 +324,16 @@ export const ALTERACAO = [
     dependeDe: 'ver_frotas',
     aviso: true,
   },
+  /* o carro chegando no KM da proxima troca, marcada na manutencao
+     (atualizacao 68): a 1.000 km dela e quando passa — para programar a
+     parada. Dada aos setores que ja tinham aviso_problema_frota */
+  {
+    chave: 'aviso_troca_frota',
+    rotulo: 'Receber no Teams: carro chegando no km da próxima troca',
+    curto: 'Carro chegando no km da próxima troca',
+    dependeDe: 'ver_frotas',
+    aviso: true,
+  },
   {
     chave: 'aviso_reserva_carro',
     rotulo: 'Receber no Teams: carro reservado para uma obra',
@@ -455,6 +481,7 @@ const AREAS_DO_MENU = [
         alteracoes: dentroDe('ver_despesas', 'revisar_despesa_geral'),
       },
       { id: 'pedir-insumos', rotulo: 'Pedir insumos', chave: 'ver_insumos', alteracoes: dentroDe('ver_insumos', 'gerenciar_insumos') },
+      { id: 'treinamentos', rotulo: 'Treinamentos', chave: 'ver_treinamentos', alteracoes: dentroDe('ver_treinamentos') },
     ],
   },
   {

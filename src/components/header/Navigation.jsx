@@ -28,7 +28,7 @@ export default function Navigation({ activeId, className = '' }) {
             </li>
           );
         })}
-        {/* The employees' area: another app on this domain, so a full page load. */}
+        {/* The employees' area: another app (Atmosfera, on the NAS), so a full page load. */}
         <li className="nav__team-item">
           <a href={corePath} className="nav__team">
             <Users size={16} aria-hidden="true" />

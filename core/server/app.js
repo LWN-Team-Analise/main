@@ -16,6 +16,7 @@ import atividadesRouter from './routes/atividades.js'
 import pushRouter from './routes/push.js'
 import comercialRouter from './routes/comercial.js'
 import presencaRouter from './routes/presenca.js'
+import { servirImagemDoChat } from './chatObra.js'
 import turnosRouter from './routes/turnos.js'
 import agendaRouter from './routes/agenda.js'
 import avisosRouter from './routes/avisos.js'
@@ -24,8 +25,12 @@ import pontoRouter from './routes/ponto.js'
 import insumosRouter from './routes/insumos.js'
 import notificacoesRouter from './routes/notificacoes.js'
 import qualidadeRouter from './routes/qualidade.js'
+import enviosRouter from './routes/envios.js'
+import treinamentosRouter from './routes/treinamentos.js'
+import { lerPesquisa, responderPesquisa } from './routes/pesquisa.js'
 import almoxarifeRouter, { notificacoesDiarias } from './almoxarife/index.js'
 import cargaRouter, { cargaJunto } from './carga.js'
+import { receberAvisosDoTeams } from './respostasTeams.js'
 import { logger } from './logger.js'
 import { donoDoToken, exige, exigeSessao, meuCargo, PRODUCAO, tokenAssinado, tokenDo } from './sessao.js'
 
@@ -107,6 +112,22 @@ app.use('/api', (req, res, next) => {
   return next()
 })
 
+/* As respostas pelo Teams (server/respostasTeams.js): quem chama e o
+   Graph, sem sessao nem Origin — por isso a rota fica antes da trava de
+   sessao, com corpo pequeno. O aviso traz so ONDE esta a mensagem nova; o
+   servidor busca ela com o proprio token e confere o clientState, entao um
+   aviso forjado nao grava nada. */
+app.post('/api/teams/notificacoes', express.json({ limit: '256kb' }), receberAvisosDoTeams)
+/* a imagem do chat da obra no cartao do aviso: quem busca e o Teams, sem
+   sessao — so abre com a assinatura (server/chatObra.js) */
+app.get('/api/teams/imagem/:id/:assinatura', servirImagemDoChat)
+
+/* O FORMULARIO PUBLICO (atualizacao 67, routes/pesquisa.js): quem responde
+   e o cliente, pelo link que recebeu — sem sessao. O token e a chave, o
+   corpo e pequeno e ha limite por IP. */
+app.get('/api/pesquisa/:token', lerPesquisa)
+app.post('/api/pesquisa/:token', express.json({ limit: '32kb' }), responderPesquisa)
+
 /* O login e o "esqueci minha senha" abrem sem sessao: ali o corpo fica
    pequeno, para ninguem fazer o servidor ler 8 MB por tentativa. (O
    parser de baixo ve o corpo ja lido e nao le de novo.) */
@@ -172,6 +193,11 @@ app.use('/api/insumos', insumosRouter)
 app.use('/api/notificacoes', notificacoesRouter)
 /* a Area da qualidade: o acompanhamento dos documentos e o correio (atualizacao 58) */
 app.use('/api/qualidade', qualidadeRouter)
+/* o que o site manda ao cliente: a apresentacao da 2a etapa e os
+   formularios (atualizacao 67) */
+app.use('/api/envios', enviosRouter)
+/* Seu espaco > Treinamentos (atualizacao 67) */
+app.use('/api/treinamentos', treinamentosRouter)
 
 /* O ALMOXARIFE (o antigo lwncontrol, server/almoxarife). Os avisos do dia
    (ultimo dia da obra, certificado vencendo) nao tem clique que os

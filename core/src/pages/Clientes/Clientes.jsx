@@ -36,6 +36,8 @@ import { carregarResumoClientes } from '@/services/comercialService'
 import { baixarPlanilha } from '@/utils/planilha'
 import ModalCliente from './ModalCliente'
 import ModalSetores from './ModalSetores'
+import ModalPendentes from '@/components/FormularioCliente/ModalPendentes'
+import { carregarPendentes } from '@/services/enviosService'
 import './Clientes.css'
 
 const Icone = {
@@ -334,9 +336,25 @@ export default function Clientes() {
     )
   }
 
-  const salvar = (campos) => {
-    if (editando) atualizarCliente(editando.id, campos)
-    else adicionarCliente(campos)
+  /* as mensagens das obras que esperavam o cadastro (o contato sem nome,
+     atualizacao 67): depois de salvar, o pop-up pergunta se manda agora */
+  const [pendentes, setPendentes] = useState(null)
+
+  const salvar = async (campos) => {
+    const id = editando?.id
+    try {
+      if (id) await atualizarCliente(id, campos)
+      else await adicionarCliente(campos)
+    } catch {
+      return /* o motivo ja aparece na faixa do AppShell */
+    }
+    if (!id) return
+    try {
+      const lista = (await carregarPendentes(id)).filter((e) => e.podeEnviar)
+      if (lista.length > 0) setPendentes(lista)
+    } catch {
+      /* sem a lista, os pendentes continuam em Avaliacoes > Formularios */
+    }
   }
 
   return (
@@ -472,6 +490,8 @@ export default function Clientes() {
       </section>
 
       <ModalSetores aberto={modalSetores} aoFechar={() => setModalSetores(false)} />
+
+      <ModalPendentes pendentes={pendentes} aoFechar={() => setPendentes(null)} />
 
       <ModalCliente
         aberto={modal}

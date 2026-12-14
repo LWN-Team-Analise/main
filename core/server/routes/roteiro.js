@@ -542,8 +542,13 @@ const CHECK_DO_SISTEMA =
   'Este check é do sistema: não pode ser excluído, renomeado nem virar pergunta.'
 
 /* Os checks do sistema que podem SAIR do roteiro: o Determinar Focal Point
-   (atualizacao 55) mora em mais de um card e nenhum fluxo depende dele */
-const SISTEMA_QUE_SAI = new Set(['focal_point'])
+   (atualizacao 55) mora em mais de um card e nenhum fluxo depende dele. O
+   Hospedagem (atualizacao 71) tambem: sem ele, a obra so nao tem periodos */
+const SISTEMA_QUE_SAI = new Set(['focal_point', 'hospedagem'])
+
+/* O check do sistema que E uma pergunta Sim/Nao: o Hospedagem (atualizacao
+   71). Ele nao deixa de ser pergunta; os outros nao viram uma */
+const SISTEMA_PERGUNTA = new Set(['hospedagem'])
 const naoSai = (tipo) => Boolean(tipo) && tipo !== 'comum' && !SISTEMA_QUE_SAI.has(tipo)
 
 /* O check novo chamado "Determinar Focal Point" ja nasce check do sistema,
@@ -912,8 +917,10 @@ router.patch('/checks/:id', exigeSessao, exige('editar_checks'), async (req, res
       }
     }
     if (req.body?.simNao !== undefined) {
-      if (tipo !== 'comum' && req.body.simNao === true) {
-        return res.status(409).json({ erro: CHECK_DO_SISTEMA })
+      if (tipo !== 'comum' && (req.body.simNao === true) !== SISTEMA_PERGUNTA.has(tipo)) {
+        return res.status(409).json({
+          erro: SISTEMA_PERGUNTA.has(tipo) ? 'Este check do sistema é sempre uma pergunta Sim ou Não.' : CHECK_DO_SISTEMA,
+        })
       }
       novo.simNao = req.body.simNao === true
     }

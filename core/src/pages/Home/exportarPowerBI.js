@@ -3,6 +3,7 @@ import {
   cargosDoCheck,
   chaveDoCargo,
   etapaAtual,
+  hospedagensDaObra,
   progressoDaObra,
   rotuloPrioridadeObra,
 } from '@/domain/obras'
@@ -102,7 +103,7 @@ function tabelasDeObras({ obras, roteiroDaObra, clientePorId, equipe, nomeDoCarg
       rotuloPrioridadeObra(obra),
       fechada ? 'Concluída' : 'Em andamento',
       fechada ? '' : nomeDaEtapa(atual),
-      progressoDaObra(roteiro, marcados) / 100,
+      progressoDaObra(roteiro, marcados, hospedagensDaObra(obra)) / 100,
       feitos,
       todos.length,
       obra.dataInicio || null,

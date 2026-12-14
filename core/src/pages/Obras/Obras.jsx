@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
 import Avatar from '@/components/Avatar/Avatar'
@@ -20,6 +20,31 @@ import ModalMembros from './ModalMembros'
 import ModalSetores from './ModalSetores'
 import ModalObservacoes from './ModalObservacoes'
 import './Obras.css'
+
+/* ---------------- os filtros que a tela lembra (so neste navegador) ----------------
+   Entrar numa obra e voltar montava a tela de novo, com os filtros
+   zerados: quem filtrava pelo setor Administrativo tinha de marcar tudo
+   outra vez a cada obra aberta. Agora a escolha fica guardada e so sai
+   quando a pessoa desmarca. */
+
+const GUARDA = 'obras.filtros'
+
+function lerFiltros() {
+  try {
+    const valor = JSON.parse(localStorage.getItem(GUARDA) ?? '{}')
+    return valor && typeof valor === 'object' ? valor : {}
+  } catch {
+    return {}
+  }
+}
+
+function guardarFiltros(valor) {
+  try {
+    localStorage.setItem(GUARDA, JSON.stringify(valor))
+  } catch {
+    /* modo privado: so nao lembra */
+  }
+}
 
 const ORDENACOES = [
   { valor: 'prioridade', rotulo: 'Prioridade' },
@@ -198,12 +223,26 @@ export default function Obras() {
   /* a tela das obras encerradas abre por um botao daqui (saiu do menu) */
   const podeConcluidas = pode('ver_concluidas')
 
-  const [prioridade, setPrioridade] = useState(null)
-  const [ateData, setAteData] = useState('')
-  const [setores, setSetores] = useState([])
-  const [clienteId, setClienteId] = useState('')
-  const [busca, setBusca] = useState('')
-  const [ordem, setOrdem] = useState('prioridade')
+  const guardado = useMemo(lerFiltros, [])
+  const [prioridade, setPrioridade] = useState(() =>
+    PRIORIDADES.some((p) => p.id === guardado.prioridade) ? guardado.prioridade : null,
+  )
+  const [ateData, setAteData] = useState(() =>
+    /^\d{4}-\d{2}-\d{2}$/.test(guardado.ateData ?? '') ? guardado.ateData : '',
+  )
+  const [setores, setSetores] = useState(() =>
+    Array.isArray(guardado.setores) ? guardado.setores.filter((s) => typeof s === 'string') : [],
+  )
+  const [clienteId, setClienteId] = useState(() =>
+    guardado.clienteId != null ? String(guardado.clienteId) : '',
+  )
+  const [busca, setBusca] = useState(() => (typeof guardado.busca === 'string' ? guardado.busca : ''))
+  const [ordem, setOrdem] = useState(() =>
+    ORDENACOES.some((o) => o.valor === guardado.ordem) ? guardado.ordem : 'prioridade',
+  )
+  useEffect(() => {
+    guardarFiltros({ prioridade, ateData, setores, clienteId, busca, ordem })
+  }, [prioridade, ateData, setores, clienteId, busca, ordem])
 
   /**
    * Os clientes que aparecem no filtro: so os que tem obra ABERTA.

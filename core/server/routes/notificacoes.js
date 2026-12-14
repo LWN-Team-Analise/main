@@ -70,11 +70,15 @@ router.get('/', exigeSessao, async (req, res) => {
         LIMIT ${LIMITE}`,
       [req.dono.sub],
     )
+    /* quantas pendentes de cada tipo: o total vai no sino, e a dos
+       treinamentos acende o numero vermelho na aba Treinamentos do menu */
     const { rows: conta } = await query(
-      'SELECT count(*)::int AS n FROM notificacao WHERE usuario_id = $1 AND concluida_em IS NULL',
+      'SELECT tipo, count(*)::int AS n FROM notificacao WHERE usuario_id = $1 AND concluida_em IS NULL GROUP BY tipo',
       [req.dono.sub],
     )
-    return res.json({ total: conta[0]?.n ?? 0, notificacoes: rows.map(paraNotificacao) })
+    const porTipo = Object.fromEntries(conta.map((l) => [l.tipo ?? 'outro', l.n]))
+    const total = conta.reduce((soma, l) => soma + l.n, 0)
+    return res.json({ total, porTipo, notificacoes: rows.map(paraNotificacao) })
   } catch (erro) {
     if (erro.code === '42P01' || erro.code === '42703') return res.json({ total: 0, notificacoes: [] })
     return tratar(erro, res, 'notificacoes/listar')

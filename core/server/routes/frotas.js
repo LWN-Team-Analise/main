@@ -28,6 +28,8 @@ import {
   lerKm,
   lerSimNao,
   rotuloDoCombustivel,
+  situacaoDaTroca,
+  trocaCruzada,
 } from '../../src/domain/frotas.js'
 import { AREA, HORARIOS, finaisDoDia, finalDaPlaca } from '../../src/domain/rodizio.js'
 import { CORREDORES, MUNICIPIOS_RMSP, REGIOES, nivelPelaVelocidade } from '../../src/domain/transito.js'
@@ -180,6 +182,11 @@ function paraVeiculo(l) {
         }
       : null,
     ultimaDevolucao: paraUltimaDevolucao(l.ult_devolucao),
+    /* a proxima troca marcada na manutencao (atualizacao 68): o KM, o que
+       foi feito e quando; a tela compara com o kmAtual */
+    proximaTroca: l.proxima_troca?.km
+      ? { km: Number(l.proxima_troca.km), descricao: l.proxima_troca.descricao ?? '', data: l.proxima_troca.data ?? null }
+      : null,
   }
 }
 
@@ -268,12 +275,24 @@ function paraRegistro(l) {
    Os veiculos
    ------------------------------------------------------------ */
 
+/* a proxima troca do carro: a da manutencao mais recente que tem o
+   "Proximo km de troca" (atualizacao 68). Pelo to_jsonb para o banco sem
+   a coluna ainda (ai nenhum carro tem troca marcada) */
+const PROXIMA_TROCA_SQL = (veiculo) => `
+  SELECT jsonb_build_object('km', (to_jsonb(m) ->> 'proximo_km')::int, 'descricao', m.descricao,
+                            'data', to_char(m.data, 'YYYY-MM-DD'))
+    FROM veiculo_manutencao m
+   WHERE m.veiculo_id = ${veiculo} AND to_jsonb(m) ->> 'proximo_km' IS NOT NULL
+   ORDER BY m.data DESC, m.id DESC
+   LIMIT 1`
+
 const CONSULTA_VEICULOS = `
   SELECT v.*,
          u.tipo AS ult_tipo, u.condutor_id AS ult_condutor_id, u.condutor_nome AS ult_condutor_nome,
          u.data AS ult_data, to_char(u.hora, 'HH24:MI') AS ult_hora, u.destino AS ult_destino, u.km AS ult_km,
          to_jsonb(d) AS ult_devolucao,
-         (SELECT count(*) FROM veiculo_registro x WHERE x.veiculo_id = v.id) AS registros
+         (SELECT count(*) FROM veiculo_registro x WHERE x.veiculo_id = v.id) AS registros,
+         (${PROXIMA_TROCA_SQL('v.id')}) AS proxima_troca
     FROM veiculo v
     LEFT JOIN LATERAL (
       SELECT r.* FROM veiculo_registro r
@@ -417,6 +436,9 @@ router.put('/veiculos/:id', exigeSessao, exige(EDITAR), async (req, res) => {
         km: kmMudou ? `${kmLegivel(antes[0].km_atual)} → ${kmLegivel(v.kmAtual)}` : undefined,
       },
     })
+    if (kmMudou) {
+      await avisarTroca({ veiculoId: req.params.id, nome: v.nome, antes: antes[0].km_atual, depois: v.kmAtual })
+    }
     return res.json({ veiculo })
   } catch (erro) {
     if (erro instanceof Recusa) return res.status(erro.status).json({ erro: erro.message, campo: erro.campo })
@@ -648,6 +670,43 @@ async function avisarCombustivel({ condutor, veiculo, nivel, quemRegistrou }) {
 
 
 /**
+ * O carro chegou perto do KM da proxima troca (a TROCA_AVISO_KM dele) ou
+ * passou dele: o aviso no Teams de quem tem `aviso_troca_frota`, para
+ * programar a parada (atualizacao 68). So na passagem — o KM de `antes`
+ * para o de `depois` —, entao sai uma vez em cada faixa. Nunca derruba o
+ * registro.
+ */
+async function avisarTroca({ veiculoId, nome, antes, depois, quemId = null }) {
+  try {
+    if (depois === null || depois === undefined || depois === antes) return
+    const { rows } = await query(PROXIMA_TROCA_SQL('$1'), [veiculoId])
+    const troca = rows[0]?.jsonb_build_object
+    if (!troca?.km) return
+    const passagem = trocaCruzada(antes, depois, troca.km)
+    if (!passagem) return
+    const s = situacaoDaTroca(depois, troca.km)
+    await avisarSetores(
+      'aviso_troca_frota',
+      {
+        titulo: passagem === 'vencida' ? `Troca vencida: ${nome}` : `Troca chegando: ${nome}`,
+        linhas: [
+          passagem === 'vencida'
+            ? `O carro **${nome}** está com **${kmLegivel(depois)}** e passou do KM da próxima troca (**${kmLegivel(troca.km)}**)${s.faltam < 0 ? ` em ${kmLegivel(-s.faltam)}` : ''}.`
+            : `O carro **${nome}** está com **${kmLegivel(depois)}**: faltam **${kmLegivel(s.faltam)}** para a próxima troca (**${kmLegivel(troca.km)}**).`,
+          troca.descricao ? `Marcada na manutenção "${troca.descricao}"${troca.data ? ` de ${dataBr(troca.data)}` : ''}.` : null,
+          'Programe a parada do carro.',
+        ],
+        link: linkDoSite('/core/app/frotas'),
+        rotuloLink: 'Abrir a Frota',
+      },
+      { exceto: quemId },
+    )
+  } catch (erro) {
+    logger.error('frotas/aviso-troca', erro.message)
+  }
+}
+
+/**
  * A saida, a troca de condutor ou a devolucao no Teams de quem esta num
  * setor com `aviso_saida_frota`. Nunca derruba o registro.
  */
@@ -755,6 +814,8 @@ router.post('/saidas', exigeSessao, exige(REGISTRAR), async (req, res) => {
     })
     /* a retirada marcou o check da obra: a etapa pode ter fechado (aviso no Teams) */
     if (retirada) await depoisDeMarcar(req.dono.sub, corpo.obraId)
+    /* o KM novo chegou perto da proxima troca (ou passou dela) */
+    await avisarTroca({ veiculoId: veiculo.id, nome: veiculo.nome, antes: veiculo.km_atual, depois: dados.km })
     /* a notificacao no Teams de quem tem aviso_saida_frota */
     await avisarSaidaOuDevolucao({
       titulo: tipo === 'troca' ? 'Troca de condutor' : 'Saída de veículo',
@@ -871,6 +932,8 @@ router.post('/devolucoes', exigeSessao, exige(REGISTRAR), async (req, res) => {
     if (combustivel < COMBUSTIVEL_MINIMO) {
       await avisarCombustivel({ condutor: condutor.name, veiculo: veiculo.nome, nivel: combustivel, quemRegistrou })
     }
+    /* o KM novo chegou perto da proxima troca (ou passou dela) */
+    await avisarTroca({ veiculoId: veiculo.id, nome: veiculo.nome, antes: veiculo.km_atual, depois: dados.km })
     /* a notificacao no Teams de quem tem aviso_saida_frota */
     await avisarSaidaOuDevolucao({
       titulo: 'Devolução de veículo',

@@ -100,6 +100,25 @@ const ATALHOS = [
     permissao: 'ver_insumos',
     termos: 'insumos insumo pedir material pedido materiais escritorio limpeza luva compra',
   },
+  /* os treinamentos (atualizacao 67) */
+  {
+    id: 'tela-treinamentos',
+    grupo: 'Telas',
+    titulo: 'Treinamentos',
+    detalhe: 'Os vídeos de treinamento para assistir (Seu espaço)',
+    rota: '/app/treinamentos',
+    permissao: 'ver_treinamentos',
+    termos: 'treinamento treinamentos video videos curso aula assistir capacitacao',
+  },
+  {
+    id: 'tela-acompanhar-treinamentos',
+    grupo: 'Telas',
+    titulo: 'Acompanhar treinamentos',
+    detalhe: 'Cadastrar vídeos e ver quem assistiu (Área da excelência)',
+    rota: '/app/treinamentos/acompanhamento',
+    permissao: 'gerenciar_treinamentos',
+    termos: 'treinamento treinamentos acompanhamento quem assistiu cadastrar video excelencia',
+  },
   /* o organograma (atualizacao 59) */
   {
     id: 'tela-organograma',

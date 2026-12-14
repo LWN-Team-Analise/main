@@ -12,7 +12,9 @@
  *                    sao...", e os parabens a quem terminou todas as
  *                    etapas do setor dele;
  *   obra concluida   os parabens a todos;
- *   chat             "chegou uma mensagem no chat da obra" (sem o texto);
+ *   chat             "chegou uma mensagem no chat da obra" (sem o texto;
+ *                    com a imagem, se a mensagem trouxe uma) e o
+ *                    "Responder aqui" (server/respostasTeams.js);
  *   avaliacao        a nota geral da obra e a nova nota de cada um.
  *
  * Nada aqui derruba quem chamou: o aviso que falhar fica no log.
@@ -21,7 +23,15 @@ import { query } from './db.js'
 import { idsComPermissaoEspecifica } from './sessao.js'
 import { descreverObra, registrarAtividade } from './atividade.js'
 import { logger } from './logger.js'
-import { linkDoSite, mandarNoTeams } from './teams.js'
+import {
+  appConfigurado,
+  linkDaImagemDoChat,
+  linkDoSite,
+  linkResponderNoTeams,
+  mandarAvisoDoChat,
+  mandarNoTeams,
+} from './teams.js'
+import { garantirEscuta, marcaDaObra } from './respostasTeams.js'
 import { avisarSetores, nomeDe } from './avisosSetor.js'
 
 /* a etapa fechada ha mais tempo que isto nao e anunciada: e o que impede
@@ -92,7 +102,7 @@ export async function avisarInclusao({ obraId, usuarioId, quemId }) {
  * proprios, o "Material de gases" que so conta com ensaio de gases e a
  * "Retirada do carro" que so conta com carro reservado.
  */
-async function roteiroDaObra(obraId) {
+export async function roteiroDaObra(obraId) {
   const { rows } = await query(
     `SELECT et.id AS etapa_id, et.ordem AS etapa_ordem, et.nome AS etapa_nome,
             kd.id AS card_id, kd.titulo AS card_titulo,
@@ -497,38 +507,240 @@ export async function avisarAvaliacaoPendente(obraId) {
   }
 }
 
+/* ------------------------------------------------------------
+   O AVISO DO CHAT DA OBRA NO TEAMS (atualizacao 70)
+
+   A mensagem nova no chat da obra nao avisa na hora: o aviso espera 5
+   minutos pelas proximas mensagens (chat_aviso_pendente: uma linha por
+   obra, contando da PRIMEIRA mensagem ainda nao avisada — nunca espera
+   mais que isso). Vencida a espera, cada membro (menos quem so escreveu)
+   recebe o aviso com a PREVIA das mensagens: um cartao desenhado como o
+   print do chat (cartaoDoChat), com quem escreveu, a hora, o texto e as
+   imagens.
+
+   Mais mensagens depois do aviso: se ele ainda e o ULTIMO aviso que a
+   conta mandou para a pessoa, ele e EDITADO — o cartao antigo sai e entra
+   um com as mensagens dele mais as novas. Se outro aviso saiu depois, vai
+   um aviso novo, so com as novas (server/teams.js, mandarAvisoDoChat).
+
+   QUEM DISPARA: na Vercel nao ha processo esperando 5 minutos, entao o
+   aviso vencido sai no primeiro pedido que confere a fila
+   (processarAvisosDoChat): a presenca que toda tela aberta manda a cada
+   minuto (routes/presenca.js), o cron diario do Teams e, no servidor do
+   NAS, um relogio de 1 minuto (servidor.js). A fila e tomada com DELETE
+   ... RETURNING: dois servidores conferindo juntos nao avisam duas vezes.
+   ------------------------------------------------------------ */
+
+/* a espera pelas proximas mensagens */
+const ESPERA_DO_CHAT = '5 minutes'
+/* a mesma instancia confere a fila no maximo a cada tanto */
+const CONFERIR_A_CADA = 20_000
+/* o cartao mostra as ultimas mensagens da conversa, com o texto cortado */
+const PREVIA_MAXIMA = 6
+const TEXTO_MAXIMO = 500
+/* as mensagens que o servidor le de uma vez para montar as previas */
+const LEITURA_MAXIMA = 300
+
 /**
- * Mensagem nova no chat da obra: so o aviso, sem o texto, para os membros
- * (menos quem escreveu). Como o aviso e sempre o mesmo, quem ja recebeu
- * por uma mensagem anterior dos ultimos 10 minutos nao recebe de novo —
- * cada mensagem avisa todos menos o autor, entao ja recebeu quem nao foi o
- * unico autor delas. So as ANTERIORES contam (id menor): dois envios
- * juntos nao se cancelam.
+ * Mensagem nova no chat da obra: entra na fila do aviso (a obra que ja
+ * esta esperando nao recomeca a contar). Sem a atualizacao 70, o aviso sai
+ * na hora, como antes.
  */
-export async function avisarChat(obraId, autorId, mensagemId = null) {
+export async function agendarAvisoDoChat(obraId, mensagemId) {
+  if (!appConfigurado()) return
   try {
-    const [obra, membros, anteriores] = await Promise.all([
+    await query(
+      `INSERT INTO chat_aviso_pendente (obra_id, primeira_id) VALUES ($1, $2)
+       ON CONFLICT (obra_id) DO NOTHING`,
+      [obraId, mensagemId],
+    )
+  } catch (erro) {
+    if (erro.code === '42P01') return avisarLoteDoChat(obraId, mensagemId)
+    logger.error('avisos/chat', erro.message)
+  }
+}
+
+let ultimaConferencia = 0
+
+/**
+ * Manda os avisos do chat que ja esperaram os 5 minutos. `forcar` ignora
+ * o intervalo entre conferencias (o cron, o relogio do NAS). Devolve
+ * quantas obras avisou.
+ */
+export async function processarAvisosDoChat({ forcar = false } = {}) {
+  if (!forcar && Date.now() - ultimaConferencia < CONFERIR_A_CADA) return 0
+  ultimaConferencia = Date.now()
+  let vencidos
+  try {
+    ;({ rows: vencidos } = await query(
+      `DELETE FROM chat_aviso_pendente WHERE desde <= now() - interval '${ESPERA_DO_CHAT}'
+       RETURNING obra_id, primeira_id`,
+    ))
+  } catch (erro) {
+    if (erro.code !== '42P01') logger.error('avisos/chat-fila', erro.message)
+    return 0
+  }
+  for (const v of vencidos) await avisarLoteDoChat(String(v.obra_id), String(v.primeira_id))
+  return vencidos.length
+}
+
+/* "14:32" (hoje) ou "09/12 14:32", na hora de Brasilia */
+const HORA = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })
+const DIA = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' })
+export function horaDaMensagem(quando, agora = new Date()) {
+  const data = new Date(quando)
+  if (Number.isNaN(data.getTime())) return ''
+  const hora = HORA.format(data)
+  return DIA.format(data) === DIA.format(agora) ? hora : `${DIA.format(data)} ${hora}`
+}
+
+const cortar = (texto) => {
+  const limpo = String(texto ?? '').trim()
+  return limpo.length > TEXTO_MAXIMO ? `${limpo.slice(0, TEXTO_MAXIMO - 1).trimEnd()}…` : limpo
+}
+
+/** "Fulano", "Fulano e Ciclano", "Fulano, Ciclano e Beltrano". */
+export function listaDeNomes(nomes) {
+  const unicos = [...new Set(nomes.filter(Boolean))]
+  if (unicos.length <= 1) return unicos[0] ?? ''
+  return `${unicos.slice(0, -1).join(', ')} e ${unicos[unicos.length - 1]}`
+}
+
+/**
+ * O cartao da previa (Adaptive Card): o print da conversa — as mensagens
+ * seguidas da mesma pessoa num balao so, com o nome e a hora em cima. O
+ * texto vai em TextRun (sem markdown: o que a pessoa escreveu aparece como
+ * ela escreveu). `linkDaImagem(id)` e o endereco da imagem de uma mensagem.
+ */
+export function cartaoDoChat({ obra, mensagens, linkDaImagem, agora = new Date() }) {
+  const mostradas = mensagens.slice(-PREVIA_MAXIMA)
+  const escondidas = mensagens.length - mostradas.length
+  const grupos = []
+  for (const m of mostradas) {
+    const anterior = grupos[grupos.length - 1]
+    if (anterior && anterior.autorId === String(m.usuario_id ?? '')) anterior.itens.push(m)
+    else grupos.push({ autorId: String(m.usuario_id ?? ''), autor: m.autor_nome, hora: m.enviada_em, itens: [m] })
+  }
+  const linhaDeTexto = (texto, extra = {}) => ({
+    type: 'RichTextBlock',
+    spacing: 'Small',
+    inlines: [{ type: 'TextRun', text: texto, ...extra }],
+  })
+  const conteudo = (m) => {
+    const itens = []
+    if (m.imagem) itens.push({ type: 'Image', url: linkDaImagem(m.id), altText: m.arquivo_nome || 'Imagem', size: 'Auto', spacing: 'Small' })
+    else if (m.arquivo_nome) itens.push(linhaDeTexto(`📎 ${m.arquivo_nome}`, { isSubtle: true }))
+    if (m.texto) itens.push(linhaDeTexto(cortar(m.texto)))
+    return itens
+  }
+  return {
+    $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
+    type: 'AdaptiveCard',
+    version: '1.4',
+    body: [
+      linhaDeTexto(`Chat da obra ${obra}`, { weight: 'Bolder', size: 'Small', isSubtle: true }),
+      ...(escondidas > 0
+        ? [linhaDeTexto(`+ ${escondidas} mensage${escondidas === 1 ? 'm anterior' : 'ns anteriores'}`, { isSubtle: true, size: 'Small' })]
+        : []),
+      ...grupos.map((g) => ({
+        type: 'Container',
+        style: 'emphasis',
+        spacing: 'Small',
+        items: [
+          {
+            type: 'RichTextBlock',
+            inlines: [
+              { type: 'TextRun', text: g.autor || 'Alguém', weight: 'Bolder', size: 'Small' },
+              { type: 'TextRun', text: `   ${horaDaMensagem(g.hora, agora)}`, isSubtle: true, size: 'Small' },
+            ],
+          },
+          ...g.itens.flatMap(conteudo),
+        ],
+      })),
+    ],
+  }
+}
+
+/**
+ * O que cada pessoa recebe de uma leva de mensagens da obra. `mensagens`
+ * sao as do chat (as mais antigas primeiro, sem as apagadas); `primeiraId`,
+ * a primeira da leva. Com `anterior` (o aviso que vai ser editado), a
+ * previa vai do comeco dele ate a ultima mensagem; sem ele, so a leva. So
+ * vai algo se ha mensagem NOVA de outra pessoa.
+ */
+export function avisoDaLeva({ pessoa, anterior, mensagens, primeiraId, obra, obraId, linkDaImagem, extras = {}, agora }) {
+  const de = Number(anterior ? anterior.de : primeiraId)
+  const novasDepois = anterior ? Number(anterior.ate) : Number(primeiraId) - 1
+  const faixa = mensagens.filter((m) => Number(m.id) >= de)
+  const dosOutros = faixa.filter((m) => String(m.usuario_id ?? '') !== String(pessoa.id))
+  if (!dosOutros.some((m) => Number(m.id) > novasDepois)) return null
+  const ate = Math.max(...faixa.map((m) => Number(m.id)))
+  const autores = listaDeNomes(dosOutros.map((m) => m.autor_nome))
+  const uma = dosOutros.length === 1
+  return {
+    de,
+    ate,
+    mensagem: {
+      titulo: uma ? 'Nova mensagem no chat da obra' : 'Novas mensagens no chat da obra',
+      linhas: [
+        uma
+          ? `**${autores}** escreveu no chat da obra **${obra}**.`
+          : `${dosOutros.length} mensagens de **${autores}** no chat da obra **${obra}**.`,
+      ],
+      /* o id muda a cada versao: na edicao, o cartao antigo sai e o novo entra */
+      cartao: { id: `previa-${obraId}-${ate}`, conteudo: cartaoDoChat({ obra, mensagens: faixa, linkDaImagem, agora }) },
+      ...extras,
+    },
+  }
+}
+
+/* a leva vencida: monta e manda (ou edita) o aviso de cada membro */
+async function avisarLoteDoChat(obraId, primeiraId) {
+  try {
+    const [obra, membros, responder, lidas] = await Promise.all([
       nomeDaObra(obraId),
       membrosDaObra(obraId),
-      mensagemId
-        ? query(
-            `SELECT DISTINCT usuario_id FROM obra_chat
-              WHERE obra_id = $1 AND id < $2 AND enviada_em > now() - interval '10 minutes'`,
-            [obraId, mensagemId],
-          )
-        : { rows: [] },
+      garantirEscuta(),
+      /* da mensagem mais antiga que um aviso editavel desta obra mostra (ou
+         da primeira da leva) ate agora; as apagadas nao entram */
+      query(
+        `SELECT id, usuario_id, autor_nome, texto, arquivo_nome,
+                (arquivo_tipo LIKE 'image/%' AND arquivo_conteudo IS NOT NULL) AS imagem, enviada_em
+           FROM obra_chat
+          WHERE obra_id = $1 AND apagada_em IS NULL
+            AND id >= least($2::bigint, coalesce((SELECT min(chat_de) FROM teams_ultimo_aviso WHERE obra_id = $1), $2::bigint))
+          ORDER BY id DESC
+          LIMIT ${LEITURA_MAXIMA}`,
+        [obraId, primeiraId],
+      ).catch((erro) => {
+        /* sem a atualizacao 70 (o caminho de saida na hora): so a leva */
+        if (erro.code !== '42P01') throw erro
+        return query(
+          `SELECT id, usuario_id, autor_nome, texto, arquivo_nome,
+                  (arquivo_tipo LIKE 'image/%' AND arquivo_conteudo IS NOT NULL) AS imagem, enviada_em
+             FROM obra_chat WHERE obra_id = $1 AND apagada_em IS NULL AND id >= $2
+            ORDER BY id DESC LIMIT ${LEITURA_MAXIMA}`,
+          [obraId, primeiraId],
+        )
+      }),
     ])
-    const autores = anteriores.rows.map((l) => String(l.usuario_id))
-    const faltam = membros.filter((id) => !autores.some((autor) => autor !== String(id)))
-    await mandarNoTeams(
-      faltam,
-      {
-        titulo: 'Nova mensagem no chat da obra',
-        linhas: [`Chegou uma nova mensagem no chat da obra **${obra}**.`],
-        link: linkDaObra(obraId),
-        rotuloLink: 'Abrir a obra',
-      },
-      { exceto: autorId },
+    const mensagens = lidas.rows.reverse()
+    if (mensagens.length === 0 || membros.length === 0) return
+    const extras = {
+      link: linkDaObra(obraId),
+      rotuloLink: 'Abrir a obra',
+      ...(responder
+        ? {
+            responder: linkResponderNoTeams(marcaDaObra(obraId)),
+            rotuloResponder: 'Responder aqui',
+            rodape:
+              'Para responder no chat da obra, clique em "Responder aqui" ou responda citando esta mensagem: a resposta vai para a obra em seu nome.',
+          }
+        : {}),
+    }
+    const agora = new Date()
+    await mandarAvisoDoChat(membros, obraId, (pessoa, anterior) =>
+      avisoDaLeva({ pessoa, anterior, mensagens, primeiraId, obra, obraId, linkDaImagem: linkDaImagemDoChat, extras, agora }),
     )
   } catch (erro) {
     logger.error('avisos/chat', erro.message)

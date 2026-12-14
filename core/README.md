@@ -326,6 +326,12 @@ O schema esta em **quatro arquivos, nesta ordem**:
 | `db/atualizacao-64.sql.txt` | quem ve as pastas das obras no SharePoint: `sharepoint_item` (a pasta de cada obra e as propostas tecnicas dela) e `sharepoint_acesso` (o acesso de leitura que o sistema deu, o unico que ele tira) |
 | `db/atualizacao-65.sql.txt` | a **planta do escritorio**: `planta_sala` (as salas e os elementos desenhados), o posto de cada item (`equipamento_ti.planta_sala_id`, `planta_posto`), os tipos novos do inventario e as permissoes `ver_planta` / `editar_planta` |
 | `db/atualizacao-66.sql.txt` | quem usa o equipamento **sem ter cadastro** no sistema (o botao + do "Com quem esta"): `equipamento_ti.quem_usa` (o nome) e `quem_usa_setor` (o setor), escritos a mao |
+| `db/atualizacao-67.sql.txt` | o **contato do cliente** (`cliente_contato`), o que o site manda ao cliente (`envio_cliente`: a apresentacao e os formularios com link publico), os checks do sistema **Contato com o cliente** e **Pesquisa de satisfacao** e os **treinamentos** do Seu espaco (`treinamento`, `treinamento_progresso`, `ver_treinamentos` / `gerenciar_treinamentos`) |
+| `db/atualizacao-68.sql.txt` | o **proximo km de troca** do carro (`veiculo_manutencao.proximo_km`) e o aviso no Teams `aviso_troca_frota`, dado aos setores que ja tinham `aviso_problema_frota` |
+| `db/atualizacao-69.sql.txt` | quem ve as **respostas dos formularios do cliente**: a permissao `ver_respostas_cliente`, dada a Excelencia |
+| `db/atualizacao-70.sql.txt` | o **aviso do chat da obra com a previa**: a fila dos 5 minutos (`chat_aviso_pendente`) e o ultimo aviso de cada chat do Teams (`teams_ultimo_aviso`), para editar |
+| `db/atualizacao-71.sql.txt` | a **hospedagem por periodos**: o check "Hospedagem" vira do sistema (tipo `hospedagem`) e os periodos escolhidos no calendario viram checks da obra (`obra_hospedagem`) que travam so a conclusao |
+| `db/atualizacao-72.sql.txt` | a **thumbnail do treinamento**: `treinamento.miniatura` (data URL 16:9) e `miniatura_em` (entra no endereco da imagem, para o navegador guardar) |
 | `db/atualizacao-51.sql.txt` | a aba Ponto: `ponto_dia` (o Calculo Diario importado) e `ponto_assinatura` (a conferencia assinada). Tambem aposenta a 48 (a obra criada em Obras nao vira mais negocio) |
 | `db/ensaios-lwn.sql.txt`    | o catalogo de ensaios da LWN (HVAC e Gases); roda de novo sem duplicar |
 
@@ -1211,7 +1217,11 @@ aplicativo do login com Outlook** (o de `OUTLOOK_CLIENT_ID`):
 
 1. **Permissões de API > Adicionar uma permissão > Microsoft Graph >
    Permissões delegadas**: `Chat.Create` e `ChatMessage.Send` (o
-   `offline_access` e o `User.Read` o login com Outlook ja usa).
+   `offline_access` e o `User.Read` o login com Outlook ja usa), para o
+   "Responder aqui" (abaixo) `Chat.Read` e, para EDITAR o aviso do chat da
+   obra com as mensagens novas (abaixo), `Chat.ReadWrite`. Depois do
+   consentimento nao e preciso conectar a conta de novo: o servidor pede a
+   permissao nova com o token de renovacao que ja tem.
 2. **Conceder consentimento do administrador** para o diretorio.
 3. Nada muda em Autenticacao: a conexao usa o mesmo endereco de retorno do
    login com Outlook (`/core/outlook`).
@@ -1232,6 +1242,62 @@ Outlook vinculado) ou, sem ela, o e-mail do cadastro. Sem a conta conectada
 nada e enviado, e o resto do sistema segue igual. Rotas: `GET /api/push/teams`,
 `POST /api/push/teams/conexao/inicio`, `POST /api/push/teams/conexao` (as
 duas so com acesso total) e `POST /api/push/teams/teste`.
+
+### O aviso do chat da obra: a previa, os 5 minutos e a edicao (atualizacao 70)
+
+**A previa.** O aviso "Nova mensagem no chat da obra" leva um cartao do
+Teams (Adaptive Card) desenhado como o print do chat: quem escreveu, a hora,
+o texto (como foi escrito) e as imagens — as ultimas 6 mensagens, com o texto
+cortado em 500 letras. A imagem entra no cartao por um endereco publico
+assinado (`GET /api/teams/imagem/:id/:assinatura`, a assinatura tirada do
+`JWT_SECRET`; a mensagem apagada nao abre mais).
+
+**Os 5 minutos.** O aviso nao sai na hora: espera 5 minutos, contados da
+primeira mensagem ainda nao avisada, juntando as que vierem
+(`chat_aviso_pendente`). Recebem os membros da obra, menos quem so
+escreveu. Na Vercel nao ha processo esperando, entao o aviso vencido sai no
+primeiro pedido que confere a fila: a **presenca** que toda tela aberta manda a
+cada minuto (`routes/presenca.js`), o cron diario do Teams e, no servidor do
+NAS, um relogio de 1 minuto (`servidor.js`). Sem ninguem com o site aberto, o
+aviso espera a proxima pessoa entrar (ou o cron do dia).
+
+**A edicao.** Cada aviso que a conta manda fica guardado como o **ultimo**
+daquele chat 1:1 (`teams_ultimo_aviso`). Mensagem nova na mesma obra
+**edita** o aviso — o cartao antigo sai e entra um com as mensagens dele mais
+as novas — enquanto ele for o ultimo aviso da pessoa. Se outro aviso saiu
+depois (de qualquer coisa, ou o recado de uma resposta pelo Teams), vai um
+aviso novo, so com as mensagens novas, e esse passa a ser o editado. Editar
+pede `Chat.ReadWrite`; sem ela, cada leva vai como aviso novo. Atencao: a
+edicao nao toca o Teams da pessoa como uma mensagem nova.
+
+Ao lado de **Abrir a obra** vem **Responder aqui** (`server/respostasTeams.js`):
+o link abre o proprio chat com a conta `lwnteamanalise@` com o comeco da
+resposta ja escrito, a marca `[Obra #123]`. A pessoa escreve depois da marca
+e manda; o servidor grava a resposta no chat da obra **em nome dela** (os
+mesmos avisos no celular e no Teams para os outros membros) e poe um 👍 na
+mensagem dela no Teams. Responder **citando** o aviso (o "Responder" do
+proprio Teams) tambem vale. A imagem colada na resposta (ate 2 MB) vira o
+anexo da mensagem. Mensagem sem a marca e sem citar um aviso fica so no
+Teams. Se nao der para gravar (obra concluida, sem acesso a obra, cadastro
+nao achado pela conta Microsoft ou pelo e-mail), a conta responde dizendo
+por que.
+
+Como o servidor fica sabendo: uma assinatura do Graph nas mensagens dos chats
+da conta (`/users/{id}/chats/getAllMessages`, permissao delegada
+`Chat.Read`). O Graph chama `POST /api/teams/notificacoes` (publica, fora da
+trava de sessao) so com o endereco da mensagem; o servidor busca a mensagem
+com o proprio token e confere o `clientState` (tirado do `JWT_SECRET`). A
+assinatura vale 70 h e e renovada pelo cron diario do Teams
+(`/api/turnos/teams/cron`), por cada aviso que sai quando faltam menos de 2
+dias e quando o Graph pede (`reauthorizationRequired`); se ela cair, a nova
+varre os chats desde a queda. O estado fica em `configuracao`
+('teams_respostas'). Liga sozinha em producao na Vercel
+(`VERCEL_ENV=production`) ou com `TEAMS_RESPOSTAS=sim` (servidor do NAS);
+`TEAMS_RESPOSTAS=nao` desliga. Sem a `Chat.Read` concedida, ou fora de
+producao, o aviso volta ao "Nao responda esta mensagem." de sempre — o link so
+aparece com a escuta de pe. A conta nao precisa ser conectada de novo: com o
+consentimento do administrador, o token de renovacao guardado ja pega a
+permissao nova.
 
 ### Quem entra na obra sem o "Incluir membro"
 
@@ -1456,6 +1522,38 @@ mesmo para todas as datas: **No local da obra** (o endereco do cliente), **Na em
 - `PUT /api/dados/obras/:id/horarios/:checkId` grava a lista inteira; marcar o
   check no clique, sem horario nenhum, e recusado.
 
+## A hospedagem por periodos (atualizacao 71)
+
+O check **Hospedagem** (a pergunta Sim/Nao da 2a etapa) e do sistema: tipo
+`hospedagem`. O **Sim** nao marca no clique — ele abre um calendario de dias
+soltos (o mesmo do periodo de execucao: clique, clique e arraste, Shift +
+clique; Ctrl+Z desfaz e Ctrl+Y refaz). Os dias nao precisam ser seguidos, e
+cada trecho de dias seguidos vira um check logo abaixo do Hospedagem:
+
+| Dias marcados | Checks gerados |
+| --- | --- |
+| 09 a 15 | um: 09/12 a 15/12 |
+| 09 a 12, 14 e 15 | dois: 09/12 a 12/12 e 14/12 a 15/12 |
+| 09, 11, 13 e 15 | quatro, um por dia |
+
+- Salvar os dias marca o Hospedagem com **Sim**. Abrir de novo ja cai no
+  calendario: trocar os dias mantem o periodo que nao mudou (com a marca), e o
+  que mudou ou saiu e apagado.
+- Os checks dos periodos **nao contam para a etapa andar** (nao estao no
+  roteiro nem no placar do card). Mas a obra **so se conclui com todos
+  marcados**: o "Concluir obra" nao aparece, o Progresso conta os periodos, ao
+  lado dele aparece "N hospedagens pendentes", e `POST /obras/:id/concluir`
+  recusa com o motivo.
+- Quem marca os periodos e quem marca o Hospedagem.
+- Responder **Nao** ou desmarcar o Hospedagem apaga os periodos (o pop-up
+  avisa antes). O Sim sem dias (marcado antes da atualizacao) mostra
+  "escolher os dias" e nao trava nada.
+- No roteiro, o Hospedagem nao muda de nome nem deixa de ser pergunta, mas
+  pode ser excluido (como o Determinar Focal Point).
+- Rotas: `PUT /api/dados/obras/:id/hospedagem/:checkId` `{ dias }` e
+  `PUT /api/dados/obras/:id/hospedagens/:periodoId` `{ feito }`. O
+  agrupamento mora em `src/domain/hospedagem.js`, que a API tambem usa.
+
 ## Turnos (a escala da equipe)
 
 A aba **Turnos** (abaixo de Comercial) copia os Turnos do Teams: o periodo
@@ -1492,7 +1590,11 @@ copia vira turno do site.
   dia, mesmo horario) passa a ser o do Teams — fica a linha que ja existia, com a
   obra ligada se tiver — e a copia de varios dias que o Teams cobre dia a dia com
   o mesmo horario sai (so a sem obra, so no periodo conferido). Assim ninguem
-  fica com dois turnos iguais no dia. O turno da noite (22:00 as 07:00) fica no
+  fica com dois turnos iguais no dia. Isso vale **so para a copia antiga** — a que ja existia
+  quando o turno do Teams chegou ao site, e ja compartilhada: o turno feito,
+  colado ou compartilhado aqui depois e de proposito e fica (antes ele sumia na
+  sincronizacao seguinte, e o "Compartilhar com a equipe", que rele a aba, era
+  quando ele desaparecia); o rascunho tambem fica. O turno da noite (22:00 as 07:00) fica no
   dia em que comeca, e os grupos apagados do Teams (sem nome) nao viram
   cronograma: o turno deles vai para o cronograma da pessoa.
 - **Conflitos**: o ponto de encontro da obra e o comeco do dia de trabalho, entao
@@ -1933,6 +2035,27 @@ ultimo registro do veiculo, o KM atual volta ao do registro anterior; se era a
 saida que retirou o carro reservado de uma obra, a reserva volta a esperar a
 retirada e o check "Retirada do carro" e desmarcado.
 
+## Frotas: o proximo km de troca (atualizacao 68)
+
+Em **Problemas e manutenção > Manutenção**, quem tem `manutencao_frota` diz,
+ao lancar a manutencao, o **Próximo km de troca** (opcional; maior que o KM da
+manutencao). A proxima troca do carro e a da manutencao **mais recente** que tem
+o campo — lancar outra com ele a substitui; apagar a manutencao a tira.
+
+Comparada com o KM atual (o de cada saida e devolucao):
+
+- a partir de **1.000 km antes** (`TROCA_AVISO_KM`, em `src/domain/frotas.js`)
+  o cartao do carro mostra "Troca em X km · aos Y: programe a parada", em laranja;
+  passou do KM, "Troca vencida há X km", em vermelho. O mesmo aparece no alto da
+  aba Manutencao e em **Últimas atualizações > Pedem atenção**;
+- o **aviso no Teams** vai para quem tem `aviso_troca_frota` quando o KM novo
+  (saida, devolucao ou KM corrigido no cadastro) **entra** nos 1.000 km e quando
+  **passa** do KM da troca — uma vez em cada passagem (`trocaCruzada`).
+
+O carro (`GET /api/frotas/veiculos`) traz `proximaTroca` ({ km, descricao, data })
+e a manutencao, `proximoKm`. Sem a atualizacao 68 nada quebra: nenhum carro tem
+troca marcada e so o lancamento com o campo pede a atualizacao.
+
 ## Frotas: as fotos em PDF no SharePoint (e nao no banco)
 
 Cada saida, troca de condutor ou devolucao vira **um PDF** com o formulario
@@ -2132,6 +2255,18 @@ reuniao) nascem na primeira vez que alguem abre (`SALAS_INICIAIS` em
   `planta_posto` (`PUT /api/planta/itens/:id`, com `trocaCom` para a troca
   num gesto so). O posto que sai do desenho, e a sala que e excluida, deixam
   os itens sem posto.
+- **Em uso / disponivel pela planta** (`postoEmUso` em `src/domain/planta.js`,
+  `server/situacaoDosItens.js`): o item so fica **em uso** com alguem — a
+  pessoa do cadastro, o nome escrito ou quem senta no assento onde ele esta
+  (e no equipamento independente). No assento vazio e no armario ele
+  continua **disponivel**; retirado da planta, tambem. Manutencao e baixado
+  nao mudam. **Colocar item aqui** lista todos os **disponiveis**, tambem os
+  que estao num assento vazio ou no armario (com "Esta em Sala · Armario";
+  ao colocar, saem de la, e o historico guarda "Veio de"), e embaixo os
+  outros sem lugar na planta. O que esta em uso em outro posto nao aparece
+  (retira-se de la primeiro). A primeira lista do inventario de cada
+  servidor acerta a situacao dos itens da planta
+  (`acertarSituacoes({ naPlanta: true })`).
 - **Editar planta**: o painel da direita mostra sempre a **sala** (nome,
   largura e altura em metros) e as quatro **bordas da sala arrastam** no
   desenho, com a medida aparecendo (a da esquerda e a de cima empurram o
@@ -3408,6 +3543,120 @@ menos uma nota: para zerar tudo existe o *Remover avaliacao*.
 **A nota de cada usuario e a media das obras avaliadas em que ele entrou** — 8
 numa obra e 5 em outra dao 6.5. Ela aparece na tela de Usuarios. No banco isso e
 a view `usuario_media`; no front, o `mediaDoUsuario()` do `DadosContext`.
+
+### Formularios e mensagens ao cliente (atualizacao 67)
+
+**O contato do cliente.** No cadastro (Clientes > editar), o bloco *Contato
+com o cliente*: o meio (WhatsApp, e-mail ou ligacao), o nome de quem atende, o
+numero ou e-mail e se as mensagens saem **automaticas**. Ligacao nunca e
+automatica. O **primeiro contato automatico** e o que as obras usam (a seta
+poe outro em primeiro). A unidade sem contato proprio usa os do cliente dela.
+Tabela `cliente_contato`.
+
+**2a etapa — "Contato com o cliente".** Quando a etapa do check
+`contato_cliente` comeca (todas as anteriores fechadas; a primeira etapa, ja
+na criacao da obra; na emergencia, tambem na criacao), o **proprio sistema**
+manda a mensagem de apresentacao do Parizi pelo contato automatico e **marca o
+check sozinho** (`feito_por` NULL: ninguem vira membro). Nao depende de quem
+marcou o ultimo check nem da permissao dele: vale o estado da obra, conferido a
+cada check marcado (tambem os que o sistema marca) e na criacao — o envio que
+ficou para tras sai no proximo. A etapa que abriu antes de 09/12/2026
+(`AUTOMATICO_DESDE`, em `server/envioCliente.js`) nao dispara: aquelas obras
+ficam com a equipe. Antes do envio o check mostra o selo **automático**. Nao sai
+quando:
+
+- o contato e **ligacao** ou manual: aviso (sino, celular e Teams) ao setor
+  do check, que liga e marca;
+- o contato **nao tem nome**: aviso a Excelencia pedindo o nome. Salvo o
+  cadastro com o nome, o pop-up *Tarefas automaticas pendentes* pergunta se
+  manda agora (Sim/Nao — o "Nao" deixa pendente em Avaliacoes > Formularios);
+- nao ha contato, ou so ha WhatsApp e ele ainda nao esta ligado: aviso a
+  Excelencia; o "Enviar agora" fica em Avaliacoes > Formularios.
+
+**5a etapa — "Pesquisa de satisfacao".** Do mesmo jeito, o formulario *Avalie
+sua experiencia com a LWN Team Analise* sai sozinho quando a etapa comeca (uma
+pesquisa por obra); quem envia formulario ainda pode mandar a mao pelo check.
+O check fica **amarelo** enviado e sem resposta, **verde** respondido; ele nao
+se marca no clique (abre o pop-up de envio) e nao trava a conclusao da obra.
+
+**Avaliacoes > "Enviar formulario para o cliente"** (o botao do tamanho dos
+filtros, na linha deles, a direita). Escolhe-se a empresa,
+confere os dados, o Confirmar gera o **link aleatorio** (`/core/pesquisa/<token>`,
+com o Copiar) e pergunta: automatico (escolhe o contato e o site manda) ou
+manual (a equipe leva o link). O formulario e o *Compartilhe sua experiencia
+conosco* (como conheceu, recomendacao de 0 a 10 e o motivo). O filtro
+**Formularios** lista tudo o que foi mandado, com o estado; **as respostas, a
+nota, o NPS e a satisfacao media so para quem tem `ver_respostas_cliente`**
+(atualizacao 69: a Excelencia; o acesso total ja ve). Para os outros a API
+manda o envio sem `respostas` e sem `nota`. A resposta nova avisa a
+Excelencia e quem tem a chave.
+
+**Exportar planilha** (na linha dos filtros de Formularios, a direita; so com
+`ver_respostas_cliente`): as respostas num .xlsx no formato da planilha que o
+Microsoft Forms exportava — Id em ordem de resposta, hora de inicio (quando o
+cliente abriu o link) e de conclusao, "anonymous" no e-mail, o texto de cada
+pergunta no cabecalho e os setores como "A;B;". Uma aba para o *Avalie sua
+experiencia* (com a Obra no fim) e outra para o *Compartilhe sua experiencia*.
+Monta em `src/pages/Avaliacoes/planilhaFormularios.js`.
+
+**O link e publico e expira.** `/core/pesquisa/<token>` abre sem login. Depois
+da resposta o link expira: a pagina so diz que o formulario ja foi respondido,
+sem a empresa nem as respostas. O endereco vem de `linkDoSite`
+(`server/teams.js`), que tira o `/core` do fim do `APP_URL` (em producao ele
+e `.../core`, e os caminhos ja vem com o `/core`): antes o link saia
+`.../core/core/pesquisa/...`, o sistema nao conhecia o endereco e mandava para
+o login — o mesmo acontecia com os links dos avisos do Teams. O link antigo com o
+`/core` repetido ainda abre: o sistema leva para o endereco certo.
+
+A pagina do cliente e `core/pesquisa.html` (src/pesquisa, sem login nem o
+sistema); as perguntas e a conferencia estao em `src/domain/formularios.js`,
+o mesmo arquivo que a API usa. Tabela `envio_cliente`; servidor em
+`server/envioCliente.js`, `server/routes/envios.js` e `server/routes/pesquisa.js`.
+
+**Variaveis de ambiente.** `EXCELENCIA_EMAIL` (a caixa que manda os e-mails,
+padrao parizi@lwnengenharia.com.br), `EXCELENCIA_NOME`, `EXCELENCIA_TELEFONE`.
+O WhatsApp (API oficial da Meta, `server/whatsapp.js`) liga com
+`WHATSAPP_TOKEN` e `WHATSAPP_NUMERO_ID`; fora da janela de 24 h a Meta so
+aceita **modelo aprovado** — `WHATSAPP_MODELO` (com um parametro, o texto) e
+`WHATSAPP_IDIOMA`. Sem o WhatsApp, vai pelo e-mail automatico do cliente, se
+houver.
+
+### Treinamentos (atualizacao 67)
+
+*Seu espaco > Treinamentos* (`ver_treinamentos`, todo setor): os videos de
+cada um, com a situacao — nao iniciou, assistindo (quanto) e concluido. No
+YouTube, no Vimeo e no arquivo de video o site acompanha ate onde a pessoa
+assistiu **sem pular** e conclui sozinho aos 95%; link de fora (SharePoint,
+Drive) abre numa aba e a pessoa marca "Concluí". *Area da excelencia >
+Treinamentos* (`gerenciar_treinamentos`: Excelencia e acesso total): cadastrar
+(o link do video pode vir depois), quem assiste (todos, setores ou pessoas),
+prazo, e a lista de cada pessoa. Cadastrar avisa no sino e no celular.
+Tabelas `treinamento` e `treinamento_progresso`; a CSP do `/core` libera os
+players do YouTube e do Vimeo (`frame-src`), sem esquecer o `'self'`: sem ele o
+quadro da Area almoxarife e o pop-up do Solicitar OS ficam "bloqueados". A capa de cada treinamento e a
+**miniatura do proprio YouTube** (`i.ytimg.com`, liberado no `img-src`); sem
+YouTube, um fundo com o "play".
+
+Desde a atualizacao 72:
+
+- **Thumbnail.** Com o link preenchido, o formulario mostra a capa e o botao
+  "Inserir thumbnail" (escolher arquivo, colar com Ctrl+V ou arrastar). A
+  imagem sai cortada no meio em 16:9 e reduzida no navegador (JPEG ate
+  1280px, `prepararCapa` em `src/utils/imagem.js`) e vale no lugar da do
+  YouTube. As listas nao trazem a imagem, so o endereco
+  `/api/treinamentos/:id/miniatura?v=<hora da troca>`, que o navegador guarda.
+- **Ver estatisticas.** No Acompanhamento, o botao (ou o titulo) abre quem
+  deve assistir em tres colunas — concluiram, assistindo e nao iniciaram —,
+  cada pessoa com foto, nome, setor e quando, mais o resumo (quantos, a
+  porcentagem, os atrasados) e a busca por nome.
+- **Teams.** Cadastrar (ou incluir gente nova no publico) manda tambem o aviso
+  no Teams, com a capa do video, para quem deve assistir (menos quem postou).
+- **Numero vermelho na aba.** O aviso pendente do sino (`tipo` treinamento)
+  acende o numero no canto do icone de Treinamentos no menu; a area fechada e
+  o Menu do celular ganham um pontinho. `GET /api/notificacoes` devolve
+  `porTipo`, e `src/components/AppShell/novidades.js` reparte a leitura do
+  sino com o menu. Concluir o video apaga o numero na hora; tirar a pessoa do
+  publico ou desativar o treinamento tambem.
 
 ### Concluir a obra
 

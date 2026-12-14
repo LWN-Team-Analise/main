@@ -9,6 +9,7 @@ import express from 'express'
 import api from './app.js'
 import { checarConexao } from './db.js'
 import { agendarTarefas } from './tarefas.js'
+import { processarAvisosDoChat } from './avisosObra.js'
 import { logger } from './logger.js'
 
 /* o logger esconde INFO em producao; o que o processo do NAS conta tem que
@@ -27,9 +28,10 @@ const contar = (modulo, texto) => console.log(`[${new Date().toISOString()}] [${
  *   - as telas ja montadas (dist/, do `npm run build`), com os desvios e
  *     os cabecalhos de seguranca do vercel.json — lidos de la, para os
  *     dois lugares nao ficarem diferentes;
- *   - as tarefas do dia (os `crons` do vercel.json, server/tarefas.js),
- *     so com TAREFAS_DIARIAS=sim: enquanto a Vercel ainda roda as dela,
- *     ligar aqui mandaria cada aviso duas vezes;
+ *   - as tarefas do dia (nas/tarefas.json, server/tarefas.js) e a fila
+ *     dos avisos do chat no Teams, so com TAREFAS_DIARIAS=sim: enquanto a
+ *     Vercel ainda roda as dela, ligar aqui mandaria cada aviso duas vezes
+ *     (e com uma copia de teste do banco, avisos que ja sairam);
  *   - com ATUALIZAR_A_CADA_MIN, olha o GitHub de tempos em tempos e, se o
  *     ramo (RAMO) tiver commit novo, sai — o container sobe de novo, e o
  *     nas/iniciar.sh traz o codigo novo, monta e liga. E o "deploy".
@@ -43,6 +45,18 @@ const DIST = path.join(RAIZ, 'dist')
 const PORTA = Number(process.env.PORT ?? 8080)
 const SITE_PRINCIPAL = (process.env.SITE_PRINCIPAL || 'https://www.lwnengenharia.com.br').replace(/\/+$/, '')
 const vercel = JSON.parse(fs.readFileSync(path.join(RAIZ, 'vercel.json'), 'utf8'))
+
+/* as tarefas do dia moram em nas/tarefas.json: na virada elas saem do
+   vercel.json (senao a Vercel tambem rodaria, no banco antigo). Sem o
+   arquivo, os crons do vercel.json */
+const TAREFAS = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(RAIZ, 'nas', 'tarefas.json'), 'utf8'))
+  } catch {
+    return vercel.crons ?? []
+  }
+})()
+const TAREFAS_LIGADAS = process.env.TAREFAS_DIARIAS === 'sim'
 
 if (!fs.existsSync(path.join(DIST, 'core', 'index.html'))) {
   logger.error('servidor', `nao achei as telas em ${DIST}: rode "npm run build" antes`)
@@ -75,8 +89,10 @@ const condicaoConfere = (req, { has = [], missing = [] }) =>
   missing.every((c) => c.type === 'query' && req.query[c.key] === undefined)
 
 const regrasDeCabecalho = (vercel.headers ?? []).map((r) => ({ ...r, regra: regraDoCaminho(r.source) }))
+/* (o que a Vercel entrega a outro endereco — o /api dela, depois da virada,
+   vem para ca — nao vale aqui) */
 const desvios = (vercel.rewrites ?? [])
-  .filter((r) => !String(r.destination).startsWith('/api'))
+  .filter((r) => !String(r.destination).startsWith('/api') && !/^https?:/i.test(String(r.destination)))
   .map((r) => ({ ...r, regra: regraDoCaminho(r.source) }))
 
 /** Os cabecalhos do vercel.json, pelo caminho que chegou (antes de qualquer desvio). */
@@ -167,14 +183,23 @@ const servidor = site.listen(PORTA, async () => {
   } catch (erro) {
     logger.error('servidor', `o banco nao respondeu: ${erro.message}`)
   }
-  if (process.env.TAREFAS_DIARIAS === 'sim') {
-    for (const t of agendarTarefas(vercel.crons, PORTA)) {
+  if (TAREFAS_LIGADAS) {
+    for (const t of agendarTarefas(TAREFAS, PORTA)) {
       contar('tarefas', `${t.rota} todo dia as ${String(t.horario.hora).padStart(2, '0')}:${String(t.horario.minuto).padStart(2, '0')} UTC`)
     }
   } else {
     contar('tarefas', 'tarefas do dia DESLIGADAS (TAREFAS_DIARIAS=sim liga, so depois da virada)')
   }
   vigiarAtualizacoes()
+  /* o aviso do chat da obra no Teams espera 5 minutos pelas proximas
+     mensagens (server/avisosObra.js): aqui ha um processo de pe, entao
+     um relogio confere a fila a cada minuto, sem depender de tela aberta.
+     So depois da virada: antes, a fila e a de uma copia do banco */
+  if (TAREFAS_LIGADAS) {
+    setInterval(() => {
+      processarAvisosDoChat({ forcar: true }).catch((erro) => logger.error('servidor/avisos-chat', erro.message))
+    }, 60_000).unref()
+  }
 })
 
 /* o container para com SIGTERM: fecha as conexoes antes de sair */

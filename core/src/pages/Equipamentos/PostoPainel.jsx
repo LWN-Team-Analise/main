@@ -20,7 +20,10 @@ const subtitulo = (item) => [rotuloDoTipo(item.tipo), detalheDoEquipamento(item)
  * O POSTO aberto, como o Buscar do iPhone: o cartao com a lista dos itens
  * que estao ali (o icone redondo, o nome e a setinha); tocar num item abre
  * as informacoes dele, com Trocar, Alterar e Retirar. Em cima, quem senta
- * ali (a cadeira) — escolhido na lista da equipe.
+ * ali (a cadeira) — escolhido na lista da equipe. "Colocar item" lista
+ * todos os disponiveis (tambem os que estao num assento vazio ou no
+ * armario, que saem de la). Em uso so com alguem: a pessoa do cadastro ou
+ * quem senta no assento.
  *
  * No computador e um painel a direita; no celular, a folha que sobe de
  * baixo. Nao grava nada sozinho: cada gesto chama a Planta.
@@ -33,6 +36,8 @@ export default function PostoPainel({
   equipe,
   /* quem pode sentar aqui (so quem nao esta em outro assento); sem, a equipe toda */
   opcoesDePessoa = null,
+  /* onde o item esta na planta ("Sala Principal · Armário"); null = sem lugar */
+  ondeEsta = () => null,
   rotulo,
   podeEditar,
   podeEditarItem,
@@ -80,21 +85,28 @@ export default function PostoPainel({
 
   const pessoas = opcoesDePessoa ?? todasAsPessoas
 
-  /* o que se pode colocar aqui: so o item que nao esta em posto nenhum (em
-     uso ou nao). O que ja esta numa mesa ou posto nao aparece — para mudar
-     de lugar, retira-se de la primeiro (a API confere o mesmo) */
+  /* o que se pode colocar aqui, em dois grupos: TODOS os disponiveis (os
+     sem lugar e os guardados no armario ou em outro posto, que saem de la)
+     e, embaixo, os outros sem lugar na planta (em uso com alguem pelo
+     cadastro, em manutencao). O que esta em uso em outro posto nao aparece
+     — retira-se de la primeiro (a API confere o mesmo) */
   const candidatos = useMemo(() => {
-    if (tela.nome !== 'escolher') return []
+    if (tela.nome !== 'escolher') return { disponiveis: [], outros: [] }
     const alvo = semAcento(busca.trim())
-    return todos
-      .filter((i) => i.situacao !== 'baixado' && !i.plantaPosto)
+    const aqui = (i) => String(i.plantaSalaId) === String(sala?.id) && i.plantaPosto === posto?.id
+    const lista = todos
+      .filter((i) => i.situacao !== 'baixado' && !aqui(i) && (!i.plantaPosto || i.situacao === 'disponivel'))
       .filter(
         (i) =>
           !alvo ||
           semAcento([i.marca, i.modelo, i.patrimonio, i.numeroSerie, rotuloDoTipo(i.tipo), i.responsavelNome, i.quemUsa, i.quemUsaSetor].filter(Boolean).join(' ')).includes(alvo),
       )
       .sort((a, b) => tituloDoEquipamento(a).localeCompare(tituloDoEquipamento(b), 'pt-BR'))
-  }, [tela.nome, todos, busca])
+    return {
+      disponiveis: lista.filter((i) => i.situacao === 'disponivel'),
+      outros: lista.filter((i) => i.situacao !== 'disponivel'),
+    }
+  }, [tela.nome, todos, busca, sala?.id, posto?.id])
 
   if (!posto) return null
 
@@ -321,32 +333,54 @@ export default function PostoPainel({
                   Cadastrar um item novo aqui
                 </button>
               )}
-              {candidatos.length === 0 ? (
+              {candidatos.disponiveis.length + candidatos.outros.length === 0 ? (
                 <p className="posto__vazio">
-                  {busca ? 'Nada com essa busca.' : 'Todos os itens do inventário já estão em algum lugar da planta.'}
+                  {busca ? 'Nada com essa busca.' : 'Nenhum item disponível: todos estão em uso em algum lugar da planta.'}
                 </p>
               ) : (
-                <ul className="posto__lista posto__cartao">
-                  {candidatos.map((i) => (
-                    <li key={i.id}>
-                      <button
-                        type="button"
-                        className="posto__linha"
-                        disabled={ocupado}
-                        onClick={() => fazer(() => aoPor(i.id, tela.trocaCom), () => setTela({ nome: 'lista' }))}
-                      >
-                        <span className="posto__icone" data-tipo={i.tipo}>
-                          <Aparelho tipo={i.tipo} tamanho={34} />
-                        </span>
-                        <span className="posto__textos">
-                          <strong>{tituloDoEquipamento(i)}</strong>
-                          <small>{subtitulo(i)}</small>
-                        </span>
-                        <Plus size={16} className="posto__seta" aria-hidden="true" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                [
+                  ['Disponíveis', candidatos.disponiveis],
+                  ['Sem lugar na planta', candidatos.outros],
+                ]
+                  .filter(([, grupo]) => grupo.length)
+                  .map(([nome, grupo]) => (
+                    <section key={nome} className="posto__secao">
+                      <h3>
+                        {nome} <span>{grupo.length}</span>
+                      </h3>
+                      <ul className="posto__lista posto__cartao">
+                        {grupo.map((i) => {
+                          /* de onde ele sai (o armario), ou com quem esta / a manutencao */
+                          const onde = ondeEsta(i)
+                          const extra = onde
+                            ? `Está em ${onde}`
+                            : i.situacao !== 'disponivel'
+                              ? [rotuloDaSituacao(i.situacao), quemUsaOEquipamento(i)].filter(Boolean).join(' · ')
+                              : ''
+                          return (
+                            <li key={i.id}>
+                              <button
+                                type="button"
+                                className="posto__linha"
+                                disabled={ocupado}
+                                onClick={() => fazer(() => aoPor(i.id, tela.trocaCom), () => setTela({ nome: 'lista' }))}
+                              >
+                                <span className="posto__icone" data-tipo={i.tipo}>
+                                  <Aparelho tipo={i.tipo} tamanho={34} />
+                                </span>
+                                <span className="posto__textos">
+                                  <strong>{tituloDoEquipamento(i)}</strong>
+                                  <small>{subtitulo(i)}</small>
+                                  {extra && <small>{extra}</small>}
+                                </span>
+                                <Plus size={16} className="posto__seta" aria-hidden="true" />
+                              </button>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </section>
+                  ))
               )}
             </>
           )}

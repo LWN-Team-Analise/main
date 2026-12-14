@@ -26,6 +26,7 @@ import RetornoOutlook from '@/pages/Login/RetornoOutlook'
 import ChatEquipe from '@/pages/Chat/ChatEquipe'
 import Dashboard from '@/pages/Diretoria/Dashboard'
 import Insumos from '@/pages/Insumos/Insumos'
+import Treinamentos from '@/pages/Treinamentos/Treinamentos'
 import ObrasCanceladas from '@/pages/Concluidas/ObrasCanceladas'
 import Equipamentos from '@/pages/Equipamentos/Equipamentos'
 import Organograma from '@/pages/Usuarios/Organograma'
@@ -68,6 +69,22 @@ function Mudou({ para }) {
   const { usuarioId } = useParams()
   const destino = usuarioId ? `${para}/${encodeURIComponent(usuarioId)}` : para
   return <Navigate to={{ pathname: destino, search }} replace />
+}
+
+/**
+ * O link com o /core repetido (".../core/core/app/obras/12"), dos avisos
+ * do Teams mandados antes do conserto do endereco: leva para o endereco
+ * certo. O formulario do cliente (/core/pesquisa/<token>) e outra pagina,
+ * fora do sistema — carrega ela de verdade, sem login.
+ */
+function CoreRepetido() {
+  const { pathname, search, hash } = useLocation()
+  const certo = pathname.replace(/^\/core(?=\/|$)/, '') || '/'
+  if (certo.startsWith('/pesquisa/')) {
+    window.location.replace(`/core${certo}`)
+    return null
+  }
+  return <Navigate to={{ pathname: certo, search, hash }} replace />
 }
 
 /**
@@ -206,6 +223,24 @@ export default function AppRoutes() {
         element={
           <Interna permissao="gerenciar_insumos">
             <Insumos equipe />
+          </Interna>
+        }
+      />
+      {/* os treinamentos (atualizacao 67): cada um assiste os seus; cadastrar
+          e acompanhar quem assistiu e `gerenciar_treinamentos` */}
+      <Route
+        path="/app/treinamentos"
+        element={
+          <Interna permissao="ver_treinamentos">
+            <Treinamentos />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/treinamentos/acompanhamento"
+        element={
+          <Interna permissao="gerenciar_treinamentos">
+            <Treinamentos acompanhamento />
           </Interna>
         }
       />
@@ -435,6 +470,7 @@ export default function AppRoutes() {
         }
       />
 
+      <Route path="/core/*" element={<CoreRepetido />} />
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   )

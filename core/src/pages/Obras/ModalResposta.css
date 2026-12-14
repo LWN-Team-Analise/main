@@ -77,3 +77,15 @@
 .resposta__desmarcar:hover {
   color: var(--danger);
 }
+
+/* o Hospedagem com periodos: responder Nao (ou desmarcar) apaga os
+   checks que nasceram do calendario, e o aviso vem antes do clique */
+.resposta__aviso {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--obra-aviso) 14%, transparent);
+  color: var(--text-base);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}

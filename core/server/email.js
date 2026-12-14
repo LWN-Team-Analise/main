@@ -402,3 +402,57 @@ ${texto}`
 ${texto}`,
   })
 }
+
+/* ============================================================
+   E-MAIL AO CLIENTE (atualizacao 67)
+
+   A apresentacao da 2a etapa e os links dos formularios saem da caixa do
+   Departamento da Excelencia (EXCELENCIA_EMAIL, por padrao a do Parizi):
+   o cliente responde para quem assina. Se a Microsoft nao deixar sair
+   por ela, vai pela caixa do sistema, com a resposta apontada para a da
+   Excelencia no proprio texto.
+   ============================================================ */
+
+export const CAIXA_EXCELENCIA = (process.env.EXCELENCIA_EMAIL || 'parizi@lwnengenharia.com.br').trim().toLowerCase()
+
+/** A moldura do e-mail ao cliente: a logo da LWN em cima, o miolo, sem "Atmosfera". */
+const molduraCliente = (miolo) => `
+    <div style="font-family:Segoe UI,Roboto,Arial,sans-serif;background:#f4f6fb;padding:28px">
+      <div style="max-width:580px;margin:0 auto;background:#fff;border-radius:16px;
+                  padding:28px 30px;border:1px solid #e3e8f2">
+        <p style="margin:0 0 20px"><img src="${SITE}/assets/LogoLWN.png" alt="LWN Team Análise"
+           style="height:42px;width:auto;border:0"></p>
+        ${miolo}
+      </div>
+    </div>`
+
+/** Texto com quebras de linha -> paragrafos do e-mail (o link vira botao). */
+function paragrafos(texto, link) {
+  return String(texto ?? '')
+    .split(/\n{2,}/)
+    .map((bloco) => {
+      const limpo = bloco.trim()
+      if (!limpo) return ''
+      if (link && limpo === link) {
+        return `<p style="margin:0 0 18px"><a href="${escapar(link)}" style="display:inline-block;padding:12px 22px;
+                 border-radius:10px;background:#0f2a52;color:#fff;font-weight:600;text-decoration:none">Responder a pesquisa</a></p>`
+      }
+      return `<p style="margin:0 0 14px;font-size:15px;color:#33415c;line-height:1.6">${escapar(limpo).replace(/\n/g, '<br>')}</p>`
+    })
+    .join('')
+}
+
+/**
+ * Manda ao cliente. `texto` e o mesmo do WhatsApp (paragrafos separados
+ * por linha em branco); `link`, quando vem, aparece como botao no lugar
+ * da linha que e so ele. Devolve { ok, motivo? } — nunca estoura.
+ */
+export async function enviarAoCliente({ para, assunto, texto, link = null }) {
+  const html = molduraCliente(paragrafos(texto, link))
+  if (graph.configurado()) {
+    const daExcelencia = await graph.enviarComo({ caixa: CAIXA_EXCELENCIA, para, assunto, html })
+    if (daExcelencia.ok) return daExcelencia
+    logger.warn('email/cliente', `pela caixa da Excelência não saiu (${daExcelencia.motivo}); vai pela do sistema`)
+  }
+  return despachar({ para, assunto, html, texto })
+}

@@ -1,0 +1,102 @@
+/* O aviso do novo endereco (NovoEndereco.jsx): no meio da tela, por cima
+   de tudo, no mesmo vidro dos pop-ups */
+
+.novoendereco {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: var(--modal-veu);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: novoendereco-entra var(--dur-base) var(--ease-out);
+}
+
+.novoendereco__caixa {
+  width: min(100%, 460px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 28px 24px;
+  text-align: center;
+  border-radius: var(--radius-lg);
+  background: var(--vidro-janela);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--modal-sombra), var(--vidro-aro);
+  -webkit-backdrop-filter: var(--vidro-filtro);
+  backdrop-filter: var(--vidro-filtro);
+}
+
+.novoendereco__selo {
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.novoendereco__titulo {
+  margin: 4px 0 0;
+  color: var(--text-strong);
+  font-size: 1.45rem;
+  line-height: 1.2;
+}
+
+.novoendereco__texto,
+.novoendereco__nota {
+  margin: 0;
+  color: var(--text-base);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.novoendereco__endereco {
+  max-width: 100%;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--accent);
+  font-size: 1.05rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.novoendereco__endereco:hover {
+  text-decoration: underline;
+}
+
+.novoendereco__nota {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.novoendereco__botao {
+  margin-top: 6px;
+  text-decoration: none;
+}
+
+.novoendereco__contagem {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+@keyframes novoendereco-entra {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .novoendereco {
+    animation: none;
+  }
+}

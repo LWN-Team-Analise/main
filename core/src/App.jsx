@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from '@/context/AuthContext'
 import { DadosProvider } from '@/context/DadosContext'
 import Barreira from '@/components/Barreira/Barreira'
 import LiquidGlassDefs from '@/components/LiquidGlass/LiquidGlassDefs'
+import NovoEndereco from '@/components/NovoEndereco/NovoEndereco'
 import AppRoutes from '@/routes/AppRoutes'
 import usePresenca from '@/hooks/usePresenca'
 import { BASE } from '@/base'
@@ -29,6 +30,8 @@ export default function App() {
   return (
     <Barreira>
       <ThemeProvider>
+        {/* no endereco antigo (Vercel + Neon), o aviso que leva ao NAS */}
+        <NovoEndereco />
         {/* o sistema mora em /customers dentro do site da LWN (src/base.js) */}
         <BrowserRouter basename={BASE}>
           <AuthProvider>

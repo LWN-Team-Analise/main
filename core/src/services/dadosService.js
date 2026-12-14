@@ -143,6 +143,16 @@ export const tirarParcial = (obraId, usuarioId) => del(`/dados/obras/${obraId}/p
 export const salvarHorarios = (obraId, checkId, campos) =>
   put(`/dados/obras/${obraId}/horarios/${checkId}`, campos)
 
+/* ---------------- Hospedagem (atualizacao 71) ---------------- */
+
+/** O Sim do check Hospedagem com os dias (soltos): cada trecho de dias seguidos vira um periodo. */
+export const salvarHospedagem = (obraId, checkId, dias) =>
+  put(`/dados/obras/${obraId}/hospedagem/${checkId}`, { dias })
+
+/** Marca (feito = true) ou desmarca um periodo da hospedagem. */
+export const marcarHospedagem = (obraId, periodoId, feito) =>
+  put(`/dados/obras/${obraId}/hospedagens/${periodoId}`, { feito })
+
 /**
  * Encerra a obra.
  *

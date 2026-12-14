@@ -23,7 +23,7 @@ export default function ClientsPage() {
 
   return (
     <div className="clients-page" data-theme="light">
-      <header className="clients-page__hero">
+      <header className="clients-page__hero" data-regua={t.clientsPage.title}>
         <div className="container">
           <Link to={{ pathname: '/', hash: '#clientes' }} className="back-link">
             <ArrowLeft size={16} aria-hidden="true" />
@@ -49,7 +49,7 @@ export default function ClientsPage() {
 
       <div className="container">
         {categories.map((category, i) => (
-          <section key={i} id={slug(category.name)} className="sector" aria-labelledby={`${slug(category.name)}-title`}>
+          <section key={i} id={slug(category.name)} className="sector" aria-labelledby={`${slug(category.name)}-title`} data-regua={category.name}>
             <Reveal className="sector__head">
               <h2 className="sector__title" id={`${slug(category.name)}-title`}>
                 {category.name}

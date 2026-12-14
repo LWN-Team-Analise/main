@@ -9,7 +9,6 @@ import {
   avisarAnaliseDeFaturamento,
   avisarAvaliacao,
   avisarAvaliacaoPendente,
-  avisarChat,
   avisarInclusao,
   avisarObraCancelada,
   avisarObraConcluida,
@@ -22,6 +21,7 @@ import { bytesDoDataUrl, guardarAnexoDaObra, nomeDaPastaDaObra, sharepointConfig
 import { acertarAcessoDaObra, registrarAnexoNoSharePoint } from '../acessoSharePoint.js'
 import { notificar, pessoasDosSetores, todosAtivos } from '../push.js'
 import { mandarNoTeams, linkDoSite } from '../teams.js'
+import { avisarNoCelular, estaNaObra, podeVerObra, publicarNoChatDaObra } from '../chatObra.js'
 import { avisar, concluir } from '../notificacoes.js'
 import { IMAGEM_INVALIDA, imagemValida } from '../utils/imagem.js'
 import { primeiroNome } from '../../src/utils/pessoa.js'
@@ -59,6 +59,9 @@ import {
   regraDoUsuario,
   regraLibera,
 } from '../../src/domain/regrasCheck.js'
+import { lerContato } from '../../src/domain/formularios.js'
+import { DIAS_MAXIMOS_HOSPEDAGEM, listaDePeriodos, periodosDosDias, textoDoPeriodo } from '../../src/domain/hospedagem.js'
+import { verificarEnviosDaObra } from '../envioCliente.js'
 
 const router = Router()
 
@@ -117,15 +120,6 @@ async function obraAberta(req, res, next) {
     if (erro.code === '42703') return next()
     return tratar(erro, res, 'dados/obra-aberta')
   }
-}
-
-/* Ver a obra POR DENTRO (anexo, chat, ferramentas, observacao): quem abre
-   a aba Obras ou Concluidas, ou quem esta na obra — o membro parcial pode
-   ser de um setor sem a aba. So estar logado nao basta. */
-async function podeVerObra(usuarioId, obraId) {
-  const meu = await meuCargo(usuarioId)
-  if (cargoPode(meu, 'ver_obras') || cargoPode(meu, 'ver_concluidas')) return true
-  return estaNaObra(obraId, usuarioId)
 }
 
 async function verObra(req, res, next) {
@@ -239,6 +233,17 @@ const paraCliente = (l) => ({
     email: p.email ?? '',
     telefone: p.telefone ?? '',
   })),
+  /* o CONTATO das mensagens automaticas (atualizacao 67): o meio, o
+     numero ou e-mail, o nome de quem atende e se e automatico. O primeiro
+     e o principal (o da obra). A unidade sem contato proprio usa o do
+     cliente dela (server/envioCliente.js) */
+  contatos: (l.contatos ?? []).map((k) => ({
+    id: String(k.id),
+    meio: k.meio,
+    nome: k.nome ?? '',
+    valor: k.valor,
+    automatico: k.meio !== 'ligacao' && k.automatico !== false,
+  })),
   /* a UNIDADE (atualizacao 33): o cliente de que ela e unidade, o lugar
      ("Anapolis") e o servico dela (atualizacao 34, "Faturamento"). O
      `nome` ja vem inteiro ("Albert Einstein Anapolis - Faturamento"); a
@@ -336,7 +341,7 @@ const COLUNAS_CLIENTE_ANTIGAS = `id, nome, recorte_logo, recorte_capa, setor_id,
   md5(coalesce(logo, '') || '|' || coalesce(capa, '')) AS imagem_versao`
 
 async function lerClientes(imagens) {
-  const [clientes, pessoas] = await Promise.all([
+  const [clientes, pessoas, contatos] = await Promise.all([
     query(
       /* os prioritarios (as unidades da LWN, atualizacao 23) primeiro, na
          ordem deles; cada unidade logo depois do cliente dela */
@@ -414,6 +419,13 @@ async function lerClientes(imagens) {
         return { rows: [] }
       },
     ),
+    /* o CONTATO das mensagens automaticas (atualizacao 67); sem a tabela, nenhum */
+    query('SELECT id, cliente_id, meio, nome, valor, automatico FROM cliente_contato ORDER BY cliente_id, ordem, id').catch(
+      (erro) => {
+        if (erro.code !== '42P01') throw erro
+        return { rows: [] }
+      },
+    ),
   ])
   const porCliente = new Map()
   pessoas.rows.forEach((p) => {
@@ -421,8 +433,15 @@ async function lerClientes(imagens) {
     if (!porCliente.has(chave)) porCliente.set(chave, [])
     porCliente.get(chave).push(p)
   })
+  const contatosPorCliente = new Map()
+  contatos.rows.forEach((k) => {
+    const chave = String(k.cliente_id)
+    if (!contatosPorCliente.has(chave)) contatosPorCliente.set(chave, [])
+    contatosPorCliente.get(chave).push(k)
+  })
   clientes.rows.forEach((c) => {
     c.pessoas = porCliente.get(String(c.id)) ?? []
+    c.contatos = contatosPorCliente.get(String(c.id)) ?? []
   })
   return clientes
 }
@@ -469,6 +488,7 @@ export async function lerTudo(usuarioId, { imagens = true } = {}) {
     chats,
     ordens,
     escolhidos,
+    hospedagens,
   ] = await Promise.all([
     lerClientes(imagens),
     /* os setores vem junto: sao poucos e a tela de Clientes precisa
@@ -589,6 +609,11 @@ export async function lerTudo(usuarioId, { imagens = true } = {}) {
             WHERE oc.escolhido_id IS NOT NULL`).catch((erro) =>
       erro.code === '42703' || erro.code === '42P01' ? { rows: [] } : Promise.reject(erro),
     ),
+    /* os periodos da hospedagem (atualizacao 71): cada um e um check que
+       trava so a conclusao da obra. Sem a tabela, nenhum */
+    query(`SELECT id, obra_id, check_id, to_char(de, 'YYYY-MM-DD') AS de, to_char(ate, 'YYYY-MM-DD') AS ate,
+                  feito_por, feito_em
+             FROM obra_hospedagem ORDER BY de, id`).catch(semTabelaVazia),
   ])
 
   const junta = (linhas, chave, monta) => {
@@ -600,6 +625,15 @@ export async function lerTudo(usuarioId, { imagens = true } = {}) {
     })
     return mapa
   }
+
+  const hospedagensDaObra = junta(hospedagens.rows, 'obra_id', (l) => ({
+    id: String(l.id),
+    checkId: String(l.check_id),
+    de: l.de,
+    ate: l.ate,
+    feitoPor: l.feito_por === null ? null : String(l.feito_por),
+    feitoEm: l.feito_em ?? null,
+  }))
 
   const osDaObra = junta(ordens.rows, 'obra_id', (l) => ({
     id: String(l.id),
@@ -808,7 +842,7 @@ export async function lerTudo(usuarioId, { imagens = true } = {}) {
 
   return {
     termos,
-    clientes: clientes.rows.map(paraCliente).map((c) => (veContatos ? c : { ...c, pessoas: [] })),
+    clientes: clientes.rows.map(paraCliente).map((c) => (veContatos ? c : { ...c, pessoas: [], contatos: [] })),
     setores: setores.rows.map(paraSetor),
     /* o catalogo inteiro, inclusive o que saiu (ativo = false): a obra
        que ja planejou um ensaio retirado continua mostrando o nome dele */
@@ -878,6 +912,8 @@ export async function lerTudo(usuarioId, { imagens = true } = {}) {
       chatQtd: qtdDoChat[o.id] ?? 0,
       /* check com horario -> [{ dia, hora, membros }] (atualizacao 31) */
       horarios: horariosDaObra[o.id] ?? {},
+      /* os periodos do check Hospedagem: [{ id, checkId, de, ate, feitoPor, feitoEm }] (atualizacao 71) */
+      hospedagens: hospedagensDaObra[o.id] ?? [],
       observacoes: veObras || (membrosDaObra[o.id] ?? []).includes(String(usuarioId)) ? (obsDaObra[o.id] ?? []) : [],
       avisos: avisosDaObra[o.id] ?? [],
       etiquetas: etiquetasDaObra[o.id] ?? [],
@@ -1313,6 +1349,7 @@ function comAPrimeira(corpo, unidades, nomeDoCliente) {
 }
 
 const PESSOAS_MAXIMO = 50
+const CONTATOS_MAXIMO = 10
 
 /**
  * Uma UNIDADE como veio da tela: o lugar ("Anapolis"), o servico
@@ -1527,11 +1564,22 @@ function lerExtrasDoCliente(corpo) {
       telefone: texto(p?.telefone).slice(0, 40) || null,
     })
   }
+  /* o contato das mensagens automaticas (atualizacao 67) */
+  const brutos = Array.isArray(corpo?.contatos) ? corpo.contatos : null
+  if (brutos && brutos.length > CONTATOS_MAXIMO) return { erro: `No máximo ${CONTATOS_MAXIMO} contatos por cliente.` }
+  const contatos = []
+  for (const bruto of brutos ?? []) {
+    if (!texto(bruto?.valor) && !texto(bruto?.nome)) continue
+    const lido = lerContato(bruto)
+    if (lido.erro) return { erro: lido.erro }
+    contatos.push(lido.contato)
+  }
   const proximo = texto(corpo?.proximoContato).slice(0, 10)
   if (proximo && !/^\d{4}-\d{2}-\d{2}$/.test(proximo)) return { erro: 'Confira a data do próximo contato.' }
   const dono = texto(corpo?.proprietarioId)
   return {
     pessoas: pessoas ? limpas : null,
+    contatos: brutos ? contatos : null,
     proximoContato: proximo || null,
     proprietarioId: /^\d{1,15}$/.test(dono) ? dono : null,
     /* "Oferece alimentação?": sim, nao ou sem resposta (null). Fora do
@@ -1563,6 +1611,39 @@ function lerExtrasDoCliente(corpo) {
           ? corpo.faturaAposDocumento
           : null
         : undefined,
+  }
+}
+
+/**
+ * O contato das mensagens automaticas (atualizacao 67), na ordem da tela
+ * (o primeiro e o principal). O que saiu da lista sai do banco. Banco sem
+ * a tabela: o resto do cadastro ja foi gravado.
+ */
+async function gravarContatos(clienteId, contatos) {
+  try {
+    await emTransacao(async (db) => {
+      const ficam = contatos.filter((k) => k.id).map((k) => k.id)
+      await db.query('DELETE FROM cliente_contato WHERE cliente_id = $1 AND NOT (id = ANY($2::bigint[]))', [clienteId, ficam])
+      for (const [ordem, k] of contatos.entries()) {
+        const valores = [k.meio, k.nome || null, k.valor, k.automatico, ordem]
+        const r = k.id
+          ? await db.query(
+              `UPDATE cliente_contato SET meio = $1, nome = $2, valor = $3, automatico = $4, ordem = $5
+                WHERE id = $6 AND cliente_id = $7`,
+              [...valores, k.id, clienteId],
+            )
+          : { rowCount: 0 }
+        if (r.rowCount === 0) {
+          await db.query(
+            `INSERT INTO cliente_contato (meio, nome, valor, automatico, ordem, cliente_id)
+             VALUES ($1, $2, $3, $4, $5, $6)`,
+            [...valores, clienteId],
+          )
+        }
+      }
+    })
+  } catch (erro) {
+    if (erro.code !== '42P01') throw erro
   }
 }
 
@@ -1616,6 +1697,7 @@ async function gravarExtrasDoCliente(clienteId, extras, { novo, usuarioId }) {
         }
       }
     })
+    if (extras.contatos) await gravarContatos(clienteId, extras.contatos)
     if (extras.ofereceAlimentacao !== undefined) await gravarAlimentacao(clienteId, extras.ofereceAlimentacao)
     if (extras.bonusApartamento !== undefined) await gravarBonusApartamento(clienteId, extras.bonusApartamento)
     if (extras.hospedagem !== undefined) await gravarCampoDoCliente(clienteId, 'hospedagem', extras.hospedagem)
@@ -2087,25 +2169,6 @@ const paraMensagemSite = (l) => {
    mil mensagens para tras, e mandar todas engorda a resposta a toa. */
 const LIMITE_CHAT = 300
 
-/**
- * A mensagem nova no celular de quem deve saber dela (server/push.js):
- * `destinos` recebem "Fulano: texto"; quem foi citado com @ recebe
- * "Fulano mencionou voce". Quem escreveu nao recebe nada.
- */
-async function avisarNoCelular({ destinos, mencoes, linha, onde, url, tag }) {
-  const fala = linha.texto || (linha.arquivo_nome ? `enviou ${linha.arquivo_nome}` : 'enviou um arquivo')
-  const citados = (mencoes ?? []).map(String)
-  const autor = linha.usuario_id
-  await Promise.all([
-    notificar(
-      (destinos ?? []).map(String).filter((id) => !citados.includes(id)),
-      { titulo: onde, corpo: `${linha.autor_nome}: ${fala}`, url, tag },
-      { exceto: autor },
-    ),
-    notificar(citados, { titulo: `${linha.autor_nome} mencionou você`, corpo: `${onde}: ${fala}`, url, tag }, { exceto: autor }),
-  ])
-}
-
 /* ------------------------------------------------------------
    Mensagens NAO LIDAS do chat da equipe (atualizacao 26)
 
@@ -2443,6 +2506,10 @@ router.post('/obras', exigeSessao, exige('criar_obras'), async (req, res) => {
     await incluirNaObra(rows[0].id, req.dono.sub)
     /* a notificacao no Teams de quem tem aviso_obra_nova */
     await avisarObraNova(rows[0].id, { quemId: req.dono.sub, emergencia: tipo === 'emergencia' })
+    /* a etapa que nasce aberta (todas, na de emergencia; a primeira, nas
+       outras) ja manda a mensagem de contato ao cliente, se o check dela
+       estiver ali (server/envioCliente.js) */
+    await verificarEnviosDaObra(rows[0].id, { criada: true })
     /* a obra criada aqui fica so em Obras: nao vira negocio no Comercial
        (atualizacao 51). O caminho e o contrario — o negocio compartilhado
        no Comercial e que vira obra (POST /api/comercial/negocios/:id/compartilhar) */
@@ -2703,6 +2770,26 @@ router.post('/obras/:id/concluir', exigeSessao, exige('editar_obras'), async (re
       })
     }
 
+    /* os periodos da hospedagem (atualizacao 71) nao seguram a etapa, mas
+       seguram a conclusao: so os do check Hospedagem que esta marcado e
+       nao respondeu Nao (src/domain/hospedagem.js faz a mesma conta) */
+    const hospedagem = await query(
+      `SELECT count(*)::int AS n
+         FROM obra_hospedagem h
+         JOIN obra_check m ON m.obra_id = h.obra_id AND m.check_id = h.check_id AND m.resposta IS NOT FALSE
+        WHERE h.obra_id = $1 AND h.feito_em IS NULL`,
+      [req.params.id],
+    ).catch((erro) => (erro.code === '42P01' ? { rows: [{ n: 0 }] } : Promise.reject(erro)))
+    const hospedagensAbertas = Number(hospedagem.rows[0]?.n ?? 0)
+    if (hospedagensAbertas > 0) {
+      return res.status(409).json({
+        erro:
+          hospedagensAbertas === 1
+            ? 'Ainda há 1 hospedagem pendente nesta obra. Marque-a antes de encerrá-la.'
+            : `Ainda há ${hospedagensAbertas} hospedagens pendentes nesta obra. Marque todas antes de encerrá-la.`,
+      })
+    }
+
     await query(
       `UPDATE obra
           SET concluida_em = now(), concluida_por = $1,
@@ -2886,17 +2973,6 @@ async function doMeuSetor(chave, checkId) {
     [checkId],
   )
   return rows.some((l) => l.chave === chave)
-}
-
-/** A pessoa esta na obra: marcou check nela, ou foi incluida e ACEITOU (a pendente nao vale). */
-async function estaNaObra(obraId, usuarioId) {
-  const { rows } = await query(
-    `SELECT EXISTS (SELECT 1 FROM obra_membro WHERE obra_id = $1 AND usuario_id = $2)
-         OR EXISTS (SELECT 1 FROM obra_membro_parcial
-                     WHERE obra_id = $1 AND usuario_id = $2 AND status = 'aceito') AS ok`,
-    [obraId, usuarioId],
-  )
-  return rows[0]?.ok === true
 }
 
 async function podeMarcar(usuarioId, checkId, obraId) {
@@ -3211,6 +3287,12 @@ async function faltaNoCheck(obraId, checkId, regra, resposta) {
     return { status: 400, erro: 'Este check pede uma resposta: Sim ou Não.', falta: 'a resposta Sim ou Não' }
   }
 
+  /* o "Hospedagem" (atualizacao 71): o Sim vem com os dias, pelo
+     PUT /obras/:id/hospedagem/:checkId. Sem periodo nenhum, o Sim nao fecha */
+  if (regra.tipo === 'hospedagem' && resposta === true && !(await temHospedagem(obraId, checkId))) {
+    return { status: 409, erro: 'Escolha os dias da hospedagem no próprio check.', falta: 'os dias da hospedagem' }
+  }
+
   /* A etapa de EXECUCAO nao anda sem o PRAZO DA EXECUCAO: e ele que
      diz ate quando a 3a etapa tem de fechar, e e dele que sai a
      urgencia do card no quadro enquanto ela esta aberta. (O prazo
@@ -3224,6 +3306,13 @@ async function faltaNoCheck(obraId, checkId, regra, resposta) {
         falta: 'o prazo da execução',
       }
     }
+  }
+
+  /* A "Pesquisa de satisfacao" (atualizacao 67) marca quando o formulario
+     vai ao cliente (o automatico da 5a etapa, ou o pop-up do proprio check:
+     automatico ou "nos mesmos entraremos em contato") — server/envioCliente.js */
+  if (regra.tipo === 'pesquisa_satisfacao') {
+    return { status: 409, erro: 'Envie o formulário ao cliente pelo próprio check.', falta: 'o envio do formulário ao cliente' }
   }
 
   /* O "Focal Point" (atualizacao 55) marca quando o setor escolhe a pessoa
@@ -3405,6 +3494,9 @@ router.put('/obras/:id/checks/:checkId', exigeSessao, obraAberta, async (req, re
        a informacao, agora ela chegou (a resposta, o documento...) */
     await informacaoChegou(req.params.id, req.params.checkId)
 
+    /* o "Hospedagem" respondido Nao fica sem os periodos (atualizacao 71) */
+    if (regra.tipo === 'hospedagem' && resposta === false) await apagarHospedagens(req.params.id, req.params.checkId)
+
     /* ja estava marcado (e com a mesma resposta): nada aconteceu, nada
        entra no historico */
     if (marcado.rowCount > 0) {
@@ -3537,6 +3629,8 @@ router.delete('/obras/:id/checks/:checkId', exigeSessao, obraAberta, async (req,
       req.params.id,
       req.params.checkId,
     ])
+    /* o "Hospedagem" desmarcado leva os periodos junto (atualizacao 71) */
+    if (tipo === 'hospedagem') await apagarHospedagens(req.params.id, req.params.checkId)
     if (desmarcado.rowCount > 0) {
       await registrarAtividade(req, {
         acao: 'check.desmarcado',
@@ -3549,6 +3643,171 @@ router.delete('/obras/:id/checks/:checkId', exigeSessao, obraAberta, async (req,
     return res.status(204).end()
   } catch (e) {
     return tratar(e, res, 'dados/check-desmarcar')
+  }
+})
+
+/* ------------------------------------------------------------
+   A HOSPEDAGEM (atualizacao 71) — ver src/domain/hospedagem.js
+
+   PUT /obras/:id/hospedagem/:checkId   { dias: ['AAAA-MM-DD', ...] }
+     O Sim do check Hospedagem com os dias da hospedagem (soltos). Marca
+     o check com a resposta Sim e grava um periodo por trecho de dias
+     seguidos. Mandar de novo TROCA os dias: o periodo que nao mudou
+     fica (com a marca dele), o que mudou ou saiu e apagado, o novo entra
+     pendente.
+
+   PUT /obras/:id/hospedagens/:periodoId   { feito: true | false }
+     Marca (ou desmarca) um periodo. Quem marca e quem marca o check
+     Hospedagem.
+
+   Os periodos nao estao no roteiro: nao contam para a etapa andar. A
+   conclusao da obra (POST /obras/:id/concluir) e que espera todos.
+   ------------------------------------------------------------ */
+
+/** O check Hospedagem desta obra ja tem algum periodo? */
+async function temHospedagem(obraId, checkId) {
+  const { rows } = await query('SELECT 1 FROM obra_hospedagem WHERE obra_id = $1 AND check_id = $2 LIMIT 1', [
+    obraId,
+    checkId,
+  ]).catch(semTabelaVazia)
+  return rows.length > 0
+}
+
+/** Responder Nao ou desmarcar o Hospedagem apaga os periodos dele. */
+async function apagarHospedagens(obraId, checkId) {
+  await query('DELETE FROM obra_hospedagem WHERE obra_id = $1 AND check_id = $2', [obraId, checkId]).catch(
+    semTabelaVazia,
+  )
+}
+
+const SEM_HOSPEDAGEM = 'O banco ainda não tem a hospedagem por períodos (atualização 71). Rode npm run db:atualizar.'
+
+router.put('/obras/:id/hospedagem/:checkId', exigeSessao, obraAberta, async (req, res) => {
+  const { id: obraId, checkId } = req.params
+  if (!idValido(obraId) || !idValido(checkId)) return res.status(400).json({ erro: 'Check inválido.' })
+  const bruto = Array.isArray(req.body?.dias) ? req.body.dias.map((d) => texto(d)) : null
+  if (!bruto) return res.status(400).json({ erro: 'Mande os dias da hospedagem.' })
+  if (bruto.length === 0) return res.status(400).json({ erro: 'Escolha ao menos um dia da hospedagem.' })
+  if (bruto.length > DIAS_MAXIMOS_HOSPEDAGEM) {
+    return res.status(400).json({ erro: `No máximo ${DIAS_MAXIMOS_HOSPEDAGEM} dias de hospedagem.` })
+  }
+  if (bruto.some((d) => !dataValida(d))) return res.status(400).json({ erro: 'Um dos dias é inválido.' })
+  const periodos = periodosDosDias(bruto)
+
+  try {
+    if (await recusouMarcar(res, req.dono.sub, checkId, obraId, 'Este check é de outro setor.')) return
+    const regra = await regraDoCheck(checkId)
+    if (regra.tipo !== 'hospedagem') return res.status(409).json({ erro: 'Este check não é o da hospedagem.' })
+
+    const { marcou, trocou, mudou } = await emTransacao(async (cliente) => {
+      /* o Sim: marca, ou troca o Nao (ou o "sem informacao") por Sim.
+         Quem marcou primeiro continua sendo quem marcou */
+      const marca = await cliente.query(
+        `INSERT INTO obra_check (obra_id, check_id, feito_por, resposta)
+         VALUES ($1, $2, $3, true)
+         ON CONFLICT (obra_id, check_id) DO UPDATE SET resposta = true
+           WHERE obra_check.resposta IS DISTINCT FROM true
+         RETURNING (xmax = 0) AS inserido`,
+        [obraId, checkId, req.dono.sub],
+      )
+      const { rows: antes } = await cliente.query(
+        `SELECT id, to_char(de, 'YYYY-MM-DD') AS de, to_char(ate, 'YYYY-MM-DD') AS ate
+           FROM obra_hospedagem WHERE obra_id = $1 AND check_id = $2`,
+        [obraId, checkId],
+      )
+      const chave = (p) => `${p.de}|${p.ate}`
+      const novos = new Set(periodos.map(chave))
+      const velhos = new Set(antes.map(chave))
+      const sair = antes.filter((p) => !novos.has(chave(p)))
+      const entrar = periodos.filter((p) => !velhos.has(chave(p)))
+      /* sai antes de entrar: o periodo que so mudou o fim comeca no mesmo dia */
+      if (sair.length > 0) {
+        await cliente.query('DELETE FROM obra_hospedagem WHERE id = ANY($1::bigint[])', [sair.map((p) => p.id)])
+      }
+      for (const p of entrar) {
+        await cliente.query(
+          'INSERT INTO obra_hospedagem (obra_id, check_id, de, ate, criado_por) VALUES ($1, $2, $3, $4, $5)',
+          [obraId, checkId, p.de, p.ate, req.dono.sub],
+        )
+      }
+      const inserido = marca.rows[0]?.inserido
+      return {
+        marcou: inserido === true,
+        trocou: marca.rowCount > 0 && inserido === false,
+        mudou: sair.length > 0 || entrar.length > 0,
+      }
+    })
+
+    /* concluido antes sem a informacao: agora ela chegou */
+    await informacaoChegou(obraId, checkId)
+
+    if (mudou) {
+      await registrarAtividade(req, {
+        acao: 'obra.hospedagem',
+        categoria: 'obra',
+        entidade: ['obra', obraId],
+        descricao: 'Dias da hospedagem definidos',
+        detalhes: { ...(await descreverObra(obraId)), periodos: listaDePeriodos(periodos) },
+      })
+    }
+    if (marcou || trocou) {
+      await registrarAtividade(req, {
+        acao: marcou ? 'check.marcado' : 'check.resposta',
+        categoria: 'check',
+        entidade: ['obra', obraId],
+        descricao: marcou ? 'Check concluído' : 'Resposta do check alterada',
+        detalhes: { ...(await descreverObra(obraId)), ...(await descreverCheck(checkId)), resposta: rotuloResposta(true) },
+      })
+    }
+    /* quem marca sem precisar estar na obra entra nela; a etapa que fechou vai para os membros no Teams */
+    if (marcou) await depoisDeMarcar(req.dono.sub, obraId)
+    return res.json({ ok: true, periodos: periodos.length })
+  } catch (e) {
+    if (e.code === '42P01') return res.status(503).json({ erro: SEM_HOSPEDAGEM })
+    if (e.code === '23503') return res.status(404).json({ erro: 'Obra ou check não encontrado.' })
+    return tratar(e, res, 'dados/hospedagem')
+  }
+})
+
+router.put('/obras/:id/hospedagens/:periodoId', exigeSessao, obraAberta, async (req, res) => {
+  const { id: obraId, periodoId } = req.params
+  if (!idValido(obraId) || !idValido(periodoId)) return res.status(400).json({ erro: 'Período inválido.' })
+  const feito = req.body?.feito !== false
+
+  try {
+    const { rows } = await query(
+      `SELECT check_id, to_char(de, 'YYYY-MM-DD') AS de, to_char(ate, 'YYYY-MM-DD') AS ate
+         FROM obra_hospedagem WHERE id = $1 AND obra_id = $2`,
+      [periodoId, obraId],
+    )
+    const periodo = rows[0]
+    if (!periodo) {
+      return res.status(404).json({ erro: 'Este período da hospedagem não existe mais. Atualize a página.' })
+    }
+    if (await recusouMarcar(res, req.dono.sub, periodo.check_id, obraId, 'Este check é de outro setor.')) return
+
+    const mudou = feito
+      ? await query('UPDATE obra_hospedagem SET feito_por = $1, feito_em = now() WHERE id = $2 AND feito_em IS NULL', [
+          req.dono.sub,
+          periodoId,
+        ])
+      : await query('UPDATE obra_hospedagem SET feito_por = NULL, feito_em = NULL WHERE id = $1 AND feito_em IS NOT NULL', [
+          periodoId,
+        ])
+    if (mudou.rowCount > 0) {
+      await registrarAtividade(req, {
+        acao: feito ? 'hospedagem.marcada' : 'hospedagem.desmarcada',
+        categoria: 'check',
+        entidade: ['obra', obraId],
+        descricao: feito ? 'Hospedagem concluída' : 'Hospedagem desmarcada',
+        detalhes: { ...(await descreverObra(obraId)), hospedagem: textoDoPeriodo(periodo) },
+      })
+      if (feito) await depoisDeMarcar(req.dono.sub, obraId)
+    }
+    return res.json({ ok: true })
+  } catch (e) {
+    if (e.code === '42P01') return res.status(503).json({ erro: SEM_HOSPEDAGEM })
+    return tratar(e, res, 'dados/hospedagem-marcar')
   }
 })
 
@@ -5744,49 +6003,26 @@ router.post('/obras/:id/chat', exigeSessao, verObra, obraAberta, async (req, res
   }
 
   try {
-    const { rows } = await query(
-      `INSERT INTO obra_chat (obra_id, usuario_id, autor_nome, texto, responde_a,
-                              arquivo_nome, arquivo_tipo, arquivo_conteudo)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING *`,
-      [
-        req.params.id,
-        req.dono.sub,
-        await nomeDoDono(req),
-        conteudo || null,
-        req.body?.respondeA || null,
-        arquivo?.nome ? texto(arquivo.nome) : null,
-        arquivo?.tipo ? texto(arquivo.tipo) : null,
-        arquivo?.conteudo ?? null,
-      ],
-    )
-
-    const mencoes = [...new Set((req.body?.mencoes ?? []).map((n) => Number(n)).filter(Number.isFinite))]
-    if (mencoes.length > 0) {
-      await query(
-        `INSERT INTO obra_chat_mencao (mensagem_id, usuario_id)
-         SELECT $1, unnest($2::bigint[]) ON CONFLICT DO NOTHING`,
-        [rows[0].id, mencoes],
-      )
-    }
-
-    /* quem participa da obra recebe; quem foi citado recebe com o @ */
-    const membros = await membrosDaObraIds(req.params.id)
-    const { obra: proposta, cliente } = await descreverObra(req.params.id)
-    await avisarNoCelular({
-      /* os do check e os parciais que aceitaram (membrosDaObraIds ja devolve os ids) */
-      destinos: membros,
-      mencoes,
-      linha: rows[0],
-      onde: `Chat da obra ${[cliente, proposta].filter(Boolean).join(' - ')}`.trim(),
-      url: `/core/app/obras/${req.params.id}`,
-      tag: `chat-obra-${req.params.id}`,
+    /* grava, avisa no celular e no Teams (server/chatObra.js: a resposta
+       dada pelo Teams passa pelo mesmo caminho) */
+    const { linha, mencoes } = await publicarNoChatDaObra({
+      obraId: req.params.id,
+      usuarioId: req.dono.sub,
+      autorNome: await nomeDoDono(req),
+      texto: conteudo || null,
+      respondeA: req.body?.respondeA || null,
+      arquivo: arquivo?.conteudo
+        ? {
+            nome: arquivo?.nome ? texto(arquivo.nome) : null,
+            tipo: arquivo?.tipo ? texto(arquivo.tipo) : null,
+            conteudo: arquivo.conteudo,
+          }
+        : null,
+      mencoes: req.body?.mencoes ?? [],
     })
-    /* e no Teams: so o aviso de que chegou mensagem, sem o texto */
-    await avisarChat(req.params.id, req.dono.sub, rows[0].id)
 
     return res.status(201).json({
-      mensagem: { ...paraMensagem(rows[0]), mencoes: mencoes.map(String) },
+      mensagem: { ...paraMensagem(linha), mencoes },
     })
   } catch (e) {
     if (e.code === '23503') return res.status(404).json({ erro: 'Obra não encontrada.' })
@@ -5880,21 +6116,6 @@ router.delete('/obras/:id/chat/:mensagemId', exigeSessao, verObra, obraAberta, a
    Recusada, a inclusao fica registrada com o motivo (quem incluiu ve
    por que) e pode ser refeita: incluir de novo volta a pendente.
    ============================================================ */
-
-/** Quem recebe o que acontece na obra: os do check e os parciais que aceitaram. */
-async function membrosDaObraIds(obraId) {
-  const { rows } = await query(
-    `SELECT usuario_id FROM obra_membro WHERE obra_id = $1
-      UNION
-     SELECT usuario_id FROM obra_membro_parcial WHERE obra_id = $1 AND status = 'aceito'`,
-    [obraId],
-  ).catch((erro) => {
-    /* sem a atualizacao 30, so os do check */
-    if (erro.code !== '42P01') throw erro
-    return query('SELECT usuario_id FROM obra_membro WHERE obra_id = $1', [obraId])
-  })
-  return rows.map((l) => l.usuario_id)
-}
 
 const nomeDaObra = async (obraId) => {
   const { obra, cliente } = await descreverObra(obraId)
@@ -6383,7 +6604,7 @@ router.put('/obras/:id/horarios/:checkId', exigeSessao, obraAberta, async (req, 
           {
             titulo: `Ponto de encontro · ${clienteNome}`,
             linhas: [`Equipe ${clienteNome}. ${frase} ${colaboradores}.`],
-            link: linkDoSite(`/app/obras/${obraId}`),
+            link: linkDoSite(`/core/app/obras/${obraId}`),
             rotuloLink: 'Abrir a obra',
           },
           { exceto: req.dono.sub },

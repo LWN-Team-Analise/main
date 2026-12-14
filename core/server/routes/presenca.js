@@ -1,6 +1,8 @@
 import { Router } from 'express'
 import { query } from '../db.js'
 import { exigeSessao, tratar } from '../sessao.js'
+import { processarAvisosDoChat } from '../avisosObra.js'
+import { logger } from '../logger.js'
 
 /* ============================================================
    /api/presenca — quem esta no site agora (db/atualizacao-28.sql.txt)
@@ -46,6 +48,9 @@ router.post('/', exigeSessao, async (req, res) => {
     if (Math.random() < LIMPAR_CHANCE) {
       await query(`DELETE FROM presenca WHERE visto_em < now() - interval '1 day'`)
     }
+    /* de carona: o aviso do chat da obra que ja esperou os 5 minutos sai
+       agora (server/avisosObra.js) — na Vercel nao ha quem espere por ele */
+    await processarAvisosDoChat().catch((erro) => logger.error('presenca/avisos-chat', erro.message))
     return res.status(204).end()
   } catch (e) {
     /* sem a tabela (atualizacao 28 ainda nao rodou), a bolinha so nao

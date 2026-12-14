@@ -132,8 +132,16 @@ async function lerUm(id) {
   return rows[0] ? paraEquipamento(rows[0]) : null
 }
 
+/* a primeira lista de cada servidor acerta a situacao dos itens da planta
+   pela regra (em uso so com alguem): desfaz o "em uso" que a versao de
+   2278bbd deu ao item no assento vazio. Uma consulta so; nada a mudar,
+   nada e gravado */
+let planta = null
+
 router.get('/', exigeSessao, exige(VER), async (_req, res) => {
   try {
+    planta ??= acertarSituacoes({ naPlanta: true })
+    await planta
     const { rows } = await query(`${CONSULTA} ORDER BY e.situacao = 'baixado', e.tipo, lower(coalesce(e.patrimonio, e.modelo, ''))`)
     return res.json({ equipamentos: rows.map(paraEquipamento) })
   } catch (erro) {

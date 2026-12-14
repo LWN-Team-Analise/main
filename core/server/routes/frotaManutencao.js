@@ -20,8 +20,10 @@ import { lerValor } from '../../src/domain/despesas.js'
      PATCH  /ocorrencias/:id      { resolucao? } — resolvido
      GET    /manutencoes?veiculo=ID
      POST   /manutencoes          { veiculoId, data, descricao, custo,
-                                    oficina?, km?, ocorrenciaId? } — com a
-                                  ocorrencia, ela fica resolvida junto
+                                    oficina?, km?, proximoKm?, ocorrenciaId? }
+                                  — com a ocorrencia, ela fica resolvida
+                                  junto; proximoKm e o KM da proxima troca
+                                  (atualizacao 68), que a Frota avisa
      DELETE /manutencoes/:id
      GET    /manutencoes/resumo?de=AAAA-MM-DD&ate=AAAA-MM-DD
                                   o custo e os reparos por carro (o
@@ -51,6 +53,12 @@ const dataValida = (valor) => /^\d{4}-\d{2}-\d{2}$/.test(String(valor ?? '')) &&
 const hojeNoBrasil = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })
 
 function falhou(erro, res, onde) {
+  if (erro.code === '42703' && /proximo_km/.test(erro.message ?? '')) {
+    return res.status(503).json({
+      erro: 'O banco ainda não tem o próximo km de troca (atualização 68 em core/db).',
+      campo: 'proximoKm',
+    })
+  }
   if (erro.code === '42P01' || erro.code === '42703') {
     return res.status(503).json({
       erro: 'O banco ainda não tem os problemas e as manutenções dos carros (atualização 59 em core/db).',
@@ -81,6 +89,8 @@ const paraManutencao = (l) => ({
   oficina: l.oficina ?? '',
   custo: Number(l.custo),
   km: l.km ?? null,
+  /* o KM da proxima troca (atualizacao 68; sem ela, null) */
+  proximoKm: l.proximo_km ?? null,
   ocorrenciaId: l.ocorrencia_id ? String(l.ocorrencia_id) : null,
   registradoPorNome: l.registrado_por_nome ?? null,
 })
@@ -263,6 +273,8 @@ router.post('/manutencoes', exigeSessao, exige(MANUTENCAO), async (req, res) => 
   const custo = lerValor(req.body?.custo)
   const kmBruto = texto(req.body?.km)
   const km = kmBruto ? Number(kmBruto.replace(/\D/g, '')) : null
+  const proximoBruto = texto(req.body?.proximoKm)
+  const proximoKm = proximoBruto ? Number(proximoBruto.replace(/\D/g, '')) : null
   const ocorrenciaId = idValido(req.body?.ocorrenciaId) ? String(req.body.ocorrenciaId) : null
 
   if (!idValido(veiculoId)) return res.status(400).json({ erro: 'Escolha o veículo.', campo: 'veiculoId' })
@@ -282,12 +294,32 @@ router.post('/manutencoes', exigeSessao, exige(MANUTENCAO), async (req, res) => 
   if (km !== null && (!Number.isInteger(km) || km > 9_999_999)) {
     return res.status(400).json({ erro: 'O KM vai só com números.', campo: 'km' })
   }
+  if (proximoKm !== null && (!Number.isInteger(proximoKm) || proximoKm < 1 || proximoKm > 9_999_999)) {
+    return res.status(400).json({ erro: 'O próximo km de troca vai só com números.', campo: 'proximoKm' })
+  }
+  if (proximoKm !== null && km !== null && proximoKm <= km) {
+    return res.status(400).json({ erro: 'O próximo km de troca tem de ser maior que o KM da manutenção.', campo: 'proximoKm' })
+  }
 
   try {
+    /* o proximo km so entra quando foi dito: sem a atualizacao 68 a
+       manutencao sem ele continua lancando */
+    const campos = {
+      veiculo_id: veiculoId,
+      data,
+      descricao,
+      oficina: oficina || null,
+      custo,
+      km,
+      ocorrencia_id: ocorrenciaId,
+      registrado_por: req.dono.sub,
+      ...(proximoKm !== null ? { proximo_km: proximoKm } : {}),
+    }
+    const colunas = Object.keys(campos)
     const { rows } = await query(
-      `INSERT INTO veiculo_manutencao (veiculo_id, data, descricao, oficina, custo, km, ocorrencia_id, registrado_por)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-      [veiculoId, data, descricao, oficina || null, custo, km, ocorrenciaId, req.dono.sub],
+      `INSERT INTO veiculo_manutencao (${colunas.join(', ')})
+       VALUES (${colunas.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`,
+      Object.values(campos),
     )
     /* a manutencao que conserta um problema relatado o resolve junto */
     if (ocorrenciaId) {
@@ -305,7 +337,13 @@ router.post('/manutencoes', exigeSessao, exige(MANUTENCAO), async (req, res) => 
       categoria: 'frota',
       entidade: ['veiculo', veiculoId],
       descricao: 'Manutenção do carro lançada',
-      detalhes: { veiculo: carro[0]?.nome ?? null, manutencao: descricao, custo, data },
+      detalhes: {
+        veiculo: carro[0]?.nome ?? null,
+        manutencao: descricao,
+        custo,
+        data,
+        proxima_troca: proximoKm !== null ? `${proximoKm.toLocaleString('pt-BR')} km` : undefined,
+      },
     })
     return res.status(201).json({ manutencao: paraManutencao(lida[0]) })
   } catch (erro) {

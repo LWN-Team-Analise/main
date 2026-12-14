@@ -8,6 +8,7 @@ import { avisarSetores, emReais, linkDoSite, nomeDe } from '../avisosSetor.js'
 import { logger } from '../logger.js'
 import { anotar, estourou } from '../limite.js'
 import { enviarComo, podeEnviar, podeLerCaixas, ultimoDoContato } from '../graph.js'
+import { verificarEnviosDaObra } from '../envioCliente.js'
 /* os funis, as etapas e os limites sao os MESMOS da tela: um arquivo so,
    sem React dentro, importado pelos dois lados */
 import {
@@ -504,6 +505,8 @@ router.post('/negocios/:id/compartilhar', exigeSessao, exige(EDITAR), async (req
     })
     /* a obra nova no Teams de quem tem aviso_obra_nova */
     await avisarObraNova(resultado.obraId, { quemId: req.dono.sub })
+    /* a etapa que nasce aberta manda a mensagem de contato ao cliente (server/envioCliente.js) */
+    await verificarEnviosDaObra(resultado.obraId, { criada: true })
     return res.json({ negocio })
   } catch (erro) {
     return falhou(erro, res, 'comercial/compartilhar')
