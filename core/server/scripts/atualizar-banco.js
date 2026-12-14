@@ -146,6 +146,8 @@ const ARQUIVOS = [
   'db/atualizacao-71.sql.txt',
   /* a thumbnail do treinamento */
   'db/atualizacao-72.sql.txt',
+  /* as notificacoes do setor tambem por e-mail e pelo WhatsApp */
+  'db/atualizacao-73.sql.txt',
 ]
 
 /**
@@ -388,6 +390,8 @@ const CONFERENCIA = [
   ['etapa_check.tipo aceita hospedagem', "SELECT coalesce((SELECT pg_get_constraintdef(oid) LIKE '%hospedagem%' FROM pg_constraint WHERE conname = 'etapa_check_tipo_valido'), false) AS ok"],
   ['tabela obra_hospedagem (os periodos da hospedagem)', "SELECT to_regclass('public.obra_hospedagem') IS NOT NULL AS ok"],
   ['treinamento.miniatura (a thumbnail do treinamento)', col('treinamento', 'miniatura')],
+  ['cargo.avisos_email (notificacoes por e-mail)', col('cargo', 'avisos_email')],
+  ['cargo.avisos_whatsapp (notificacoes pelo WhatsApp)', col('cargo', 'avisos_whatsapp')],
   ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
 ]
 

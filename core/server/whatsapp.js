@@ -16,6 +16,9 @@
  *   WHATSAPP_NUMERO_ID   o "Phone number ID" do numero que envia
  *   WHATSAPP_MODELO      (opcional) o nome do modelo de mensagem aprovado
  *                        para abrir a conversa; WHATSAPP_IDIOMA (pt_BR)
+ *   WHATSAPP_MODELO_AVISO (opcional) o modelo das notificacoes da equipe
+ *                        (a aba Notificações do setor, atualizacao 73);
+ *                        sem ele, vale o WHATSAPP_MODELO
  *
  * A Meta so deixa a EMPRESA comecar a conversa com um modelo aprovado
  * (template). Sem WHATSAPP_MODELO, a mensagem vai como texto livre — que
@@ -28,6 +31,9 @@ import { logger } from './logger.js'
 const TOKEN = process.env.WHATSAPP_TOKEN
 const NUMERO_ID = process.env.WHATSAPP_NUMERO_ID
 const MODELO = process.env.WHATSAPP_MODELO
+/* o modelo das NOTIFICACOES da equipe (atualizacao 73: obra nova, reembolso
+   enviado...). Sem ele, vale o WHATSAPP_MODELO */
+export const MODELO_AVISO = process.env.WHATSAPP_MODELO_AVISO || MODELO
 const IDIOMA = process.env.WHATSAPP_IDIOMA || 'pt_BR'
 const VERSAO = process.env.WHATSAPP_VERSAO || 'v21.0'
 
@@ -47,23 +53,37 @@ export function numeroDoWhatsApp(valor) {
 }
 
 /**
+ * O texto que cabe no {{1}} do modelo: a Meta recusa o parametro com
+ * quebra de linha, tabulacao ou mais de 4 espacos seguidos (erro 132018).
+ * As linhas viram uma so, separadas por " · ".
+ */
+function textoDoModelo(texto) {
+  return String(texto ?? '')
+    .split(/\n+/)
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join(' · ')
+    .slice(0, 1000)
+}
+
+/**
  * Manda `texto` para `numero`. Devolve { ok: true } ou { ok: false, motivo }
  * — nunca estoura, para quem chamou decidir o que gravar.
  */
-export async function mandarWhatsApp({ numero, texto }) {
+export async function mandarWhatsApp({ numero, texto, modelo = MODELO }) {
   if (!whatsappLigado()) return { ok: false, motivo: 'O WhatsApp ainda não está conectado ao site.' }
   const para = numeroDoWhatsApp(numero)
   if (!para) return { ok: false, motivo: 'O número do WhatsApp não parece certo.' }
 
-  const corpo = MODELO
+  const corpo = modelo
     ? {
         messaging_product: 'whatsapp',
         to: para,
         type: 'template',
         template: {
-          name: MODELO,
+          name: modelo,
           language: { code: IDIOMA },
-          components: [{ type: 'body', parameters: [{ type: 'text', text: String(texto).slice(0, 1000) }] }],
+          components: [{ type: 'body', parameters: [{ type: 'text', text: textoDoModelo(texto) }] }],
         },
       }
     : { messaging_product: 'whatsapp', to: para, type: 'text', text: { body: String(texto).slice(0, 4096), preview_url: true } }

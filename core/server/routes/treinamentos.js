@@ -271,25 +271,33 @@ async function avisarQuemAssiste(treinamento, { soNovos = false, quem = null } =
 
 /* ---------------- a pessoa ---------------- */
 
+/**
+ * Os treinamentos de uma pessoa, com o progresso dela: os que faltam
+ * primeiro, pelo prazo. Tambem e o que alimenta os lembretes da pagina
+ * inicial (server/routes/lembretes.js).
+ */
+export async function treinamentosDe(usuarioId) {
+  const { rows: eu } = await query(
+    'SELECT c.chave AS setor FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id WHERE u.id = $1',
+    [usuarioId],
+  )
+  const meu = { id: String(usuarioId), setor: eu[0]?.setor ?? null }
+  const { rows } = await consultar(
+    `SELECT {COLUNAS}, p.assistido_seg, p.duracao_seg, p.iniciado_em, p.ultimo_em, p.concluido_em
+       FROM treinamento t
+       LEFT JOIN treinamento_progresso p ON p.treinamento_id = t.id AND p.usuario_id = $1
+      WHERE t.ativo
+      ORDER BY (p.concluido_em IS NOT NULL), t.prazo NULLS LAST, t.criado_em DESC`,
+    [usuarioId],
+  )
+  return rows
+    .map((l) => ({ ...paraTreinamento(l), progresso: paraProgresso(l) }))
+    .filter((t) => quemAssiste(t, [meu]).length > 0)
+}
+
 router.get('/meus', exigeSessao, exige(VER), async (req, res) => {
   try {
-    const { rows: eu } = await query(
-      'SELECT c.chave AS setor FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id WHERE u.id = $1',
-      [req.dono.sub],
-    )
-    const meu = { id: String(req.dono.sub), setor: eu[0]?.setor ?? null }
-    const { rows } = await consultar(
-      `SELECT {COLUNAS}, p.assistido_seg, p.duracao_seg, p.iniciado_em, p.ultimo_em, p.concluido_em
-         FROM treinamento t
-         LEFT JOIN treinamento_progresso p ON p.treinamento_id = t.id AND p.usuario_id = $1
-        WHERE t.ativo
-        ORDER BY (p.concluido_em IS NOT NULL), t.prazo NULLS LAST, t.criado_em DESC`,
-      [req.dono.sub],
-    )
-    const treinamentos = rows
-      .map((l) => ({ ...paraTreinamento(l), progresso: paraProgresso(l) }))
-      .filter((t) => quemAssiste(t, [meu]).length > 0)
-    return res.json({ treinamentos })
+    return res.json({ treinamentos: await treinamentosDe(req.dono.sub) })
   } catch (erro) {
     return falhou(erro, res, 'treinamentos/meus')
   }

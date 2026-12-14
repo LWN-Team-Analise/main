@@ -7930,3 +7930,46 @@ UNION ALL
 SELECT 'treinamento.miniatura_em',
        EXISTS (SELECT 1 FROM information_schema.columns
                 WHERE table_schema = 'public' AND table_name = 'treinamento' AND column_name = 'miniatura_em');
+
+-- @@@ db/atualizacao-73.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 73 — AS NOTIFICACOES POR E-MAIL E PELO WHATSAPP
+--
+--  A aba "Notificações" da tela do setor ganha os canais: cada setor
+--  escolhe, para cada notificacao (as chaves com `aviso: true` em
+--  src/domain/permissoes.js), se recebe no Teams, por e-mail e/ou pelo
+--  WhatsApp. Cada canal tem a sua lista, e um nao depende do outro:
+--
+--    Teams     a chave marcada em cargo.permissoes (como sempre foi);
+--    E-mail    cargo.avisos_email;
+--    WhatsApp  cargo.avisos_whatsapp (no telefone do cadastro).
+--
+--  Vazias = como antes, so o Teams. Nada e marcado sozinho.
+--
+--  Roda de novo sem estragar nada.
+-- ============================================================
+
+BEGIN;
+
+ALTER TABLE public.cargo ADD COLUMN IF NOT EXISTS avisos_email    text[] NOT NULL DEFAULT '{}';
+ALTER TABLE public.cargo ADD COLUMN IF NOT EXISTS avisos_whatsapp text[] NOT NULL DEFAULT '{}';
+
+COMMENT ON COLUMN public.cargo.avisos_email IS
+    'As notificacoes que quem esta no setor recebe por e-mail (chaves aviso_* de permissoes.js). O Teams e a chave em permissoes.';
+COMMENT ON COLUMN public.cargo.avisos_whatsapp IS
+    'As notificacoes que quem esta no setor recebe pelo WhatsApp, no telefone do cadastro (chaves aviso_* de permissoes.js).';
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'cargo.avisos_email' AS item,
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'cargo' AND column_name = 'avisos_email') AS ok
+UNION ALL
+SELECT 'cargo.avisos_whatsapp',
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'cargo' AND column_name = 'avisos_whatsapp');

@@ -4,11 +4,13 @@ import bcrypt from 'bcryptjs'
 import { emTransacao, query } from '../db.js'
 import { cargoPode, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import {
+  CANAIS_AVISO,
   CHAVES_PAINEL,
   TODAS,
   VISUALIZACAO,
   limparGuardadas,
   normalizar,
+  normalizarCanal,
   normalizarEspecificas,
   normalizarPessoais,
   painelPorChave,
@@ -114,6 +116,10 @@ const paraCargo = (linha) => ({
     linha.permissoes_guardadas === undefined
       ? null
       : limparGuardadas(linha.permissoes_guardadas, normalizar(linha.permissoes ?? [])),
+  /* as notificacoes por e-mail e pelo WhatsApp (atualizacao 73). null = o
+     banco ainda nao tem a coluna, e a tela so mostra o Teams */
+  avisosEmail: linha.avisos_email === undefined ? null : normalizarCanal(linha.avisos_email),
+  avisosWhatsapp: linha.avisos_whatsapp === undefined ? null : normalizarCanal(linha.avisos_whatsapp),
   /* quem do setor marca qual check (atualizacao 37): por cargo e por
      pessoa, a partir de que etapa e os checks de fora. null = o banco
      ainda nao tem a coluna, e a tela de Setores esconde a parte */
@@ -409,6 +415,8 @@ router.patch('/cargos/:id', exigeSessao, exige('editar_cargo'), async (req, res)
     req.body?.painelTv === undefined &&
     req.body?.permissoes === undefined &&
     req.body?.permissoesGuardadas === undefined &&
+    req.body?.avisosEmail === undefined &&
+    req.body?.avisosWhatsapp === undefined &&
     req.body?.regrasCheck === undefined &&
     req.body?.painel === undefined &&
     req.body?.painelExclusivo === undefined
@@ -482,6 +490,25 @@ router.patch('/cargos/:id', exigeSessao, exige('editar_cargo'), async (req, res)
       }
     }
 
+    /* as notificacoes por e-mail e pelo WhatsApp (atualizacao 73): a mesma
+       trava das permissoes (as do proprio setor so com acesso total) */
+    for (const canal of CANAIS_AVISO.filter((c) => c.campo)) {
+      if (req.body?.[canal.campo] === undefined) continue
+      if (alvo.rows[0][canal.coluna] === undefined) {
+        return res.status(503).json({
+          erro: 'O banco ainda não tem as notificações por e-mail e WhatsApp. Rode npm run db:atualizar (atualização 73).',
+        })
+      }
+      const lista = normalizarCanal(req.body[canal.campo])
+      if (lista.join('|') === normalizarCanal(alvo.rows[0][canal.coluna]).join('|')) continue
+      const meuSetor = await query('SELECT cargo_id FROM usuario WHERE id = $1', [req.dono.sub])
+      if (String(meuSetor.rows[0]?.cargo_id) === String(req.params.id) && !req.cargo?.acessoTotal) {
+        return res.status(403).json({ erro: 'Você não pode mudar as notificações do seu próprio setor.' })
+      }
+      valores.push(lista)
+      campos.push(`${canal.coluna} = $${valores.length}`)
+    }
+
     /* as regras de check por cargo e por pessoa (atualizacao 37) seguem a
        mesma trava das permissoes: as do proprio setor so com acesso total */
     if (req.body?.regrasCheck !== undefined) {
@@ -531,7 +558,7 @@ router.patch('/cargos/:id', exigeSessao, exige('editar_cargo'), async (req, res)
       acao: 'setor.editado',
       categoria: 'equipe',
       entidade: ['cargo', rows[0].id],
-      descricao: campos.some((c) => /^(permissoes|acesso_total|painel|regras_check)/.test(c))
+      descricao: campos.some((c) => /^(permissoes|acesso_total|painel|regras_check|avisos_)/.test(c))
         ? 'Permissões do setor alteradas'
         : 'Setor editado',
       detalhes: { setor: rows[0].nome },

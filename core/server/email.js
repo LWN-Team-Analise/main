@@ -456,3 +456,58 @@ export async function enviarAoCliente({ para, assunto, texto, link = null }) {
   }
   return despachar({ para, assunto, html, texto })
 }
+
+/* ============================================================
+   AS NOTIFICACOES DO SETOR POR E-MAIL (atualizacao 73)
+
+   A mesma mensagem que vai no Teams (server/avisosSetor.js): { titulo,
+   linhas, link, rotuloLink, imagem? }. As linhas aceitam o **negrito** e
+   o "- " de lista, como no Teams; o link vira o botao.
+   ============================================================ */
+
+const linhaDoAviso = (linha) =>
+  escapar(linha)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .split('\n')
+    .map((l) => (l.startsWith('- ') ? `• ${l.slice(2)}` : l))
+    .join('<br>')
+
+/** Manda a notificacao para um endereco. Devolve { ok, motivo? } — nunca estoura. */
+export async function enviarNotificacao({ para, titulo, linhas, link, rotuloLink, imagem = null }) {
+  const corpo = (linhas ?? []).filter(Boolean)
+  const figura = imagem?.base64 && imagem?.tipo ? { id: 'imagem-aviso', tipo: imagem.tipo, base64: imagem.base64 } : null
+  const html = moldura(
+    escapar(titulo),
+    `
+        ${corpo
+          .map((l) => `<p style="margin:0 0 12px;font-size:15px;color:#33415c;line-height:1.55">${linhaDoAviso(l)}</p>`)
+          .join('')}
+        ${
+          figura
+            ? `<p style="margin:6px 0 16px"><img src="cid:imagem-aviso" alt="" style="max-width:100%;border-radius:10px;border:1px solid #e3e8f2"></p>`
+            : ''
+        }
+        ${
+          link
+            ? `<p style="margin:8px 0 18px"><a href="${escapar(link)}"
+                 style="display:inline-block;padding:12px 22px;border-radius:10px;background:#0f2a52;
+                        color:#fff;font-size:15px;font-weight:700;text-decoration:none">${escapar(rotuloLink || 'Abrir no site')}</a></p>`
+            : ''
+        }
+        <p style="margin:0;font-size:12px;color:#8a97ab;line-height:1.55">
+          Mensagem automática do Atmosfera. Quem escolhe as notificações por e-mail é a tela do seu setor.
+        </p>`,
+  )
+  const texto = [
+    titulo,
+    '',
+    ...corpo.map((l) => String(l).replace(/\*\*(.+?)\*\*/g, '$1')),
+    link ? `\n${rotuloLink || 'Abrir no site'}: ${link}` : '',
+  ].join('\n')
+  try {
+    return await despachar({ para, assunto: titulo, html, texto, embutidas: figura ? [figura] : [] })
+  } catch (erro) {
+    logger.warn('email/notificacao', erro.message)
+    return { ok: false, motivo: erro.message }
+  }
+}

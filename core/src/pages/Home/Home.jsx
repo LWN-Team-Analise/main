@@ -438,7 +438,7 @@ export default function Home() {
           </p>
         )}
 
-        {aba === 'panorama' && <Panorama />}
+        {aba === 'panorama' && <Panorama tarefas={tarefas} />}
 
         {/* o que ja foi feito, embaixo do retrato da empresa */}
         {aba === 'panorama' && veHistorico && <Historico />}
