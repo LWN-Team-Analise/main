@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { emTransacao, query } from '../db.js'
-import { exige, exigeSessao, idsComPermissaoEspecifica, meuCargo, tratar } from '../sessao.js'
+import { comAsEspecificas, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { depoisDeMarcar } from '../membrosObra.js'
 import { informacaoChegou } from '../semInformacao.js'
@@ -647,8 +647,8 @@ async function avisarCombustivel({ condutor, veiculo, nivel, quemRegistrou }) {
       `SELECT u.id FROM usuario u JOIN cargo c ON c.id = u.cargo_id
         WHERE coalesce(u.ativo, true) AND 'alerta_combustivel_frota' = ANY (c.permissoes)`,
     )
-    /* o setor com a chave e quem a tem como permissao especifica (atualizacao 63) */
-    const ids = [...new Set([...rows.map((r) => String(r.id)), ...(await idsComPermissaoEspecifica('alerta_combustivel_frota'))])]
+    /* o setor com a chave, mais as especificas, menos as tiradas (atualizacoes 63 e 74) */
+    const ids = await comAsEspecificas(rows.map((r) => r.id), 'alerta_combustivel_frota')
     if (!ids.length) return
     const tanque = nivel === 0 ? 'na reserva' : `${rotuloDoCombustivel(nivel)} do tanque`
     await mandarNoTeams(

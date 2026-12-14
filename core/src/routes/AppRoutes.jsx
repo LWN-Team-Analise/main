@@ -13,8 +13,7 @@ import Localizacao from '@/pages/Frotas/Localizacao'
 import Avaliacoes from '@/pages/Avaliacoes/Avaliacoes'
 import Usuarios from '@/pages/Usuarios/Usuarios'
 import SetorPagina from '@/pages/Usuarios/SetorPagina'
-import PermissoesEspecificas from '@/pages/Usuarios/PermissoesEspecificas'
-import PermissoesSetores from '@/pages/Usuarios/PermissoesSetores'
+import GerenciarPermissoes from '@/pages/Usuarios/GerenciarPermissoes'
 import Configuracoes from '@/pages/Configuracoes/Configuracoes'
 import Despesas from '@/pages/Despesas/Despesas'
 import MeusEnvios from '@/pages/Despesas/MeusEnvios'
@@ -337,23 +336,21 @@ export default function AppRoutes() {
           </Interna>
         }
       />
-      {/* uma permissao em varios setores de uma vez: a tabela de todos (14/12) */}
+      {/* a tela unica das permissoes: por setor, por cargo ou por pessoa
+          (?por=), com todos lado a lado (14/12) */}
       <Route
-        path="/app/usuarios/permissoes-setores"
+        path="/app/usuarios/permissoes"
         element={
           <Interna permissao="editar_cargo">
-            <PermissoesSetores />
+            <GerenciarPermissoes />
           </Interna>
         }
       />
-      {/* as permissoes a mais de um cargo ou de uma pessoa (atualizacao 63) */}
+      {/* os enderecos de antes (a tabela de setores e as especificas) */}
+      <Route path="/app/usuarios/permissoes-setores" element={<Navigate to="/app/usuarios/permissoes" replace />} />
       <Route
         path="/app/usuarios/permissoes-especificas"
-        element={
-          <Interna permissao="editar_cargo">
-            <PermissoesEspecificas />
-          </Interna>
-        }
+        element={<Navigate to="/app/usuarios/permissoes?por=pessoa" replace />}
       />
       {/* Despesas abre com ver_despesas — a API confere a mesma chave em
           cada chamada de /api/despesas, entao digitar o endereco ou chamar

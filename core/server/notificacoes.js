@@ -1,5 +1,5 @@
 import { query } from './db.js'
-import { idsComPermissaoEspecifica } from './sessao.js'
+import { comAsEspecificas } from './sessao.js'
 import { logger } from './logger.js'
 import { notificar } from './push.js'
 
@@ -33,8 +33,9 @@ export async function pessoasComPermissao(chave) {
         AND (coalesce(c.acesso_total, false) OR $1 = ANY(coalesce(c.permissoes, '{}'::text[])))`,
     [chave],
   )
-  /* o setor com a chave e quem a tem como permissao especifica (atualizacao 63) */
-  return [...new Set([...rows.map((l) => String(l.id)), ...(await idsComPermissaoEspecifica(chave))])]
+  /* o setor com a chave, mais quem a tem como especifica (atualizacao 63),
+     menos quem teve ela tirada (atualizacao 74) */
+  return comAsEspecificas(rows.map((l) => l.id), chave)
 }
 
 /**

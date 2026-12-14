@@ -148,6 +148,8 @@ const ARQUIVOS = [
   'db/atualizacao-72.sql.txt',
   /* as notificacoes do setor tambem por e-mail e pelo WhatsApp */
   'db/atualizacao-73.sql.txt',
+  /* tirar uma permissao de uma pessoa ou de um cargo, sem mexer no setor */
+  'db/atualizacao-74.sql.txt',
 ]
 
 /**
@@ -392,6 +394,8 @@ const CONFERENCIA = [
   ['treinamento.miniatura (a thumbnail do treinamento)', col('treinamento', 'miniatura')],
   ['cargo.avisos_email (notificacoes por e-mail)', col('cargo', 'avisos_email')],
   ['cargo.avisos_whatsapp (notificacoes pelo WhatsApp)', col('cargo', 'avisos_whatsapp')],
+  ['usuario.permissoes_negadas (permissao tirada da pessoa)', col('usuario', 'permissoes_negadas')],
+  ['cargo_titulo.permissoes_negadas (permissao tirada do cargo)', col('cargo_titulo', 'permissoes_negadas')],
   ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
 ]
 

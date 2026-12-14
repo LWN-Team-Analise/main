@@ -1,8 +1,11 @@
+import { KeyRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import Modal from '@/components/Modal/Modal'
 import Button from '@/components/Button/Button'
 import { CampoTexto } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
+import './ModalCargos.css'
 import './ModalTitulos.css'
 
 const Mais = () => (
@@ -25,9 +28,14 @@ const Mais = () => (
  * A lista e uma linha de etiquetas que quebra no fim do pop-up. Clicar
  * em uma abre a edicao em OUTRO pop-up por cima deste, igual ao de
  * setor — assim o formulario nao disputa a tela com a lista.
+ *
+ * "Gerenciar permissões", no topo, abre a tela unica das permissoes ja
+ * por CARGO (?por=cargo): dar ou tirar uma permissao de quem tem o cargo,
+ * sem mexer no setor. So para quem edita setor (`editar_cargo`).
  */
 export default function ModalTitulos({ aberto, aoFechar }) {
-  const { titulos, equipe } = useDados()
+  const { titulos, equipe, pode } = useDados()
+  const navegar = useNavigate()
 
   /* null = fechado | { titulo } = editando | { novo: true } = criando */
   const [editando, setEditando] = useState(null)
@@ -41,7 +49,27 @@ export default function ModalTitulos({ aberto, aoFechar }) {
 
   return (
     <>
-      <Modal aberto={aberto} aoFechar={aoFechar} titulo="Cargos" largura={520}>
+      <Modal
+        aberto={aberto}
+        aoFechar={aoFechar}
+        titulo="Cargos"
+        largura={560}
+        acoes={
+          pode('editar_cargo') ? (
+            <button
+              type="button"
+              className="setores__topo setores__topo--forte"
+              onClick={() => {
+                aoFechar()
+                navegar('/app/usuarios/permissoes?por=cargo')
+              }}
+            >
+              <KeyRound size={15} aria-hidden="true" />
+              Gerenciar permissões
+            </button>
+          ) : null
+        }
+      >
         <div className="titulos">
           {titulos.length === 0 && (
             <p className="titulos__vazio">Nenhum cargo cadastrado ainda.</p>

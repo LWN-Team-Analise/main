@@ -9,7 +9,7 @@ import { logger } from './logger.js'
 /* a lista de permissoes e a MESMA da tela: um arquivo so, sem React
    dentro, importado pelos dois lados. Assim nao existe a chance de o
    servidor aceitar uma chave que a tela nao conhece (ou o contrario). */
-import { juntarPermissoes, normalizarPessoais } from '../src/domain/permissoes.js'
+import { ALTERACAO, normalizarPessoais, somarPermissoes } from '../src/domain/permissoes.js'
 
 export const SEGREDO = process.env.JWT_SECRET
 if (!SEGREDO) {
@@ -207,9 +207,16 @@ export function tratar(erro, res, onde) {
  * continua de pe (so o acesso_total decide).
  */
 export async function meuCargo(usuarioId) {
-  /* do mais novo ao mais antigo: com as permissoes especificas do cargo e
-     da pessoa (atualizacao 63), so as do setor, e sem a coluna nenhuma */
+  /* do mais novo ao mais antigo: com as negadas (atualizacao 74), com as
+     permissoes especificas do cargo e da pessoa (atualizacao 63), so as do
+     setor, e sem a coluna nenhuma */
   const CONSULTAS = [
+    `SELECT c.chave, c.nome, c.acesso_total, c.permissoes,
+            u.permissoes_extras AS extras_pessoa, t.permissoes_extras AS extras_cargo,
+            u.permissoes_negadas AS negadas_pessoa, t.permissoes_negadas AS negadas_cargo
+       FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id
+       LEFT JOIN cargo_titulo t ON t.id = u.cargo_titulo_id
+      WHERE u.id = $1`,
     `SELECT c.chave, c.nome, c.acesso_total, c.permissoes,
             u.permissoes_extras AS extras_pessoa, t.permissoes_extras AS extras_cargo
        FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id
@@ -236,7 +243,12 @@ export async function meuCargo(usuarioId) {
     chave: rows[0]?.chave ?? null,
     nome: rows[0]?.nome ?? null,
     acessoTotal: rows[0]?.acesso_total ?? false,
-    permissoes: juntarPermissoes(rows[0]?.permissoes ?? [], rows[0]?.extras_cargo, rows[0]?.extras_pessoa),
+    permissoes: somarPermissoes(rows[0]?.permissoes ?? [], {
+      cargoExtras: rows[0]?.extras_cargo,
+      cargoNegadas: rows[0]?.negadas_cargo,
+      pessoaExtras: rows[0]?.extras_pessoa,
+      pessoaNegadas: rows[0]?.negadas_pessoa,
+    }),
   }
 }
 
@@ -260,6 +272,49 @@ export async function idsComPermissaoEspecifica(chave) {
     if (erro.code === '42703' || erro.code === '42P01') return []
     throw erro
   }
+}
+
+/* a tela (e a tela da tela) de que cada chave depende: tirar a tela tira
+   a chave de dentro */
+const DEPENDE = Object.fromEntries(ALTERACAO.filter((p) => p.dependeDe).map((p) => [p.chave, p.dependeDe]))
+function comAsTelas(chave) {
+  const lista = [chave]
+  while (DEPENDE[lista[lista.length - 1]] && lista.length < 5) lista.push(DEPENDE[lista[lista.length - 1]])
+  return lista
+}
+
+/**
+ * Os ids de quem teve a chave TIRADA (atualizacao 74): negada na pessoa,
+ * ou no cargo dela sem a pessoa ter ganho de volta — a pessoa decide por
+ * ultimo. Negar a tela conta como negar o que mora nela. Banco sem a
+ * atualizacao 74: ninguem.
+ */
+export async function idsComPermissaoNegada(chave) {
+  try {
+    const { rows } = await query(
+      `SELECT u.id FROM usuario u LEFT JOIN cargo_titulo t ON t.id = u.cargo_titulo_id
+        WHERE coalesce(u.ativo, true)
+          AND (coalesce(u.permissoes_negadas, '{}'::text[]) && $1::text[]
+               OR (coalesce(t.permissoes_negadas, '{}'::text[]) && $1::text[]
+                   AND NOT $2 = ANY (coalesce(u.permissoes_extras, '{}'::text[]))))`,
+      [comAsTelas(chave), chave],
+    )
+    return rows.map((l) => String(l.id))
+  } catch (erro) {
+    if (erro.code === '42703' || erro.code === '42P01') return []
+    throw erro
+  }
+}
+
+/**
+ * Quem tem a chave de verdade, a partir de quem a tem pelo setor: soma
+ * quem ganhou como especifica e tira quem teve ela negada. E por aqui que
+ * passa todo aviso "para quem tem a permissao X".
+ */
+export async function comAsEspecificas(idsDoSetor, chave) {
+  const [mais, menos] = await Promise.all([idsComPermissaoEspecifica(chave), idsComPermissaoNegada(chave)])
+  const fora = new Set(menos)
+  return [...new Set([...idsDoSetor.map(String), ...mais])].filter((id) => !fora.has(id))
 }
 
 /** Setor com acesso total (diretoria) passa por qualquer permissao. */

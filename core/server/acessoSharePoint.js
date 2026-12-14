@@ -35,7 +35,7 @@
 import { query } from './db.js'
 import { logger } from './logger.js'
 import { cargoPode } from './sessao.js'
-import { juntarPermissoes } from '../src/domain/permissoes.js'
+import { somarPermissoes } from '../src/domain/permissoes.js'
 import { PREFIXO_PROPOSTA, TIPO_LINK } from '../src/domain/anexos.js'
 import {
   arquivosDaPasta,
@@ -83,6 +83,12 @@ async function emailsDaObra(obraId) {
 export async function emailsDasPropostas() {
   const CONSULTAS = [
     `SELECT lower(u.email) AS email, c.acesso_total, c.permissoes,
+            u.permissoes_extras AS extras_pessoa, t.permissoes_extras AS extras_cargo,
+            u.permissoes_negadas AS negadas_pessoa, t.permissoes_negadas AS negadas_cargo
+       FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id
+       LEFT JOIN cargo_titulo t ON t.id = u.cargo_titulo_id
+      WHERE coalesce(u.ativo, true)`,
+    `SELECT lower(u.email) AS email, c.acesso_total, c.permissoes,
             u.permissoes_extras AS extras_pessoa, t.permissoes_extras AS extras_cargo
        FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id
        LEFT JOIN cargo_titulo t ON t.id = u.cargo_titulo_id
@@ -104,7 +110,15 @@ export async function emailsDasPropostas() {
     rows
       .filter((l) =>
         cargoPode(
-          { acessoTotal: Boolean(l.acesso_total), permissoes: juntarPermissoes(l.permissoes ?? [], l.extras_cargo, l.extras_pessoa) },
+          {
+            acessoTotal: Boolean(l.acesso_total),
+            permissoes: somarPermissoes(l.permissoes ?? [], {
+              cargoExtras: l.extras_cargo,
+              cargoNegadas: l.negadas_cargo,
+              pessoaExtras: l.extras_pessoa,
+              pessoaNegadas: l.negadas_pessoa,
+            }),
+          },
           CHAVE_PROPOSTAS,
         ),
       )

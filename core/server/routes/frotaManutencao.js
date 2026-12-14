@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { query } from '../db.js'
-import { exige, exigeSessao, idsComPermissaoEspecifica, tratar } from '../sessao.js'
+import { comAsEspecificas, exige, exigeSessao, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { logger } from '../logger.js'
 import { linkDoSite, mandarNoTeams } from '../teams.js'
@@ -163,8 +163,8 @@ async function avisarProblema(ocorrencia) {
       `SELECT u.id FROM usuario u JOIN cargo c ON c.id = u.cargo_id
         WHERE coalesce(u.ativo, true) AND 'aviso_problema_frota' = ANY (c.permissoes)`,
     )
-    /* o setor com a chave e quem a tem como permissao especifica (atualizacao 63) */
-    const ids = [...new Set([...rows.map((r) => String(r.id)), ...(await idsComPermissaoEspecifica('aviso_problema_frota'))])]
+    /* o setor com a chave, mais as especificas, menos as tiradas (atualizacoes 63 e 74) */
+    const ids = await comAsEspecificas(rows.map((r) => r.id), 'aviso_problema_frota')
     if (!ids.length) return
     await mandarNoTeams(
       ids,

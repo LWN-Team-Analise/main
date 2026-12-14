@@ -21,7 +21,7 @@
  */
 import { query } from './db.js'
 import { logger } from './logger.js'
-import { idsComPermissaoEspecifica } from './sessao.js'
+import { comAsEspecificas, idsComPermissaoNegada } from './sessao.js'
 import { linkDoSite, mandarNoTeams } from './teams.js'
 import { enviarNotificacao, temEmail } from './email.js'
 import { MODELO_AVISO, mandarWhatsApp, numeroDoWhatsApp, whatsappLigado } from './whatsapp.js'
@@ -36,7 +36,7 @@ export async function quemRecebeAviso(chave) {
       WHERE coalesce(u.ativo, true) AND $1 = ANY (coalesce(c.permissoes, '{}'::text[]))`,
     [chave],
   )
-  return [...new Set([...rows.map((l) => String(l.id)), ...(await idsComPermissaoEspecifica(chave))])]
+  return comAsEspecificas(rows.map((l) => l.id), chave)
 }
 
 /* a coluna de cada canal fora do Teams: so nome conhecido entra no SQL */
@@ -62,7 +62,11 @@ export async function quemRecebePor(canal, chave) {
           AND ($2::text IS NULL OR $2 = ANY (coalesce(c.permissoes, '{}'::text[])))`,
       [chave, TELA[chave] ?? null],
     )
-    return rows.map((l) => ({ id: String(l.id), nome: l.name, setor: l.cargo, email: l.email, telefone: l.telefone }))
+    /* quem teve a notificacao tirada (atualizacao 74) nao recebe por canal nenhum */
+    const fora = new Set(await idsComPermissaoNegada(chave))
+    return rows
+      .filter((l) => !fora.has(String(l.id)))
+      .map((l) => ({ id: String(l.id), nome: l.name, setor: l.cargo, email: l.email, telefone: l.telefone }))
   } catch (erro) {
     if (erro.code === '42703') return []
     throw erro

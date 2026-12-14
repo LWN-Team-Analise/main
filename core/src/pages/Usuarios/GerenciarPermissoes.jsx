@@ -1,0 +1,1131 @@
+import { ArrowLeft, Check, Lock, Minus, Redo2, Search, Undo2 } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import AppShell from '@/components/AppShell/AppShell'
+import Avatar from '@/components/Avatar/Avatar'
+import Button from '@/components/Button/Button'
+import Confirma from '@/components/Confirma/Confirma'
+import { useAuth } from '@/context/AuthContext'
+import { useDados } from '@/context/DadosContext'
+import {
+  ALTERACAO,
+  CANAIS_AVISO,
+  CHAVES,
+  VISUALIZACAO,
+  aplicarCamada,
+  areasDoQuadro,
+  canalValendo,
+  dependentes,
+  limparGuardadas,
+  normalizar,
+  normalizarCanal,
+  rotuloCurto,
+  separar,
+} from '@/domain/permissoes'
+import * as equipeApi from '@/services/equipeService'
+import './ModalCargos.css'
+import './SetorPagina.css'
+import './GerenciarPermissoes.css'
+
+/**
+ * GERENCIAR PERMISSOES (/app/usuarios/permissoes, 14/12).
+ *
+ * A tela unica das permissoes: cada linha e uma permissao (do jeito do
+ * quadro do setor: por area e por tela), cada coluna um SETOR, um CARGO
+ * ou uma PESSOA — a escolha "Dar permissão por", no alto (?por=setor,
+ * cargo ou pessoa). Dar "Criar obra" a quatro setores e marcar quatro
+ * caixas na mesma linha, ou a caixa "Todos" do comeco dela, e salvar uma
+ * vez.
+ *
+ * Por SETOR, as mesmas regras de sempre:
+ *   - marcar uma permissao de dentro de uma tela marca a tela junto;
+ *   - desmarcar a tela deixa as de dentro GUARDADAS (atualizacao 45);
+ *   - a aba Notificações escolhe o canal (Teams, E-mail, WhatsApp).
+ *
+ * Por CARGO e por PESSOA (o que era "Permissões específicas"), cada caixa
+ * tem quatro jeitos:
+ *   - vazia: nao tem;
+ *   - cinza: ja tem pelo setor (e, na pessoa, pelo cargo dela);
+ *   - marcada: dada aqui, a mais (permissoes_extras, atualizacao 63);
+ *   - "−" vermelho: tirada aqui, mesmo vindo do setor (permissoes_negadas,
+ *     atualizacao 74). Assim se tira UMA permissao de UMA pessoa sem mexer
+ *     no setor inteiro.
+ * O clique anda: vazia → marcada → vazia; cinza → "−" → cinza. No cargo,
+ * cinza e o que TODO mundo daquele cargo ja tem pelo setor.
+ *
+ * O rascunho guarda os tres juntos: da para mexer em setores, trocar para
+ * pessoas, mexer nelas e salvar tudo de uma vez. O seu proprio setor, o
+ * seu cargo e voce mesmo so mudam para quem tem acesso total (a API
+ * confere igual). Ctrl+Z desfaz, Ctrl+Y (ou Ctrl+Shift+Z) refaz e Ctrl+S
+ * salva.
+ */
+
+const PERMISSAO = Object.fromEntries([...VISUALIZACAO, ...ALTERACAO].map((p) => [p.chave, p]))
+const CANAIS_EXTRAS = CANAIS_AVISO.filter((c) => c.campo)
+
+const MODOS = [
+  { id: 'setor', rotulo: 'Setor', tipo: 'setor' },
+  { id: 'cargo', rotulo: 'Cargo', tipo: 'cargo' },
+  { id: 'pessoa', rotulo: 'Pessoa', tipo: 'usuario' },
+]
+
+/* o cargo nao tem cor (quem pinta a equipe e o setor) */
+const COR_DO_CARGO = '#7c8698'
+
+const SEM_NEGADAS =
+  'Para tirar uma permissão de um cargo ou de uma pessoa, o banco precisa da atualização 74 (npm run db:atualizar).'
+
+/** Sem acento e em minusculas, para a busca. */
+const simples = (texto) =>
+  String(texto ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+
+/** As marcadas de um setor: as que valem e as guardadas, juntas. */
+function marcadasDo(setor) {
+  const permissoes = normalizar(setor?.permissoes ?? [])
+  return [...permissoes, ...limparGuardadas(setor?.permissoesGuardadas ?? [], permissoes)]
+}
+
+/** O setor como esta gravado, no formato da tabela. */
+function baseDo(setor) {
+  return {
+    marcadas: CHAVES.filter((c) => marcadasDo(setor).includes(c)),
+    ...Object.fromEntries(CANAIS_EXTRAS.map((c) => [c.campo, normalizarCanal(setor[c.campo] ?? [])])),
+  }
+}
+
+/** A tela (e a tela da tela) de que uma chave depende. */
+function telasDe(chave) {
+  const telas = []
+  let tela = PERMISSAO[chave]?.dependeDe
+  while (tela && !telas.includes(tela)) {
+    telas.push(tela)
+    tela = PERMISSAO[tela]?.dependeDe
+  }
+  return telas
+}
+
+const iguais = (a, b) => a.join('|') === b.join('|')
+const emOrdem = (conjunto) => CHAVES.filter((c) => conjunto.has(c))
+
+/** "Obras › Criar obra"; a tela sozinha vira "Aba Obras". */
+function rotuloComAba(chave) {
+  const p = PERMISSAO[chave]
+  if (!p) return chave
+  if (!p.dependeDe) return `Aba ${p.rotulo}`
+  return `${PERMISSAO[p.dependeDe]?.rotulo ?? 'Aba'} › ${p.rotulo}`
+}
+
+/** O nome da pessoa na coluna: o primeiro e o ultimo. */
+function nomeCurto(nome) {
+  const partes = String(nome ?? '').trim().split(/\s+/).filter(Boolean)
+  return partes.length <= 2 ? partes.join(' ') : `${partes[0]} ${partes[partes.length - 1]}`
+}
+
+/* ---------------- cargo e pessoa: as quatro caras da caixa ---------------- */
+
+/** 'negada' (− vermelho), 'extra' (dada aqui), 'herdada' (cinza) ou 'nada'. */
+function caraDaCaixa(extras, negadas, herdadas, chave) {
+  if (negadas.has(chave)) return 'negada'
+  if (extras.has(chave)) return 'extra'
+  if (herdadas.has(chave)) return 'herdada'
+  return 'nada'
+}
+
+/** O cargo ou a pessoa com a chave valendo (ou nao) de vez. */
+function definirEspecifica(estado, herdadas, chave, ligar) {
+  const extras = new Set(estado.extras)
+  const negadas = new Set(estado.negadas)
+  if (ligar) {
+    /* a tela vem junto: senao a permissao de dentro nao valeria */
+    ;[chave, ...telasDe(chave)].forEach((c) => {
+      negadas.delete(c)
+      if (!herdadas.has(c)) extras.add(c)
+    })
+  } else {
+    extras.delete(chave)
+    if (herdadas.has(chave)) negadas.add(chave)
+    else dependentes(chave).forEach((c) => extras.delete(c))
+  }
+  return { extras: emOrdem(extras), negadas: emOrdem(negadas) }
+}
+
+/** O clique: vazia → marcada → vazia; cinza → tirada (−) → cinza. */
+function cliqueNaEspecifica(estado, herdadas, chave) {
+  const extras = new Set(estado.extras)
+  const negadas = new Set(estado.negadas)
+  const cara = caraDaCaixa(extras, negadas, herdadas, chave)
+  if (cara === 'nada') return definirEspecifica(estado, herdadas, chave, true)
+  if (cara === 'extra') {
+    extras.delete(chave)
+    if (!herdadas.has(chave)) dependentes(chave).forEach((c) => extras.delete(c))
+  } else if (cara === 'herdada') negadas.add(chave)
+  else negadas.delete(chave)
+  return { extras: emOrdem(extras), negadas: emOrdem(negadas) }
+}
+
+export default function GerenciarPermissoes() {
+  const navegar = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const { cargos, equipe, titulos, recarregar } = useDados()
+  const { user } = useAuth()
+
+  const modo = MODOS.find((m) => m.id === params.get('por')) ?? MODOS[0]
+  const destaque = params.get('id')
+  const trocarModo = (id) =>
+    setParams(
+      (antes) => {
+        const novo = new URLSearchParams(antes)
+        novo.set('por', id)
+        novo.delete('id')
+        return novo
+      },
+      { replace: true },
+    )
+
+  /* as especificas de cargo e de pessoa (extras e negadas) */
+  const [esp, setEsp] = useState(null)
+  const carregarEsp = useCallback(async () => {
+    const porId = (lista) =>
+      Object.fromEntries((lista ?? []).map((l) => [String(l.id), { extras: l.permissoes ?? [], negadas: l.negadas ?? [] }]))
+    try {
+      const d = await equipeApi.carregarPermissoesEspecificas()
+      setEsp({
+        disponivel: d.disponivel !== false,
+        negadas: Boolean(d.negadas),
+        usuarios: porId(d.usuarios),
+        cargos: porId(d.cargos),
+      })
+    } catch (e) {
+      setEsp((antes) => antes ?? { disponivel: false, negadas: false, usuarios: {}, cargos: {}, erro: e.message })
+    }
+  }, [])
+  useEffect(() => {
+    carregarEsp()
+  }, [carregarEsp])
+
+  /* o que foi mexido, por coluna ('setor:3', 'cargo:5', 'usuario:8'); e a historia do Ctrl+Z */
+  const [rascunho, setRascunho] = useState({})
+  const historia = useRef({ passado: [], futuro: [] })
+  const [, setVersaoHistoria] = useState(0)
+
+  const [abaId, setAbaId] = useState('principais')
+  const [canalId, setCanalId] = useState('teams')
+  const [busca, setBusca] = useState('')
+  const [filtro, setFiltro] = useState('')
+  const [conferindo, setConferindo] = useState(false)
+  const [saindo, setSaindo] = useState(false)
+  const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState('')
+  const [recado, setRecado] = useState('')
+
+  useEffect(() => {
+    if (!recado) return undefined
+    const t = setTimeout(() => setRecado(''), 6000)
+    return () => clearTimeout(t)
+  }, [recado])
+
+  const souTotal = Boolean(user?.acessoTotal)
+  const setorPorChave = useMemo(() => Object.fromEntries(cargos.map((c) => [c.chave, c])), [cargos])
+
+  /* ---------------- as colunas dos tres jeitos ---------------- */
+
+  const colunasDe = useMemo(() => {
+    const ordemDoSetor = Object.fromEntries(cargos.map((c, i) => [c.chave, i]))
+    const tituloPorId = Object.fromEntries(titulos.map((t) => [String(t.id), t]))
+    const setores = cargos.map((s) => ({
+      chave: `setor:${s.id}`,
+      tipo: 'setor',
+      id: String(s.id),
+      nome: s.nome,
+      cor: s.cor,
+      setor: s,
+      total: Boolean(s.acessoTotal),
+      travado: Boolean(user?.cargoId) && String(user.cargoId) === String(s.id) && !souTotal,
+      pessoas: equipe.filter((p) => p.cargo === s.chave),
+    }))
+    const doCargo = titulos.map((t) => ({
+      chave: `cargo:${t.id}`,
+      tipo: 'cargo',
+      id: String(t.id),
+      nome: t.nome,
+      cor: COR_DO_CARGO,
+      titulo: t,
+      total: false,
+      travado: Boolean(user?.cargoTituloId) && String(user.cargoTituloId) === String(t.id) && !souTotal,
+      pessoas: equipe.filter((p) => String(p.cargoTituloId ?? '') === String(t.id)),
+    }))
+    /* as pessoas na ordem dos setores, e pelo nome dentro de cada um */
+    const pessoas = [...equipe]
+      .sort(
+        (a, b) =>
+          (ordemDoSetor[a.cargo] ?? 999) - (ordemDoSetor[b.cargo] ?? 999) || a.nome.localeCompare(b.nome, 'pt-BR'),
+      )
+      .map((p) => {
+        const setor = cargos.find((c) => c.chave === p.cargo) ?? null
+        return {
+          chave: `usuario:${p.id}`,
+          tipo: 'usuario',
+          id: String(p.id),
+          nome: p.nome,
+          curto: nomeCurto(p.nome),
+          cor: setor?.cor ?? p.cargoCor ?? COR_DO_CARGO,
+          pessoa: p,
+          setor,
+          titulo: tituloPorId[String(p.cargoTituloId ?? '')] ?? null,
+          total: Boolean(setor?.acessoTotal),
+          travado: String(p.id) === String(user?.id) && !souTotal,
+        }
+      })
+    return { setor: setores, cargo: doCargo, pessoa: pessoas }
+  }, [cargos, titulos, equipe, user, souTotal])
+
+  const colunaPorChave = useMemo(
+    () => Object.fromEntries([...colunasDe.setor, ...colunasDe.cargo, ...colunasDe.pessoa].map((c) => [c.chave, c])),
+    [colunasDe],
+  )
+
+  const termoDaColuna = simples(filtro.trim())
+  const colunas = colunasDe[modo.id].filter(
+    (c) => !termoDaColuna || simples([c.nome, c.setor?.nome, c.titulo?.nome].filter(Boolean).join(' ')).includes(termoDaColuna),
+  )
+  const especifico = modo.id !== 'setor'
+
+  /* a coluna pedida no endereco (?id=) aparece no meio, marcada */
+  useEffect(() => {
+    if (!destaque) return
+    const el = document.querySelector(`[data-coluna="${modo.tipo}:${destaque}"]`)
+    el?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [destaque, modo.tipo, esp])
+
+  /* ---------------- o estado de cada coluna ---------------- */
+
+  /* cada setor como esta gravado (a conta sai uma vez, e nao por caixa) */
+  const bases = useMemo(() => Object.fromEntries(cargos.map((s) => [s.id, baseDo(s)])), [cargos])
+
+  const original = (col) => {
+    if (col.tipo === 'setor') return bases[col.setor.id] ?? baseDo(col.setor)
+    const gravado = (col.tipo === 'cargo' ? esp?.cargos : esp?.usuarios)?.[col.id]
+    return { extras: gravado?.extras ?? [], negadas: gravado?.negadas ?? [] }
+  }
+  const atual = (col) => rascunho[col.chave] ?? original(col)
+
+  /* as contas de cada desenho (sem isso a tabela de pessoas refaria tudo por caixa) */
+  const cache = new Map()
+  const lembrar = (chave, fazer) => {
+    if (!cache.has(chave)) cache.set(chave, fazer())
+    return cache.get(chave)
+  }
+  /** O que vale no setor agora (com o rascunho dele). */
+  const valemNoSetor = (setor) =>
+    setor
+      ? lembrar(`setor:${setor.id}`, () => {
+          const col = colunaPorChave[`setor:${setor.id}`]
+          return separar((col ? atual(col) : baseDo(setor)).marcadas).permissoes
+        })
+      : []
+  /** O que o cargo ou a pessoa ja tem sem a camada dela (o cinza). */
+  const herdadasDe = (col) =>
+    lembrar(`herdadas:${col.chave}`, () => {
+      if (col.tipo === 'cargo') {
+        /* no cargo, o cinza e o que TODO mundo dele ja tem pelo setor */
+        const listas = col.pessoas
+          .map((p) => setorPorChave[p.cargo])
+          .filter((s) => !s?.acessoTotal)
+          .map((s) => new Set(valemNoSetor(s)))
+        if (listas.length === 0) return new Set()
+        return new Set([...listas[0]].filter((c) => listas.every((l) => l.has(c))))
+      }
+      if (col.tipo === 'usuario') {
+        const doSetor = valemNoSetor(col.setor)
+        const idCargo = col.pessoa.cargoTituloId
+        const colCargo = idCargo ? colunaPorChave[`cargo:${idCargo}`] : null
+        if (!colCargo) return new Set(doSetor)
+        const doCargo = atual(colCargo)
+        return new Set(aplicarCamada(doSetor, doCargo.extras, doCargo.negadas))
+      }
+      return new Set()
+    })
+  /** O que vale de verdade para o cargo ou para a pessoa. */
+  const valendoEm = (col) =>
+    lembrar(`valendo:${col.chave}`, () => {
+      const e = atual(col)
+      return new Set(aplicarCamada([...herdadasDe(col)], e.extras, e.negadas))
+    })
+  /* as que valem de cada setor, por desenho */
+  const valemDo = (col) => lembrar(`valem:${col.chave}`, () => separar(atual(col).marcadas).permissoes)
+
+  /* os canais que o banco ja tem (atualizacao 73): so por setor */
+  const canais = CANAIS_AVISO.filter((c) => !c.campo || cargos.some((s) => Array.isArray(s[c.campo])))
+  const canal = canais.find((c) => c.id === canalId) ?? canais[0]
+  const campoDoCanal = !especifico && abaId === 'avisos' && canal?.campo ? canal.campo : null
+
+  /* ---------------- mexer ---------------- */
+
+  /** Troca o rascunho guardando o de antes para o Ctrl+Z. */
+  const aplicar = useCallback((fazer) => {
+    setRascunho((antes) => {
+      const depois = fazer(antes)
+      if (depois === antes) return antes
+      historia.current = { passado: [...historia.current.passado.slice(-99), antes], futuro: [] }
+      setVersaoHistoria((v) => v + 1)
+      return depois
+    })
+    setErro('')
+    setRecado('')
+  }, [])
+
+  /** O setor depois de pôr (ou tirar) a `chave` na lista do canal aberto. */
+  const comChave = (setor, estado, chave, ligar) => {
+    const marcadas = new Set(estado.marcadas)
+    const proximo = { ...estado }
+    if (campoDoCanal) {
+      const lista = new Set(estado[campoDoCanal] ?? [])
+      if (ligar) {
+        lista.add(chave)
+        telasDe(chave).forEach((t) => marcadas.add(t))
+      } else lista.delete(chave)
+      proximo[campoDoCanal] = normalizarCanal([...lista])
+    } else if (ligar) {
+      marcadas.add(chave)
+      telasDe(chave).forEach((t) => marcadas.add(t))
+    } else {
+      marcadas.delete(chave)
+      /* sem as guardadas no banco, desmarcar a tela derruba as de dentro */
+      const guarda = setor.permissoesGuardadas !== null && setor.permissoesGuardadas !== undefined
+      if (!guarda) dependentes(chave).forEach((c) => marcadas.delete(c))
+    }
+    proximo.marcadas = CHAVES.filter((c) => marcadas.has(c))
+    return proximo
+  }
+
+  /** Grava `estado` no rascunho; igual ao banco, a coluna sai do rascunho. */
+  const guardarNo = (rasc, col, estado) => {
+    const o = original(col)
+    const igual =
+      col.tipo === 'setor'
+        ? iguais(estado.marcadas, o.marcadas) && CANAIS_EXTRAS.every((c) => iguais(estado[c.campo] ?? [], o[c.campo] ?? []))
+        : iguais(estado.extras, o.extras) && iguais(estado.negadas, o.negadas)
+    const novo = { ...rasc }
+    if (igual) delete novo[col.chave]
+    else novo[col.chave] = estado
+    return novo
+  }
+
+  const listaDe = (estado) => (campoDoCanal ? estado[campoDoCanal] ?? [] : estado.marcadas)
+  const livre = (col) => !col.travado && !(col.tipo !== 'setor' && col.total) && !(col.tipo !== 'setor' && !esp?.disponivel)
+
+  const alternar = (col, chave) => {
+    if (!livre(col)) return
+    if (col.tipo === 'setor') {
+      aplicar((antes) => {
+        const estado = antes[col.chave] ?? original(col)
+        return guardarNo(antes, col, comChave(col.setor, estado, chave, !listaDe(estado).includes(chave)))
+      })
+      return
+    }
+    const herdadas = herdadasDe(col)
+    const agora = atual(col)
+    if (caraDaCaixa(new Set(agora.extras), new Set(agora.negadas), herdadas, chave) === 'herdada' && !esp?.negadas) {
+      setErro(SEM_NEGADAS)
+      return
+    }
+    aplicar((antes) => guardarNo(antes, col, cliqueNaEspecifica(antes[col.chave] ?? original(col), herdadas, chave)))
+  }
+
+  /** Tem a chave? No setor, a caixa da lista aberta; no cargo e na pessoa, o que vale. */
+  const temNa = (col, estado, chave) =>
+    col.tipo === 'setor'
+      ? listaDe(estado).includes(chave)
+      : aplicarCamada([...herdadasDe(col)], estado.extras, estado.negadas).includes(chave)
+
+  /** A caixa "Todos" da linha: dá a todas as colunas livres da lista (ou tira de todas). */
+  const alternarLinha = (chave) => {
+    const livres = colunas.filter(livre)
+    const todos = livres.length > 0 && livres.every((col) => temNa(col, atual(col), chave))
+    if (todos && !esp?.negadas && livres.some((col) => col.tipo !== 'setor' && herdadasDe(col).has(chave))) {
+      setErro(SEM_NEGADAS)
+    }
+    aplicar((antes) =>
+      livres.reduce((rasc, col) => {
+        const estado = rasc[col.chave] ?? original(col)
+        if (temNa(col, estado, chave) === !todos) return rasc
+        if (col.tipo === 'setor') return guardarNo(rasc, col, comChave(col.setor, estado, chave, !todos))
+        const proximo = definirEspecifica(estado, herdadasDe(col), chave, !todos)
+        if (!esp?.negadas) proximo.negadas = estado.negadas
+        return guardarNo(rasc, col, proximo)
+      }, antes),
+    )
+  }
+
+  const desfazer = useCallback(() => {
+    const { passado, futuro } = historia.current
+    if (passado.length === 0) return
+    setRascunho((agora) => {
+      historia.current = { passado: passado.slice(0, -1), futuro: [agora, ...futuro] }
+      return passado[passado.length - 1]
+    })
+    setVersaoHistoria((v) => v + 1)
+  }, [])
+
+  const refazer = useCallback(() => {
+    const { passado, futuro } = historia.current
+    if (futuro.length === 0) return
+    setRascunho((agora) => {
+      historia.current = { passado: [...passado, agora], futuro: futuro.slice(1) }
+      return futuro[0]
+    })
+    setVersaoHistoria((v) => v + 1)
+  }, [])
+
+  /* ---------------- o que mudou ---------------- */
+
+  const dif = (a, b) => a.filter((c) => !b.includes(c))
+  const mudancas = Object.keys(rascunho)
+    .map((chave) => colunaPorChave[chave])
+    .filter(Boolean)
+    .map((col) => {
+      const agora = rascunho[col.chave]
+      const o = original(col)
+      if (col.tipo !== 'setor') {
+        const ganha = dif(agora.extras, o.extras)
+        const perde = dif(o.extras, agora.extras)
+        const tira = dif(agora.negadas, o.negadas)
+        const devolve = dif(o.negadas, agora.negadas)
+        return { col, estado: agora, ganha, perde, tira, devolve, mais: ganha.length + devolve.length, menos: perde.length + tira.length }
+      }
+      const antes = separar(o.marcadas)
+      const depois = separar(agora.marcadas)
+      const canaisMudados = CANAIS_EXTRAS.filter((c) => Array.isArray(col.setor[c.campo]))
+        .map((c) => ({ ...c, entram: dif(agora[c.campo] ?? [], o[c.campo] ?? []), saem: dif(o[c.campo] ?? [], agora[c.campo] ?? []) }))
+        .filter((c) => c.entram.length + c.saem.length > 0)
+      const entram = dif(depois.permissoes, antes.permissoes)
+      const saem = dif(antes.permissoes, depois.permissoes)
+      return {
+        col,
+        estado: agora,
+        entram,
+        saem,
+        guardadas: depois.guardadas,
+        canais: canaisMudados,
+        mais: entram.length + canaisMudados.reduce((n, c) => n + c.entram.length, 0),
+        menos: saem.length + canaisMudados.reduce((n, c) => n + c.saem.length, 0),
+      }
+    })
+  const porColuna = Object.fromEntries(mudancas.map((m) => [m.col.chave, m]))
+  const totalMudancas = mudancas.reduce((n, m) => n + m.mais + m.menos, 0)
+  const temRascunho = mudancas.length > 0
+  const quantasPorModo = Object.fromEntries(MODOS.map((m) => [m.id, mudancas.filter((x) => x.col.tipo === m.tipo).length]))
+  const quem = contar(mudancas.map((m) => m.col))
+
+  /* sair com coisa por salvar: o navegador avisa */
+  useEffect(() => {
+    if (!temRascunho) return undefined
+    const segurar = (e) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', segurar)
+    return () => window.removeEventListener('beforeunload', segurar)
+  }, [temRascunho])
+
+  /* os atalhos: desfazer, refazer e salvar */
+  useEffect(() => {
+    const tecla = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || conferindo || saindo) return
+      const k = e.key.toLowerCase()
+      const digitando = /^(input|textarea)$/i.test(e.target?.tagName ?? '') && e.target.type !== 'checkbox'
+      if (k === 'z' && !e.shiftKey && !digitando) {
+        e.preventDefault()
+        desfazer()
+      } else if ((k === 'y' || (k === 'z' && e.shiftKey)) && !digitando) {
+        e.preventDefault()
+        refazer()
+      } else if (k === 's') {
+        e.preventDefault()
+        if (temRascunho) setConferindo(true)
+      }
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [desfazer, refazer, temRascunho, conferindo, saindo])
+
+  const gravar = async () => {
+    setSalvando(true)
+    const feitos = []
+    const falhas = []
+    let mexeuSetor = false
+    let mexeuEsp = false
+    for (const { col, estado } of mudancas) {
+      try {
+        if (col.tipo === 'setor') {
+          const { permissoes, guardadas } = separar(estado.marcadas)
+          const guarda = col.setor.permissoesGuardadas !== null && col.setor.permissoesGuardadas !== undefined
+          await equipeApi.editarCargo(col.setor.id, {
+            permissoes,
+            ...(guarda ? { permissoesGuardadas: guardadas } : {}),
+            ...Object.fromEntries(
+              CANAIS_EXTRAS.filter((c) => Array.isArray(col.setor[c.campo])).map((c) => [c.campo, estado[c.campo] ?? []]),
+            ),
+          })
+          mexeuSetor = true
+        } else {
+          await equipeApi.gravarPermissoesEspecificas(
+            col.tipo,
+            col.id,
+            estado.extras,
+            esp?.negadas ? estado.negadas : undefined,
+          )
+          mexeuEsp = true
+        }
+        feitos.push(col)
+      } catch (e) {
+        falhas.push(`${col.nome} (${e.message})`)
+      }
+    }
+    await Promise.all([mexeuSetor ? recarregar() : null, mexeuEsp ? carregarEsp() : null])
+    /* o que salvou sai do rascunho; o que falhou fica, para tentar de novo */
+    setRascunho((antes) => {
+      const resto = { ...antes }
+      feitos.forEach((c) => delete resto[c.chave])
+      return resto
+    })
+    historia.current = { passado: [], futuro: [] }
+    setVersaoHistoria((v) => v + 1)
+    setSalvando(false)
+    const nomes = (cols) => (cols.length <= 4 ? juntarNomes(cols.map((c) => c.nome)) : contar(cols))
+    if (falhas.length > 0) {
+      setErro(`${feitos.length ? `${nomes(feitos)}: salvo, mas não` : 'Não'} deu em ${juntarNomes(falhas)}.`)
+    } else {
+      setRecado(`Salvo em ${nomes(feitos)}. Já vale.`)
+    }
+  }
+
+  const sair = () =>
+    navegar('/app/usuarios', modo.id === 'setor' ? { state: { abrir: 'setores' } } : modo.id === 'cargo' ? { state: { abrir: 'cargos' } } : undefined)
+  const voltar = () => (temRascunho ? setSaindo(true) : sair())
+
+  /* ---------------- as linhas ---------------- */
+
+  const termo = simples(busca.trim())
+  const areas = useMemo(() => {
+    const todas = areasDoQuadro(abaId)
+    const rotulo = (chave) => (abaId === 'avisos' ? rotuloCurto(chave) : PERMISSAO[chave]?.rotulo ?? chave)
+    return todas
+      .map((area) => {
+        const daArea = simples(area.rotulo).includes(termo)
+        const telas = area.telas
+          .map((tela) => {
+            const daTela = daArea || simples(tela.rotulo).includes(termo)
+            const alteracoes = tela.alteracoes.filter((c) => daTela || simples(rotulo(c)).includes(termo))
+            const mostraTela = daTela || alteracoes.length > 0
+            return mostraTela ? { ...tela, alteracoes } : null
+          })
+          .filter(Boolean)
+        const areaBate = abaId === 'principais' && area.chave && (daArea || simples(PERMISSAO[area.chave]?.rotulo).includes(termo))
+        if (telas.length === 0 && !areaBate) return null
+        return { ...area, telas, rotulo: area.rotulo, rotuloDe: rotulo }
+      })
+      .filter(Boolean)
+  }, [abaId, termo])
+
+  /* ---------------- desenho ---------------- */
+
+  const celulaDoSetor = (col, chave) => {
+    const estado = atual(col)
+    const base = original(col)
+    const lista = listaDe(estado)
+    const listaBase = campoDoCanal ? base[campoDoCanal] ?? [] : base.marcadas
+    const marcada = lista.includes(chave)
+    const mudou = marcada !== listaBase.includes(chave)
+    const valem = valemDo(col)
+    const guardada = marcada && (campoDoCanal ? canalValendo([chave], valem).length === 0 : !valem.includes(chave))
+    const tela = PERMISSAO[chave]?.dependeDe
+    const titulo = col.travado
+      ? 'Seu setor: só quem tem acesso total muda'
+      : guardada
+        ? `Guardada em ${col.nome}: não vale enquanto "${PERMISSAO[tela]?.rotulo ?? 'a tela'}" estiver desmarcada.`
+        : `${marcada ? 'Tirar de' : 'Dar a'} ${col.nome}${!marcada && tela && !valem.includes(tela) ? ` (marca "${PERMISSAO[tela]?.rotulo}" junto)` : ''}`
+    return (
+      <td
+        key={col.chave}
+        className={`psetores__celula ${mudou ? 'is-mudou' : ''} ${guardada ? 'is-guardada' : ''}`.replace(/\s+/g, ' ').trim()}
+        style={{ '--cargo-cor': col.cor }}
+      >
+        <input
+          type="checkbox"
+          checked={marcada}
+          disabled={col.travado}
+          onChange={() => alternar(col, chave)}
+          title={titulo}
+          aria-label={titulo}
+        />
+      </td>
+    )
+  }
+
+  const celulaEspecifica = (col, chave) => {
+    const estado = atual(col)
+    const o = original(col)
+    const herdadas = herdadasDe(col)
+    const cara = col.total ? 'herdada' : caraDaCaixa(new Set(estado.extras), new Set(estado.negadas), herdadas, chave)
+    const caraAntes = col.total ? 'herdada' : caraDaCaixa(new Set(o.extras), new Set(o.negadas), herdadas, chave)
+    /* marcada (ou cinza) que nao vale: a tela dela foi tirada */
+    const parada = !col.total && (cara === 'extra' || cara === 'herdada') && !valendoEm(col).has(chave)
+    const de = col.tipo === 'usuario' ? col.nome : `quem é ${col.nome}`
+    const origem =
+      col.tipo === 'cargo'
+        ? 'pelo setor de todos deste cargo'
+        : valemNoSetor(col.setor).includes(chave)
+          ? `pelo setor ${col.setor?.nome ?? ''}`.trim()
+          : `pelo cargo ${col.titulo?.nome ?? ''}`.trim()
+    const titulo = col.total
+      ? `${col.nome} tem acesso total pelo setor: passa por qualquer permissão`
+      : col.travado
+        ? col.tipo === 'usuario'
+          ? 'Você: só quem tem acesso total muda as suas permissões'
+          : 'Seu cargo: só quem tem acesso total muda'
+        : parada
+          ? `Não vale: "${PERMISSAO[PERMISSAO[chave]?.dependeDe]?.rotulo ?? 'a tela'}" está tirada de ${de}`
+          : {
+              nada: `Dar a ${de}`,
+              extra: `Dada a ${de}. Clique para tirar`,
+              herdada: `${col.tipo === 'usuario' ? 'Já tem' : 'Já têm'} ${origem}. Clique para tirar só ${col.tipo === 'usuario' ? 'desta pessoa' : 'deste cargo'}`,
+              negada: `Tirada de ${de}, mesmo vindo ${origem}. Clique para devolver`,
+            }[cara]
+    return (
+      <td
+        key={col.chave}
+        className={`psetores__celula ${cara !== caraAntes ? 'is-mudou' : ''} ${parada ? 'is-guardada' : ''}`.replace(/\s+/g, ' ').trim()}
+        style={{ '--cargo-cor': col.cor }}
+      >
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={cara === 'extra' || cara === 'herdada'}
+          className={`psetores__caixa is-${cara}`}
+          disabled={!livre(col)}
+          onClick={() => alternar(col, chave)}
+          title={titulo}
+          aria-label={titulo}
+        >
+          {(cara === 'extra' || cara === 'herdada') && <Check size={12} strokeWidth={3.2} aria-hidden="true" />}
+          {cara === 'negada' && <Minus size={12} strokeWidth={3.4} aria-hidden="true" />}
+        </button>
+      </td>
+    )
+  }
+
+  const linha = (chave, rotulo, tipo, area) => {
+    const livres = colunas.filter(livre)
+    const n = livres.filter((col) => temNa(col, atual(col), chave)).length
+    const todos = livres.length > 0 && n === livres.length
+    const plural = { setor: 'os setores', cargo: 'os cargos', pessoa: 'as pessoas' }[modo.id]
+    const daLista = termoDaColuna ? ' da lista' : ''
+    return (
+      <tr key={`${area}-${chave}`} className={`psetores__linha psetores__linha--${tipo}`}>
+        <th scope="row" className="psetores__rotulo">
+          <span>{rotulo}</span>
+        </th>
+        <td className="psetores__celula psetores__celula--todos">
+          <input
+            type="checkbox"
+            checked={todos}
+            disabled={livres.length === 0}
+            ref={(el) => {
+              if (el) el.indeterminate = n > 0 && !todos
+            }}
+            onChange={() => alternarLinha(chave)}
+            title={todos ? `Tirar "${rotulo}" de tod${plural}${daLista}` : `Dar "${rotulo}" a tod${plural}${daLista}`}
+            aria-label={todos ? `Tirar ${rotulo} de tod${plural}${daLista}` : `Dar ${rotulo} a tod${plural}${daLista}`}
+          />
+        </td>
+        {colunas.map((col) => (col.tipo === 'setor' ? celulaDoSetor(col, chave) : celulaEspecifica(col, chave)))}
+      </tr>
+    )
+  }
+
+  const tituloDaLinha = (texto, tipo, chaveLinha) => (
+    <tr key={chaveLinha} className={`psetores__linha psetores__linha--${tipo}`}>
+      <th scope="rowgroup" colSpan={colunas.length + 2} className="psetores__titulo">
+        <span>{texto}</span>
+      </th>
+    </tr>
+  )
+
+  const cabecalho = (col) => {
+    const m = porColuna[col.chave]
+    const pessoas = col.pessoas?.length ?? 0
+    const titulo = col.travado
+      ? col.tipo === 'setor'
+        ? 'Seu setor: só quem tem acesso total muda'
+        : col.tipo === 'cargo'
+          ? 'Seu cargo: só quem tem acesso total muda'
+          : 'Você: só quem tem acesso total muda as suas permissões'
+      : col.tipo === 'usuario'
+        ? [col.nome, col.setor?.nome, col.titulo?.nome, col.total ? 'acesso total' : ''].filter(Boolean).join(' · ')
+        : `${col.nome} · ${pessoas} pessoa${pessoas === 1 ? '' : 's'}${col.total ? ' · acesso total' : ''}`
+    return (
+      <th
+        key={col.chave}
+        data-coluna={col.chave}
+        scope="col"
+        className={`psetores__setor ${col.travado ? 'is-travado' : ''} ${destaque && col.chave === `${modo.tipo}:${destaque}` ? 'is-destaque' : ''}`
+          .replace(/\s+/g, ' ')
+          .trim()}
+        style={{ '--cargo-cor': col.cor }}
+        title={titulo}
+      >
+        {col.tipo === 'usuario' ? (
+          <Avatar nome={col.nome} foto={col.pessoa.foto} tamanho={24} className="psetores__foto" />
+        ) : (
+          <span className="psetores__setorcor" aria-hidden="true" />
+        )}
+        <span className="psetores__setornome">{col.tipo === 'usuario' ? col.curto : col.nome}</span>
+        {col.tipo === 'usuario' && col.setor && <span className="psetores__setorsub">{col.setor.nome}</span>}
+        {col.tipo === 'cargo' && (
+          <span className="psetores__setorsub">
+            {pessoas} pessoa{pessoas === 1 ? '' : 's'}
+          </span>
+        )}
+        {col.travado && <Lock size={12} aria-label="travado" />}
+        {col.total && <span className="psetores__total">total</span>}
+        {m && (
+          <span className="psetores__conta">
+            {m.mais > 0 && <b className="is-mais">+{m.mais}</b>}
+            {m.menos > 0 && <b className="is-menos">−{m.menos}</b>}
+          </span>
+        )}
+      </th>
+    )
+  }
+
+  const { passado, futuro } = historia.current
+  const carregandoEsp = especifico && esp === null
+  const semEsp = especifico && esp && !esp.disponivel
+
+  return (
+    <AppShell semChat>
+      <section className="setorpag psetores">
+        <header className="setorpag__topo">
+          <button type="button" className="setorpag__voltar" onClick={voltar}>
+            <ArrowLeft size={18} aria-hidden="true" />
+            Voltar
+          </button>
+          <div className="setorpag__titulos">
+            <h1 className="setorpag__titulo">Gerenciar permissões</h1>
+            <p className="setorpag__sub">
+              {especifico
+                ? 'Cinza é o que já vem do setor. Clique para dar a mais ou para tirar só daqui (fica “−” vermelho). Nada grava até o Salvar.'
+                : 'Marque na linha da permissão os setores que devem ter ela, ou a caixa “Todos”. Nada grava até o Salvar.'}
+            </p>
+          </div>
+        </header>
+
+        <div className="setorpag__cartao vidro psetores__cartao">
+          {/* o jeito: por setor, por cargo ou por pessoa */}
+          <div className="psetores__barra">
+            <div className="psetores__modos" role="radiogroup" aria-label="Dar permissão por">
+              <span className="psetores__modosrotulo">Dar permissão por</span>
+              {MODOS.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={m.id === modo.id}
+                  className={`psetores__modo ${m.id === modo.id ? 'is-atual' : ''}`.trim()}
+                  onClick={() => trocarModo(m.id)}
+                >
+                  {m.rotulo}
+                  {quantasPorModo[m.id] > 0 && (
+                    <span className="psetores__modoconta" title="Com mudança ainda sem salvar">
+                      {quantasPorModo[m.id]}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+
+            <label className="psetores__busca psetores__busca--colunas">
+              <Search size={15} aria-hidden="true" />
+              <input
+                type="search"
+                value={filtro}
+                onChange={(e) => setFiltro(e.target.value)}
+                placeholder={{ setor: 'Filtrar setores', cargo: 'Filtrar cargos', pessoa: 'Filtrar pessoa, setor ou cargo' }[modo.id]}
+                aria-label="Filtrar as colunas"
+              />
+            </label>
+          </div>
+
+          <div className="psetores__barra">
+            <div className="setorpag__abas" role="tablist" aria-label="Permissões ou notificações">
+              {[
+                { id: 'principais', rotulo: 'Permissões' },
+                { id: 'avisos', rotulo: 'Notificações' },
+              ].map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={a.id === abaId}
+                  className={`setorpag__aba ${a.id === abaId ? 'is-atual' : ''}`.trim()}
+                  onClick={() => setAbaId(a.id)}
+                >
+                  {a.rotulo}
+                </button>
+              ))}
+            </div>
+
+            {abaId === 'avisos' && !especifico && canais.length > 1 && (
+              <div className="setorpag__canais" role="radiogroup" aria-label="Canal da notificação">
+                <span className="setorpag__canaisrotulo">Receber por</span>
+                {canais.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={c.id === canal.id}
+                    className={`setorpag__canal ${c.id === canal.id ? 'is-atual' : ''}`.trim()}
+                    onClick={() => setCanalId(c.id)}
+                  >
+                    {c.rotulo}
+                  </button>
+                ))}
+              </div>
+            )}
+            {abaId === 'avisos' && especifico && (
+              <span className="psetores__nota">Por cargo e por pessoa, a notificação vale no Teams. E-mail e WhatsApp são por setor.</span>
+            )}
+
+            {especifico && (
+              <span className="psetores__legenda" aria-hidden="true">
+                <span>
+                  <i className="psetores__caixa is-extra">
+                    <Check size={10} strokeWidth={3.2} />
+                  </i>
+                  dada aqui
+                </span>
+                <span>
+                  <i className="psetores__caixa is-herdada">
+                    <Check size={10} strokeWidth={3.2} />
+                  </i>
+                  {modo.id === 'pessoa' ? 'vem do setor ou do cargo' : 'vem do setor'}
+                </span>
+                <span>
+                  <i className="psetores__caixa is-negada">
+                    <Minus size={10} strokeWidth={3.4} />
+                  </i>
+                  tirada
+                </span>
+              </span>
+            )}
+
+            <label className="psetores__busca">
+              <Search size={15} aria-hidden="true" />
+              <input
+                type="search"
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                placeholder={abaId === 'avisos' ? 'Buscar notificação' : 'Buscar permissão (ex.: criar obra)'}
+                aria-label="Buscar permissão"
+              />
+            </label>
+          </div>
+
+          {semEsp && (
+            <p className="perm__nota">
+              O banco ainda não tem as permissões por cargo e por pessoa (atualização 63). Por enquanto, só por setor.
+            </p>
+          )}
+
+          <div className="psetores__rolagem">
+            {carregandoEsp ? (
+              <p className="psetores__nada">Carregando as permissões de cada {modo.id}...</p>
+            ) : (
+              <table className={`psetores__tabela psetores__tabela--${modo.id}`}>
+                <thead>
+                  <tr>
+                    <th scope="col" className="psetores__canto">
+                      {abaId === 'avisos' ? 'Notificação' : 'Permissão'}
+                    </th>
+                    <th scope="col" className="psetores__setor psetores__setor--todos">
+                      Todos
+                    </th>
+                    {colunas.map(cabecalho)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {colunas.length === 0 && (
+                    <tr>
+                      <td colSpan={2} className="psetores__nada">
+                        {termoDaColuna
+                          ? `Nenhum${modo.id === 'pessoa' ? 'a pessoa' : ` ${modo.id}`} com “${filtro}”.`
+                          : modo.id === 'cargo'
+                            ? 'Nenhum cargo cadastrado ainda (botão Cargos, em Usuários).'
+                            : 'Ninguém por aqui ainda.'}
+                      </td>
+                    </tr>
+                  )}
+                  {colunas.length > 0 && areas.length === 0 && (
+                    <tr>
+                      <td colSpan={colunas.length + 2} className="psetores__nada">
+                        Nenhuma {abaId === 'avisos' ? 'notificação' : 'permissão'} com “{busca}”.
+                      </td>
+                    </tr>
+                  )}
+                  {colunas.length > 0 &&
+                    areas.map((area) => (
+                      <Fragment key={area.id}>
+                        {abaId === 'principais' && area.chave
+                          ? linha(area.chave, `Área ${area.rotulo.toLowerCase()}`, 'area', area.id)
+                          : tituloDaLinha(area.rotulo, 'area', `area-${area.id}`)}
+                        {area.telas.map((tela) => (
+                          <Fragment key={tela.id}>
+                            {abaId === 'principais' && tela.chave
+                              ? linha(tela.chave, tela.rotulo, 'tela', area.id)
+                              : tela.rotulo !== area.rotulo && tituloDaLinha(tela.rotulo, 'tela', `tela-${area.id}-${tela.id}`)}
+                            {tela.alteracoes.map((chave) => linha(chave, area.rotuloDe(chave), 'alteracao', `${area.id}-${tela.id}`))}
+                          </Fragment>
+                        ))}
+                      </Fragment>
+                    ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+
+        {/* ---------------- os botoes flutuantes ---------------- */}
+        <div className="setorpag__flutuante">
+          {(erro || recado || temRascunho) && (
+            <div className="setorpag__balao vidro" role={erro ? 'alert' : 'status'}>
+              {erro && <p className="cargos__erro">{erro}</p>}
+              {recado && <p className="setorpag__recado">{recado}</p>}
+              {!erro && !recado && temRascunho && (
+                <p className="psetores__pendente">
+                  {totalMudancas} {totalMudancas === 1 ? 'mudança' : 'mudanças'} em {quem}, ainda sem salvar
+                </p>
+              )}
+            </div>
+          )}
+          <div className="setorpag__botoes vidro" role="toolbar" aria-label="Ações">
+            <button type="button" className="formobra__cancelar" onClick={desfazer} disabled={passado.length === 0} title="Desfazer (Ctrl+Z)">
+              <Undo2 size={15} aria-hidden="true" />
+              Desfazer
+            </button>
+            <button
+              type="button"
+              className="formobra__cancelar psetores__refazer"
+              onClick={refazer}
+              disabled={futuro.length === 0}
+              title="Refazer (Ctrl+Y)"
+              aria-label="Refazer"
+            >
+              <Redo2 size={15} aria-hidden="true" />
+            </button>
+            <button type="button" className="formobra__cancelar" onClick={voltar}>
+              <ArrowLeft size={15} aria-hidden="true" />
+              Voltar
+            </button>
+            <Button
+              loading={salvando}
+              disabled={!temRascunho}
+              onClick={() => setConferindo(true)}
+              title={temRascunho ? 'Salvar (Ctrl+S)' : 'Nada mudou: não há o que salvar'}
+            >
+              {!salvando && <Check size={16} strokeWidth={2.4} aria-hidden="true" />}
+              {mudancas.length > 1 ? `Salvar ${quem}` : 'Salvar'}
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      <Confirma
+        aberto={conferindo}
+        tom="acao"
+        largura={720}
+        titulo={mudancas.length === 1 ? `Salvar ${mudancas[0]?.col.nome}?` : `Salvar ${quem}?`}
+        mensagem="As mudanças abaixo passam a valer na hora, para quem está em cada setor, cargo ou na própria pessoa."
+        detalhes={
+          <ul className="psetores__resumo">
+            {mudancas.map((m) => (
+              <li key={m.col.chave} style={{ '--cargo-cor': m.col.cor }}>
+                <strong>
+                  <span className="psetores__setorcor" aria-hidden="true" />
+                  {m.col.nome}
+                  <small>{{ setor: 'setor', cargo: 'cargo', usuario: 'pessoa' }[m.col.tipo]}</small>
+                </strong>
+                <span>{m.col.tipo === 'setor' ? fraseDoSetor(m) : fraseDaEspecifica(m)}</span>
+              </li>
+            ))}
+          </ul>
+        }
+        rotuloConfirmar={mudancas.length > 1 ? `Salvar ${quem}` : 'Salvar'}
+        aoConfirmar={gravar}
+        aoFechar={() => setConferindo(false)}
+      />
+
+      <Confirma
+        aberto={saindo}
+        tom="perigo"
+        titulo="Sair sem salvar?"
+        mensagem={`${totalMudancas} ${totalMudancas === 1 ? 'mudança' : 'mudanças'} em ${quem} ainda não ${totalMudancas === 1 ? 'foi salva' : 'foram salvas'} e se perdem.`}
+        rotuloConfirmar="Sair sem salvar"
+        aoConfirmar={() => {
+          setRascunho({})
+          sair()
+        }}
+        aoFechar={() => setSaindo(false)}
+      />
+    </AppShell>
+  )
+}
+
+/** "entra Aba Obras, Obras › Criar obra; por E-mail: + Obra nova criada" */
+function fraseDoSetor({ entram, saem, guardadas, canais }) {
+  const partes = []
+  const sai = (c) => `${rotuloComAba(c)}${guardadas.includes(c) ? ' (fica guardada)' : ''}`
+  if (entram.length) partes.push(`${entram.length === 1 ? 'entra' : 'entram'} ${entram.map(rotuloComAba).join(', ')}`)
+  if (saem.length) partes.push(`${saem.length === 1 ? 'sai' : 'saem'} ${saem.map(sai).join(', ')}`)
+  canais.forEach((c) => {
+    const no = [
+      c.entram.length ? `+ ${c.entram.map(rotuloCurto).join(', ')}` : '',
+      c.saem.length ? `− ${c.saem.map(rotuloCurto).join(', ')}` : '',
+    ].filter(Boolean)
+    partes.push(`por ${c.rotulo}: ${no.join(' ')}`)
+  })
+  return partes.length ? partes.join('; ') : 'muda só o que fica guardado'
+}
+
+/** "ganha Obras › Criar obra; fica sem Aba Frotas" */
+function fraseDaEspecifica({ ganha, perde, tira, devolve }) {
+  const partes = []
+  const lista = (l) => l.map(rotuloComAba).join(', ')
+  if (ganha.length) partes.push(`ganha ${lista(ganha)}`)
+  if (devolve.length) partes.push(`volta a ter ${lista(devolve)}`)
+  if (tira.length) partes.push(`fica sem ${lista(tira)}`)
+  if (perde.length) partes.push(`deixa de ganhar ${lista(perde)}`)
+  return partes.join('; ')
+}
+
+/** "2 setores e 1 pessoa" */
+function contar(cols) {
+  const n = { setor: 0, cargo: 0, usuario: 0 }
+  cols.forEach((c) => {
+    n[c.tipo] += 1
+  })
+  const partes = []
+  if (n.setor) partes.push(`${n.setor} ${n.setor === 1 ? 'setor' : 'setores'}`)
+  if (n.cargo) partes.push(`${n.cargo} ${n.cargo === 1 ? 'cargo' : 'cargos'}`)
+  if (n.usuario) partes.push(`${n.usuario} ${n.usuario === 1 ? 'pessoa' : 'pessoas'}`)
+  return juntarNomes(partes)
+}
+
+/** "A", "A e B", "A, B e C" */
+function juntarNomes(nomes) {
+  if (nomes.length <= 1) return nomes.join('')
+  return `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`
+}

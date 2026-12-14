@@ -1,5 +1,5 @@
 import { query } from '../db.js'
-import { idsComPermissaoEspecifica } from '../sessao.js'
+import { comAsEspecificas } from '../sessao.js'
 import { logger } from '../logger.js'
 import { anotar, estourou, ipDe } from '../limite.js'
 import { avisar } from '../notificacoes.js'
@@ -98,9 +98,13 @@ export async function responderPesquisa(req, res) {
         WHERE coalesce(u.ativo, true) AND (c.chave = $1 OR $2 = ANY (c.permissoes))`,
       [SETOR_EXCELENCIA, 'ver_respostas_cliente'],
     )
-    const especificas = await idsComPermissaoEspecifica('ver_respostas_cliente').catch(() => [])
+    /* mais as especificas, menos as tiradas (atualizacoes 63 e 74) */
+    const ids = await comAsEspecificas(
+      rows.map((l) => l.id),
+      'ver_respostas_cliente',
+    ).catch(() => rows.map((l) => String(l.id)))
     await avisar(
-      [...new Set([...rows.map((l) => String(l.id)), ...especificas.map(String)])],
+      ids,
       {
         tipo: 'resposta_cliente',
         chave: `resposta:${envio.id}`,

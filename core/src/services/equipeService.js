@@ -138,5 +138,12 @@ export const trocarSenha = (atual, nova) => post('/auth/senha', { atual, nova })
    Uma permissao a mais para UMA pessoa ou para UM cargo, sem mexer no
    setor. Lista vazia tira tudo. */
 export const carregarPermissoesEspecificas = () => get('/equipe/permissoes-especificas')
-export const gravarPermissoesEspecificas = (tipo, id, permissoes) =>
-  put(`/equipe/permissoes-especificas/${tipo === 'usuario' ? 'usuarios' : 'cargos'}/${id}`, { permissoes })
+/* `negadas` (atualizacao 74) so vai quando o banco ja tem a coluna */
+export const gravarPermissoesEspecificas = (tipo, id, permissoes, negadas) =>
+  put(
+    `/equipe/permissoes-especificas/${tipo === 'usuario' ? 'usuarios' : 'cargos'}/${id}`,
+    Array.isArray(negadas) ? { permissoes, negadas } : { permissoes },
+  )
+
+/** A ordem dos setores (o primeiro e o de cima), depois de arrastar no pop-up. */
+export const ordenarSetores = (ids) => put('/equipe/cargos-ordem', { ids })
