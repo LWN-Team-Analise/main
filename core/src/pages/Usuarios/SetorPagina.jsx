@@ -67,7 +67,9 @@ import './SetorPagina.css'
  * a "Exceção por pessoa" sairam da tela: o que ja estava gravado no
  * setor continua como esta (a tela so nao manda mais esse campo).
  *
- * VARIOS SETORES DE UMA VEZ (14/12): na conferencia do Salvar, "Fazer o
+ * VARIOS SETORES DE UMA VEZ (14/12): o botao "Permissões em vários
+ * setores", no alto, abre a tabela de todos (PermissoesSetores.jsx). E,
+ * na conferencia do Salvar, "Fazer o
  * mesmo em outros setores" leva as mesmas caixas marcadas e desmarcadas
  * aos setores escolhidos, sem abrir um por um. Cada setor so recebe o
  * que mexeu aqui (o resto da lista dele fica como esta); a permissao de
@@ -92,10 +94,8 @@ const ABAS = [
 /* os canais fora do Teams: cada um com a sua lista no setor */
 const CANAIS_EXTRAS = CANAIS_AVISO.filter((c) => c.campo)
 
-/* o que a aba diz de cada canal */
+/* o que a aba diz do e-mail e do WhatsApp (o Teams fica sem frase) */
 const LEGENDA_DO_CANAL = {
-  teams:
-    'Quem estiver neste setor recebe a mensagem no chat do Teams, pela conta da LWN. É aviso, e não acesso: só vale a caixa marcada — o acesso total não recebe sozinho. Cada notificação precisa da tela dela marcada na aba Permissões.',
   email:
     'Quem estiver neste setor recebe por e-mail, no endereço do cadastro (ou o do Outlook). Esta lista é só do e-mail: o que está marcado no Teams ou no WhatsApp não muda. Cada notificação precisa da tela dela marcada na aba Permissões.',
   whatsapp:
@@ -484,6 +484,19 @@ export default function SetorPagina() {
               {guardadasAgora.length > 0 && ` · ${guardadasAgora.length} guardada${guardadasAgora.length === 1 ? '' : 's'}`}
             </p>
           </div>
+          {/* a tabela de todos os setores: dar uma permissao a varios de uma vez */}
+          <button
+            type="button"
+            className="setorpag__varios"
+            onClick={() =>
+              mudou
+                ? setErro('Salve ou desfaça as mudanças deste setor antes de abrir a tabela de todos os setores.')
+                : navegar('/app/usuarios/permissoes-setores')
+            }
+          >
+            <IconeTabela />
+            Permissões em vários setores
+          </button>
         </header>
 
         {/* Um cartao so: a identificacao numa faixa em cima e as permissoes
@@ -670,7 +683,7 @@ export default function SetorPagina() {
                         })}
                       </div>
                     )}
-                    <p className="perm__legenda">{LEGENDA_DO_CANAL[canal.id]}</p>
+                    {LEGENDA_DO_CANAL[canal.id] && <p className="perm__legenda">{LEGENDA_DO_CANAL[canal.id]}</p>}
                   </>
                 )}
 
@@ -1071,6 +1084,13 @@ function BotaoVoltar({ aoClicar }) {
     </button>
   )
 }
+
+const IconeTabela = () => (
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="4" width="18" height="16" rx="2.5" />
+    <path d="M3 9.5h18M9 9.5V20M15 9.5V20" />
+  </svg>
+)
 
 const IconeChave = () => (
   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

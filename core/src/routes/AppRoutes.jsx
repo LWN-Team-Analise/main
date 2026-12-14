@@ -14,6 +14,7 @@ import Avaliacoes from '@/pages/Avaliacoes/Avaliacoes'
 import Usuarios from '@/pages/Usuarios/Usuarios'
 import SetorPagina from '@/pages/Usuarios/SetorPagina'
 import PermissoesEspecificas from '@/pages/Usuarios/PermissoesEspecificas'
+import PermissoesSetores from '@/pages/Usuarios/PermissoesSetores'
 import Configuracoes from '@/pages/Configuracoes/Configuracoes'
 import Despesas from '@/pages/Despesas/Despesas'
 import MeusEnvios from '@/pages/Despesas/MeusEnvios'
@@ -333,6 +334,15 @@ export default function AppRoutes() {
         element={
           <Interna permissao="editar_cargo">
             <SetorPagina />
+          </Interna>
+        }
+      />
+      {/* uma permissao em varios setores de uma vez: a tabela de todos (14/12) */}
+      <Route
+        path="/app/usuarios/permissoes-setores"
+        element={
+          <Interna permissao="editar_cargo">
+            <PermissoesSetores />
           </Interna>
         }
       />
