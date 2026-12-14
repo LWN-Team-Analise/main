@@ -140,9 +140,11 @@
 
 /* ---------------- Os meus ---------------- */
 
+/* ate 4 cartoes por linha; o quinto desce. Na tela estreita a coluna
+   nao fica abaixo de 230px: cabem 3, 2 ou 1 */
 .tr__grade {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(230px, calc((100% - 3 * 13px) / 4)), 1fr));
   gap: 13px;
   margin: 0;
   padding: 0;
@@ -561,12 +563,6 @@
 
 .trcapaform__acoes .btn {
   width: auto;
-}
-
-.trcapaform__dica {
-  margin: 0;
-  font-size: 0.72rem;
-  color: var(--text-muted);
 }
 
 /* ---------------- O formulario ---------------- */
