@@ -1,0 +1,85 @@
+/* O balao da versao nova: no alto, no meio, por cima de tudo, em vidro
+   (como os botoes flutuantes do sistema). */
+.versaonova {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  background: var(--vidro-menu, var(--surface));
+  box-shadow: var(--glass-shadow), var(--vidro-aro, 0 0 0 transparent);
+  -webkit-backdrop-filter: var(--vidro-filtro);
+  backdrop-filter: var(--vidro-filtro);
+  color: var(--text-strong);
+  font-size: 0.86rem;
+  font-weight: 600;
+  transform: translateX(-50%);
+  animation: versaonova-desce 420ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+
+.versaonova__ponto {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.versaonova__texto {
+  min-width: 0;
+}
+
+.versaonova__recarregar {
+  flex: none;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #ffffff;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.versaonova__recarregar:hover {
+  filter: brightness(1.08);
+}
+
+.versaonova__fechar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.versaonova__fechar:hover {
+  background: var(--control-bg-hover);
+  color: var(--text-strong);
+}
+
+@keyframes versaonova-desce {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .versaonova {
+    animation: none;
+  }
+}

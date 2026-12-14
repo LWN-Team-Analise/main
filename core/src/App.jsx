@@ -5,6 +5,7 @@ import { DadosProvider } from '@/context/DadosContext'
 import Barreira from '@/components/Barreira/Barreira'
 import LiquidGlassDefs from '@/components/LiquidGlass/LiquidGlassDefs'
 import NovoEndereco from '@/components/NovoEndereco/NovoEndereco'
+import VersaoNova from '@/components/VersaoNova/VersaoNova'
 import AppRoutes from '@/routes/AppRoutes'
 import usePresenca from '@/hooks/usePresenca'
 import { BASE } from '@/base'
@@ -36,6 +37,8 @@ export default function App() {
         <BrowserRouter basename={BASE}>
           <AuthProvider>
             <Presenca />
+            {/* saiu versao nova no servidor: o balao do "Recarregar" */}
+            <VersaoNova />
             <DadosProvider>
               <LiquidGlassDefs />
               <Barreira>
