@@ -13,6 +13,7 @@ export const TIPOS_EQUIPAMENTO = [
   { id: 'monitor', rotulo: 'Monitor' },
   { id: 'mouse', rotulo: 'Mouse' },
   { id: 'teclado', rotulo: 'Teclado' },
+  { id: 'kit', rotulo: 'Kit' },
   { id: 'headset', rotulo: 'Headset' },
   { id: 'webcam', rotulo: 'Webcam' },
   { id: 'dock', rotulo: 'Dock / hub' },
@@ -29,6 +30,17 @@ export const CAMPOS_CONFIGURACAO = ['processador', 'memoria', 'armazenamento', '
 export const TIPOS_COM_CONFIGURACAO = ['notebook', 'desktop']
 export const temConfiguracao = (tipo) => TIPOS_COM_CONFIGURACAO.includes(tipo)
 
+/* o KIT (atualizacao 76): varias coisas que vem juntas e contam como um
+   item so. O que vem nele e opcional (`kitItens`: "mouse e teclado"), e a
+   marca tambem */
+export const ehKit = (tipo) => tipo === 'kit'
+
+/** O tipo como se le na tela: "Monitor", "Kit" ou "Kit (mouse e teclado)". */
+export function tipoDoEquipamento(e) {
+  const itens = ehKit(e?.tipo) ? String(e?.kitItens ?? '').trim() : ''
+  return itens ? `${rotuloDoTipo(e.tipo)} (${itens})` : rotuloDoTipo(e?.tipo)
+}
+
 /* os tipos de antes da 65: o filtro da lista mostra sempre estes; os
    outros so quando ha algum cadastrado */
 export const TIPOS_DE_SEMPRE = ['notebook', 'desktop', 'monitor', 'outro']
@@ -41,7 +53,7 @@ export const marcaDoEquipamento = (e) =>
     .join(' ')
 
 /** "Dell Latitude 5440", ou o tipo quando nao ha marca nem modelo. */
-export const nomeDoEquipamento = (e) => marcaDoEquipamento(e) || rotuloDoTipo(e?.tipo)
+export const nomeDoEquipamento = (e) => marcaDoEquipamento(e) || tipoDoEquipamento(e)
 
 /* A TAG ("LWN-NOT-0142") e a coluna `patrimonio`: so o nome mudou na tela */
 const tagDe = (e) => String(e?.patrimonio ?? '').trim()
@@ -108,6 +120,8 @@ export const CAMPOS_EQUIPAMENTO = {
   /* quem esta usando: o nome e o setor escritos a mao (atualizacao 66) */
   quemUsa: 80,
   quemUsaSetor: 60,
+  /* o que vem no kit (atualizacao 76) */
+  kitItens: 120,
 }
 
 export const rotuloDoTipo = (id) => TIPOS_EQUIPAMENTO.find((t) => t.id === id)?.rotulo ?? id

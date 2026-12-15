@@ -12,7 +12,7 @@
  * proposito: num banco que ja roda eles nao acrescentam nada, e o
  * sistema.sql.txt ainda desfaz o que o quadro.sql.txt fez — ele repoe
  * as views antigas, que olham a tabela obra_tarefa. Instalacao nova
- * continua sendo pelos arquivos, na ordem do README.
+ * continua sendo pelos arquivos, nesta ordem.
  *
  * Todos sao idempotentes: rodar de novo nao quebra nada, e e assim que
  * se descobre se falta algum.
@@ -153,6 +153,7 @@ const ARQUIVOS = [
   /* o RG, a empresa e o regime no cadastro do colaborador, a planilha de
      colaboradores do Excel e os formularios para a equipe */
   'db/atualizacao-75.sql.txt',
+  'db/atualizacao-76.sql.txt',
 ]
 
 /**
@@ -408,6 +409,7 @@ const CONFERENCIA = [
   ['tabela formulario_envio', "SELECT to_regclass('public.formulario_envio') IS NOT NULL AS ok"],
   ['tabela formulario_resposta', "SELECT to_regclass('public.formulario_resposta') IS NOT NULL AS ok"],
   ['tabela formulario_arquivo', "SELECT to_regclass('public.formulario_arquivo') IS NOT NULL AS ok"],
+  ['equipamento_ti.kit_itens (o tipo Kit)', col('equipamento_ti', 'kit_itens')],
   ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
 ]
 

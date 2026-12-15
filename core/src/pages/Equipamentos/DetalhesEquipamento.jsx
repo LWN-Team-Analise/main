@@ -1,7 +1,7 @@
 import { Pencil, Trash2 } from 'lucide-react'
 import Avatar from '@/components/Avatar/Avatar'
 import Modal from '@/components/Modal/Modal'
-import { marcaDoEquipamento, rotuloDaSituacao, rotuloDoTipo } from '@/domain/equipamentos'
+import { marcaDoEquipamento, rotuloDaSituacao, tipoDoEquipamento } from '@/domain/equipamentos'
 import { dataBR, hojeISO } from '@/utils/formato'
 
 const preenchido = (valor) => valor != null && valor !== false && !(typeof valor === 'string' && !valor.trim())
@@ -20,12 +20,12 @@ export default function DetalhesEquipamento({ item, uso, setor, cor, sala, edita
   const e = item
   const marca = e ? marcaDoEquipamento(e) : ''
   const tag = String(e?.patrimonio ?? '').trim()
-  const nome = e ? [rotuloDoTipo(e.tipo), marca].filter(Boolean).join(' ') : ''
+  const nome = e ? [tipoDoEquipamento(e), marca].filter(Boolean).join(' ') : ''
   const vencida = Boolean(e?.garantiaAte) && e.garantiaAte < hojeISO()
 
   const linhas = e
     ? [
-        ['Tipo', rotuloDoTipo(e.tipo)],
+        ['Tipo', tipoDoEquipamento(e)],
         ['Marca', e.marca],
         ['Modelo', e.modelo],
         ['Número de série', e.numeroSerie],

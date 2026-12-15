@@ -14,7 +14,7 @@ import {
   TIPOS_EQUIPAMENTO,
   marcaDoEquipamento,
   rotuloDaSituacao,
-  rotuloDoTipo,
+  tipoDoEquipamento,
 } from '@/domain/equipamentos'
 import { chaveDoCargo } from '@/domain/obras'
 import { quemSentaNosPostos } from '@/domain/planta'
@@ -141,7 +141,7 @@ export default function Equipamentos() {
       if (!alvo) return true
       return semAcento(
         [
-          rotuloDoTipo(e.tipo),
+          tipoDoEquipamento(e),
           e.patrimonio,
           e.numeroSerie,
           e.marca,
@@ -294,7 +294,7 @@ export default function Equipamentos() {
               const uso = usoDoItem(e)
               const cor = corDoUso(uso)
               const marca = marcaDoEquipamento(e)
-              const nome = [rotuloDoTipo(e.tipo), marca].filter(Boolean).join(' ')
+              const nome = [tipoDoEquipamento(e), marca].filter(Boolean).join(' ')
               const tag = String(e.patrimonio ?? '').trim()
               /* o local escrito e a sala da planta, sem repetir */
               const local = [e.local, e.plantaSalaId ? nomeDaSala.get(String(e.plantaSalaId)) : '']
@@ -313,7 +313,7 @@ export default function Equipamentos() {
                       E um botao: o clique (ou o Enter) no card abre o que esta cadastrado */}
                   <button type="button" className="equipcard__abrir" aria-label={`Ver ${nome}${tag ? ` (${tag})` : ''}`}>
                     <strong className="equipcard__nome" title={nome}>
-                      {rotuloDoTipo(e.tipo)}
+                      {tipoDoEquipamento(e)}
                       {marca && <span className="equipcard__marca"> {marca}</span>}
                     </strong>
                     <span className={`equipcard__tag ${tag ? '' : 'is-sem'}`.trim()}>{tag || 'Sem TAG'}</span>

@@ -9,8 +9,9 @@ import {
   SITUACAO_AUTOMATICA,
   SITUACOES_EQUIPAMENTO,
   TIPOS_EQUIPAMENTO,
-  rotuloDoTipo,
+  ehKit,
   situacaoDoEquipamento,
+  tipoDoEquipamento,
 } from '../../src/domain/equipamentos.js'
 
 /* ============================================================
@@ -60,11 +61,19 @@ const COLUNA = {
      (o botao + do cadastro, atualizacao 66). E isso OU o responsavel_id */
   quemUsa: 'quem_usa',
   quemUsaSetor: 'quem_usa_setor',
+  /* o que vem no kit (atualizacao 76) */
+  kitItens: 'kit_itens',
 }
+/* a coluna do kit so entra na gravacao de um kit: os outros tipos seguem
+   gravando num banco sem a atualizacao 76 */
+const colunasPara = (...tipos) => Object.keys(COLUNA).filter((c) => c !== 'kitItens' || tipos.some(ehKit))
 
 function falhou(erro, res, onde) {
   if (erro.code === '42703' && String(erro.message ?? '').includes('quem_usa')) {
     return res.status(503).json({ erro: 'O banco ainda não tem quem usa sem cadastro (falta rodar a atualização 66 em core/db).' })
+  }
+  if (erro.code === '42703' && String(erro.message ?? '').includes('kit_itens')) {
+    return res.status(503).json({ erro: 'O banco ainda não tem o tipo Kit (falta rodar a atualização 76).', campo: 'tipo' })
   }
   if (erro.code === '42P01' || erro.code === '42703') {
     return res.status(503).json({ erro: 'O banco ainda não tem o inventário (atualização 59 em core/db).' })
@@ -73,9 +82,9 @@ function falhou(erro, res, onde) {
     return res.status(409).json({ erro: 'Já existe um equipamento com esta TAG.', campo: 'patrimonio' })
   }
   if (erro.code === '23503') return res.status(400).json({ erro: 'O responsável escolhido não existe mais.', campo: 'responsavelId' })
-  /* tipo novo (mouse, teclado...) num banco sem a atualizacao 65 */
+  /* tipo novo (mouse, kit...) num banco sem a atualizacao 65 ou a 76 */
   if (erro.code === '23514' && String(erro.constraint ?? '').includes('tipo')) {
-    return res.status(503).json({ erro: 'Este tipo ainda não existe no banco (falta rodar a atualização 65).', campo: 'tipo' })
+    return res.status(503).json({ erro: 'Este tipo ainda não existe no banco (falta rodar a atualização 76).', campo: 'tipo' })
   }
   return tratar(erro, res, onde)
 }
@@ -117,7 +126,9 @@ function lerEquipamento(corpo) {
     if (valor.length > maximo) return { erro: `Vai até ${maximo} caracteres.`, campo }
     campos[campo] = valor || null
   }
-  if (!campos.marca && !campos.modelo) return { erro: 'Informe a marca.', campo: 'marca' }
+  if (!ehKit(tipo)) campos.kitItens = null
+  /* o kit pode juntar marcas diferentes: nele ela e opcional */
+  if (!ehKit(tipo) && !campos.marca && !campos.modelo) return { erro: 'Informe a marca.', campo: 'marca' }
   const responsavelId = idValido(corpo?.responsavelId) ? String(corpo.responsavelId) : null
   /* alguem da equipe OU o nome e o setor escritos de quem nao tem cadastro */
   if (responsavelId) {
@@ -156,7 +167,7 @@ router.get('/', exigeSessao, exige(VER), async (_req, res) => {
 router.post('/', exigeSessao, exige(EDITAR), async (req, res) => {
   const lido = lerEquipamento(req.body)
   if (lido.erro) return res.status(400).json(lido)
-  const colunas = Object.keys(COLUNA)
+  const colunas = colunasPara(lido.tipo)
   try {
     const id = await emTransacao(async (db) => {
       const { rows } = await db.query(
@@ -177,7 +188,7 @@ router.post('/', exigeSessao, exige(EDITAR), async (req, res) => {
       categoria: 'equipamento',
       entidade: ['equipamento', id],
       descricao: 'Equipamento cadastrado',
-      detalhes: { tipo: rotuloDoTipo(lido.tipo), modelo: [lido.campos.marca, lido.campos.modelo].filter(Boolean).join(' '), patrimonio: lido.campos.patrimonio },
+      detalhes: { tipo: tipoDoEquipamento({ tipo: lido.tipo, ...lido.campos }), modelo: [lido.campos.marca, lido.campos.modelo].filter(Boolean).join(' '), patrimonio: lido.campos.patrimonio },
     })
     return res.status(201).json({ equipamento })
   } catch (erro) {
@@ -189,11 +200,11 @@ router.put('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
   if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Equipamento não encontrado.' })
   const lido = lerEquipamento(req.body)
   if (lido.erro) return res.status(400).json(lido)
-  const colunas = Object.keys(COLUNA)
   try {
     const achou = await emTransacao(async (db) => {
-      const { rows: antes } = await db.query('SELECT responsavel_id FROM equipamento_ti WHERE id = $1 FOR UPDATE', [req.params.id])
+      const { rows: antes } = await db.query('SELECT tipo, responsavel_id FROM equipamento_ti WHERE id = $1 FOR UPDATE', [req.params.id])
       if (!antes[0]) return false
+      const colunas = colunasPara(lido.tipo, antes[0].tipo)
       await db.query(
         `UPDATE equipamento_ti
             SET tipo = $1, situacao = $2,
@@ -225,7 +236,7 @@ router.put('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       entidade: ['equipamento', req.params.id],
       descricao: 'Equipamento editado',
       detalhes: {
-        tipo: rotuloDoTipo(lido.tipo),
+        tipo: tipoDoEquipamento({ tipo: lido.tipo, ...lido.campos }),
         patrimonio: lido.campos.patrimonio,
         /* alguem da equipe, ou o nome e o setor de quem nao tem cadastro */
         quem_usa: equipamento?.responsavelNome ?? ([lido.campos.quemUsa, lido.campos.quemUsaSetor].filter(Boolean).join(' · ') || null),
@@ -249,7 +260,7 @@ router.delete('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       categoria: 'equipamento',
       entidade: ['equipamento', req.params.id],
       descricao: 'Equipamento apagado',
-      detalhes: { tipo: rotuloDoTipo(rows[0].tipo), modelo: [rows[0].marca, rows[0].modelo].filter(Boolean).join(' '), patrimonio: rows[0].patrimonio },
+      detalhes: { tipo: tipoDoEquipamento(rows[0]), modelo: [rows[0].marca, rows[0].modelo].filter(Boolean).join(' '), patrimonio: rows[0].patrimonio },
     })
     return res.status(204).end()
   } catch (erro) {

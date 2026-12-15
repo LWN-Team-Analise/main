@@ -28,7 +28,7 @@ import Modal from '@/components/Modal/Modal'
 import Seletor from '@/components/Seletor/Seletor'
 import { CampoTexto } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
-import { detalheDoEquipamento, rotuloDoTipo, tituloDoEquipamento } from '@/domain/equipamentos'
+import { detalheDoEquipamento, tipoDoEquipamento, tituloDoEquipamento } from '@/domain/equipamentos'
 import { chaveDoCargo } from '@/domain/obras'
 import {
   FERRAMENTAS,
@@ -1109,7 +1109,7 @@ function Previa({ previa, nomes, itens }) {
               </span>
               <span>
                 {tituloDoEquipamento(i)}
-                <small>{[rotuloDoTipo(i.tipo), detalheDoEquipamento(i)].filter(Boolean).join(' · ')}</small>
+                <small>{[tipoDoEquipamento(i), detalheDoEquipamento(i)].filter(Boolean).join(' · ')}</small>
               </span>
             </li>
           ))}
