@@ -19,22 +19,26 @@ import { nomeDoEquipamento } from '../../src/domain/equipamentos.js'
                               atualizadoEm } -> { sala, itens }.
                               atualizadoEm e o da sala como a tela a leu:
                               mudou no meio (outra pessoa salvou), 409 com
-                              campo 'versao'. Quem trocou de assento leva
-                              os itens dele (server/itensDaPessoa.js):
+                              campo 'versao'. Quem saiu de um assento
+                              leva os itens de que e responsavel; os sem
+                              responsavel ficam (server/itensDaPessoa.js).
                               `itens` sao os da sala e os que mudaram
      DELETE /salas/:id        a sala sai -> { itens }: os dela ficam sem
                               posto (os de alguem, com a pessoa)
-     PUT    /itens/:id        { salaId, postoId, trocaCom? } poe o item no
-                              posto: o item sem posto, ou o DISPONIVEL que
+     PUT    /itens/:id        { salaId, postoId, trocaCom?, comoEsta? }
+                              poe o item no posto: o sem posto, ou o DISPONIVEL que
                               esta em outro lugar (assento vazio,
                               armario), que sai de la; o que esta em uso em outro posto da 409
                               (retira-se de la primeiro). Em uso so com
                               alguem (o cadastro ou quem senta no
                               posto); salaId null tira do posto. trocaCom:
                               o item que sai desse posto no mesmo gesto
-                              (o "Trocar"). No assento de alguem, o item
-                              passa a ser da pessoa; retirado dele, deixa
-                              de ser
+                              (o "Trocar"). Posto no assento de alguem, o
+                              item ganha a pessoa como responsavel, menos
+                              quando troca com um que nao tinha nenhum, ou
+                              com `comoEsta` (o item novo, que fica com o
+                              que o cadastro disse); retirado, deixa de ser
+                              dela
 
    Ver e `ver_planta` (ou `editar_planta`); o resto e `editar_planta`.
    ============================================================ */
@@ -287,22 +291,26 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       nomeDaSala = rows[0].nome
     }
     await cliente.query('BEGIN')
-    /* no assento de alguem, o item fica com a pessoa (e vai com ela quando
-       ela trocar de lugar); o que sai dele deixa de ser dela */
-    let dono = pessoaDoPosto(posto)
-    if (dono) {
-      const { rows } = await cliente.query('SELECT id FROM usuario WHERE id = $1 AND coalesce(ativo, true)', [dono])
-      if (!rows[0]) dono = null
+    /* posto no assento de alguem, o item ganha a pessoa como responsavel (e
+       vai com ela quando ela trocar de lugar); o que sai deixa de ser dela */
+    const sentado = pessoaDoPosto(posto)
+    let dono = null
+    if (sentado && req.body?.comoEsta !== true) {
+      const { rows } = await cliente.query('SELECT id FROM usuario WHERE id = $1 AND coalesce(ativo, true)', [sentado])
+      dono = rows[0] ? sentado : null
     }
     const mudados = []
     if (trocaCom) {
+      /* no lugar de um item da mesa (sem responsavel), o novo tambem e da mesa */
+      const { rows: velho } = await cliente.query('SELECT responsavel_id FROM equipamento_ti WHERE id = $1 FOR UPDATE', [trocaCom])
+      if (velho[0] && !velho[0].responsavel_id) dono = null
       const { rows } = await cliente.query(
         `UPDATE equipamento_ti
             SET planta_sala_id = NULL, planta_posto = NULL, responsavel_id = nullif(responsavel_id, $5::bigint),
                 atualizado_em = now(), atualizado_por = $4
           WHERE id = $1 AND planta_sala_id = $2 AND planta_posto = $3
           RETURNING id, planta_sala_id, planta_posto, situacao, tipo, marca, modelo`,
-        [trocaCom, salaId, postoId, req.dono.sub, dono],
+        [trocaCom, salaId, postoId, req.dono.sub, sentado],
       )
       if (!rows[0]) {
         await cliente.query('ROLLBACK')

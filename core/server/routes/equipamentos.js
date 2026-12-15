@@ -28,8 +28,8 @@ import {
    o corpo so escolhe manutencao ou baixado; qualquer outra coisa
    ('automatica', 'em_uso'...) vira a conta de quem esta com o item.
 
-   O item acompanha a pessoa (server/itensDaPessoa.js): mudou o "Com quem
-   esta", ele vai para o assento dela na planta.
+   O item com responsavel acompanha a pessoa (server/itensDaPessoa.js):
+   mudou o "Com quem esta", ele vai para o assento dela na planta.
    ============================================================ */
 
 const router = Router()
@@ -192,7 +192,7 @@ router.put('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
   const colunas = Object.keys(COLUNA)
   try {
     const achou = await emTransacao(async (db) => {
-      const { rows: antes } = await db.query('SELECT responsavel_id, quem_usa FROM equipamento_ti WHERE id = $1 FOR UPDATE', [req.params.id])
+      const { rows: antes } = await db.query('SELECT responsavel_id FROM equipamento_ti WHERE id = $1 FOR UPDATE', [req.params.id])
       if (!antes[0]) return false
       await db.query(
         `UPDATE equipamento_ti

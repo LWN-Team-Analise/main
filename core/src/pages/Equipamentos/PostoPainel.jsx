@@ -23,8 +23,8 @@ const subtitulo = (item) => [rotuloDoTipo(item.tipo), detalheDoEquipamento(item)
  * ali (a cadeira) — escolhido na lista da equipe. "Colocar item" lista
  * todos os disponiveis (tambem os que estao num assento vazio ou no
  * armario, que saem de la). Em uso so com alguem: a pessoa do cadastro ou
- * quem senta no assento. Os itens do assento de alguem sao da pessoa e vao
- * com ela quando ela troca de lugar.
+ * quem senta no assento. Quando a pessoa sai do assento, os itens com ela
+ * de responsavel vao junto; os sem responsavel ficam (a linha deles diz).
  *
  * No computador e um painel a direita; no celular, a folha que sobe de
  * baixo. Nao grava nada sozinho: cada gesto chama a Planta.
@@ -228,6 +228,8 @@ export default function PostoPainel({
                           <span className="posto__textos">
                             <strong>{tituloDoEquipamento(i)}</strong>
                             <small>{subtitulo(i)}</small>
+                            {/* com alguem sentado: o que fica na mesa quando a pessoa sair */}
+                            {usuarioId && !quemUsaOEquipamento(i) && <small>Sem responsável</small>}
                           </span>
                           <ChevronRight size={16} className="posto__seta" aria-hidden="true" />
                         </button>

@@ -119,9 +119,10 @@ function recadoDosItens(antes, itens) {
  * espelha, duplica e exclui; "Desfazer" (Ctrl+Z) volta um passo. So o
  * "Salvar" grava; se outra pessoa salvou a sala no meio, a tela pergunta.
  *
- * Os itens do assento de alguem sao da pessoa: ela trocou de assento (no
- * posto aberto ou editando a planta), eles vao junto. Quem decide e a API
- * (server/itensDaPessoa.js), que devolve os itens como ficaram.
+ * A pessoa saiu do assento (no posto aberto ou editando a planta): os
+ * itens com ela de responsavel vao junto, e os sem responsavel ficam no
+ * lugar. Quem decide e a API (server/itensDaPessoa.js), que devolve os
+ * itens como ficaram.
  */
 export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   const { pode, equipe, cargos, cargoPorChave } = useDados()
@@ -686,7 +687,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       const { sala, itens } = await salvarSala({ ...salaAtual, elementos })
       const gravada = normalizarSala(sala)
       setSalas((lista) => lista.map((s) => (s.id === gravada.id ? gravada : s)))
-      /* os itens de quem saiu foram com a pessoa; os de quem chegou vieram */
+      /* os itens de que a pessoa e responsavel sairam (ou vieram) com ela */
       aplicar(itens)
       setRecado(recadoDosItens(todos, itens))
     } catch (falha) {
@@ -697,8 +698,8 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       throw falha
     }
   }
-  const porItem = async (itemId, trocaCom = null) =>
-    aplicar(await porNoPosto(itemId, { salaId: salaAtual.id, postoId, trocaCom }))
+  const porItem = async (itemId, trocaCom = null, comoEsta = false) =>
+    aplicar(await porNoPosto(itemId, { salaId: salaAtual.id, postoId, trocaCom, comoEsta }))
   const retirarItem = async (itemId) => aplicar(await porNoPosto(itemId, { salaId: null, postoId: null }))
 
   /* ---------------- tela ---------------- */
@@ -942,7 +943,8 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
           aoPor={porItem}
           aoRetirar={retirarItem}
           aoAlterarItem={(item) => setCadastro({ alvo: item })}
-          /* o item novo ja nasce com quem senta aqui */
+          /* o item novo ja vem com quem senta aqui; no cadastro da para
+             deixar sem responsavel, e ai ele e da mesa */
           aoNovoItem={(trocaCom) => setCadastro({ alvo: { responsavelId: pessoaDoPosto(posto) ?? '' }, porAqui: true, trocaCom })}
         />
       )}
@@ -960,7 +962,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
             const sentado = posto ? pessoaDoPosto(posto) : null
             const deOutra = salvo.responsavelId && salvo.responsavelId !== sentado && (sentado || salvo.plantaPosto)
             if (deOutra) setRecado(`Item cadastrado com ${salvo.responsavelNome}.`)
-            else porItem(salvo.id, pedido.trocaCom ?? null).catch((falha) => setErro(falha.message))
+            else porItem(salvo.id, pedido.trocaCom ?? null, true).catch((falha) => setErro(falha.message))
           }
         }}
       />

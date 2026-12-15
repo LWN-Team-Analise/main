@@ -35,9 +35,9 @@
               posto avulso comum
 
    Os itens do inventario ficam no posto pelo proprio item
-   (equipamento_ti.planta_sala_id + planta_posto = o id do elemento). No
-   assento de alguem eles sao da pessoa, e vao com ela quando ela troca de
-   lugar (server/itensDaPessoa.js).
+   (equipamento_ti.planta_sala_id + planta_posto = o id do elemento). Os
+   que tem responsavel vao com a pessoa quando ela sai do assento; os sem
+   responsavel ficam no lugar (server/itensDaPessoa.js).
 
    Sem React e sem imports: a tela e a API (server/routes/planta.js)
    limpam a lista com o mesmo `limparElementos`.

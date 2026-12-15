@@ -2256,20 +2256,23 @@ reuniao) nascem na primeira vez que alguem abre (`SALAS_INICIAIS` em
   `planta_posto` (`PUT /api/planta/itens/:id`, com `trocaCom` para a troca
   num gesto so). O posto que sai do desenho, e a sala que e excluida, deixam
   os itens sem posto.
-- **Os itens andam com a pessoa** (`server/itensDaPessoa.js`): no assento de
-  alguem, o item e da pessoa (`responsavel_id`), e nao da mesa.
-  - Colocar um item no assento de alguem ja grava a pessoa nele; retirar do
-    assento (ou trocar por outro) tira.
-  - Mudar o "Com quem esta" no cadastro leva o item para o assento da pessoa,
-    em qualquer sala; sem assento, ele espera por ela fora da planta.
-  - Trocar a pessoa de assento (no posto aberto ou editando a planta) leva os
-    itens dela junto. Como a lista so oferece quem nao esta sentado, a troca
-    passa por "Ninguem" no assento antigo: ali os itens saem da planta com a
-    pessoa e entram no assento novo quando ela e escolhida nele.
-  - Quem senta assume os itens que estavam livres na mesa. Os de outra pessoa,
-    os de quem so tem o nome escrito, os baixados, os do armario e os dos
-    pontos fixos (o roteador, o PC da recepcao) ficam onde estao. Os de quem
-    foi excluido do site ficam livres na mesa.
+- **Os itens com responsavel andam com a pessoa** (`server/itensDaPessoa.js`).
+  A regra e o "Com quem esta" do item (`responsavel_id`):
+  - **Com responsavel**: a pessoa saiu do assento (no posto aberto ou editando
+    a planta), todos os itens dela que estao nele saem junto e vao para o
+    assento novo, em qualquer sala. Como a lista so oferece quem nao esta
+    sentado, a troca passa por "Ninguem" no assento antigo: ali os itens saem
+    da planta com a pessoa e entram no assento novo quando ela e escolhida.
+  - **Sem responsavel**: o item e da mesa e fica no lugar, saia ou chegue quem
+    for. No posto aberto, a linha dele diz "Sem responsavel".
+  - Colocar um item no assento de alguem ja grava a pessoa como responsavel
+    (menos no lugar de um que nao tinha nenhum); retirar tira. Mudar o "Com
+    quem esta" no cadastro leva o item para o assento da pessoa (sem assento,
+    ele espera por ela fora da planta); deixar sem responsavel nao o tira do
+    lugar.
+  - Tambem ficam onde estao os de outra pessoa, os de quem so tem o nome
+    escrito, os do armario e os dos pontos fixos (o roteador, o PC da
+    recepcao). Os de quem foi excluido do site saem sem responsavel.
 - **Em uso / disponivel pela planta** (`postoEmUso` em `src/domain/planta.js`,
   `server/situacaoDosItens.js`): o item so fica **em uso** com alguem — a
   pessoa do cadastro, o nome escrito ou quem senta no assento onde ele esta

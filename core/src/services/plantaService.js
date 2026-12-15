@@ -17,8 +17,8 @@ export async function criarSala(campos) {
 
 /**
  * Grava a sala inteira (nome, tamanho e elementos) -> { sala, itens }:
- * `itens` sao os que estao nela e os que mudaram (quem trocou de assento
- * leva os itens dele), como ficaram.
+ * `itens` sao os que estao nela e os que mudaram (quem saiu de um assento
+ * leva os itens de que e responsavel), como ficaram.
  */
 export async function salvarSala(sala) {
   const { sala: gravada, itens } = await put(`/planta/salas/${encodeURIComponent(sala.id)}`, {
@@ -39,10 +39,11 @@ export async function excluirSala(id) {
 
 /**
  * Poe o item no posto (salaId null tira). `trocaCom`: o item que sai do
- * posto no mesmo gesto. -> [{ id, plantaSalaId, plantaPosto, situacao,
+ * posto no mesmo gesto. No assento de alguem, o item ganha a pessoa como
+ * responsavel; `comoEsta` deixa o responsavel do cadastro. -> [{ id, plantaSalaId, plantaPosto, situacao,
  * responsavelId... }] dos que mudaram.
  */
-export async function porNoPosto(itemId, { salaId, postoId, trocaCom = null }) {
-  const { itens } = await put(`/planta/itens/${encodeURIComponent(itemId)}`, { salaId, postoId, trocaCom })
+export async function porNoPosto(itemId, { salaId, postoId, trocaCom = null, comoEsta = false }) {
+  const { itens } = await put(`/planta/itens/${encodeURIComponent(itemId)}`, { salaId, postoId, trocaCom, comoEsta })
   return itens ?? []
 }
