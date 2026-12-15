@@ -303,6 +303,11 @@
   box-shadow: 1px 0 0 var(--line);
 }
 
+/* a area: a caixa que abre (ou fecha) tudo o que vem embaixo */
+.psetores__linha--area > * {
+  background: color-mix(in srgb, var(--text-muted) 9%, var(--surface));
+}
+
 .psetores__linha--area .psetores__rotulo,
 .psetores__titulo {
   padding: 12px 14px 7px;
@@ -419,10 +424,6 @@
   background: var(--danger);
 }
 
-.psetores__celula.is-guardada .psetores__caixa {
-  opacity: 0.4;
-}
-
 .psetores__celula--todos input {
   accent-color: var(--accent);
 }
@@ -433,9 +434,22 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
-/* marcada, mas sem valer: a tela dela esta desmarcada nesse setor */
-.psetores__celula.is-guardada input {
-  opacity: 0.4;
+/* CINZA: a area ou a aba de cima esta desmarcada nessa coluna. A caixa
+   continua mostrando o que esta guardado, mas nao vale nem muda */
+.psetores__celula.is-fechada {
+  background: color-mix(in srgb, var(--text-muted) 13%, var(--surface));
+  cursor: not-allowed;
+}
+
+.psetores__celula.is-fechada input,
+.psetores__celula.is-fechada .psetores__caixa {
+  opacity: 0.55;
+  filter: grayscale(1);
+  accent-color: var(--text-muted);
+}
+
+.psetores__linha.is-fechada .psetores__rotulo span {
+  opacity: 0.5;
 }
 
 .psetores__nada {

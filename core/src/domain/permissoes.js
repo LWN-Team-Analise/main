@@ -16,17 +16,19 @@
              nenhuma. Quem cadastra e quem ATRIBUI um cargo a
              alguem e so quem tem `editar_cargo_titulo`.
 
-   Sao dois grupos de permissao:
+   Sao tres degraus de permissao:
 
-     VISUALIZACAO — que abas o setor enxerga no menu;
-     ALTERACAO    — o que ele pode mexer dentro delas.
+     AREAS        — as areas do menu (Excelência, Técnica...);
+     VISUALIZACAO — que abas o setor enxerga dentro delas;
+     ALTERACAO    — o que ele pode mexer dentro de cada aba.
 
-   A regra que amarra os dois: alteracao SEMPRE depende da
-   visualizacao correspondente. Se o setor nao ve Obras, ele
-   nao edita obra, nem etapa, nem card, nem check — a tela
-   trava sozinha (`dependeDe`) e o servidor recusa igual.
-   O que estava marcado dentro da aba desmarcada fica GUARDADO
-   (sem valer) e volta com ela — ver `separar`, mais abaixo.
+   A regra que amarra os tres: cada degrau SEMPRE depende do de
+   cima. Sem a area, as abas dela nao abrem (e ela sai do menu);
+   se o setor nao ve Obras, ele nao edita obra, nem etapa, nem
+   card, nem check — a tela trava sozinha (`exigidas`) e o
+   servidor recusa igual. O que estava marcado dentro do que foi
+   desmarcado fica GUARDADO (sem valer) e volta com ele — ver
+   `separar`, mais abaixo.
 
    Setor novo nasce com a lista VAZIA: quem administra marca
    uma a uma. A unica excecao e o setor com `acessoTotal`
@@ -68,6 +70,27 @@ export const ALMOXARIFE_MODULOS = [
   ['responsavel_obra', 'Pode ser responsável por obra (OS e remanejamento)'],
 ]
 
+/**
+ * As AREAS do menu (15/12): a caixa de cada uma abre a area inteira. Com
+ * ela desmarcada, nenhuma aba de dentro vale e a area some do menu. O
+ * Almoxarife nao esta aqui porque a caixa dele ja existia (`ver_almoxarife`).
+ *
+ * A lista gravada antes de existirem as areas nao tem nenhuma `area_*`:
+ * `normalizar` da a ela as areas das abas que ja tinha, entao ninguem
+ * perde nada e nao foi preciso mexer no banco (ver `comAsAreas`).
+ */
+export const AREAS = [
+  { chave: 'area_atmosfera', rotulo: 'Atmosfera' },
+  { chave: 'area_espaco', rotulo: 'Seu espaço' },
+  { chave: 'area_admin', rotulo: 'Área admin' },
+  { chave: 'area_comercial', rotulo: 'Área comercial' },
+  { chave: 'area_qualidade', rotulo: 'Área da qualidade' },
+  { chave: 'area_tecnica', rotulo: 'Área técnica' },
+  { chave: 'area_excelencia', rotulo: 'Área da excelência' },
+  { chave: 'area_diretoria', rotulo: 'Área da diretoria' },
+]
+const CHAVES_AREA = AREAS.map((a) => a.chave)
+
 /** Toda permissao de visualizacao. A ordem e a que aparece na tela. */
 export const VISUALIZACAO = [
   { chave: 'ver_inicio', rotulo: 'Página inicial', rota: '/app' },
@@ -106,6 +129,10 @@ export const VISUALIZACAO = [
   /* a aba Usuarios: ver a equipe (os cards, o setor, o cargo, o contato).
      Cadastrar, editar e excluir continuam nas alteracoes de baixo */
   { chave: 'ver_usuarios', rotulo: 'Usuários', rota: '/app/usuarios' },
+  /* o organograma, na Area admin. Antes ele abria com `ver_usuarios` e nao
+     tinha caixa propria; a lista de antes das areas ganha esta junto com
+     aquela (`comAsAreas`) */
+  { chave: 'ver_organograma', rotulo: 'Organograma', rota: '/app/organograma' },
   { chave: 'ver_avisos', rotulo: 'Enviar avisos', rota: null },
 ]
 
@@ -136,9 +163,9 @@ export const ALTERACAO = [
   { chave: 'editar_cpf', rotulo: 'Incluir / editar / excluir CPF', dependeDe: 'ver_usuarios' },
   /* o "!" nos cards de Usuarios: quem ainda nao trocou a senha padrao */
   { chave: 'ver_senha_padrao', rotulo: 'Ver quem não alterou a senha padrão', dependeDe: 'ver_usuarios' },
-  /* o ORGANOGRAMA (atualizacao 59): quem ve a equipe ve o organograma; esta
-     muda a que setor cada um responde e quem lidera */
-  { chave: 'editar_organograma', rotulo: 'Atualizar o organograma', dependeDe: 'ver_usuarios' },
+  /* o ORGANOGRAMA (atualizacao 59): muda a que setor cada um responde e quem
+     lidera */
+  { chave: 'editar_organograma', rotulo: 'Atualizar o organograma', dependeDe: 'ver_organograma' },
   {
     chave: 'aviso_usuario_novo',
     rotulo: 'Receber no Teams: colaborador novo cadastrado',
@@ -158,6 +185,14 @@ export const ALTERACAO = [
      esta ve o que o cliente respondeu e a nota (a Excelencia). Sem ela,
      Avaliacoes > Formularios mostra so em que pe esta cada envio */
   { chave: 'ver_respostas_cliente', rotulo: 'Ver as respostas dos formulários do cliente', dependeDe: 'ver_avaliacoes' },
+  /* os formularios montados no site e enviados aos COLABORADORES
+     (atualizacao 75): criar, editar, enviar e ver o que responderam. Quem so
+     recebe um formulario responde sem permissao nenhuma, pelo link */
+  {
+    chave: 'formularios_equipe',
+    rotulo: 'Criar formulários, enviar aos colaboradores e ver as respostas',
+    dependeDe: 'ver_avaliacoes',
+  },
   /* cadastrar os treinamentos (o video e quem deve assistir) e acompanhar
      quem nao iniciou, quem esta assistindo e quem terminou (atualizacao 67:
      a Excelencia e o acesso total) */
@@ -391,27 +426,14 @@ export const ALTERACAO = [
 ]
 
 /**
- * A tela de Setores mostra cada alteracao EMBAIXO da visualizacao de
- * que ela depende. Alguma que nao dependa de nenhuma iria num grupo
- * proprio, no fim (hoje nao ha: as de Usuarios ficaram embaixo de
- * "Usuários").
- */
-export const GRUPOS = [
-  ...VISUALIZACAO.map((v) => ({
-    visualizacao: v,
-    alteracoes: ALTERACAO.filter((a) => a.dependeDe === v.chave),
-  })),
-  { visualizacao: null, rotulo: 'Outras', alteracoes: ALTERACAO.filter((a) => !a.dependeDe) },
-].filter((g) => g.visualizacao || g.alteracoes.length > 0)
-
-/**
  * As ABAS de dentro do Almoxarife, para a tela do setor: cada uma com a
  * permissao que abre a aba (`chave`) e, embaixo dela, as que mexem ali
  * dentro (`alteracoes`). A ordem e a do menu do Almoxarife.
  *
- * E so a arrumacao da tela: no banco e no Almoxarife todas continuam
- * `almox_<modulo>`, dependendo so de "Almoxarife" — nenhuma trava a outra.
- * O grupo sem `chave` ("Geral") junta o que nao e de aba nenhuma.
+ * No banco e no Almoxarife todas continuam `almox_<modulo>`. Desde 15/12 a
+ * de dentro depende tambem da aba dela (sem "Retirada", "Separar TAGs" nao
+ * vale), como no resto do site. A ultima nao e aba: e a marca de quem pode
+ * ser escolhido como responsavel da obra.
  */
 export const ALMOX_SUBABAS = [
   { chave: 'almox_dashboard', rotulo: 'Painel', alteracoes: ['almox_relatorios'] },
@@ -429,10 +451,10 @@ export const ALMOX_SUBABAS = [
     rotulo: 'Solicitação de OS',
     alteracoes: ['almox_gerenciar_os', 'almox_aprovar_todas_os', 'almox_prorrogar_os', 'almox_aceitar_prorrogacao'],
   },
-  { chave: null, rotulo: 'Geral', alteracoes: ['almox_responsavel_obra'] },
+  { chave: 'almox_responsavel_obra', rotulo: 'Pode ser responsável por obra (OS e remanejamento)', alteracoes: [] },
 ]
 
-export const TODAS = [...VISUALIZACAO, ...ALTERACAO]
+export const TODAS = [...AREAS, ...VISUALIZACAO, ...ALTERACAO]
 
 /** So as chaves, na ordem — e o que vai para o banco. */
 export const CHAVES = TODAS.map((p) => p.chave)
@@ -444,13 +466,20 @@ export const CHAVES = TODAS.map((p) => p.chave)
    As permissoes aparecem como o MENU: uma aba por area (Atmosfera, Seu
    espaco, Admin, Almoxarife, Comercial...) e, dentro dela, uma sub-aba por
    tela do menu, cada uma com a caixa que abre a tela (`chave`) e as que
-   mexem ali dentro (`alteracoes`). A area com `chave` (o Almoxarife) tem
-   uma caixa propria, que abre o menu dela inteiro.
+   mexem ali dentro (`alteracoes`). A `chave` da area e a caixa que abre ela
+   inteira no menu.
 
-   E so a arrumacao da tela: a regra continua a de `dependeDe` (e uma tela
-   cuja caixa e alteracao — o Ponto da equipe, que depende do Ponto — fica
-   travada sem a aba dela, como sempre). Chave que nao estiver em tela
-   nenhuma cai em "Outras", no fim, para nada sumir da tela.
+   O quadro tambem diz o que depende do que (`EXIGE`, mais abaixo): a tela
+   depende da area em que esta, e o que mexe nela depende dela. A tela cuja
+   caixa e alteracao (o Ponto da equipe, que depende do Ponto) precisa das
+   duas: da aba de que sempre dependeu e da area onde aparece.
+
+   `atalho`: a tela que e de outra area e aparece aqui tambem (o "Solicitar
+   instrumento" da Técnica e a Solicitação de OS do Almoxarife). Ela nao
+   passa a depender desta area: sem a area, some so o atalho.
+
+   Chave que nao estiver em tela nenhuma cai em "Outras", no fim, para nada
+   sumir da tela.
    ------------------------------------------------------------ */
 
 /** As alteracoes de uma aba, menos as que moram em outra tela do menu. */
@@ -461,6 +490,7 @@ const AREAS_DO_MENU = [
   {
     id: 'atmosfera',
     rotulo: 'Atmosfera',
+    chave: 'area_atmosfera',
     telas: [
       { id: 'inicio', rotulo: 'Página inicial', chave: 'ver_inicio', alteracoes: dentroDe('ver_inicio', 'ver_dashboard') },
       { id: 'obras', rotulo: 'Obras', chave: 'ver_obras', alteracoes: dentroDe('ver_obras') },
@@ -472,6 +502,7 @@ const AREAS_DO_MENU = [
   {
     id: 'espaco',
     rotulo: 'Seu espaço',
+    chave: 'area_espaco',
     telas: [
       { id: 'meu-ponto', rotulo: 'Meu ponto', chave: 'ver_ponto', alteracoes: dentroDe('ver_ponto', 'gerenciar_ponto') },
       {
@@ -481,12 +512,18 @@ const AREAS_DO_MENU = [
         alteracoes: dentroDe('ver_despesas', 'revisar_despesa_geral'),
       },
       { id: 'pedir-insumos', rotulo: 'Pedir insumos', chave: 'ver_insumos', alteracoes: dentroDe('ver_insumos', 'gerenciar_insumos') },
-      { id: 'treinamentos', rotulo: 'Treinamentos', chave: 'ver_treinamentos', alteracoes: dentroDe('ver_treinamentos') },
+      {
+        id: 'treinamentos',
+        rotulo: 'Treinamentos',
+        chave: 'ver_treinamentos',
+        alteracoes: dentroDe('ver_treinamentos', 'gerenciar_treinamentos'),
+      },
     ],
   },
   {
     id: 'admin',
     rotulo: 'Admin',
+    chave: 'area_admin',
     telas: [
       { id: 'ponto-equipe', rotulo: 'Ponto da equipe', chave: 'gerenciar_ponto', alteracoes: [] },
       { id: 'envios-gerais', rotulo: 'Dashboard de reembolso', chave: 'revisar_despesa_geral', alteracoes: [] },
@@ -494,8 +531,8 @@ const AREAS_DO_MENU = [
       {
         id: 'organograma',
         rotulo: 'Organograma',
-        chave: null,
-        alteracoes: ['editar_organograma'],
+        chave: 'ver_organograma',
+        alteracoes: dentroDe('ver_organograma'),
       },
     ],
   },
@@ -505,7 +542,7 @@ const AREAS_DO_MENU = [
     /* a caixa da area: sem ela, nenhuma aba do Almoxarife abre */
     chave: 'ver_almoxarife',
     telas: ALMOX_SUBABAS.map((sub) => ({
-      id: sub.chave ?? 'almox-geral',
+      id: sub.chave,
       rotulo: sub.rotulo,
       chave: sub.chave,
       alteracoes: sub.alteracoes,
@@ -514,6 +551,7 @@ const AREAS_DO_MENU = [
   {
     id: 'comercial',
     rotulo: 'Comercial',
+    chave: 'area_comercial',
     telas: [
       { id: 'comercial', rotulo: 'Comercial', chave: 'ver_comercial', alteracoes: dentroDe('ver_comercial') },
       { id: 'clientes', rotulo: 'Clientes', chave: 'ver_clientes', alteracoes: dentroDe('ver_clientes') },
@@ -522,6 +560,7 @@ const AREAS_DO_MENU = [
   {
     id: 'qualidade',
     rotulo: 'Qualidade',
+    chave: 'area_qualidade',
     telas: [
       {
         id: 'documentos',
@@ -535,17 +574,20 @@ const AREAS_DO_MENU = [
   {
     id: 'tecnica',
     rotulo: 'Técnica',
+    chave: 'area_tecnica',
     telas: [
       { id: 'encontros', rotulo: 'Ponto de encontro', chave: 'ver_encontros', alteracoes: dentroDe('ver_encontros') },
       { id: 'frotas', rotulo: 'Frota', chave: 'ver_frotas', alteracoes: dentroDe('ver_frotas') },
+      { id: 'solicitar', rotulo: 'Solicitar instrumento (Solicitação de OS)', chave: 'almox_solicitacoes', alteracoes: [], atalho: true },
     ],
   },
   {
     id: 'excelencia',
     rotulo: 'Excelência',
+    chave: 'area_excelencia',
     telas: [
       { id: 'avaliacoes', rotulo: 'Avaliações', chave: 'ver_avaliacoes', alteracoes: dentroDe('ver_avaliacoes') },
-      { id: 'usuarios', rotulo: 'Usuários', chave: 'ver_usuarios', alteracoes: dentroDe('ver_usuarios', 'editar_organograma') },
+      { id: 'usuarios', rotulo: 'Usuários', chave: 'ver_usuarios', alteracoes: dentroDe('ver_usuarios') },
       {
         id: 'inventario',
         rotulo: 'Inventário',
@@ -553,11 +595,18 @@ const AREAS_DO_MENU = [
         alteracoes: dentroDe('ver_equipamentos', 'ver_planta', 'editar_planta'),
       },
       { id: 'planta', rotulo: 'Planta do escritório', chave: 'ver_planta', alteracoes: ['editar_planta'] },
+      {
+        id: 'treinamentos-equipe',
+        rotulo: 'Treinamentos (cadastrar e acompanhar quem assistiu)',
+        chave: 'gerenciar_treinamentos',
+        alteracoes: [],
+      },
     ],
   },
   {
     id: 'diretoria',
     rotulo: 'Diretoria',
+    chave: 'area_diretoria',
     telas: [{ id: 'dashboard', rotulo: 'Dashboard', chave: 'ver_dashboard', alteracoes: [] }],
   },
 ]
@@ -571,7 +620,7 @@ export const AREAS_PERMISSAO = (() => {
   const areas = AREAS_DO_MENU.map((a) => ({
     ...a,
     /* todas as chaves da area, para a contagem da aba */
-    chaves: [a.chave, ...a.telas.flatMap((t) => [t.chave, ...t.alteracoes])].filter(Boolean),
+    chaves: [a.chave, ...a.telas.filter((t) => !t.atalho).flatMap((t) => [t.chave, ...t.alteracoes])].filter(Boolean),
   }))
   if (soltas.length) {
     areas.push({
@@ -635,10 +684,7 @@ export function normalizarCanal(lista) {
 /** As do canal que valem agora: as que tem a tela marcada em `permissoes`. */
 export function canalValendo(lista, permissoes) {
   const valem = new Set(permissoes ?? [])
-  return normalizarCanal(lista).filter((c) => {
-    const tela = DEPENDENCIA[c]
-    return !tela || valem.has(tela)
-  })
+  return normalizarCanal(lista).filter((c) => exigidas(c).every((e) => valem.has(e)))
 }
 
 /**
@@ -667,7 +713,7 @@ export function areasDoQuadro(grupo = 'todas') {
 export function ondeNoQuadro(chave) {
   for (const area of AREAS_PERMISSAO) {
     if (area.chave === chave) return { area, tela: null }
-    const tela = area.telas.find((t) => t.chave === chave || t.alteracoes.includes(chave))
+    const tela = area.telas.find((t) => !t.atalho && (t.chave === chave || t.alteracoes.includes(chave)))
     if (tela) return { area, tela }
   }
   return null
@@ -682,28 +728,92 @@ export function permissaoDaRota(rota) {
   return PARA_ROTA[rota] ?? null
 }
 
-const DEPENDENCIA = Object.fromEntries(
-  ALTERACAO.filter((p) => p.dependeDe).map((p) => [p.chave, p.dependeDe]),
+/* ------------------------------------------------------------
+   O QUE DEPENDE DO QUE
+
+   EXIGE tem os degraus logo acima de cada chave: o `dependeDe` da
+   alteracao e o lugar dela no quadro (a tela e a area). Quase toda chave
+   tem um so; a que aparece como tela em outra area tem dois.
+   ------------------------------------------------------------ */
+const EXIGE = (() => {
+  const mapa = new Map(CHAVES.map((c) => [c, new Set()]))
+  ALTERACAO.forEach((p) => p.dependeDe && mapa.get(p.chave).add(p.dependeDe))
+  AREAS_DO_MENU.forEach((area) =>
+    area.telas
+      .filter((tela) => !tela.atalho)
+      .forEach((tela) => {
+        mapa.get(tela.chave).add(area.chave)
+        tela.alteracoes.forEach((c) => mapa.get(c).add(tela.chave))
+      }),
+  )
+  return mapa
+})()
+
+/* todas as de cima de cada chave, da mais perto (a aba) a mais longe (a area) */
+const ACIMA = new Map(
+  CHAVES.map((chave) => {
+    const acima = []
+    let degrau = [...EXIGE.get(chave)]
+    while (degrau.length) {
+      const novas = [...new Set(degrau)].filter((c) => !acima.includes(c))
+      acima.push(...novas)
+      degrau = novas.flatMap((c) => [...EXIGE.get(c)])
+    }
+    return [chave, acima]
+  }),
 )
+
+/** Tudo o que precisa estar marcado para a `chave` valer: a aba, a aba da aba e a area. */
+export const exigidas = (chave) => ACIMA.get(chave) ?? []
+
+/** O que falta em `lista` para a `chave` valer, da area para a aba (a primeira e a que se marca antes). */
+export function faltando(chave, lista) {
+  const tem = lista instanceof Set ? lista : new Set(lista ?? [])
+  return exigidas(chave)
+    .filter((c) => !tem.has(c))
+    .reverse()
+}
+
+/** So o que vale de verdade: cada chave com tudo o que ela exige, na ordem de CHAVES. */
+function soAsQueValem(marcadas) {
+  return CHAVES.filter((c) => marcadas.has(c) && exigidas(c).every((e) => marcadas.has(e)))
+}
 
 const USUARIOS_ANTES = ['editar_usuario', 'editar_cargo', 'editar_cargo_titulo']
 
+/* as areas em que cada chave mora, para a lista de antes delas. O
+   "Solicitar instrumento" da Técnica vale sem a area (a tela e do
+   Almoxarife), mas quem ja o via no menu continua vendo */
+const areasDe = (chave) => [...exigidas(chave), ...(chave === 'almox_solicitacoes' ? ['area_tecnica'] : [])].filter((c) =>
+  CHAVES_AREA.includes(c),
+)
+
 /**
- * Limpa a lista antes de gravar: alteracao sem a visualizacao dela
+ * A lista gravada ANTES de existirem as areas ganha as das abas que ela ja
+ * tinha, e o organograma de quem via Usuarios. Lista de antes e a que tem
+ * aba de alguma area e nenhuma `area_*`: depois delas isso nao existe,
+ * porque a aba sem a area dela vai para as guardadas. (O setor so com o
+ * Almoxarife nao tem `area_*` nem precisa: nada a acrescentar.)
+ */
+function comAsAreas(marcadas) {
+  if (CHAVES_AREA.some((c) => marcadas.has(c))) return marcadas
+  const deArea = [...marcadas].some((c) => exigidas(c).some((e) => CHAVES_AREA.includes(e)))
+  if (!deArea) return marcadas
+  /* Antes de existir `ver_usuarios`, a aba Usuarios abria com qualquer
+     uma destas tres: o setor gravado assim continua vendo a aba */
+  if (USUARIOS_ANTES.some((c) => marcadas.has(c))) marcadas.add('ver_usuarios')
+  if (marcadas.has('ver_usuarios')) marcadas.add('ver_organograma')
+  ;[...marcadas].flatMap(areasDe).forEach((c) => marcadas.add(c))
+  return marcadas
+}
+
+/**
+ * Limpa a lista antes de gravar (e ao ler): a chave sem o que ela exige
  * nao entra, e chave desconhecida some. E o mesmo tratamento no
  * servidor, para nao depender do que a tela mandou.
  */
 export function normalizar(lista) {
-  const marcadas = new Set((lista ?? []).filter((c) => CHAVES.includes(c)))
-  /* Antes de existir `ver_usuarios`, a aba Usuarios abria com qualquer
-     uma destas tres. O setor gravado assim continua vendo a aba (e
-     mexendo no que mexia) sem precisar de atualizacao no banco: na
-     proxima vez que for salvo, a lista ja vai com a `ver_usuarios`. */
-  if (!marcadas.has('ver_usuarios') && USUARIOS_ANTES.some((c) => marcadas.has(c))) marcadas.add('ver_usuarios')
-  Object.entries(DEPENDENCIA).forEach(([alteracao, visualizacao]) => {
-    if (!marcadas.has(visualizacao)) marcadas.delete(alteracao)
-  })
-  return CHAVES.filter((c) => marcadas.has(c))
+  return soAsQueValem(comAsAreas(new Set((lista ?? []).filter((c) => CHAVES.includes(c)))))
 }
 
 /* ------------------------------------------------------------
@@ -719,53 +829,54 @@ export function normalizar(lista) {
    as guardadas); `separar` e que divide na hora de gravar.
    ------------------------------------------------------------ */
 
-/** As alteracoes marcadas cuja aba esta desmarcada, na ordem de CHAVES. */
+/** As marcadas a que falta alguma de cima (a aba ou a area), na ordem de CHAVES. */
 export function guardadas(marcadas) {
   const lista = new Set((marcadas ?? []).filter((c) => CHAVES.includes(c)))
-  return ALTERACAO.filter((p) => p.dependeDe && lista.has(p.chave) && !lista.has(p.dependeDe)).map((p) => p.chave)
+  return CHAVES.filter((c) => lista.has(c) && exigidas(c).some((e) => !lista.has(e)))
 }
 
 /**
  * As marcadas da tela, divididas no que vai para o banco: `permissoes`
- * (o que vale) e `guardadas`. As guardadas saem ANTES do `normalizar`:
- * senao a regra antiga de Usuarios (editar usuario sem `ver_usuarios`
- * devolve a aba) marcava "Usuários" de volta sozinha.
+ * (o que vale) e `guardadas`. Aqui nao ha lista de antes das areas: o que
+ * esta marcado e o que a pessoa marcou (senao a aba com a area desmarcada
+ * marcava a area de volta sozinha).
  */
 export function separar(marcadas) {
-  const fora = guardadas(marcadas)
   return {
-    permissoes: normalizar((marcadas ?? []).filter((c) => !fora.includes(c))),
-    guardadas: fora,
+    permissoes: soAsQueValem(new Set(marcadas ?? [])),
+    guardadas: guardadas(marcadas),
   }
 }
 
 /**
- * As guardadas que ainda fazem sentido diante da lista que vale: so
- * alteracao, so com a aba DESMARCADA e que nao esteja valendo. Guardada
- * cuja aba voltou por outro caminho (uma atualizacao do banco que marcou
- * a aba para todos) nao volta a valer sozinha: ela sai, e a tela mostra
- * a aba sem ela — o que vale e so o que esta em `permissoes`.
+ * As guardadas que ainda fazem sentido diante da lista que vale: so as que
+ * continuam sem a de cima e que nao estejam valendo. Guardada cuja aba
+ * voltou por outro caminho (uma atualizacao do banco que marcou a aba para
+ * todos) nao volta a valer sozinha: ela sai, e a tela mostra a aba sem ela
+ * — o que vale e so o que esta em `permissoes`.
+ *
+ * "Continua sem a de cima" conta as outras guardadas: com a Área da
+ * excelência desmarcada, "Usuários" e o que mora nela ficam guardados
+ * juntos e voltam juntos.
  */
 export function limparGuardadas(lista, permissoes) {
   const valem = new Set(permissoes ?? [])
   const pedidas = new Set(lista ?? [])
-  return ALTERACAO.filter(
-    (p) => p.dependeDe && pedidas.has(p.chave) && !valem.has(p.dependeDe) && !valem.has(p.chave),
-  ).map((p) => p.chave)
+  return CHAVES.filter((c) => pedidas.has(c) && !valem.has(c) && exigidas(c).some((e) => !valem.has(e)))
 }
 
-/** true quando a permissao de alteracao esta travada pela falta da visualizacao. */
+/** true quando a permissao esta travada pela falta da aba ou da area dela. */
 export function travada(chave, lista) {
-  const exigida = DEPENDENCIA[chave]
-  return Boolean(exigida) && !(lista ?? []).includes(exigida)
+  return faltando(chave, lista).length > 0
 }
 
 /**
- * As alteracoes de uma visualizacao. Desmarcar a aba so as derruba
- * quando o banco ainda nao tem as guardadas (sem a atualizacao 45).
+ * Tudo o que mora dentro de uma area ou de uma aba. Desmarcar a de cima so
+ * derruba as de dentro quando o banco ainda nao tem as guardadas (sem a
+ * atualizacao 45).
  */
-export function dependentes(chaveVisualizacao) {
-  return ALTERACAO.filter((p) => p.dependeDe === chaveVisualizacao).map((p) => p.chave)
+export function dependentes(chaveDeCima) {
+  return CHAVES.filter((c) => exigidas(c).includes(chaveDeCima))
 }
 
 /* ------------------------------------------------------------
@@ -824,28 +935,22 @@ export const normalizarPessoais = (lista) =>
    Uma permissao a mais para UM cargo (cargo_titulo.permissoes_extras)
    ou para UMA pessoa (usuario.permissoes_extras), sem mexer no setor.
    O que a pessoa pode e a soma — setor + cargo + pessoa —, com a mesma
-   regra de sempre: a alteracao so vale com a aba (`normalizar`). Quem
-   cuida e quem edita setor (Usuarios > Permissoes especificas).
+   regra de sempre: cada uma so vale com a aba e a area dela. Quem cuida e
+   quem edita setor (Usuarios > Gerenciar permissoes).
    ------------------------------------------------------------ */
-
-/** O que vale para a pessoa: o setor somado as especificas do cargo e dela. */
-export function juntarPermissoes(setor, ...especificas) {
-  return normalizar([...(setor ?? []), ...especificas.flatMap((l) => (Array.isArray(l) ? l : []))])
-}
 
 /**
  * Uma CAMADA por cima do que ja vale (atualizacao 74): as extras entram e
  * as negadas saem — e a negada leva junto o que mora dentro dela (tirar
- * "Obras" tira "Criar obra"). Serve para o cargo e para a pessoa.
+ * "Obras" tira "Criar obra"; tirar a Área da excelência tira tudo o que e
+ * dela). A extra cuja aba nao vale fica sem valer. Serve para o cargo e
+ * para a pessoa; a `base` ja vem de `normalizar`.
  */
 export function aplicarCamada(base, extras, negadas) {
   const lista = new Set(Array.isArray(base) ? base : [])
   ;(Array.isArray(extras) ? extras : []).forEach((c) => lista.add(c))
-  ;(Array.isArray(negadas) ? negadas : []).forEach((c) => {
-    lista.delete(c)
-    dependentes(c).forEach((d) => lista.delete(d))
-  })
-  return normalizar([...lista])
+  ;(Array.isArray(negadas) ? negadas : []).forEach((c) => lista.delete(c))
+  return soAsQueValem(lista)
 }
 
 /**
@@ -858,21 +963,9 @@ export function somarPermissoes(setor, { cargoExtras, cargoNegadas, pessoaExtras
   return aplicarCamada(doCargo, pessoaExtras, pessoaNegadas)
 }
 
-/**
- * A lista especifica limpa: so chave que existe, na ordem de CHAVES (e
- * assim que o servidor grava). Com `base` (o que a pessoa ja tem pelo
- * setor — a tela passa), cada alteracao leva a aba junto quando a aba nao
- * esta na base: senao a alteracao marcada nao valeria.
- */
-export function normalizarEspecificas(lista, base = null) {
-  const marcadas = new Set((Array.isArray(lista) ? lista : []).filter((c) => CHAVES.includes(c)))
-  if (Array.isArray(base)) {
-    const tem = new Set(base)
-    ;[...marcadas].forEach((c) => {
-      const aba = DEPENDENCIA[c]
-      if (aba && !tem.has(aba)) marcadas.add(aba)
-    })
-  }
+/** A lista especifica limpa: so chave que existe, na ordem de CHAVES (e assim que o servidor grava). */
+export function normalizarEspecificas(lista) {
+  const marcadas = new Set(Array.isArray(lista) ? lista : [])
   return CHAVES.filter((c) => marcadas.has(c))
 }
 

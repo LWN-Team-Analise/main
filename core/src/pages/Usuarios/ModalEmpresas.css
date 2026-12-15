@@ -1,0 +1,98 @@
+/* As empresas do cadastro do colaborador: uma lista de campos, cada um com
+   quantas pessoas estao nela e o excluir. */
+
+.empresas {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.empresas__vazio {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-faint);
+}
+
+.empresas__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.empresas__linha,
+.empresas__nova {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.empresas__linha .campo__controle,
+.empresas__nova .campo__controle {
+  flex: 1;
+  min-width: 0;
+}
+
+.empresas__nova {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.empresas__quantos {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background: var(--control-bg-hover);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.empresas__acao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.empresas__acao--salvar {
+  color: var(--accent);
+}
+
+.empresas__acao:hover:not(:disabled) {
+  background: var(--control-bg-hover);
+}
+
+.empresas__acao--excluir:hover:not(:disabled) {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.empresas__acao:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* o botao do sistema ocupa a linha toda; aqui o campo e que cresce */
+.empresas__nova button {
+  flex: none;
+  width: auto;
+}

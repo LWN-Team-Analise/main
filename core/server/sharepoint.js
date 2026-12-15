@@ -75,11 +75,12 @@ async function tokenDoAplicativo() {
   return guardado.token
 }
 
-async function graph(caminho, { metodo = 'GET', corpo, tipo } = {}) {
+/** Uma chamada ao Graph com a credencial do aplicativo. Erro traz o `status`. */
+export async function graph(caminho, { metodo = 'GET', corpo, tipo, cabecalhos = {} } = {}) {
   const token = await tokenDoAplicativo()
   const resposta = await fetch(`${GRAPH}${caminho}`, {
     method: metodo,
-    headers: { Authorization: `Bearer ${token}`, ...(tipo ? { 'Content-Type': tipo } : {}) },
+    headers: { Authorization: `Bearer ${token}`, ...(tipo ? { 'Content-Type': tipo } : {}), ...cabecalhos },
     body: corpo,
     signal: AbortSignal.timeout(30000),
   })

@@ -15,6 +15,7 @@ import { carregarFotoOriginal, editarUsuario, trocarSenha } from '@/services/equ
 import { validateCPF, vincularOutlook } from '@/services/authService'
 import { conectarTeams, estadoTeams, inicioConexaoTeams } from '@/services/pushService'
 import { formatarCPF, formatarTelefone, soDigitos } from '@/utils/formato'
+import { formatarRG, limparRG, rgValido } from '@/domain/colaborador'
 import { prepararImagem } from '@/utils/imagem'
 import outlookLogo from '@/assets/outlook.png'
 import './Configuracoes.css'
@@ -107,6 +108,8 @@ export default function Configuracoes({ embutida = false }) {
       cargo: user.cargoChave ?? '',
       cargoTituloId: '',
       cpf: formatarCPF(user.cpf ?? ''),
+      /* o RG nao mora na sessao: vem com a equipe (abaixo) */
+      rg: null,
       foto: user.foto ?? null,
       fotoOriginal: null,
       recorteFoto: null,
@@ -123,6 +126,7 @@ export default function Configuracoes({ embutida = false }) {
             ...atual,
             cargoTituloId: atual.cargoTituloId || (eu.cargoTituloId ?? ''),
             recorteFoto: atual.recorteFoto ?? eu.recorteFoto ?? null,
+            rg: atual.rg ?? formatarRG(eu.rg ?? ''),
           }
         : atual,
     )
@@ -137,7 +141,9 @@ export default function Configuracoes({ embutida = false }) {
         ? formatarTelefone(bruto)
         : campo === 'cpf'
           ? formatarCPF(bruto)
-          : bruto
+          : campo === 'rg'
+            ? formatarRG(bruto)
+            : bruto
     setForm((atual) => ({ ...atual, [campo]: valor }))
     setErros((atual) => ({ ...atual, [campo]: undefined }))
     setRecado('')
@@ -186,6 +192,7 @@ export default function Configuracoes({ embutida = false }) {
     if (cpf && !validateCPF(form.cpf)) novos.cpf = 'CPF inválido.'
     // quem ja tem CPF nao fica sem: e por ele que tambem se entra
     if (!cpf && user.cpf) novos.cpf = 'Informe o CPF.'
+    if (!rgValido(form.rg)) novos.rg = 'RG inválido.'
     if (Object.keys(novos).length > 0) {
       setErros(novos)
       return
@@ -215,6 +222,8 @@ export default function Configuracoes({ embutida = false }) {
     if (podeCargo) campos.cargoTituloId = form.cargoTituloId || ''
     /* o CPF so vai quando foi preenchido E mudou */
     if (cpf && cpf !== soDigitos(user.cpf)) campos.cpf = cpf
+    /* o RG tambem (atualizacao 75) */
+    if (eu && eu.rg !== undefined && limparRG(form.rg) !== limparRG(eu.rg)) campos.rg = limparRG(form.rg)
 
     setSalvando(true)
     try {
@@ -377,6 +386,18 @@ export default function Configuracoes({ embutida = false }) {
               onChange={mudar('cpf')}
               erro={erros.cpf}
             />
+
+            {eu && eu.rg !== undefined && (
+              <CampoTexto
+                rotulo="RG"
+                placeholder="00.000.000-0"
+                value={form.rg ?? ''}
+                onChange={mudar('rg')}
+                erro={erros.rg}
+                maxLength={18}
+                autoComplete="off"
+              />
+            )}
 
             {/* Travado aqui, e de propósito.
 

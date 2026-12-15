@@ -1,0 +1,710 @@
+/* ============================================================
+   O formulario da equipe, como quem responde ve (atualizacao 75).
+
+   A pagina do link e a previa sao sempre claras (.fq--claro); nos cartoes
+   do editor valem as cores do tema do sistema (EditorFormulario.css poe
+   as mesmas variaveis). A cor do formulario chega em --fq-cor.
+   ============================================================ */
+
+.fq--claro {
+  --fq-fundo: #ffffff;
+  --fq-texto: #0d0d0d;
+  --fq-fraco: rgba(13, 13, 13, 0.6);
+  --fq-linha: rgba(13, 13, 13, 0.13);
+  --fq-borda: rgba(13, 13, 13, 0.24);
+  --fq-campo: #fafbfd;
+  --fq-erro: #b3261e;
+  color-scheme: light;
+  overflow: hidden;
+  border: 1px solid var(--fq-linha);
+  border-radius: 20px;
+  background: var(--fq-fundo);
+  color: var(--fq-texto);
+  text-align: left;
+}
+
+.fq {
+  scroll-margin-top: 16px;
+}
+
+/* ---------------- A capa ---------------- */
+
+.fq__capa {
+  padding: 28px 30px 24px;
+  background: var(--fq-cor);
+  color: #ffffff;
+}
+
+.fq__capa-imagem {
+  display: block;
+  width: calc(100% + 60px);
+  max-width: none;
+  max-height: 300px;
+  margin: -28px -30px 22px;
+  object-fit: cover;
+}
+
+.fq__capa h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.fq__capa p {
+  margin: 8px 0 0;
+  font-size: 0.94rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fq__capa a {
+  color: inherit;
+}
+
+.fq__form {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 30px 28px;
+}
+
+.fq__quem {
+  margin: 14px 0 0;
+  font-size: 0.84rem;
+  color: var(--fq-fraco);
+}
+
+.fq__secao {
+  margin: 18px 0 4px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--fq-cor);
+}
+
+.fq__secao h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.fq__secao p {
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  color: var(--fq-fraco);
+}
+
+/* ---------------- A pergunta ---------------- */
+
+.fq__pergunta {
+  min-width: 0;
+  color: var(--fq-texto);
+}
+
+.fq__form .fq__pergunta {
+  padding: 22px 0;
+  border-bottom: 1px solid var(--fq-linha);
+}
+
+.fq__enunciado {
+  display: flex;
+  gap: 7px;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fq__enunciado em,
+.fq__opcao em {
+  font-weight: 500;
+  color: var(--fq-fraco);
+}
+
+.fq__numero {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.fq__obrigatoria {
+  color: var(--fq-erro);
+}
+
+.fq__descricao {
+  margin: 4px 0 0;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--fq-fraco);
+}
+
+.fq__descricao a,
+.fq__secao a,
+.fq__fim a {
+  color: inherit;
+}
+
+.fq__imagem {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  margin-top: 12px;
+  border-radius: 12px;
+}
+
+.fq__corpo {
+  margin-top: 13px;
+}
+
+.fq__dica {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--fq-fraco);
+}
+
+.fq__pe + .fq__dica {
+  margin: 12px 0 0;
+}
+
+.fq__erro {
+  margin: 10px 0 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--fq-erro);
+}
+
+.fq__erro--geral {
+  margin-top: 16px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(179, 38, 30, 0.08);
+}
+
+.fq__campo {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--fq-borda);
+  border-radius: 11px;
+  background: var(--fq-campo);
+  color: var(--fq-texto);
+  font: inherit;
+  font-size: 16px;
+}
+
+.fq__campo:focus-visible {
+  outline: 2px solid var(--fq-cor);
+  outline-offset: 1px;
+}
+
+.fq__area {
+  min-height: 92px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.fq__data,
+.fq__lista {
+  width: auto;
+  min-width: min(260px, 100%);
+  max-width: 100%;
+}
+
+.fq__lista + .fq__outra {
+  margin-top: 8px;
+}
+
+/* opcoes */
+
+.fq__opcoes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fq__opcao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  border-radius: 10px;
+}
+
+.fq__opcao label {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.fq__opcao label:hover {
+  background: color-mix(in srgb, var(--fq-cor) 7%, transparent);
+}
+
+.fq__opcao.is-escolhida label {
+  background: color-mix(in srgb, var(--fq-cor) 10%, transparent);
+}
+
+.fq__opcao input[type='radio'],
+.fq__opcao input[type='checkbox'],
+.fq__likert input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--fq-cor);
+}
+
+.fq__opcao .fq__outra {
+  flex: 3 1 200px;
+  padding: 8px 11px;
+}
+
+/* nota */
+
+.fq__nota-caixa {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 7px;
+  max-width: 100%;
+}
+
+.fq__notas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fq__nota {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 46px;
+  height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--fq-borda);
+  border-radius: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.fq__nota:hover {
+  border-color: var(--fq-cor);
+}
+
+.fq__nota.is-escolhida {
+  border-color: var(--fq-cor);
+  background: var(--fq-cor);
+  color: #ffffff;
+}
+
+.fq__nota:has(:focus-visible) {
+  outline: 2px solid var(--fq-cor);
+  outline-offset: 2px;
+}
+
+.fq__notas--simbolo {
+  gap: 2px;
+}
+
+.fq__notas--simbolo .fq__nota,
+.fq__notas--simbolo .fq__nota.is-escolhida {
+  min-width: 40px;
+  padding: 0 4px;
+  border-color: transparent;
+  background: none;
+  color: var(--fq-borda);
+}
+
+.fq__notas--simbolo .fq__nota.is-cheia {
+  color: var(--fq-cor);
+}
+
+.fq__nota.is-cheia svg {
+  fill: currentColor;
+}
+
+.fq__nota-pontas {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 0.78rem;
+  color: var(--fq-fraco);
+}
+
+.fq__so-leitor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* classificacao em ordem */
+
+.fq__ranking ol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fq__posto {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--fq-borda);
+  border-radius: 11px;
+  background: none;
+  color: var(--fq-texto);
+  font: inherit;
+  font-size: 0.94rem;
+  text-align: left;
+}
+
+.fq__posto.is-escolhida {
+  border-color: var(--fq-cor);
+  background: color-mix(in srgb, var(--fq-cor) 8%, transparent);
+}
+
+.fq__posto--falta {
+  border-style: dashed;
+  cursor: pointer;
+}
+
+.fq__posto--falta:hover:not(:disabled) {
+  border-color: var(--fq-cor);
+}
+
+.fq__posto-n {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px dashed var(--fq-borda);
+  border-radius: 50%;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.is-escolhida > .fq__posto-n {
+  border: 0;
+  background: var(--fq-cor);
+  color: #ffffff;
+}
+
+.fq__posto-texto {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fq__posto > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--fq-texto);
+  cursor: pointer;
+}
+
+.fq__posto > button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fq-cor) 14%, transparent);
+}
+
+.fq__posto > button:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.fq__limpar {
+  margin-top: 8px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--fq-fraco);
+  font: inherit;
+  font-size: 0.82rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* likert */
+
+.fq__likert {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.fq__likert thead th {
+  padding: 4px 6px 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--fq-fraco);
+}
+
+.fq__likert tbody tr {
+  border-top: 1px solid var(--fq-linha);
+}
+
+.fq__likert tbody th {
+  padding: 11px 12px 11px 4px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.fq__likert tbody td {
+  padding: 0;
+  text-align: center;
+}
+
+.fq__likert label {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.fq__likert label span {
+  display: none;
+}
+
+/* arquivo */
+
+.fq__arquivos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.fq__arquivo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 7px 8px 7px 12px;
+  border: 1px solid var(--fq-borda);
+  border-radius: 10px;
+  font-size: 0.88rem;
+}
+
+.fq__arquivo span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fq__arquivo em {
+  flex: none;
+  font-style: normal;
+  font-size: 0.78rem;
+  color: var(--fq-fraco);
+}
+
+.fq__arquivo button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.fq__anexar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid var(--fq-cor);
+  border-radius: 11px;
+  background: none;
+  color: var(--fq-texto);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fq__anexar:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ---------------- O pe e o fim ---------------- */
+
+.fq__pe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 22px;
+}
+
+.fq__enviar,
+.fq__voltar {
+  min-width: 110px;
+  padding: 12px 22px;
+  border: 1px solid var(--fq-cor);
+  border-radius: 11px;
+  background: var(--fq-cor);
+  color: #ffffff;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fq__voltar {
+  border-color: var(--fq-borda);
+  background: none;
+  color: var(--fq-texto);
+}
+
+.fq__enviar:disabled {
+  opacity: 0.65;
+  cursor: progress;
+}
+
+.fq__enviar:focus-visible,
+.fq__voltar:focus-visible,
+.fq__anexar:focus-visible,
+.fq__posto:focus-visible,
+.fq__posto > button:focus-visible {
+  outline: 2px solid var(--fq-cor);
+  outline-offset: 2px;
+}
+
+.fq__paginas {
+  margin-left: auto;
+  font-size: 0.82rem;
+  color: var(--fq-fraco);
+}
+
+.fq__fim {
+  padding: 34px 30px 38px;
+  text-align: center;
+}
+
+.fq__fim strong {
+  font-size: 1.35rem;
+}
+
+.fq__fim p {
+  margin: 8px 0 0;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  color: var(--fq-fraco);
+}
+
+.fq__fim .fq__voltar {
+  display: inline-block;
+  margin-top: 20px;
+  text-decoration: none;
+}
+
+/* ---------------- No celular ----------------
+   Pela largura da CAIXA, e nao da janela: a previa "celular" do editor
+   usa a mesma regra dentro de uma tela grande. */
+
+.fq--claro {
+  container: formulario / inline-size;
+}
+
+@container formulario (max-width: 560px) {
+  .fq__capa {
+    padding: 22px 18px 18px;
+  }
+
+  .fq__capa-imagem {
+    width: calc(100% + 36px);
+    margin: -22px -18px 16px;
+  }
+
+  .fq__capa h1 {
+    font-size: 1.28rem;
+  }
+
+  .fq__form {
+    padding: 4px 18px 24px;
+  }
+
+  .fq__notas:not(.fq__notas--simbolo) {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .fq__nota {
+    min-width: 0;
+  }
+
+  .fq__nota-caixa {
+    display: flex;
+  }
+
+  /* a tabela do Likert vira uma lista por afirmacao */
+  .fq__likert,
+  .fq__likert tbody,
+  .fq__likert tr,
+  .fq__likert tbody th,
+  .fq__likert tbody td {
+    display: block;
+    text-align: left;
+  }
+
+  .fq__likert thead {
+    display: none;
+  }
+
+  .fq__likert tbody tr {
+    padding: 10px 0 8px;
+  }
+
+  .fq__likert tbody th {
+    padding: 0 0 4px;
+    font-weight: 700;
+  }
+
+  .fq__likert label {
+    display: flex;
+    justify-content: flex-start;
+    gap: 11px;
+    min-height: 40px;
+  }
+
+  .fq__likert label span {
+    display: inline;
+  }
+}

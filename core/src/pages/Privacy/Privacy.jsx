@@ -57,8 +57,8 @@ export default function Privacy() {
           <h2>2. Dados que tratamos</h2>
           <ul>
             <li>
-              <strong>Cadastro e conta:</strong> nome, e-mail, CPF, data de nascimento, telefone, foto de perfil,
-              setor e cargo. A senha é guardada de forma criptografada e nunca em texto legível.
+              <strong>Cadastro e conta:</strong> nome, e-mail, CPF, RG, data de nascimento, telefone, foto de perfil,
+              setor, cargo, empresa e regime de contrato. A senha é guardada de forma criptografada e nunca em texto legível.
             </li>
             <li>
               <strong>Acesso e segurança:</strong> registros de entrada no sistema e de tentativas de acesso, com

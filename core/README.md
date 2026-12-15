@@ -332,6 +332,7 @@ O schema esta em **quatro arquivos, nesta ordem**:
 | `db/atualizacao-70.sql.txt` | o **aviso do chat da obra com a previa**: a fila dos 5 minutos (`chat_aviso_pendente`) e o ultimo aviso de cada chat do Teams (`teams_ultimo_aviso`), para editar |
 | `db/atualizacao-71.sql.txt` | a **hospedagem por periodos**: o check "Hospedagem" vira do sistema (tipo `hospedagem`) e os periodos escolhidos no calendario viram checks da obra (`obra_hospedagem`) que travam so a conclusao |
 | `db/atualizacao-72.sql.txt` | a **thumbnail do treinamento**: `treinamento.miniatura` (data URL 16:9) e `miniatura_em` (entra no endereco da imagem, para o navegador guardar) |
+| `db/atualizacao-75.sql.txt` | o cadastro com **RG, empresa e regime de contrato** (`usuario.rg`, `empresa_id`, `regime`; a lista em `empresa_colaborador`), o que falta entrar na **planilha de colaboradores** (`usuario.planilha_*`) e os **formularios da equipe** (`formulario`, `formulario_envio`, `formulario_resposta`, `formulario_arquivo`) com a permissao `formularios_equipe` |
 | `db/atualizacao-51.sql.txt` | a aba Ponto: `ponto_dia` (o Calculo Diario importado) e `ponto_assinatura` (a conferencia assinada). Tambem aposenta a 48 (a obra criada em Obras nao vira mais negocio) |
 | `db/ensaios-lwn.sql.txt`    | o catalogo de ensaios da LWN (HVAC e Gases); roda de novo sem duplicar |
 
@@ -3620,6 +3621,38 @@ O WhatsApp (API oficial da Meta, `server/whatsapp.js`) liga com
 aceita **modelo aprovado** — `WHATSAPP_MODELO` (com um parametro, o texto) e
 `WHATSAPP_IDIOMA`. Sem o WhatsApp, vai pelo e-mail automatico do cliente, se
 houver.
+
+### Formularios da equipe (atualizacao 75)
+
+**Avaliacoes > "Enviar formulario para colaborador"** (`formularios_equipe`):
+escolhe o formulario, as pessoas e como mandar — automatico (sino sempre, e
+Teams, e-mail ou WhatsApp) ou manual (a equipe leva o link de cada um). Os
+formularios sao montados no site, em *Formularios > Dos colaboradores*
+(`/app/avaliacoes/formularios/:id`), no jeito do Microsoft Forms: opcao,
+lista, texto, avaliacao (numeros, estrelas), data, classificacao, Likert, NPS, arquivo,
+secoes, imagens, desvio por resposta e cor. Grava sozinho; se outra pessoa
+mexeu no mesmo formulario, avisa em vez de passar por cima.
+
+Cada pessoa recebe um link so dela (`/core/pesquisa/<token>`), que vale uma
+resposta. *Respostas* tem o resumo, a resposta de cada um e o Exportar
+planilha; *Enviados* mostra quem falta e manda o lembrete. No formulario
+**anonimo** a resposta e gravada sem a pessoa — por isso a opcao trava
+depois do primeiro envio.
+
+As regras (tipos, conferencia, desvios) ficam em
+`src/domain/formularioEquipe.js`, o mesmo arquivo na tela e na API; servidor
+em `server/formularioEquipe.js` e `server/routes/formularios.js`; telas em
+`src/pages/Avaliacoes/formulario/` e `src/components/FormularioEquipe/`.
+
+### A planilha de colaboradores (atualizacao 75)
+
+O colaborador novo entra sozinho no Excel da empresa, na aba *Conferência*, na
+ordem alfabetica (`server/planilhaColaboradores.js`, pelo aplicativo do
+SharePoint). Quem ja esta la nao e repetido; quem ja tinha cadastro no site
+entra pelo "Colocar na planilha" do Editar. Excel fora do ar nao impede o
+cadastro: o que faltou entra no proximo ou na tarefa do dia
+(`/api/equipe/planilha/cron`). Excluir no site nao tira a linha. Se o arquivo
+mudar de lugar, `PLANILHA_COLABORADORES_URL` recebe o link novo.
 
 ### Treinamentos (atualizacao 67)
 

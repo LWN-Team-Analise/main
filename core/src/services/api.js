@@ -143,6 +143,8 @@ export async function chamar(caminho, opcoes = {}) {
     /* a rota que sabe QUAL campo recusou manda `campo` junto, e o
        formulario acende o campo certo em vez de so mostrar o recado */
     if (corpo?.campo) falha.campo = corpo.campo
+    /* outra pessoa gravou antes: a tela oferece recarregar */
+    if (corpo?.conflito) falha.conflito = true
     /* e, no formulario de varias linhas (o pedido de insumos), QUAL linha */
     if (Number.isInteger(corpo?.indice)) falha.indice = corpo.indice
     /* a lista do que estava errado (a importacao do ponto manda as linhas) */

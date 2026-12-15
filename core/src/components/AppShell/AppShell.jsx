@@ -448,7 +448,8 @@ const ICONE_ALMOX = {
    "Mais") as telas aparecem embaixo do nome da area, que abre e fecha.
    No celular, cada area e uma secao do Menu da barra de baixo.
 
-   A area e uma prateleira, e nao um acesso: cada tela continua com a
+   A area tem a propria permissao (`area_*`, 15/12): sem ela, a area some
+   do menu com tudo o que tem dentro. Com ela, cada tela continua com a
    permissao dela, e a area so aparece para quem tem ao menos uma tela
    liberada la dentro. O Ponto de encontro mora em duas (a admin e a
    tecnica); na admin ele e `soComOutros` — sozinho ele nao abre a area,
@@ -464,6 +465,7 @@ const AREAS = [
     id: 'espaco',
     rotulo: 'Seu espaço',
     curto: 'Seu espaço',
+    permissao: 'area_espaco',
     itens: [
       /* a propria folha: cada um ve e assina a sua (a da equipe esta na admin) */
       { id: 'meu-ponto', icone: 'ponto', rotulo: 'Meu ponto', rota: '/app/ponto', exato: true, permissao: 'ver_ponto', semTv: true },
@@ -485,6 +487,7 @@ const AREAS = [
     id: 'admin',
     rotulo: 'Área admin',
     curto: 'Admin',
+    permissao: 'area_admin',
     itens: [
       { id: 'ponto-equipe', icone: 'ponto', rotulo: 'Ponto da equipe', rota: '/app/ponto/equipe', permissao: 'gerenciar_ponto', semTv: true },
       {
@@ -506,7 +509,7 @@ const AREAS = [
       },
       { id: 'insumos', icone: 'insumos', rotulo: 'Insumos', rota: '/app/insumos/pedidos', permissao: 'gerenciar_insumos' },
       /* o organograma (atualizacao 59): os setores, quem lidera e quem esta */
-      { id: 'organograma', icone: 'usuarios', rotulo: 'Organograma', rota: '/app/organograma', permissao: 'ver_usuarios' },
+      { id: 'organograma', icone: 'usuarios', rotulo: 'Organograma', rota: '/app/organograma', permissao: 'ver_organograma' },
     ],
   },
   {
@@ -536,6 +539,7 @@ const AREAS = [
     id: 'comercial',
     rotulo: 'Área comercial',
     curto: 'Comercial',
+    permissao: 'area_comercial',
     itens: [
       { id: 'comercial', rotulo: 'Comercial', rota: '/app/comercial', permissao: 'ver_comercial' },
       { id: 'clientes', rotulo: 'Clientes', rota: '/app/clientes', permissao: 'ver_clientes' },
@@ -547,6 +551,7 @@ const AREAS = [
     id: 'qualidade',
     rotulo: 'Área da qualidade',
     curto: 'Qualidade',
+    permissao: 'area_qualidade',
     itens: [
       {
         id: 'documentos-qualidade',
@@ -562,6 +567,7 @@ const AREAS = [
     id: 'tecnica',
     rotulo: 'Área técnica',
     curto: 'Técnica',
+    permissao: 'area_tecnica',
     itens: [
       { id: 'encontros', icone: 'encontro', rotulo: 'Ponto de encontro', rota: '/app/encontros', permissao: 'ver_encontros', semTv: true },
       { id: 'frotas', rotulo: 'Frota', rota: '/app/frotas', permissao: 'ver_frotas' },
@@ -574,6 +580,7 @@ const AREAS = [
     id: 'excelencia',
     rotulo: 'Área da excelência',
     curto: 'Excelência',
+    permissao: 'area_excelencia',
     itens: [
       { id: 'avaliacoes', rotulo: 'Avaliações', rota: '/app/avaliacoes', permissao: 'ver_avaliacoes' },
       { id: 'usuarios', rotulo: 'Usuários', rota: '/app/usuarios', permissao: 'ver_usuarios' },
@@ -593,6 +600,7 @@ const AREAS = [
     id: 'diretoria',
     rotulo: 'Área da diretoria',
     curto: 'Diretoria',
+    permissao: 'area_diretoria',
     itens: [
       /* o Dashboard que morava na pagina inicial */
       { id: 'dashboard', icone: 'diretoria', rotulo: 'Dashboard', rota: '/app/diretoria', permissao: 'ver_dashboard' },
@@ -1638,8 +1646,10 @@ export default function AppShell({
     if (!sw) return undefined
     const abrir = (e) => {
       if (e.data?.tipo !== 'abrir' || !e.data.url) return
-      const caminho = new URL(e.data.url, window.location.origin).pathname.replace(/^\/core/, '')
-      navegar(caminho || '/app')
+      const { pathname, search } = new URL(e.data.url, window.location.origin)
+      /* o formulario para responder e outra pagina, fora do sistema */
+      if (pathname.startsWith('/core/pesquisa/')) return window.location.assign(pathname)
+      navegar((pathname.replace(/^\/core/, '') || '/app') + search)
     }
     sw.addEventListener('message', abrir)
     return () => sw.removeEventListener('message', abrir)

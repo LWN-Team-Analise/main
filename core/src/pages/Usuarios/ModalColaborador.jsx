@@ -7,11 +7,13 @@ import EditorImagem from '@/components/EditorImagem/EditorImagem'
 import { CampoSelecao, CampoTexto } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
 import { podeEditarCpf } from '@/domain/obras'
-import { ALTERACAO, PESSOAIS, VISUALIZACAO } from '@/domain/permissoes'
-import { carregarFotoOriginal, gerarSenhaProvisoria } from '@/services/equipeService'
+import { PESSOAIS, TODAS } from '@/domain/permissoes'
+import { REGIMES, formatarRG, limparRG, rgValido } from '@/domain/colaborador'
+import { carregarFotoOriginal, gerarSenhaProvisoria, levarParaPlanilha } from '@/services/equipeService'
 import { validateCPF, validateEmail } from '@/services/authService'
 import { formatarCPF, formatarTelefone, soDigitos } from '@/utils/formato'
 import { prepararImagem } from '@/utils/imagem'
+import ModalEmpresas from './ModalEmpresas'
 import './ModalColaborador.css'
 
 /* a imagem inteira e guardada maior que o avatar recortado: e dela que
@@ -22,6 +24,9 @@ const VAZIO = {
   nome: '',
   nascimento: '',
   cpf: '',
+  rg: '',
+  empresaId: '',
+  regime: '',
   email: '',
   cargo: '',
   cargoTituloId: '',
@@ -49,9 +54,14 @@ const VAZIO = {
  *           (`editar_cargo_titulo`): sem ela o campo fica travado.
  *
  * CADASTRO NOVO: basta o e-mail e o setor. O formulario abre curto, so
- * com esses dois (e o cargo); nome, nascimento e CPF a propria pessoa
- * completa em Configuracoes. Quem quiser preencher na hora abre o resto
- * em "Preencher os dados da pessoa agora".
+ * com esses dois, o cargo, a empresa e o regime (que a pessoa nao tem como
+ * dizer); nome, nascimento, CPF e RG a propria pessoa completa em
+ * Configuracoes. Quem quiser preencher na hora abre o resto em "Preencher
+ * os dados da pessoa agora".
+ *
+ * Quem e cadastrado entra sozinho na planilha de colaboradores do Excel, no
+ * lugar dele da ordem alfabetica (server/planilhaColaboradores.js). Na
+ * edicao, a linha de baixo do formulario diz se a pessoa ja esta la.
  *
  * Quem nao tem e-mail corporativo entra pelo CPF: sem e-mail, nome e CPF
  * voltam a ser obrigatorios.
@@ -70,7 +80,7 @@ export default function ModalColaborador({
   aoFechar,
   aoSalvar,
 }) {
-  const { cargos, titulos, pode } = useDados()
+  const { cargos, titulos, empresas, pode } = useDados()
   const entradaFoto = useRef(null)
   /* a imagem que o editor de enquadramento esta ajustando; null = fechado */
   const [ajustando, setAjustando] = useState(null)
@@ -91,6 +101,13 @@ export default function ModalColaborador({
   const outraPessoa = editando && String(colaborador.id) !== String(usuarioLogado?.id)
   const cpfLiberado = podeEditarCpf(usuarioLogado, pode)
   const podeCargo = pode('editar_cargo_titulo')
+  /* o RG, a empresa e o regime (atualizacao 75): em banco sem as colunas a
+     pessoa vem sem eles, e os campos nao aparecem */
+  const temContrato = !editando || colaborador.rg !== undefined
+  const [vendoEmpresas, setVendoEmpresas] = useState(false)
+  /* a pessoa na planilha do Excel: 'gravada', 'pendente' ou null */
+  const [planilha, setPlanilha] = useState(null)
+  const [levando, setLevando] = useState(false)
   /* as permissoes da PESSOA (atualizacao 53): quadro de avisos e agenda da
      pagina inicial. So quem tem acesso total marca, e so na edicao (com o
      banco ja com a coluna: a lista vem como array) */
@@ -111,6 +128,9 @@ export default function ModalColaborador({
             telefone: formatarTelefone(colaborador.telefone ?? ''),
             nascimento: colaborador.nascimento ?? '',
             cargoTituloId: colaborador.cargoTituloId ?? '',
+            rg: formatarRG(colaborador.rg ?? ''),
+            empresaId: colaborador.empresaId ?? '',
+            regime: colaborador.regime ?? '',
           }
         : VAZIO,
     )
@@ -119,6 +139,8 @@ export default function ModalColaborador({
     setFotoMexida(false)
     setMaisDados(false)
     setSenhaNova('')
+    setVendoEmpresas(false)
+    setPlanilha(colaborador?.planilha ?? null)
   }, [aberto, colaborador])
 
   const mudar = (campo) => (evento) => {
@@ -128,7 +150,9 @@ export default function ModalColaborador({
         ? formatarCPF(bruto)
         : campo === 'telefone'
           ? formatarTelefone(bruto)
-          : bruto
+          : campo === 'rg'
+            ? formatarRG(bruto)
+            : bruto
     setForm((atual) => ({ ...atual, [campo]: valor }))
     setErros((atual) => ({ ...atual, [campo]: undefined }))
   }
@@ -195,6 +219,7 @@ export default function ModalColaborador({
       }
     }
     if (mexeCpf && cpf && !validateCPF(form.cpf)) novos.cpf = 'CPF inválido.'
+    if (!rgValido(form.rg)) novos.rg = 'RG inválido.'
 
     /* E-mail e telefone, quando preenchidos, precisam ser validos: o
        que a validacao deve pegar e o dedo trocado, nao a ausencia. */
@@ -229,10 +254,31 @@ export default function ModalColaborador({
        o campo faria a API recusar a gravacao inteira. Vazio no cadastro =
        a pessoa preenche depois; vazio na edicao de quem tinha = tirar. */
     if (mexeCpf && cpf !== soDigitos(colaborador?.cpf ?? '') && (cpf || editando)) campos.cpf = cpf
+    /* so o que mudou: o que a pessoa ja tinha nao vai de novo */
+    if (temContrato) {
+      const rg = limparRG(form.rg)
+      if (rg !== limparRG(colaborador?.rg)) campos.rg = rg
+      if (String(form.empresaId ?? '') !== String(colaborador?.empresaId ?? '')) campos.empresaId = form.empresaId ?? ''
+      if ((form.regime ?? '') !== (colaborador?.regime ?? '')) campos.regime = form.regime ?? ''
+    }
     /* as permissoes da PESSOA so viajam de quem pode marca-las */
     if (marcaPessoais) campos.permissoesPessoais = form.permissoesPessoais ?? []
 
     setConferindo(campos)
+  }
+
+  const levarAgora = async () => {
+    setLevando(true)
+    setErros((atual) => ({ ...atual, geral: undefined }))
+    try {
+      await levarParaPlanilha(colaborador.id)
+      setPlanilha('gravada')
+    } catch (e) {
+      setPlanilha('pendente')
+      setErros((atual) => ({ ...atual, geral: e.message }))
+    } finally {
+      setLevando(false)
+    }
   }
 
   const gravar = async () => {
@@ -257,11 +303,10 @@ export default function ModalColaborador({
       largura={580}
     >
       <form className="formcolab" onSubmit={enviar} noValidate>
-        {!editando && (
+        {curto && (
           <p className="formcolab__dica">
-            {curto
-              ? 'Basta o e-mail e o setor. Nome, data de nascimento e CPF a própria pessoa completa na conta dela, no primeiro acesso.'
-              : 'Tudo aqui é opcional, menos o setor. Sem e-mail, nome e CPF passam a ser obrigatórios — é pelo CPF que a pessoa entra.'}
+            Basta o e-mail e o setor. Nome, data de nascimento, CPF e RG a própria pessoa completa na conta dela, no
+            primeiro acesso.
           </p>
         )}
 
@@ -338,18 +383,17 @@ export default function ModalColaborador({
             />
           )}
 
-          {/* no cadastro curto o e-mail ocupa a linha toda: e o campo
-              que importa ali */}
-          <CampoTexto
-            rotulo={curto ? 'E-mail *' : 'E-mail'}
-            type="email"
-            placeholder="pessoa@empresa.com.br"
-            value={form.email}
-            onChange={mudar('email')}
-            erro={erros.email}
-            largo={curto}
-            autoFocus={curto}
-          />
+          {!curto && temContrato && (
+            <CampoTexto
+              rotulo="RG"
+              placeholder="00.000.000-0"
+              value={form.rg}
+              onChange={mudar('rg')}
+              erro={erros.rg}
+              maxLength={18}
+              autoComplete="off"
+            />
+          )}
 
           {!curto && (
             <CampoTexto
@@ -361,6 +405,19 @@ export default function ModalColaborador({
               erro={erros.telefone}
             />
           )}
+
+          {/* o e-mail ocupa a linha toda: e o campo que importa no cadastro
+              curto, e o mais comprido no inteiro */}
+          <CampoTexto
+            rotulo={curto ? 'E-mail *' : 'E-mail'}
+            type="email"
+            placeholder="pessoa@empresa.com.br"
+            value={form.email}
+            onChange={mudar('email')}
+            erro={erros.email}
+            largo={curto || temContrato}
+            autoFocus={curto}
+          />
 
           {/* Setor e Cargo lado a lado, nesta ordem: o setor diz de que
               grupo a pessoa é (e é o que decide o que ela pode fazer);
@@ -397,6 +454,33 @@ export default function ModalColaborador({
             }
             opcoes={titulos.map((t) => ({ valor: String(t.id), rotulo: t.nome }))}
           />
+
+          {temContrato && (
+            <div className="formcolab__empresa">
+              <CampoSelecao
+                rotulo="Empresa"
+                value={form.empresaId ?? ''}
+                onChange={mudar('empresaId')}
+                erro={erros.empresaId}
+                vazio={empresas.length === 0 ? 'Nenhuma empresa cadastrada' : 'Escolha a empresa...'}
+                opcoes={empresas.map((e) => ({ valor: String(e.id), rotulo: e.nome }))}
+              />
+              <button type="button" className="formcolab__editarempresas" onClick={() => setVendoEmpresas(true)}>
+                Editar lista
+              </button>
+            </div>
+          )}
+
+          {temContrato && (
+            <CampoSelecao
+              rotulo="Regime de contrato"
+              value={form.regime ?? ''}
+              onChange={mudar('regime')}
+              erro={erros.regime}
+              vazio="Escolha o regime..."
+              opcoes={REGIMES.map((r) => ({ valor: r, rotulo: r }))}
+            />
+          )}
         </div>
 
         {curto && (
@@ -428,6 +512,21 @@ export default function ModalColaborador({
               </label>
             ))}
           </fieldset>
+        )}
+
+        {editando && temContrato && pode('editar_usuario') && (
+          <p className="formcolab__planilha">
+            {planilha === 'gravada'
+              ? 'Na planilha de colaboradores (Excel).'
+              : planilha === 'pendente'
+                ? 'Na fila da planilha de colaboradores (Excel): entra sozinha na próxima tentativa.'
+                : 'A planilha de colaboradores (Excel) recebe sozinha só os cadastros novos.'}
+            {planilha !== 'gravada' && (
+              <button type="button" className="formcolab__mais" onClick={levarAgora} disabled={levando}>
+                {levando ? 'Levando...' : planilha === 'pendente' ? 'Tentar agora' : 'Colocar na planilha'}
+              </button>
+            )}
+          </p>
         )}
 
         {erros.geral && (
@@ -492,10 +591,19 @@ export default function ModalColaborador({
             ? 'Os dados abaixo passam a valer para esta pessoa.'
             : 'A pessoa entra com uma senha temporária gerada automaticamente e troca no primeiro acesso. O que ficar em branco ela completa na conta dela.'
         }
-        detalhes={<ResumoDoCargo campos={conferindo} cargos={cargos} titulos={titulos} />}
+        detalhes={<ResumoDoCargo campos={conferindo} cargos={cargos} titulos={titulos} empresas={empresas} />}
         rotuloConfirmar={editando ? 'Salvar' : 'Cadastrar'}
         aoConfirmar={gravar}
         aoFechar={() => setConferindo(null)}
+      />
+
+      <ModalEmpresas
+        aberto={vendoEmpresas}
+        aoFechar={() => setVendoEmpresas(false)}
+        aoCriar={(empresa) => mudar('empresaId')(String(empresa.id))}
+        aoExcluir={(id) =>
+          setForm((atual) => (String(atual.empresaId) === String(id) ? { ...atual, empresaId: '' } : atual))
+        }
       />
 
       {/* Colaborador NAO tem header: a foto dele nunca abre tela
@@ -525,14 +633,13 @@ export default function ModalColaborador({
  * O resumo que aparece na confirmacao: quem e a pessoa e, principalmente, o
  * que o SETOR escolhido libera para ela.
  */
-function ResumoDoCargo({ campos, cargos, titulos = [] }) {
+function ResumoDoCargo({ campos, cargos, titulos = [], empresas = [] }) {
   if (!campos) return null
 
   const cargo = cargos.find((c) => c.chave === campos.cargo)
   const titulo = titulos.find((t) => String(t.id) === String(campos.cargoTituloId))
   const chaves = cargo?.permissoes ?? []
-  const rotulo = (chave) =>
-    [...VISUALIZACAO, ...ALTERACAO].find((p) => p.chave === chave)?.rotulo ?? chave
+  const rotulo = (chave) => TODAS.find((p) => p.chave === chave)?.rotulo ?? chave
 
   return (
     <dl>
@@ -547,6 +654,26 @@ function ResumoDoCargo({ campos, cargos, titulos = [] }) {
         <>
           <dt>CPF</dt>
           <dd>{campos.cpf ? formatarCPF(campos.cpf) : <em>removido do cadastro</em>}</dd>
+        </>
+      )}
+
+      {/* o RG, a empresa e o regime, quando vao nesta gravacao */}
+      {campos.rg !== undefined && (
+        <>
+          <dt>RG</dt>
+          <dd>{campos.rg ? formatarRG(campos.rg) : <em>removido do cadastro</em>}</dd>
+        </>
+      )}
+      {campos.empresaId !== undefined && (
+        <>
+          <dt>Empresa</dt>
+          <dd>{empresas.find((e) => String(e.id) === String(campos.empresaId))?.nome ?? <em>sem empresa</em>}</dd>
+        </>
+      )}
+      {campos.regime !== undefined && (
+        <>
+          <dt>Regime de contrato</dt>
+          <dd>{campos.regime || <em>não informado</em>}</dd>
         </>
       )}
 

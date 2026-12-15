@@ -307,6 +307,11 @@
   color: var(--text-strong);
 }
 
+.setorpag__canal:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .setorpag__canal:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;

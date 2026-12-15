@@ -18,5 +18,9 @@
   {
     "path": "/api/equipe/usuarios/fotos-outlook/cron",
     "schedule": "0 10 * * *"
+  },
+  {
+    "path": "/api/equipe/planilha/cron",
+    "schedule": "15 10 * * *"
   }
 ]

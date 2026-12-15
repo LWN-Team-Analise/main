@@ -1,0 +1,1106 @@
+/* ============================================================
+   O editor de formularios da equipe (atualizacao 75).
+
+   Os cartoes fechados mostram a pergunta com as classes de quem responde
+   (fq__..., components/FormularioEquipe/FormularioEquipe.css); aqui as
+   variaveis dela ganham as cores do tema do sistema.
+   ============================================================ */
+
+.ef {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 1020px;
+  margin: 0 auto;
+  padding-bottom: 90px;
+}
+
+/* ---------------- Os botoes e campos ---------------- */
+
+.ef-icone,
+.ef-alca {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.ef-icone:hover:not(:disabled) {
+  background: var(--control-bg-hover);
+  color: var(--text-strong);
+}
+
+.ef-icone--perigo:hover:not(:disabled) {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.ef-icone:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.ef-alca {
+  width: 24px;
+  color: var(--text-faint);
+  cursor: grab;
+  touch-action: none;
+}
+
+.ef-alca:active {
+  cursor: grabbing;
+}
+
+.ef-botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ef-botao:hover:not(:disabled) {
+  background: var(--control-bg-hover);
+}
+
+.ef-botao--forte,
+.ef-botao--forte:hover:not(:disabled) {
+  border-color: var(--btn-border);
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+}
+
+.ef-botao--perigo {
+  color: var(--danger);
+}
+
+.ef-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--control-border);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.ef-link:hover:not(:disabled) {
+  text-decoration-color: currentColor;
+}
+
+.ef-link:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ef-campo {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--control-bg);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+textarea.ef-campo {
+  display: block;
+  overflow: hidden;
+  resize: none;
+}
+
+select.ef-campo {
+  width: auto;
+  max-width: 100%;
+  padding-block: 7px;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+/* a lista que abre segue o fundo da tela, e nao o vidro do campo */
+select.ef-campo option {
+  background: var(--surface);
+  color: var(--text-strong);
+}
+
+.ef-campo::placeholder {
+  color: var(--text-faint);
+}
+
+.ef :is(button, input, select, textarea, article):focus-visible,
+.ef-aparelhos button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ef .ef-campo:focus-visible {
+  border-color: var(--accent);
+  outline-width: 1px;
+  outline-offset: 0;
+}
+
+.ef-espaco {
+  flex: 1;
+}
+
+/* a chave liga/desliga */
+
+.ef-chave {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  font-size: 0.84rem;
+  color: var(--text-base);
+  cursor: pointer;
+}
+
+.ef-chave input {
+  position: absolute;
+  width: 34px;
+  height: 20px;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.ef-chave__trilho {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--control-border);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.ef-chave__trilho::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.ef-chave input:checked + .ef-chave__trilho {
+  background: var(--btn-bg);
+}
+
+.ef-chave input:checked + .ef-chave__trilho::after {
+  transform: translateX(14px);
+}
+
+.ef-chave input:focus-visible + .ef-chave__trilho {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ef-chave:has(:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* ---------------- O topo ---------------- */
+
+/* acompanha a rolagem, logo abaixo da barra do sistema: o salvar, o
+   desfazer e o Enviar ficam a mao num formulario comprido */
+.ef-topo {
+  position: sticky;
+  top: 84px;
+  z-index: 8;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px 9px 8px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.ef-topo__nome {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.ef-topo__nome h1 {
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-strong);
+}
+
+.ef-estado {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.ef-estado--semRede,
+.ef-estado--erro,
+.ef-estado--conflito {
+  font-weight: 700;
+  color: var(--danger);
+}
+
+.ef-alerta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-md);
+  background: var(--danger-bg);
+  font-size: 0.86rem;
+  color: var(--danger);
+}
+
+.ef-painel {
+  position: relative;
+}
+
+.ef-painel__caixa {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(330px, calc(100vw - 32px));
+  padding: 16px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: 0 22px 48px -20px rgba(0, 0, 0, 0.5);
+  text-align: left;
+}
+
+.ef-painel__caixa h3 {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.ef-cores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ef-cores > button,
+.ef-cores__outra {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 50%;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.ef-cores__outra {
+  overflow: hidden;
+  background: conic-gradient(#b3261e, #8a6a00, #1f6f4a, #0e7c86, #1a56c4, #6b3fa0, #b3261e);
+}
+
+.ef-cores__outra input {
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ef-linha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ef-linha--fim {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.ef-dica {
+  margin: -4px 0 4px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.ef-campo-rotulado {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-base);
+}
+
+.ef-campo-rotulado .ef-campo {
+  font-weight: 400;
+}
+
+.ef-atalhos {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.ef-atalhos > div {
+  display: grid;
+  grid-template-columns: 118px 1fr;
+  gap: 10px;
+}
+
+.ef-atalhos dt {
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.ef-atalhos dd {
+  margin: 0;
+  color: var(--text-base);
+}
+
+.ef-abas {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.ef-abas button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ef-abas button[aria-selected='true'] {
+  border-bottom-color: var(--text-strong);
+  color: var(--text-strong);
+}
+
+.ef-abas button > span {
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--control-bg-hover);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ef-recado {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  z-index: 60;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 32px));
+  margin: 0;
+  padding: 12px 18px;
+  border-radius: var(--radius-md);
+  background: #1d232b;
+  box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  transform: translateX(-50%);
+}
+
+/* ---------------- O quadro das perguntas ---------------- */
+
+.ef-quadro {
+  --fq-cor: var(--cor-do-formulario);
+  --fq-texto: var(--text-strong);
+  --fq-fraco: var(--text-muted);
+  --fq-linha: var(--line);
+  --fq-borda: var(--control-border);
+  --fq-campo: var(--control-bg);
+  --fq-erro: var(--danger);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+}
+
+/* a cor escolhida e para o fundo claro de quem responde: no tema escuro,
+   um degrau mais clara */
+[data-theme='dark'] .ef-quadro {
+  --fq-cor: color-mix(in srgb, var(--cor-do-formulario) 55%, #ffffff);
+}
+
+.ef-capa {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+  padding: 20px 22px 18px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(var(--cor-do-formulario), var(--cor-do-formulario)) top / 100% 8px no-repeat var(--surface);
+}
+
+.ef-capa__imagem {
+  position: relative;
+  margin: -12px -22px 6px;
+}
+
+.ef-capa__imagem img {
+  display: block;
+  width: 100%;
+  max-height: 240px;
+  object-fit: cover;
+}
+
+.ef-capa__imagem .ef-icone,
+.ef-imagem .ef-icone {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: rgba(13, 13, 13, 0.66);
+  color: #ffffff;
+}
+
+.ef-titulo {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ef-titulo__n {
+  padding-top: 10px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.ef-titulo__campo,
+.ef-capa__titulo {
+  flex: 1;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.ef-capa__titulo {
+  font-size: 1.3rem;
+  line-height: 1.3;
+}
+
+/* o titulo e a mensagem so mostram a moldura com o cursor em cima */
+.ef-capa .ef-campo:not(:hover, :focus) {
+  border-color: transparent;
+  background: none;
+}
+
+.ef-descricao {
+  font-size: 0.88rem;
+}
+
+/* ---------------- O cartao ---------------- */
+
+.ef-vaga {
+  position: relative;
+}
+
+.ef-vaga.is-arrastado {
+  opacity: 0.45;
+}
+
+.ef-vaga.is-alvo::before,
+.ef-vaga.is-alvo-fim::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--fq-cor);
+}
+
+.ef-vaga.is-alvo::before {
+  top: 10px;
+}
+
+.ef-vaga.is-alvo-fim::after {
+  bottom: -10px;
+}
+
+/* o + entre dois cartoes: a faixa inteira e clicavel */
+.ef-entre {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-strong);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast) linear;
+}
+
+.ef-entre svg {
+  box-sizing: content-box;
+  padding: 3px;
+  border: 1px solid var(--control-border);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.ef-entre:hover:not(:disabled),
+.ef-entre:focus-visible {
+  opacity: 1;
+}
+
+.ef-entre:disabled {
+  cursor: default;
+}
+
+.ef-cartao {
+  position: relative;
+  padding: 6px 22px 20px 16px;
+  border: 1px solid var(--glass-border);
+  border-left: 5px solid transparent;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  cursor: pointer;
+  scroll-margin: 170px 0 110px;
+}
+
+.ef-cartao:hover {
+  border-color: var(--control-border);
+  border-left-color: transparent;
+}
+
+.ef-cartao.is-selecionada {
+  border-color: var(--fq-cor);
+}
+
+.ef .ef-cartao:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--fq-cor);
+}
+
+.ef-cartao.is-editando {
+  border-left-color: var(--fq-cor);
+  cursor: default;
+}
+
+.ef-cartao.has-falta {
+  border-color: var(--danger);
+}
+
+.ef-cartao--secao {
+  border-radius: 10px;
+}
+
+.ef-cartao__barra {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 34px;
+  margin-right: -10px;
+}
+
+.ef-cartao__tipo {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-faint);
+}
+
+/* os botoes do cartao fechado so aparecem quando se chega nele */
+@media (hover: hover) {
+  .ef-cartao:not(.is-editando, .is-selecionada, :hover, :focus-within) .ef-cartao__barra .ef-icone {
+    opacity: 0;
+  }
+}
+
+.ef-cartao__edita {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: 8px;
+}
+
+.ef-cartao__ver {
+  padding-left: 8px;
+}
+
+.ef-cartao--secao .ef-cartao__ver h3 {
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--fq-cor);
+  font-size: 1.12rem;
+  overflow-wrap: anywhere;
+  color: var(--text-strong);
+}
+
+.ef-cartao__ver em {
+  font-weight: 500;
+  color: var(--text-faint);
+}
+
+.ef-cartao__ver p {
+  white-space: pre-wrap;
+}
+
+.ef-cartao__ver > p {
+  margin: 8px 0 0;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
+.ef-cartao__pe {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.ef-imagem {
+  position: relative;
+  align-self: flex-start;
+  max-width: 100%;
+  margin: 0;
+}
+
+.ef-imagem img {
+  display: block;
+  max-width: 100%;
+  max-height: 300px;
+  border-radius: 12px;
+}
+
+.ef-falta {
+  margin: 10px 0 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.ef-falta::first-letter {
+  text-transform: uppercase;
+}
+
+.ef-cartao > .ef-falta {
+  padding-left: 8px;
+}
+
+/* os ajustes embaixo de cada tipo */
+
+.ef-chaves {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+}
+
+.ef-ajuste {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  color: var(--text-base);
+}
+
+.ef-exemplo {
+  padding: 11px 13px;
+  border: 1px dashed var(--control-border);
+  border-radius: 10px;
+  font-size: 0.86rem;
+  color: var(--text-faint);
+}
+
+.ef-pontas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ef-likert {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.ef-likert h4 {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-base);
+}
+
+/* a lista de opcoes */
+
+.ef-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ef-lista ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ef-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ef-item.is-arrastado {
+  opacity: 0.45;
+}
+
+.ef-item.is-alvo::before,
+.ef-item.is-alvo-fim::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--fq-cor);
+}
+
+.ef-item.is-alvo::before {
+  top: -4px;
+}
+
+.ef-item.is-alvo-fim::after {
+  bottom: -4px;
+}
+
+.ef-item__marca {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 18px;
+  color: var(--text-faint);
+}
+
+.ef-item__n {
+  font-size: 0.84rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ef-item .ef-campo {
+  flex: 1 1 60%;
+}
+
+.ef-item .ef-desvio {
+  flex: 0 1 230px;
+  width: 0;
+}
+
+.ef-item--outra {
+  padding-left: 30px;
+}
+
+.ef-item__fixa {
+  flex: 1;
+  padding: 9px 12px;
+  border: 1px dashed var(--control-border);
+  border-radius: 10px;
+  font-size: 0.86rem;
+  color: var(--text-faint);
+}
+
+.ef-lista > .ef-link {
+  margin-left: 26px;
+}
+
+/* ---------------- Adicionar ---------------- */
+
+.ef-menu {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.ef-vaga > .ef-menu {
+  margin: 14px 0;
+  padding-right: 44px;
+}
+
+.ef-menu > button:not(.ef-menu__fecha) {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text-strong);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ef-menu > button:not(.ef-menu__fecha):hover {
+  background: var(--control-bg-hover);
+}
+
+.ef-menu > button > svg {
+  flex: none;
+}
+
+.ef-menu strong {
+  display: block;
+  font-size: 0.86rem;
+}
+
+.ef-menu em {
+  display: block;
+  font-size: 0.75rem;
+  font-style: normal;
+  color: var(--text-muted);
+}
+
+.ef-menu__fecha {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+.ef-novo {
+  margin-top: 24px;
+}
+
+.ef-novo > p {
+  margin: 0 0 8px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.ef-adicionar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 24px;
+  border: 1px dashed var(--control-border);
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ef-adicionar:hover:not(:disabled) {
+  border-style: solid;
+  background: var(--control-bg);
+}
+
+/* com varias escolhidas, a barra acompanha no pe da tela */
+.ef-varias {
+  position: sticky;
+  bottom: 16px;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: center;
+  gap: 4px 8px;
+  margin-top: 16px;
+  padding: 6px 10px 6px 18px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.5);
+}
+
+.ef-varias strong {
+  margin-right: 8px;
+  font-size: 0.86rem;
+  color: var(--text-strong);
+}
+
+/* ---------------- A previa ---------------- */
+
+.ef-aparelhos {
+  display: flex;
+  gap: 4px;
+}
+
+.ef-aparelhos button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.ef-aparelhos button[aria-checked='true'] {
+  border-color: var(--control-border);
+  background: var(--control-bg-hover);
+  color: var(--text-strong);
+}
+
+.ef-previa {
+  width: 100%;
+  margin: 0 auto;
+}
+
+.ef-previa--celular {
+  max-width: 390px;
+}
+
+/* ---------------- No celular ---------------- */
+
+@media (max-width: 720px) {
+  .ef-topo {
+    position: relative;
+    top: auto;
+  }
+
+  .ef-topo__nome {
+    flex-basis: calc(100% - 50px);
+  }
+
+  .ef-topo .ef-botao:not(.ef-botao--forte) > span {
+    display: none;
+  }
+
+  .ef-topo .ef-botao--forte {
+    margin-left: auto;
+  }
+
+  /* sem teclado, sem atalhos */
+  .ef-painel--atalhos {
+    display: none;
+  }
+
+  /* acima da barra de navegacao do celular */
+  .ef-recado {
+    bottom: 104px;
+  }
+
+  .ef-varias {
+    bottom: 104px;
+  }
+
+  /* o painel sai da beirada do botao, que aqui pode estar em qualquer canto */
+  .ef-painel {
+    position: static;
+  }
+
+  .ef-painel__caixa {
+    right: 0;
+    left: 0;
+    width: auto;
+  }
+
+  .ef-cartao {
+    padding: 4px 12px 16px 6px;
+  }
+
+  .ef-capa {
+    padding-inline: 14px;
+  }
+
+  .ef-capa__imagem {
+    margin-inline: -14px;
+  }
+
+  .ef-likert,
+  .ef-pontas {
+    grid-template-columns: 1fr;
+  }
+
+  .ef-item:has(.ef-desvio) {
+    flex-wrap: wrap;
+  }
+
+  .ef-item .ef-desvio {
+    order: 1;
+    flex: 1 1 100%;
+    width: auto;
+    margin-left: 48px;
+  }
+
+  /* o + entre os cartoes depende do mouse: no toque ele fica a vista */
+  .ef-entre {
+    opacity: 0.55;
+  }
+}
