@@ -187,6 +187,120 @@
   background: var(--control-bg-hover);
 }
 
+/* ---------------- A obra (opcional) ---------------- */
+
+.fc__obra {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fc__obra-rotulo {
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.fc__obra-linha {
+  display: flex;
+  gap: 6px;
+}
+
+.fc__obra-botao,
+.fc__obras button {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  color: var(--text-base);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fc__obra-botao:hover:not(:disabled) {
+  background: var(--control-bg-hover);
+}
+
+.fc__obra-botao:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.fc__obra :is(.fc__obra-botao, .fc__obras button) strong {
+  font-size: 0.86rem;
+  color: var(--text-strong);
+}
+
+.fc__obra :is(.fc__obra-botao, .fc__obras button) em {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 0.76rem;
+  font-style: normal;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fc__obra-tirar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  color: var(--text-base);
+  cursor: pointer;
+}
+
+.fc__obra-tirar:hover {
+  background: var(--control-bg-hover);
+}
+
+.fc__obra-busca {
+  display: flex;
+}
+
+.fc__obra-busca input {
+  flex: 1;
+  min-width: 0;
+}
+
+.fc__obras {
+  max-height: min(230px, 34vh);
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  border-block: 1px solid var(--line);
+  list-style: none;
+}
+
+.fc__obras button {
+  border-color: transparent;
+  background: none;
+}
+
+.fc__obras button:is(:hover, [aria-selected='true']) {
+  background: var(--control-bg);
+}
+
+.fc__obras .fc__nota {
+  padding: 10px 12px;
+}
+
+.fc__obra-nota {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
 /* ---------------- Automatico / manual ---------------- */
 
 .fc__modos {

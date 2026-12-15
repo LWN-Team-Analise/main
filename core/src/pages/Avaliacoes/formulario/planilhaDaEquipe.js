@@ -7,6 +7,8 @@ import { perguntasDoResumo } from '@/domain/formularioEquipe'
    hora de conclusao, e-mail e nome, e uma coluna por pergunta. A escolha
    multipla sai "A;B;"; cada afirmacao do Likert e uma coluna.
 
+   Com alguma resposta de obra, a Obra vai no fim (o Forms nao tinha).
+
    No anonimo o e-mail e "anonymous", o nome fica vazio e a data e so o dia,
    tambem como no Forms.
    ============================================================ */
@@ -54,6 +56,7 @@ function colunasDa(p, registros) {
 
 export function abasDoFormulario(formulario, registros) {
   const { anonimo } = formulario
+  const comObra = registros.some((r) => r.obra)
   const perguntas = perguntasDoResumo(formulario.perguntas, registros).flatMap((p) =>
     colunasDa(p, registros).map((c) => ({ ...c, id: p.id, tipoDaPergunta: p.tipo })),
   )
@@ -68,6 +71,7 @@ export function abasDoFormulario(formulario, registros) {
         { titulo: 'E-mail', tipo: 'texto', largura: 28 },
         { titulo: 'Nome', tipo: 'texto', largura: 26 },
         ...perguntas.map(({ titulo, tipo, largura }) => ({ titulo, tipo, largura })),
+        ...(comObra ? [{ titulo: 'Obra', tipo: 'texto', largura: 30 }] : []),
       ],
       linhas: registros.map((r, i) => [
         i + 1,
@@ -79,6 +83,7 @@ export function abasDoFormulario(formulario, registros) {
           const dada = r.respostas.find((x) => x.id === c.id && x.tipo === c.tipoDaPergunta)
           return dada ? c.ler(dada.valor) : null
         }),
+        ...(comObra ? [r.obra ?? ''] : []),
       ]),
     },
   ]

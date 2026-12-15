@@ -8243,3 +8243,47 @@ COMMIT;
 SELECT 'equipamento_ti.kit_itens' AS item,
        EXISTS (SELECT 1 FROM information_schema.columns
                 WHERE table_schema = 'public' AND table_name = 'equipamento_ti' AND column_name = 'kit_itens') AS ok;
+
+-- @@@ db/atualizacao-77.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 77 — O FORMULARIO DO COLABORADOR LIGADO A UMA OBRA
+--
+--  formulario_envio.obra_id: a obra avaliada naquele envio. A nota aparece
+--  na 5a etapa dela, no "Avaliação de colaborador". Vazio = o formulario
+--  nao e de obra nenhuma.
+--
+--  O "um link por responder" de cada pessoa passa a ser por obra: a mesma
+--  pessoa pode ter o mesmo formulario aberto para duas obras. O indice
+--  guarda o nome (a 75 so o cria se ele faltar). O envio sem obra fica por
+--  conta do servidor (criarLinks), para excluir uma obra nunca esbarrar
+--  aqui.
+--
+--  O site novo funciona antes dela; o antigo nao manda formulario depois
+--  dela. Ou seja: primeiro o site, depois esta atualizacao.
+--
+--  Roda de novo sem estragar nada.
+-- ============================================================
+
+BEGIN;
+
+ALTER TABLE public.formulario_envio
+    ADD COLUMN IF NOT EXISTS obra_id bigint REFERENCES public.obra(id) ON DELETE SET NULL;
+COMMENT ON COLUMN public.formulario_envio.obra_id IS
+    'A obra avaliada (a nota aparece na 5a etapa dela). Vazio = o formulario nao e de obra.';
+
+DROP INDEX IF EXISTS public.formulario_envio_um_aberto;
+CREATE UNIQUE INDEX formulario_envio_um_aberto
+    ON public.formulario_envio (formulario_id, usuario_id, obra_id) WHERE respondido_em IS NULL;
+CREATE INDEX IF NOT EXISTS formulario_envio_da_obra
+    ON public.formulario_envio (obra_id) WHERE obra_id IS NOT NULL;
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'formulario_envio.obra_id' AS item,
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'formulario_envio' AND column_name = 'obra_id') AS ok;

@@ -86,7 +86,7 @@ function decifrar(pacote) {
    para o NAS, em 10/12/2026) e nao abre mais neste. Sem esta conferencia a
    conta parecia conectada e nenhuma mensagem saia. So se le: o banco fica
    como esta, porque no servidor que conectou a conta ele ainda abre */
-const OUTRO_SERVIDOR = 'A conta foi conectada em outro servidor: conecte de novo.'
+const OUTRO_SERVIDOR = 'ela foi conectada no endereço antigo do site e não vale neste. Conecte de novo.'
 function abre(pacote) {
   try {
     return Boolean(decifrar(pacote))
@@ -180,12 +180,30 @@ export async function conectarRemetente({ codigo, redirecionar, porId }) {
   return { email, nome: eu.displayName ?? email }
 }
 
+/* o que a Microsoft disse ao recusar a conta, para quem vai resolver */
+const RECUSAS = [
+  [/AADSTS(65001|65004|90094)/, 'falta o consentimento do administrador no Entra ID para Chat.Create e ChatMessage.Send.'],
+  [/AADSTS(50132|50133|50173)/, 'a senha da conta mudou ou o acesso dela foi encerrado. Conecte de novo.'],
+  [/AADSTS(70008|700082|700084)/, 'a autorização venceu. Conecte de novo.'],
+  [/AADSTS(50076|50078|50079|53003)/, 'a Microsoft pediu a verificação em duas etapas de novo. Conecte de novo.'],
+]
+
+/** Por que as mensagens nao estao saindo (null = esta tudo certo). */
+function porqueParado(conexao) {
+  if (!appConfigurado()) return 'O login com a Microsoft não está configurado neste servidor.'
+  if (!conexao?.refresh) return `A conta ${REMETENTE} ainda não foi conectada.`
+  if (!conexao.erro) return null
+  const recusa = RECUSAS.find(([codigo]) => codigo.test(conexao.erro))?.[1]
+  return `A conexão da conta ${conexao.email ?? REMETENTE} caiu: ${recusa ?? conexao.erro}`
+}
+
 /** Para a tela: o app esta configurado? a conta esta conectada? */
 export async function estadoDoTeams() {
   const conexao = await lerConexao()
   return {
     appConfigurado: appConfigurado(),
     remetente: REMETENTE,
+    motivo: porqueParado(conexao),
     conectado: Boolean(conexao?.refresh) && !conexao?.erro,
     email: conexao?.email ?? null,
     conectadoEm: conexao?.conectadoEm ?? null,

@@ -181,7 +181,7 @@ export default function Pesquisa({ token }) {
             {expirou ? (
               <>
                 <p className="pq__obrigado-titulo">Este link expirou</p>
-                <p>O formulário já foi respondido. Obrigado pela participação!</p>
+                <p>O formulário já foi respondido. Para responder de novo, peça outro link. Obrigado pela participação!</p>
               </>
             ) : (
               <>

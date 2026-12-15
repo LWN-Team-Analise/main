@@ -16,7 +16,7 @@ import { avisarSenhaPadrao } from '../avisosConta.js'
      POST   /desligar   { endpoint } — desliga neste aparelho
      POST   /teste      manda uma notificacao de teste para os aparelhos
                         de quem pediu
-     GET    /teams      { appConfigurado, remetente, conectado, email,
+     GET    /teams      { appConfigurado, remetente, conectado, motivo, email,
                         conectadoEm, erro } — a conta que manda as
                         mensagens no Teams (server/teams.js)
      POST   /teams/conexao/inicio  { redirecionar } — a janela da Microsoft
@@ -131,12 +131,12 @@ router.post('/teams/conexao', exigeSessao, soAcessoTotal, async (req, res) => {
 router.post('/teams/teste', exigeSessao, async (req, res) => {
   try {
     if (!(await estadoDoTeams()).conectado) return res.json({ enviados: 0, conectado: false })
-    const { enviados } = await mandarNoTeams([req.dono.sub], {
+    const { enviados, motivo, motivos } = await mandarNoTeams([req.dono.sub], {
       titulo: 'Teste das notificações',
       linhas: ['As notificações do Atmosfera LWN estão chegando no seu Teams.'],
       link: linkDoSite('/core/app/configuracoes'),
     })
-    return res.json({ enviados, conectado: true })
+    return res.json({ enviados, conectado: true, motivo: motivo ?? motivos?.[String(req.dono.sub)] ?? null })
   } catch (e) {
     return tratar(e, res, 'push/teams-teste')
   }

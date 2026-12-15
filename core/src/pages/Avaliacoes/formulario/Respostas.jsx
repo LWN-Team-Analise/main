@@ -263,7 +263,7 @@ function UmaResposta({ registro, formulario, numeros, aoExcluir }) {
           <span className="rf-fraco">
             {formulario.anonimo || !registro.nome
               ? soODia(registro.respondidoEm)
-              : [registro.setor, `respondeu em ${dataHora(registro.respondidoEm)}`].filter(Boolean).join(' · ')}
+              : [registro.obra && `Obra ${registro.obra}`, registro.setor, `respondeu em ${dataHora(registro.respondidoEm)}`].filter(Boolean).join(' · ')}
           </span>
         </div>
         <button type="button" className="ef-icone ef-icone--perigo" onClick={aoExcluir} title="Excluir esta resposta" aria-label="Excluir esta resposta">

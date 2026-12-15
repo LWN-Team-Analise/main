@@ -11,8 +11,10 @@ import {
   lerEnvio,
   lerEnvios,
   marcarManual,
+  obraNaoEstaNaAvaliacao,
   pendentesDoCliente,
 } from '../envioCliente.js'
+import { avaliacoesDaObra } from '../formularioEquipe.js'
 import { whatsappLigado } from '../whatsapp.js'
 import { temEmail } from '../email.js'
 
@@ -22,12 +24,14 @@ import { temEmail } from '../email.js'
 
      GET    /?obra=&cliente=    { envios, canais } — a lista (Avaliacoes >
                                 Formularios: `ver_avaliacoes`; a de uma
-                                obra: `ver_obras`)
+                                obra: `ver_obras`, e vem junto
+                                { colaboradores }, as avaliacoes dela)
      GET    /pendentes?cliente= { pendentes } — os que esperam o cadastro
                                 do cliente (o pop-up depois de pôr o nome)
      POST   /                   { tipo, clienteId, obraId? } — gera o link
-                                do formulario. A pesquisa da obra e uma so:
-                                volta a que ja existe
+                                do formulario. A pesquisa automatica da obra
+                                e uma so: volta a que ja existe. O de
+                                Avaliacoes pode ser de uma obra na 5a etapa
      POST   /:id/enviar         { contatoId } — manda pelo contato escolhido
      POST   /:id/manual         "nos mesmos entraremos em contato"
      POST   /pendentes/enviar   { ids } — manda os pendentes (o "Sim" do
@@ -76,7 +80,13 @@ router.get('/', exigeSessao, async (req, res) => {
     if (!pode) return res.status(403).json({ erro: 'Seu setor não tem permissão para ver os formulários.' })
     const envios = await lerEnvios({ obraId, clienteId })
     const ve = cargoPode(cargo, 'ver_respostas_cliente')
-    return res.json({ envios: ve ? envios : envios.map(semRespostas), canais: canais() })
+    return res.json({
+      envios: ve ? envios : envios.map(semRespostas),
+      canais: canais(),
+      ...(obraId && {
+        colaboradores: await avaliacoesDaObra(obraId, { comRespostas: cargoPode(cargo, 'formularios_equipe') }),
+      }),
+    })
   } catch (erro) {
     return falhou(erro, res, 'envios/listar')
   }
@@ -131,22 +141,19 @@ router.post('/', exigeSessao, exige('editar_avaliacoes'), async (req, res) => {
     if (!['experiencia', 'satisfacao'].includes(tipo)) return res.status(400).json({ erro: 'Escolha o formulário.' })
     let clienteId = idValido(req.body?.clienteId) ? String(req.body.clienteId) : null
     const obraId = idValido(req.body?.obraId) ? String(req.body.obraId) : null
-    if (tipo === 'satisfacao') {
-      if (!obraId) return res.status(400).json({ erro: 'A pesquisa de satisfação é de uma obra.' })
+    if (tipo === 'satisfacao' && !obraId) return res.status(400).json({ erro: 'A pesquisa de satisfação é de uma obra.' })
+    if (obraId) {
       const { rows } = await query('SELECT cliente_id FROM obra WHERE id = $1', [obraId])
       if (!rows[0]) return res.status(404).json({ erro: 'Obra não encontrada.' })
       clienteId = String(rows[0].cliente_id)
+      const porque = tipo === 'experiencia' ? await obraNaoEstaNaAvaliacao(obraId) : null
+      if (porque) return res.status(409).json({ erro: porque })
     }
     if (!clienteId) return res.status(400).json({ erro: 'Escolha a empresa.' })
     const existe = await query('SELECT 1 FROM cliente WHERE id = $1', [clienteId])
     if (!existe.rows[0]) return res.status(404).json({ erro: 'Cliente não encontrado.' })
 
-    const { envio, novo } = await criarEnvio({
-      tipo,
-      clienteId,
-      obraId: tipo === 'satisfacao' ? obraId : null,
-      criadoPor: req.dono.sub,
-    })
+    const { envio, novo } = await criarEnvio({ tipo, clienteId, obraId, criadoPor: req.dono.sub })
     if (novo) {
       await registrarAtividade(req, {
         acao: 'cliente.formulario_gerado',

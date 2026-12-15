@@ -8,7 +8,7 @@ import { textoDoWhatsApp } from './avisosSetor.js'
 import { avisar, concluir } from './notificacoes.js'
 import { apagarDoLink, guardarArquivo, sharepointConfigurado } from './sharepoint.js'
 import { emLotes } from './utils/lotes.js'
-import { LIMITES, lerPerguntas, lerRespostas } from '../src/domain/formularioEquipe.js'
+import { LIMITES, lerPerguntas, lerRespostas, notaDasRespostas } from '../src/domain/formularioEquipe.js'
 
 /* ============================================================
    OS FORMULARIOS PARA A EQUIPE, do lado do servidor (atualizacao 75)
@@ -19,6 +19,10 @@ import { LIMITES, lerPerguntas, lerRespostas } from '../src/domain/formularioEqu
 
    Cada pessoa tem o SEU link (formulario_envio): e por ele que se sabe
    quem respondeu, sem pedir login. Um link, uma resposta.
+
+   O envio pode ser de uma OBRA (atualizacao 77): a pessoa avalia aquela
+   obra, e a nota aparece na 5a etapa dela (avaliacoesDaObra). O anonimo
+   nao: com uma ou duas pessoas na obra, ela diria quem respondeu.
 
    No formulario ANONIMO a resposta entra sem o envio e sem a hora, so com
    o dia. O envio da pessoa diz que ela respondeu, para o link nao valer
@@ -31,6 +35,12 @@ export const PASTA_FORMULARIOS = 'Formulários'
 const SO_O_DIA = "(date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo')"
 
 const PESSOA_QUE_RECEBE = `coalesce(u.ativo, true) AND NOT coalesce((to_jsonb(c) ->> 'painel_tv')::boolean, false)`
+
+/* a obra do envio. Pelo to_jsonb, a conta tambem vale no banco que ainda nao
+   tem a coluna (antes da atualizacao 77): ali nenhum envio e de obra */
+const OBRA_DO_ENVIO = "(to_jsonb(e) ->> 'obra_id')::bigint"
+const COM_A_OBRA = `LEFT JOIN obra o ON o.id = ${OBRA_DO_ENVIO} LEFT JOIN cliente k ON k.id = o.cliente_id`
+const NOME_DA_OBRA = "nullif(concat_ws(' - ', k.nome, nullif(btrim(o.proposta), '')), '') AS obra"
 
 const linkDe = (token) => linkDoSite(`/core/pesquisa/${token}`)
 /** A chave do aviso no sino de quem recebe; sem o envio, a de todos do formulario. */
@@ -76,11 +86,29 @@ export async function formularioPorId(id, { db = { query }, travar = false } = {
 /** O que funciona neste servidor: a tela avisa antes de a pessoa escolher. */
 export async function canaisDoEnvio() {
   const teams = await estadoDoTeams().catch(() => null)
-  return { teams: Boolean(teams?.appConfigurado && teams?.conectado), email: temEmail(), whatsapp: whatsappLigado() }
+  return {
+    teams: Boolean(teams?.appConfigurado && teams?.conectado),
+    motivoTeams: teams?.motivo ?? null,
+    /* da para resolver pela tela: falta so entrar com a conta */
+    conectarTeams: Boolean(teams?.appConfigurado && !teams?.conectado),
+    email: temEmail(),
+    whatsapp: whatsappLigado(),
+  }
 }
 
-/** Todos os que podem receber, com o que ja aconteceu com cada um neste formulario. */
-export async function pessoasParaEnviar(formulario) {
+/** Da para ligar o formulario a esta obra? Devolve o motivo, ou null. */
+export async function obraNaoServe(formulario, obraId) {
+  if (formulario.anonimo) return 'O formulário anônimo não é ligado a uma obra: ela diria quem respondeu.'
+  const { rows } = await query('SELECT cancelamento_motivo FROM obra WHERE id = $1', [obraId])
+  if (!rows[0]) return 'Esta obra não existe mais.'
+  return rows[0].cancelamento_motivo ? 'Esta obra foi cancelada.' : null
+}
+
+/**
+ * Todos os que podem receber, com o que ja aconteceu com cada um neste
+ * formulario — naquela obra, ou fora de obra (`obraId` null).
+ */
+export async function pessoasParaEnviar(formulario, obraId = null) {
   const { rows } = await query(
     `SELECT u.id, u.name, u.email, u.telefone, u.cargo_titulo, c.id AS setor_id, c.nome AS setor, c.cor AS setor_cor,
             coalesce(bool_or(e.respondido_em IS NOT NULL), false) AS respondeu,
@@ -88,10 +116,11 @@ export async function pessoasParaEnviar(formulario) {
        FROM usuario u
        LEFT JOIN cargo c ON c.id = u.cargo_id
        LEFT JOIN formulario_envio e ON e.usuario_id = u.id AND e.formulario_id = $1
+                                   AND ${OBRA_DO_ENVIO} IS NOT DISTINCT FROM $2::bigint
       WHERE ${PESSOA_QUE_RECEBE}
       GROUP BY u.id, c.id
       ORDER BY u.name`,
-    [formulario.id],
+    [formulario.id, obraId],
   )
   /* no anonimo nao se diz quem respondeu: so que ja recebeu */
   const situacaoDe = (l) => {
@@ -125,6 +154,7 @@ function mensagemDoConvite(formulario, envio, { quem, recado, lembrete }) {
     linhas: [
       `Olá, ${primeiroNome(envio.nome)}!`,
       ...(recado ? recado.split(/\n+/) : [padrao]),
+      envio.obra ? `Obra: **${envio.obra}**` : null,
       formulario.anonimo ? 'As respostas são anônimas.' : null,
       'O link é só seu: não encaminhe.',
     ],
@@ -133,16 +163,21 @@ function mensagemDoConvite(formulario, envio, { quem, recado, lembrete }) {
   }
 }
 
-/** Os links ainda sem resposta de um formulario (de `ids`, ou todos). */
-export async function enviosAbertos(formularioId, ids = null) {
+/**
+ * Os links ainda sem resposta de um formulario: todos, ou so os de `ids`
+ * naquela obra (`obraId` null = os que nao sao de obra).
+ */
+export async function enviosAbertos(formularioId, { ids = null, obraId = null } = {}) {
   const { rows } = await query(
-    `SELECT e.id, e.usuario_id, e.token, u.name AS nome, u.email, u.telefone
+    `SELECT e.id, e.usuario_id, e.token, u.name AS nome, u.email, u.telefone, ${NOME_DA_OBRA}
        FROM formulario_envio e
        JOIN usuario u ON u.id = e.usuario_id
+       ${COM_A_OBRA}
       WHERE e.formulario_id = $1 AND e.respondido_em IS NULL AND coalesce(u.ativo, true)
-        AND ($2::bigint[] IS NULL OR e.usuario_id = ANY ($2::bigint[]))
-      ORDER BY u.name`,
-    [formularioId, ids],
+        AND ($2::bigint[] IS NULL
+             OR (e.usuario_id = ANY ($2::bigint[]) AND ${OBRA_DO_ENVIO} IS NOT DISTINCT FROM $3::bigint))
+      ORDER BY u.name, e.id`,
+    [formularioId, ids, obraId],
   )
   return rows.map((l) => ({
     id: String(l.id),
@@ -151,37 +186,58 @@ export async function enviosAbertos(formularioId, ids = null) {
     nome: l.nome,
     email: l.email,
     telefone: l.telefone,
+    obra: l.obra,
     link: linkDe(l.token),
   }))
 }
 
 /**
- * Cria o link de cada pessoa que ainda nao tem um por responder, e devolve
- * os abertos de `ids`. No anonimo, quem ja respondeu fica de fora; nos
- * outros, mandar de novo abre uma segunda resposta.
+ * Cria o link de cada pessoa que ainda nao tem um por responder (naquela
+ * obra, ou fora de obra), e devolve os abertos de `ids`. No anonimo, quem
+ * ja respondeu fica de fora; nos outros, mandar de novo abre uma segunda
+ * resposta.
  */
-export async function criarLinks(formulario, ids, porId) {
+export async function criarLinks(formulario, ids, porId, obraId = null) {
   const tokens = ids.map(() => crypto.randomBytes(24).toString('base64url'))
-  await query(
-    `INSERT INTO formulario_envio (formulario_id, usuario_id, token, criado_por)
-     SELECT $1, u.id, t.token, $4
-       FROM unnest($2::bigint[], $3::text[]) AS t (usuario_id, token)
-       JOIN usuario u ON u.id = t.usuario_id
-       LEFT JOIN cargo c ON c.id = u.cargo_id
-      WHERE ${PESSOA_QUE_RECEBE}
-        AND NOT ($5 AND EXISTS (SELECT 1 FROM formulario_envio j
-                                 WHERE j.formulario_id = $1 AND j.usuario_id = u.id AND j.respondido_em IS NOT NULL))
-     ON CONFLICT (formulario_id, usuario_id) WHERE respondido_em IS NULL DO NOTHING`,
-    [formulario.id, ids, tokens, porId, formulario.anonimo],
-  )
-  return enviosAbertos(formulario.id, ids)
+  await emTransacao(async (db) => {
+    /* um envio por vez em cada formulario: dois cliques juntos dariam dois
+       links a mesma pessoa */
+    await db.query('SELECT 1 FROM formulario WHERE id = $1 FOR NO KEY UPDATE', [formulario.id])
+    await db.query(
+      `INSERT INTO formulario_envio (formulario_id, usuario_id, token, criado_por${obraId ? ', obra_id' : ''})
+       SELECT $1, u.id, t.token, $4${obraId ? ', $6::bigint' : ''}
+         FROM unnest($2::bigint[], $3::text[]) AS t (usuario_id, token)
+         JOIN usuario u ON u.id = t.usuario_id
+         LEFT JOIN cargo c ON c.id = u.cargo_id
+        WHERE ${PESSOA_QUE_RECEBE}
+          AND NOT EXISTS (SELECT 1 FROM formulario_envio e
+                           WHERE e.formulario_id = $1 AND e.usuario_id = u.id AND (e.respondido_em IS NULL OR $5)
+                             AND ${OBRA_DO_ENVIO} IS NOT DISTINCT FROM $6::bigint)`,
+      [formulario.id, ids, tokens, porId, formulario.anonimo, obraId],
+    )
+  })
+  return enviosAbertos(formulario.id, { ids, obraId })
+}
+
+/* a mesma pessoa pode ter dois links do mesmo formulario (um por obra), e o
+   Teams leva uma mensagem por pessoa de cada vez: os segundos vao depois */
+function umPorPessoa(envios) {
+  const levas = []
+  const vez = new Map()
+  for (const e of envios) {
+    const n = vez.get(e.usuarioId) ?? 0
+    vez.set(e.usuarioId, n + 1)
+    levas[n] = [...(levas[n] ?? []), e]
+  }
+  return levas
 }
 
 /** O resultado de quem so recebe o link na tela (o envio manual). */
-export const resultadoDoLink = ({ id, usuarioId, nome, link }) => ({
+export const resultadoDoLink = ({ id, usuarioId, nome, obra, link }) => ({
   envioId: id,
   usuarioId,
   nome,
+  obra,
   link,
   meios: [],
   falhas: [],
@@ -193,10 +249,10 @@ export const resultadoDoLink = ({ id, usuarioId, nome, link }) => ({
  * [{ usuarioId, nome, link, meios: [os que sairam], falhas: [{ meio, motivo }] }].
  */
 export async function mandarLinks(formulario, envios, { meios, quem, recado = '', lembrete = false }) {
-  const resultado = new Map(envios.map((e) => [e.usuarioId, resultadoDoLink(e)]))
-  const saiu = (e, meio) => resultado.get(e.usuarioId).meios.push(meio)
-  const falhou = (e, meio, motivo) => resultado.get(e.usuarioId).falhas.push({ meio, motivo })
-  const mensagens = new Map(envios.map((e) => [e.usuarioId, mensagemDoConvite(formulario, e, { quem, recado, lembrete })]))
+  const resultado = new Map(envios.map((e) => [e.id, resultadoDoLink(e)]))
+  const saiu = (e, meio) => resultado.get(e.id).meios.push(meio)
+  const falhou = (e, meio, motivo) => resultado.get(e.id).falhas.push({ meio, motivo })
+  const mensagens = new Map(envios.map((e) => [e.id, mensagemDoConvite(formulario, e, { quem, recado, lembrete })]))
 
   const peloSino = () =>
     emLotes(envios, 10, async (e) => {
@@ -204,35 +260,38 @@ export async function mandarLinks(formulario, envios, { meios, quem, recado = ''
         tipo: 'formulario',
         chave: chaveDoConvite(formulario.id, e.id),
         titulo: lembrete ? `Lembrete: ${formulario.titulo}` : 'Formulário para responder',
-        corpo: lembrete ? 'Ainda falta a sua resposta.' : `${formulario.titulo} (enviado por ${quem})`,
+        corpo: `${lembrete ? 'Ainda falta a sua resposta.' : `${formulario.titulo} (enviado por ${quem})`}${e.obra ? ` Obra: ${e.obra}` : ''}`,
         url: `/core/pesquisa/${e.token}`,
       })
       if (n > 0) saiu(e, 'sino')
     })
 
   const peloTeams = async () => {
-    const { entregues = [], motivo, motivos = {} } = await mandarNoTeams(
-      envios.map((e) => e.usuarioId),
-      (pessoa) => mensagens.get(pessoa.id) ?? null,
-    )
-    const chegou = new Set(entregues)
-    for (const e of envios) {
-      if (chegou.has(e.usuarioId)) saiu(e, 'teams')
-      else falhou(e, 'teams', motivo ?? motivos[e.usuarioId] ?? 'não chegou no Teams')
+    for (const leva of umPorPessoa(envios)) {
+      const daPessoa = new Map(leva.map((e) => [e.usuarioId, mensagens.get(e.id)]))
+      const { entregues = [], motivo, motivos = {} } = await mandarNoTeams(
+        [...daPessoa.keys()],
+        (pessoa) => daPessoa.get(pessoa.id) ?? null,
+      )
+      const chegou = new Set(entregues)
+      for (const e of leva) {
+        if (chegou.has(e.usuarioId)) saiu(e, 'teams')
+        else falhou(e, 'teams', motivo ?? motivos[e.usuarioId] ?? 'não chegou no Teams')
+      }
     }
   }
 
   const peloEmail = () =>
     emLotes(envios, 4, async (e) => {
       if (!e.email) return falhou(e, 'email', 'sem e-mail no cadastro')
-      const r = await enviarNotificacao({ para: e.email, ...mensagens.get(e.usuarioId) })
+      const r = await enviarNotificacao({ para: e.email, ...mensagens.get(e.id) })
       return r?.ok ? saiu(e, 'email') : falhou(e, 'email', 'o e-mail não saiu')
     })
 
   const peloWhatsApp = () =>
     emLotes(envios, 4, async (e) => {
       if (!numeroDoWhatsApp(e.telefone)) return falhou(e, 'whatsapp', 'sem celular no cadastro')
-      const texto = textoDoWhatsApp(mensagens.get(e.usuarioId))
+      const texto = textoDoWhatsApp(mensagens.get(e.id))
       const r = await mandarWhatsApp({ numero: e.telefone, texto, modelo: MODELO_AVISO })
       return r?.ok ? saiu(e, 'whatsapp') : falhou(e, 'whatsapp', 'o WhatsApp não saiu')
     })
@@ -262,9 +321,10 @@ export async function mandarLinks(formulario, envios, { meios, quem, recado = ''
 export async function envioPorToken(token) {
   try {
     const { rows } = await query(
-      `SELECT e.id, e.formulario_id, e.usuario_id, e.criado_por, e.aberto_em, e.respondido_em, u.name AS nome
+      `SELECT e.id, e.formulario_id, e.usuario_id, e.criado_por, e.aberto_em, e.respondido_em, u.name AS nome, ${NOME_DA_OBRA}
          FROM formulario_envio e
          JOIN usuario u ON u.id = e.usuario_id
+         ${COM_A_OBRA}
         WHERE e.token = $1 AND coalesce(u.ativo, true)`,
       [token],
     )
@@ -298,6 +358,7 @@ export async function abrirFormulario(envio) {
     anonimo: f.anonimo,
     perguntas: f.perguntas,
     nome: f.anonimo ? null : primeiroNome(envio.nome),
+    obra: envio.obra,
     respondido: false,
   }
 }
@@ -357,7 +418,7 @@ async function avisarDaResposta(envio) {
     tipo: 'formulario_resposta',
     chave: chaveDasRespostas(f.id),
     titulo: respondidos >= enviados ? `Todos responderam: ${f.titulo}` : `Nova resposta: ${f.titulo}`,
-    corpo: `${f.anonimo ? '' : `${envio.nome} respondeu. `}${respondidos} de ${enviados} já responderam.`,
+    corpo: `${f.anonimo ? '' : `${envio.nome} respondeu${envio.obra ? ` (obra ${envio.obra})` : ''}. `}${respondidos} de ${enviados} já responderam.`,
     url: `/core/app/avaliacoes/formularios/${f.id}?aba=respostas`,
   })
 }
@@ -437,17 +498,20 @@ export async function respostasDoFormulario({ id, anonimo }) {
   const [{ rows: envios }, { rows: respostas }] = await Promise.all([
     query(
       `SELECT e.id, e.usuario_id, e.token, e.meios, e.criado_em, e.enviado_em, e.aberto_em, e.respondido_em,
-              u.name AS nome, u.cargo AS setor, coalesce(u.ativo, true) AS ativo
+              u.name AS nome, u.cargo AS setor, coalesce(u.ativo, true) AS ativo, ${NOME_DA_OBRA}
          FROM formulario_envio e JOIN usuario u ON u.id = e.usuario_id
+         ${COM_A_OBRA}
         WHERE e.formulario_id = $1
         ORDER BY u.name, e.id`,
       [id],
     ),
     query(
-      `SELECT r.id, r.iniciado_em, r.respondido_em, r.respostas, u.id AS usuario_id, u.name AS nome, u.email, u.cargo AS setor
+      `SELECT r.id, r.iniciado_em, r.respondido_em, r.respostas, u.id AS usuario_id, u.name AS nome, u.email, u.cargo AS setor,
+              ${NOME_DA_OBRA}
          FROM formulario_resposta r
          LEFT JOIN formulario_envio e ON e.id = r.envio_id
          LEFT JOIN usuario u ON u.id = e.usuario_id
+         ${COM_A_OBRA}
         WHERE r.formulario_id = $1
         ORDER BY r.respondido_em, r.id`,
       [id],
@@ -461,6 +525,7 @@ export async function respostasDoFormulario({ id, anonimo }) {
       usuarioId: String(e.usuario_id),
       nome: e.nome,
       setor: e.setor,
+      obra: e.obra,
       meios: e.meios,
       criadoEm: e.criado_em,
       enviadoEm: e.enviado_em,
@@ -478,9 +543,47 @@ export async function respostasDoFormulario({ id, anonimo }) {
       nome: r.nome ?? null,
       email: r.email ?? null,
       setor: r.setor ?? null,
+      obra: r.obra,
       iniciadoEm: r.iniciado_em,
       respondidoEm: r.respondido_em,
       respostas: r.respostas,
     })),
+  }
+}
+
+/**
+ * As avaliacoes de colaborador de uma obra: cada envio, com quem recebeu e
+ * quem ja respondeu. A nota e as respostas so com `comRespostas` (quem tem
+ * `formularios_equipe`). A nota: { valor, ate }.
+ */
+export async function avaliacoesDaObra(obraId, { comRespostas = false } = {}) {
+  try {
+    const { rows } = await query(
+      `SELECT e.id, e.usuario_id, e.criado_em, e.respondido_em, u.name AS nome, u.cargo AS setor,
+              f.id AS formulario_id, f.titulo, f.perguntas, r.respostas
+         FROM formulario_envio e
+         JOIN formulario f ON f.id = e.formulario_id
+         JOIN usuario u ON u.id = e.usuario_id
+         LEFT JOIN formulario_resposta r ON r.envio_id = e.id
+        WHERE e.obra_id = $1
+        ORDER BY e.respondido_em DESC NULLS LAST, u.name, e.id`,
+      [obraId],
+    )
+    return rows.map((l) => ({
+      id: String(l.id),
+      usuarioId: String(l.usuario_id),
+      nome: l.nome,
+      setor: l.setor ?? null,
+      formularioId: String(l.formulario_id),
+      formulario: l.titulo || 'Formulário sem título',
+      criadoEm: l.criado_em,
+      respondidoEm: l.respondido_em,
+      nota: comRespostas && l.respostas ? notaDasRespostas(lerPerguntas(l.perguntas), l.respostas) : null,
+      respostas: comRespostas ? (l.respostas ?? null) : null,
+    }))
+  } catch (erro) {
+    /* antes das atualizacoes 75 e 77 nenhuma obra tem */
+    if (erro.code === '42P01' || erro.code === '42703') return []
+    throw erro
   }
 }

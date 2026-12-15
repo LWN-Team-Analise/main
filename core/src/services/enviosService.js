@@ -10,20 +10,24 @@
 
 import { del, get, post } from './api'
 
-/** { envios, canais } — de uma obra, de um cliente ou todos. */
+/**
+ * { envios, canais } — de uma obra, de um cliente ou todos. Na de uma obra
+ * vem tambem `colaboradores`, as avaliacoes de colaborador dela.
+ */
 export async function carregarEnvios({ obraId, clienteId } = {}) {
   const busca = new URLSearchParams()
   if (obraId) busca.set('obra', obraId)
   if (clienteId) busca.set('cliente', clienteId)
   const texto = busca.toString()
-  const { envios, canais } = await get(`/envios${texto ? `?${texto}` : ''}`)
-  return { envios: envios ?? [], canais: canais ?? { email: false, whatsapp: false } }
+  const { envios, canais, colaboradores } = await get(`/envios${texto ? `?${texto}` : ''}`)
+  return { envios: envios ?? [], canais: canais ?? { email: false, whatsapp: false }, colaboradores: colaboradores ?? [] }
 }
 
 /**
  * Gera o link do formulario: { tipo: 'experiencia' | 'satisfacao',
  * clienteId, obraId } -> { envio, contatos, canais }. A pesquisa de uma
- * obra e uma so: pedir de novo devolve a que ja existe.
+ * obra e uma so: pedir de novo devolve a que ja existe. A 'experiencia' e
+ * sempre um link novo, e pode ser de uma obra que esta na 5a etapa.
  */
 export async function gerarFormulario({ tipo, clienteId, obraId }) {
   const { envio, contatos, canais } = await post('/envios', { tipo, clienteId, obraId })

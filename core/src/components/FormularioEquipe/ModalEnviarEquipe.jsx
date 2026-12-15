@@ -3,9 +3,13 @@ import { useNavigate } from 'react-router-dom'
 import { Plus, Search } from 'lucide-react'
 import Avatar from '@/components/Avatar/Avatar'
 import Button from '@/components/Button/Button'
+import EscolhaDaObra from '@/components/FormularioCliente/EscolhaDaObra'
 import Modal from '@/components/Modal/Modal'
+import { useAuth } from '@/context/AuthContext'
 import { useDados } from '@/context/DadosContext'
 import { semAcento } from '@/domain/busca'
+import { obraCancelada, obraFechada, tituloDaObra } from '@/domain/obras'
+import useContaDoTeams from '@/hooks/useContaDoTeams'
 import { carregarFormularios, carregarPessoas, criarFormulario, enviarFormulario } from '@/services/formulariosService'
 import '@/components/FormularioCliente/FormularioCliente.css'
 import './ModalEnviarEquipe.css'
@@ -15,7 +19,8 @@ import './ModalEnviarEquipe.css'
    do formulario do cliente:
 
      1. o formulario: um dos que ja existem, ou um novo, que abre o editor;
-     2. para quem: um a um, o setor inteiro ou todos;
+     2. a obra (opcional, em qualquer etapa: a nota aparece nela) e para
+        quem: um a um, o setor, os membros da obra ou todos;
      3. automatico (Teams, e-mail, WhatsApp e o sino do site) ou manual (so
         os links, e quem pediu leva a cada um);
      4. o que saiu para cada pessoa, com os links para copiar.
@@ -24,7 +29,7 @@ import './ModalEnviarEquipe.css'
    ============================================================ */
 
 export const MEIOS = [
-  { id: 'teams', rotulo: 'Teams', desligado: 'O Teams não está conectado (Configurações)' },
+  { id: 'teams', rotulo: 'Teams', desligado: 'O Teams não está conectado' },
   { id: 'email', rotulo: 'E-mail', desligado: 'E-mail não configurado neste servidor' },
   { id: 'whatsapp', rotulo: 'WhatsApp', desligado: 'WhatsApp ainda não conectado' },
 ]
@@ -62,8 +67,31 @@ export function CopiarLink({ link, rotulo = 'Copiar link' }) {
   )
 }
 
-/** Os canais com o que esta desligado travado e explicado (tambem no lembrete). */
-export function EscolhaDeMeios({ canais, meios, aoMudar }) {
+/** Conecta a conta que manda as mensagens no Teams, sem sair do envio. */
+function ConectarTeams({ aoConectar }) {
+  const { conectar, ocupado, erro } = useContaDoTeams(aoConectar)
+  return (
+    <div className="ee-conectar">
+      <button type="button" className="fc__link-botao" onClick={conectar} disabled={ocupado}>
+        {ocupado ? 'Abrindo a Microsoft...' : 'Conectar a conta do Teams'}
+      </button>
+      {erro && (
+        <span className="fc__erro" role="alert">
+          {erro}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Os canais com o que esta desligado travado e explicado (tambem no
+ * lembrete). `aoConectar`: a conta do Teams foi conectada aqui mesmo (o
+ * botao e so de quem tem acesso total).
+ */
+export function EscolhaDeMeios({ canais, meios, aoMudar, aoConectar }) {
+  const { user } = useAuth()
+  const motivoDe = (m) => (m.id === 'teams' && canais.motivoTeams) || m.desligado
   return (
     <ul className="fc__escolhas" aria-label="Por onde avisar">
       <li>
@@ -86,9 +114,10 @@ export function EscolhaDeMeios({ canais, meios, aoMudar }) {
             />
             <span>
               <strong>{m.rotulo}</strong>
-              {!canais[m.id] && <em>{m.desligado}</em>}
+              {!canais[m.id] && <em>{motivoDe(m)}</em>}
             </span>
           </label>
+          {m.id === 'teams' && canais.conectarTeams && aoConectar && user?.acessoTotal && <ConectarTeams aoConectar={aoConectar} />}
         </li>
       ))}
     </ul>
@@ -150,10 +179,16 @@ function EscolhaDoFormulario({ lista, escolhido, aoEscolher, aoCriar, ocupado })
   )
 }
 
-function EscolhaDePessoas({ pessoas, escolhidas, aoMudar }) {
+/* o filtro dos membros da obra, no meio dos setores */
+const MEMBROS = 'membros'
+
+function EscolhaDePessoas({ pessoas, escolhidas, membros = [], aoMudar }) {
   const { pessoaPorId } = useDados()
   const [busca, setBusca] = useState('')
-  const [setor, setSetor] = useState('')
+  const [filtro, setSetor] = useState('')
+  const daObra = pessoas.filter((p) => membros.includes(p.id)).length
+  /* a obra saiu (ou e outra, sem membros): o filtro dela nao vale mais */
+  const setor = filtro === MEMBROS && daObra === 0 ? '' : filtro
 
   const setores = useMemo(() => {
     const mapa = new Map()
@@ -163,7 +198,7 @@ function EscolhaDePessoas({ pessoas, escolhidas, aoMudar }) {
 
   const visiveis = pessoas.filter(
     (p) =>
-      (!setor || p.setorId === setor) &&
+      (!setor || (setor === MEMBROS ? membros.includes(p.id) : p.setorId === setor)) &&
       (!busca || semAcento(`${p.nome} ${p.cargo ?? ''} ${p.setor ?? ''}`).includes(semAcento(busca))),
   )
   /* o "todos" nao puxa quem ja respondeu: mandar de novo abre uma segunda
@@ -179,7 +214,11 @@ function EscolhaDePessoas({ pessoas, escolhidas, aoMudar }) {
         <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Procurar por nome, cargo ou setor" aria-label="Procurar pessoa" />
       </label>
       <div className="ee-setores" role="group" aria-label="Setor">
-        {[{ id: '', nome: 'Todos os setores' }, ...setores].map((s) => (
+        {[
+          { id: '', nome: 'Todos os setores' },
+          ...(daObra > 0 ? [{ id: MEMBROS, nome: `Membros da obra (${daObra})` }] : []),
+          ...setores,
+        ].map((s) => (
           <button
             key={s.id || 'todos'}
             type="button"
@@ -272,10 +311,12 @@ export function ResultadoDoEnvio({ resultados, manual }) {
  */
 export default function ModalEnviarEquipe({ aberto, aoFechar, formulario = null, aoEnviar }) {
   const navegar = useNavigate()
+  const { obras, clientePorId, etapaDaObra, rotuloEtapa } = useDados()
   const [passo, setPasso] = useState('formulario')
   const [lista, setLista] = useState(null)
   const [escolhido, setEscolhido] = useState(null)
   const [destino, setDestino] = useState(null)
+  const [obraId, setObraId] = useState('')
   const [pessoas, setPessoas] = useState([])
   const [meios, setMeios] = useState([])
   const [manual, setManual] = useState(false)
@@ -301,9 +342,45 @@ export default function ModalEnviarEquipe({ aberto, aoFechar, formulario = null,
     tentar(async () => {
       const d = await carregarPessoas(id)
       setDestino(d)
+      setObraId('')
       setMeios(MEIOS.filter((m) => m.id !== 'whatsapp' && d.canais[m.id]).map((m) => m.id))
       setPasso('pessoas')
     })
+
+  /* a obra muda o "já respondeu" de cada um; quem ja estava escolhido fica */
+  const trocarObra = (nova) => {
+    setObraId(nova)
+    tentar(async () => setDestino(await carregarPessoas(escolhido, nova)))
+  }
+
+  /* a conta do Teams conectada daqui: o meio destrava ja marcado */
+  const aoConectarTeams = async () => {
+    const d = await carregarPessoas(escolhido, obraId)
+    setDestino(d)
+    if (d.canais.teams) setMeios((atual) => [...new Set([...atual, 'teams'])])
+  }
+
+  /* qualquer obra, esteja na etapa que estiver: as abertas primeiro */
+  const opcoesDeObra = useMemo(
+    () =>
+      !aberto
+        ? []
+        : obras
+            .filter((o) => !obraCancelada(o))
+            .map((o) => ({
+              id: String(o.id),
+              titulo: tituloDaObra(o, clientePorId(o.clienteId)),
+              fechada: obraFechada(o),
+              detalhe: [obraFechada(o) ? 'Concluída' : rotuloEtapa(etapaDaObra(o)), o.descricao].filter(Boolean).join(' · '),
+            }))
+            .sort((a, b) => a.fechada - b.fechada || a.titulo.localeCompare(b.titulo, 'pt-BR')),
+    [aberto, obras, clientePorId, etapaDaObra, rotuloEtapa],
+  )
+  const obra = opcoesDeObra.find((o) => o.id === obraId) ?? null
+  const membros = useMemo(
+    () => (obraId ? (obras.find((o) => String(o.id) === obraId)?.membros ?? []).map(String) : []),
+    [obraId, obras],
+  )
 
   /* abre do comeco a cada vez */
   useEffect(() => {
@@ -311,6 +388,7 @@ export default function ModalEnviarEquipe({ aberto, aoFechar, formulario = null,
     setPasso(formulario ? 'pessoas' : 'formulario')
     setEscolhido(formulario?.id ?? null)
     setDestino(null)
+    setObraId('')
     setPessoas([])
     setManual(false)
     setRecado('')
@@ -335,7 +413,7 @@ export default function ModalEnviarEquipe({ aberto, aoFechar, formulario = null,
 
   const enviar = () =>
     tentar(async () => {
-      const r = await enviarFormulario(escolhido, { pessoas, meios, recado, soLinks: manual })
+      const r = await enviarFormulario(escolhido, { pessoas, meios, recado, soLinks: manual, obraId: obraId || null })
       setFeito(r)
       setPasso('feito')
       aoEnviar?.()
@@ -358,13 +436,29 @@ export default function ModalEnviarEquipe({ aberto, aoFechar, formulario = null,
 
         {passo === 'pessoas' &&
           (destino ? (
-            <EscolhaDePessoas pessoas={destino.pessoas} escolhidas={pessoas} aoMudar={setPessoas} />
+            <>
+              <EscolhaDaObra
+                obras={opcoesDeObra}
+                escolhida={obraId}
+                porqueNao={
+                  f?.anonimo
+                    ? 'Formulário anônimo não é ligado a uma obra: ela diria quem respondeu'
+                    : opcoesDeObra.length === 0
+                      ? 'Nenhuma obra cadastrada'
+                      : ''
+                }
+                nota="A nota vai aparecer na obra, no check “Avaliação de colaborador”."
+                aoEscolher={trocarObra}
+              />
+              <EscolhaDePessoas pessoas={destino.pessoas} escolhidas={pessoas} membros={membros} aoMudar={setPessoas} />
+            </>
           ) : (
             !erro && <p className="fc__nota">Carregando...</p>
           ))}
 
         {passo === 'envio' && (
           <>
+            {obra && <p className="fc__nota">Obra: {obra.titulo}</p>}
             <p className="fc__pergunta">Como enviar para {plural(pessoas.length, 'pessoa', 'pessoas')}?</p>
             <div className="fc__modos" role="radiogroup" aria-label="Como enviar">
               {[
@@ -386,7 +480,7 @@ export default function ModalEnviarEquipe({ aberto, aoFechar, formulario = null,
             </div>
             {!manual && (
               <>
-                <EscolhaDeMeios canais={destino.canais} meios={meios} aoMudar={setMeios} />
+                <EscolhaDeMeios canais={destino.canais} meios={meios} aoMudar={setMeios} aoConectar={aoConectarTeams} />
                 <label className="ee-recado">
                   <span>Recado (opcional)</span>
                   <textarea
@@ -402,7 +496,9 @@ export default function ModalEnviarEquipe({ aberto, aoFechar, formulario = null,
             <p className="fc__nota fc__fraco">
               {f?.anonimo
                 ? 'Anônimo: você vê quantos responderam, sem saber quem.'
-                : 'Cada pessoa recebe um link só dela, e a resposta vem com o nome.'}
+                : `Cada pessoa recebe um link só dela, que vale para uma resposta${
+                    pessoas.length > 1 ? `: com ${pessoas.length} pessoas, são até ${pessoas.length} respostas` : ''
+                  }. Para responder de novo, envie outra vez.`}
             </p>
           </>
         )}

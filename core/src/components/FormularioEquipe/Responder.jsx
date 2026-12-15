@@ -148,6 +148,12 @@ export default function Responder({ formulario: f, aoEnviar, enviarArquivo, tira
               {f.anonimo
                 ? 'As respostas são anônimas: o seu nome não aparece para ninguém.'
                 : `${f.nome ? `Olá, ${f.nome}. ` : ''}A sua resposta vai com o seu nome.`}
+              {f.obra && (
+                <>
+                  {' '}
+                  Obra: <strong>{f.obra}</strong>
+                </>
+              )}
             </p>
           )}
 

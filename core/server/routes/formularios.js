@@ -13,6 +13,7 @@ import {
   enviosAbertos,
   formularioPorId,
   mandarLinks,
+  obraNaoServe,
   pessoasParaEnviar,
   respostasDoFormulario,
   resultadoDoLink,
@@ -33,8 +34,10 @@ import { LIMITES, copiarPergunta, lerFormulario, lerPerguntas, problemasDoFormul
      POST   /:id/duplicar        uma copia, sem envios nem respostas
      POST   /:id/encerrar        { encerrado } — para de receber (ou volta)
      DELETE /:id                 apaga com os envios e as respostas
-     GET    /:id/pessoas         { pessoas, canais } — para quem pode ir
-     POST   /:id/enviar          { pessoas, meios, recado, soLinks }
+     GET    /:id/pessoas?obra=   { pessoas, canais } — para quem pode ir, e o
+                                 que ja houve com cada um (naquela obra)
+     POST   /:id/enviar          { pessoas, meios, recado, soLinks, obraId } —
+                                 com a obra, a nota aparece nela
      POST   /:id/lembrar         { meios, recado } — quem ainda nao respondeu
      GET    /:id/respostas       { envios, respostas, enviados, respondidos }
      DELETE /:id/envios/:envio   cancela o link de quem nao respondeu
@@ -58,9 +61,9 @@ const rota = (onde, fazer) => async (req, res) => {
     return await fazer(req, res)
   } catch (erro) {
     if (erro.code === '42P01' || erro.code === '42703') {
-      return res.status(503).json({
-        erro: 'O banco ainda não tem os formulários da equipe (atualização 75 em core/db). Rode npm run db:atualizar.',
-      })
+      const falta =
+        erro.code === '42P01' ? 'os formulários da equipe (atualização 75' : 'a obra nos formulários da equipe (atualização 77'
+      return res.status(503).json({ erro: `O banco ainda não tem ${falta} em core/db). Rode npm run db:atualizar.` })
     }
     if (erro.status >= 400 && erro.status < 500) return res.status(erro.status).json({ erro: erro.message, ...erro.extra })
     return tratar(erro, res, `formularios/${onde}`)
@@ -237,10 +240,20 @@ router.delete(
 
 /* ---------------- enviar ---------------- */
 
+/** A obra pedida (ou null). Estoura com o motivo quando ela nao serve. */
+async function obraDoPedido(f, valor) {
+  if (valor === undefined || valor === null || valor === '') return null
+  if (!idValido(valor)) throw parar(400, 'Escolha a obra de novo.')
+  const porque = await obraNaoServe(f, String(valor))
+  if (porque) throw parar(409, porque)
+  return String(valor)
+}
+
 router.get(
   '/:id/pessoas',
-  comFormulario('pessoas', async (_req, res, f) => {
-    const [pessoas, canais] = await Promise.all([pessoasParaEnviar(f), canaisDoEnvio()])
+  comFormulario('pessoas', async (req, res, f) => {
+    const obraId = await obraDoPedido(f, req.query.obra)
+    const [pessoas, canais] = await Promise.all([pessoasParaEnviar(f, obraId), canaisDoEnvio()])
     return res.json({ pessoas, canais })
   }),
 )
@@ -267,12 +280,16 @@ router.post(
     const ids = [...new Set(pedidos)].filter(idValido).slice(0, 1000)
     if (ids.length === 0) throw parar(400, 'Escolha quem vai receber.')
 
-    const envios = await criarLinks(f, ids, req.dono.sub)
+    const obraId = await obraDoPedido(f, req.body?.obraId)
+    const envios = await criarLinks(f, ids, req.dono.sub, obraId)
     /* o manual: so os links, e quem pediu leva cada um */
     const resultados =
       req.body?.soLinks === true ? envios.map(resultadoDoLink) : await mandarLinks(f, envios, await comoMandar(req))
     const n = resultados.length
-    if (n > 0) await registrar(req, f, 'enviado', `Formulário da equipe enviado para ${n} pessoa${n === 1 ? '' : 's'}`)
+    if (n > 0) {
+      const daObra = envios[0].obra ? ` (obra ${envios[0].obra})` : ''
+      await registrar(req, f, 'enviado', `Formulário da equipe enviado para ${n} pessoa${n === 1 ? '' : 's'}${daObra}`)
+    }
     return res.json({ resultados, foraDoEnvio: ids.length - n })
   }),
 )

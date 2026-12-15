@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
 import Avatar from '@/components/Avatar/Avatar'
@@ -18,6 +18,7 @@ import {
   CHECK_EXECUCAO,
   CHECK_PLANEJAMENTO,
   CHECK_PRAZO_EXECUCAO,
+  ETAPA_DA_AVALIACAO,
   CHECK_RESERVA,
   CHECK_RETIRADA,
   CHECK_TIPO_ENSAIO,
@@ -85,9 +86,11 @@ import Rastreabilidade from './Rastreabilidade'
 import ModalEtiquetas from './ModalEtiquetas'
 import ModalAnexos from './ModalAnexos'
 import ModalFerramentas from './ModalFerramentas'
+import ModalAvaliacoesObra from './ModalAvaliacoesObra'
 import ModalObra from './ModalObra'
 import CardSetor from './CardSetor'
 import ModalEnviarFormulario from '@/components/FormularioCliente/ModalEnviarFormulario'
+import { doCliente as avaliacoesDeCliente } from '@/domain/avaliacoesObra'
 import { carregarEnvios } from '@/services/enviosService'
 import { useArrasteDeChecks } from './arrasteChecks'
 import { Icone } from './IconesObra'
@@ -195,8 +198,11 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
   const [focal, setFocal] = useState(null)
   /* a pesquisa de satisfacao (5a etapa, atualizacao 67): o pop-up de envio */
   const [pesquisa, setPesquisa] = useState(false)
-  /* o que o site mandou ao cliente desta obra: { apresentacao, satisfacao } */
-  const [enviosCliente, setEnviosCliente] = useState(null)
+  /* o que o site mandou ao cliente desta obra, e as avaliacoes de
+     colaborador dela (o botao Avaliações, atualizacao 77) */
+  const [enviosCliente, setEnviosCliente] = useState([])
+  const [colaboradores, setColaboradores] = useState([])
+  const [avaliacoes, setAvaliacoes] = useState(false)
   /* o "Solicitar OS" aberto aqui (a tela do Almoxarife num pop-up) */
   const [solicitandoOS, setSolicitandoOS] = useState(false)
   const [executando, setExecutando] = useState(null)
@@ -253,22 +259,28 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
   /* os envios ao cliente desta obra: relidos a cada check marcado, que e
      quando a 2a ou a 5a etapa podem ter disparado a mensagem */
   const marcasDaObra = obra ? Object.keys(obra.checks ?? {}).length : 0
-  useEffect(() => {
-    if (!obraId) return undefined
-    let vivo = true
+  const obraDosEnvios = useRef(null)
+  const lerEnvios = useCallback(() => {
+    if (!obraId) return
+    /* a resposta de uma obra que ja nao e a da tela fica para tras */
+    if (obraDosEnvios.current !== obraId) {
+      obraDosEnvios.current = obraId
+      setEnviosCliente([])
+      setColaboradores([])
+    }
     carregarEnvios({ obraId })
-      .then(({ envios }) => {
-        if (!vivo) return
-        const ultimo = (tipo) => envios.find((e) => e.tipo === tipo) ?? null
-        setEnviosCliente({ apresentacao: ultimo('apresentacao'), satisfacao: ultimo('satisfacao') })
+      .then((lidos) => {
+        if (obraDosEnvios.current !== obraId) return
+        setEnviosCliente(lidos.envios)
+        setColaboradores(lidos.colaboradores)
       })
       .catch(() => {
         /* sem permissao de ver (ou sem a atualizacao 67): os checks seguem sem o selo */
       })
-    return () => {
-      vivo = false
-    }
-  }, [obraId, marcasDaObra])
+  }, [obraId])
+  useEffect(() => {
+    lerEnvios()
+  }, [lerEnvios, marcasDaObra])
   const etapasNaTela = obra ? roteiroDaObra(obra).length : 0
   useEffect(() => {
     const trilho = trilhoRef.current
@@ -294,6 +306,7 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
 
   const cliente = clientePorId(obra.clienteId)
   const nomeDaObra = tituloDaObra(obra, cliente)
+  const quantasAvaliacoes = [...colaboradores, ...avaliacoesDeCliente(enviosCliente)].filter((a) => a.respondidoEm).length
   /* o que o Comercial respondeu no cadastro do cliente (atualizacoes 39 e
      59): a refeicao, a hospedagem e o faturamento, para quem toca a obra */
   const doCliente = [
@@ -308,6 +321,11 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
   /* o roteiro que ESTA obra enxerga: o que foi criado depois dela nao
      entra, e o que saiu depois dela continua aqui */
   const roteiro = roteiroDaObra(obra)
+  /* onde aparece o "Avaliação de colaborador": junto da pesquisa do cliente;
+     sem ela no roteiro, no ultimo card da 5a etapa (ou da ultima que tem card) */
+  const cardDasAvaliacoes =
+    roteiro.flatMap((e) => e.cards).find((c) => c.checks.some((k) => k.tipo === CHECK_PESQUISA))?.id ??
+    roteiro.filter((e) => e.numero <= ETAPA_DA_AVALIACAO && e.cards.length > 0).at(-1)?.cards.at(-1)?.id
   /* o "Faturar" do Comercial espera o "Liberado para faturamento" do Administrativo */
   const faturamento = estadoDoFaturamento(roteiro, obra)
 
@@ -761,16 +779,32 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
 
                 O Editar continua sumindo: aquele grava de verdade. */}
             <span className="capa__acoes">
-              <button
-                type="button"
-                className="capa__acao"
-                onClick={() => setEtiquetas(true)}
-                title={soLeitura ? 'Etiquetas desta obra (consulta)' : 'Etiquetas desta obra'}
-              >
-                <Icone.etiqueta tamanho={15} />
-                Etiquetas
-                {marcas.length > 0 && <em>{marcas.length}</em>}
-              </button>
+              <span className="capa__coluna">
+                <button
+                  type="button"
+                  className="capa__acao"
+                  onClick={() => setEtiquetas(true)}
+                  title={soLeitura ? 'Etiquetas desta obra (consulta)' : 'Etiquetas desta obra'}
+                >
+                  <Icone.etiqueta tamanho={15} />
+                  Etiquetas
+                  {marcas.length > 0 && <em>{marcas.length}</em>}
+                </button>
+
+                {/* so com alguma avaliacao respondida, do cliente ou de colaborador */}
+                {quantasAvaliacoes > 0 && (
+                  <button
+                    type="button"
+                    className="capa__acao"
+                    onClick={() => setAvaliacoes(true)}
+                    title="O que os colaboradores e o cliente responderam sobre esta obra"
+                  >
+                    <Icone.estrela />
+                    Avaliações
+                    <em>{quantasAvaliacoes}</em>
+                  </button>
+                )}
+              </span>
 
               <button
                 type="button"
@@ -1192,6 +1226,8 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
                         aoSolicitarOS={() => setSolicitandoOS(true)}
                         faturamento={faturamento}
                         enviosCliente={enviosCliente}
+                        colaboradores={card.id === cardDasAvaliacoes ? colaboradores : null}
+                        aoAbrirAvaliacoes={() => setAvaliacoes(true)}
                         execucao={execucaoDaObra(obra)}
                         aoEditarCard={() => setEditandoCard({ etapa, card })}
                         aoNovoCheck={() => setEditandoCheck({ card })}
@@ -1502,10 +1538,10 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
         aberto={pesquisa}
         tipo="satisfacao"
         obraId={obra.id}
-        autoConfirmar={Boolean(enviosCliente?.satisfacao)}
+        autoConfirmar={enviosCliente.some((e) => e.tipo === 'satisfacao')}
         aoFechar={() => setPesquisa(false)}
         aoMudar={(novo) => {
-          setEnviosCliente((atual) => ({ ...(atual ?? {}), satisfacao: novo }))
+          setEnviosCliente((atual) => [novo, ...atual.filter((e) => e.id !== novo.id)])
           /* enviado (ou com a equipe), o servidor marcou o check: a obra relê */
           if (novo?.situacao === 'enviado' || novo?.situacao === 'manual') recarregar()
         }}
@@ -1831,6 +1867,15 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
         obra={obra}
         somenteLeitura={soLeitura}
         aoFechar={() => setEtiquetas(false)}
+      />
+
+      <ModalAvaliacoesObra
+        aberto={avaliacoes}
+        obra={nomeDaObra}
+        colaboradores={colaboradores}
+        clientes={avaliacoesDeCliente(enviosCliente)}
+        aoAbrir={lerEnvios}
+        aoFechar={() => setAvaliacoes(false)}
       />
 
       <ModalAnexos
