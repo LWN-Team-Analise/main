@@ -27,8 +27,7 @@
 --  esta na lista ARQUIVOS, entao o script nunca a aplica.
 --
 --  Ficam fora daqui, separados: os de instalacao (usuario.sql.txt,
---  sistema.sql.txt, quadro.sql.txt) e os de carga de dados
---  (ensaios-lwn.sql.txt, setores-de-clientes-6.sql.txt).
+--  sistema.sql.txt, quadro.sql.txt).
 -- ============================================================
 
 
@@ -8211,3 +8210,36 @@ UNION ALL SELECT 'usuario.' || c.nome,
        EXISTS (SELECT 1 FROM information_schema.columns
                 WHERE table_schema = 'public' AND table_name = 'usuario' AND column_name = c.nome)
   FROM (VALUES ('rg'), ('empresa_id'), ('regime'), ('planilha_em'), ('planilha_nome'), ('planilha_campos')) AS c(nome);
+
+-- @@@ db/atualizacao-76.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 76 — O TIPO "KIT" NO INVENTARIO
+--
+--  Varias coisas que vem juntas e contam como um item so (mouse e
+--  teclado, por exemplo). O que vem no kit e opcional e mora em
+--  equipamento_ti.kit_itens.
+--
+--  Roda de novo sem estragar nada.
+-- ============================================================
+
+BEGIN;
+
+ALTER TABLE public.equipamento_ti ADD COLUMN IF NOT EXISTS kit_itens varchar(120);
+COMMENT ON COLUMN public.equipamento_ti.kit_itens IS
+    'O que vem no kit ("mouse e teclado"), so no tipo kit. Vazio = nao especificado.';
+
+ALTER TABLE public.equipamento_ti DROP CONSTRAINT IF EXISTS equipamento_ti_tipo_ok;
+ALTER TABLE public.equipamento_ti ADD CONSTRAINT equipamento_ti_tipo_ok CHECK (tipo IN (
+    'notebook', 'desktop', 'monitor', 'mouse', 'teclado', 'headset', 'webcam',
+    'dock', 'roteador', 'impressora', 'telefone', 'kit', 'outro'));
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'equipamento_ti.kit_itens' AS item,
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'equipamento_ti' AND column_name = 'kit_itens') AS ok;

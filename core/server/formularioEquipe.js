@@ -7,6 +7,7 @@ import { MODELO_AVISO, mandarWhatsApp, numeroDoWhatsApp, whatsappLigado } from '
 import { textoDoWhatsApp } from './avisosSetor.js'
 import { avisar, concluir } from './notificacoes.js'
 import { apagarDoLink, guardarArquivo, sharepointConfigurado } from './sharepoint.js'
+import { emLotes } from './utils/lotes.js'
 import { LIMITES, lerPerguntas, lerRespostas } from '../src/domain/formularioEquipe.js'
 
 /* ============================================================
@@ -113,12 +114,6 @@ export async function pessoasParaEnviar(formulario) {
 
 /* ---------------- mandar ---------------- */
 
-/* de poucos em poucos: a Microsoft recusa muitos e-mails de uma vez da
-   mesma caixa */
-async function emLotes(lista, quantos, fazer) {
-  for (let i = 0; i < lista.length; i += quantos) await Promise.all(lista.slice(i, i + quantos).map(fazer))
-}
-
 const primeiroNome = (nome) => String(nome ?? '').trim().split(/\s+/)[0] ?? ''
 
 function mensagemDoConvite(formulario, envio, { quem, recado, lembrete }) {
@@ -216,14 +211,14 @@ export async function mandarLinks(formulario, envios, { meios, quem, recado = ''
     })
 
   const peloTeams = async () => {
-    const { entregues = [] } = await mandarNoTeams(
+    const { entregues = [], motivo, motivos = {} } = await mandarNoTeams(
       envios.map((e) => e.usuarioId),
       (pessoa) => mensagens.get(pessoa.id) ?? null,
     )
     const chegou = new Set(entregues)
     for (const e of envios) {
       if (chegou.has(e.usuarioId)) saiu(e, 'teams')
-      else falhou(e, 'teams', 'não chegou no Teams')
+      else falhou(e, 'teams', motivo ?? motivos[e.usuarioId] ?? 'não chegou no Teams')
     }
   }
 

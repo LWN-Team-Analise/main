@@ -15,25 +15,35 @@ export async function criarSala(campos) {
   return sala
 }
 
-/** Grava a sala inteira (nome, tamanho e elementos) -> a sala gravada. */
+/**
+ * Grava a sala inteira (nome, tamanho e elementos) -> { sala, itens }:
+ * `itens` sao os que estao nela e os que mudaram (quem saiu de um assento
+ * leva os itens de que e responsavel), como ficaram.
+ */
 export async function salvarSala(sala) {
-  const { sala: gravada } = await put(`/planta/salas/${encodeURIComponent(sala.id)}`, {
+  const { sala: gravada, itens } = await put(`/planta/salas/${encodeURIComponent(sala.id)}`, {
     nome: sala.nome,
     largura: sala.largura,
     altura: sala.altura,
     elementos: sala.elementos,
     atualizadoEm: sala.atualizadoEm,
   })
-  return gravada
+  return { sala: gravada, itens: itens ?? [] }
 }
 
-export const excluirSala = (id) => del(`/planta/salas/${encodeURIComponent(id)}`)
+/** Exclui a sala -> os itens que estavam nela, como ficaram. */
+export async function excluirSala(id) {
+  const { itens } = await del(`/planta/salas/${encodeURIComponent(id)}`)
+  return itens ?? []
+}
 
 /**
  * Poe o item no posto (salaId null tira). `trocaCom`: o item que sai do
- * posto no mesmo gesto. -> [{ id, plantaSalaId, plantaPosto }] dos que mudaram.
+ * posto no mesmo gesto. No assento de alguem, o item ganha a pessoa como
+ * responsavel; `comoEsta` deixa o responsavel do cadastro. -> [{ id, plantaSalaId, plantaPosto, situacao,
+ * responsavelId... }] dos que mudaram.
  */
-export async function porNoPosto(itemId, { salaId, postoId, trocaCom = null }) {
-  const { itens } = await put(`/planta/itens/${encodeURIComponent(itemId)}`, { salaId, postoId, trocaCom })
+export async function porNoPosto(itemId, { salaId, postoId, trocaCom = null, comoEsta = false }) {
+  const { itens } = await put(`/planta/itens/${encodeURIComponent(itemId)}`, { salaId, postoId, trocaCom, comoEsta })
   return itens ?? []
 }

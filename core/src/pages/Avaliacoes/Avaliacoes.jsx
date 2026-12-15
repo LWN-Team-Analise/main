@@ -7,7 +7,7 @@ import Modal from '@/components/Modal/Modal'
 import Button from '@/components/Button/Button'
 import { CampoArea } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
-import { obraCancelada, tituloDaObra } from '@/domain/obras'
+import { ETAPA_DA_AVALIACAO, avaliacaoLiberada, obraCancelada, tituloDaObra } from '@/domain/obras'
 import useCorDaLogo from '@/hooks/useCorDaLogo'
 import ModalEnviarEquipe from '@/components/FormularioEquipe/ModalEnviarEquipe'
 import ModalEnviarFormulario from '@/components/FormularioCliente/ModalEnviarFormulario'
@@ -19,11 +19,13 @@ import { dataBR, dataHora } from '@/utils/formato'
 const soDia = (valor) => (valor ? String(valor).slice(0, 10) : null)
 import './Avaliacoes.css'
 
-/* A tela abre no que pede acao — as obras ainda sem nota. As avaliadas
-   so aparecem no filtro delas: misturadas, empurravam as pendentes para
+/* A tela abre no que pede acao — as obras na 5a etapa (ou concluidas)
+   ainda sem nota. As que nao chegaram la ficam em Bloqueadas, e as
+   avaliadas no filtro delas: misturadas, empurravam as pendentes para
    baixo e a lista virava arquivo. */
 const FILTROS = [
   { valor: 'sem', rotulo: 'Sem avaliação' },
+  { valor: 'bloqueadas', rotulo: 'Bloqueadas' },
   { valor: 'com', rotulo: 'Avaliadas' },
   /* o que foi mandado ao cliente (atualizacao 67) e aos colaboradores (75) */
   { valor: 'formularios', rotulo: 'Formulários' },
@@ -67,7 +69,7 @@ const Lixo = () => (
  * separada) abre no clique.
  */
 export default function Avaliacoes() {
-  const { obras: todas, clientePorId, pessoaPorId, pode } = useDados()
+  const { obras: todas, clientePorId, pessoaPorId, pode, roteiroDaObra, etapaDaObra, rotuloEtapa } = useDados()
   /* a obra cancelada (atualizacao 59) nao foi entregue: nao se avalia */
   const obras = useMemo(() => todas.filter((o) => !obraCancelada(o)), [todas])
   const [filtro, setFiltro] = useState('sem')
@@ -100,17 +102,17 @@ export default function Avaliacoes() {
     setParams({}, { replace: true })
   }, [params, setParams])
 
-  /* da obra cadastrada por ultimo ate a primeira */
-  const lista = useMemo(
-    () =>
-      obras
-        .filter((o) => (filtro === 'formularios' ? false : filtro === 'com' ? Boolean(o.avaliacao) : !o.avaliacao))
-        .sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm))),
-    [obras, filtro],
-  )
-
-  const avaliadas = obras.filter((o) => o.avaliacao)
-  const contagem = { sem: obras.length - avaliadas.length, com: avaliadas.length, formularios: null }
+  /* cada obra no seu filtro, da cadastrada por ultimo ate a primeira */
+  const porFiltro = useMemo(() => {
+    const grupos = { sem: [], bloqueadas: [], com: [] }
+    for (const o of obras) {
+      grupos[o.avaliacao ? 'com' : avaliacaoLiberada(roteiroDaObra(o), o) ? 'sem' : 'bloqueadas'].push(o)
+    }
+    for (const g of Object.values(grupos)) g.sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)))
+    return grupos
+  }, [obras, roteiroDaObra])
+  const lista = porFiltro[filtro] ?? []
+  const avaliadas = porFiltro.com
   /* a aba Formularios: quem envia (o estado de cada envio) e quem ve as
      respostas (a Excelencia, ver_respostas_cliente) */
   const doCliente = pode('ver_respostas_cliente') || pode('editar_avaliacoes')
@@ -147,7 +149,7 @@ export default function Avaliacoes() {
               onClick={() => setFiltro(f.valor)}
             >
               {f.rotulo}
-              {contagem[f.valor] === null ? '' : ` (${contagem[f.valor]})`}
+              {porFiltro[f.valor] ? ` (${porFiltro[f.valor].length})` : ''}
             </button>
           ))}
           {/* do tamanho dos filtros, na mesma linha, encostado a direita */}
@@ -192,7 +194,13 @@ export default function Avaliacoes() {
           />
         ) : lista.length === 0 ? (
           <p className="avaliacoes__vazio">
-            {filtro === 'com' ? 'Nenhuma obra avaliada ainda.' : 'Todas as obras já foram avaliadas.'}
+            {
+              {
+                sem: 'Nenhuma obra esperando avaliação.',
+                bloqueadas: `Nenhuma obra antes da ${ETAPA_DA_AVALIACAO}ª etapa.`,
+                com: 'Nenhuma obra avaliada ainda.',
+              }[filtro]
+            }
           </p>
         ) : (
           <ul className="avaliacoes__grade">
@@ -202,6 +210,7 @@ export default function Avaliacoes() {
                 obra={obra}
                 cliente={clientePorId(obra.clienteId)}
                 participantes={obra.membros.map(pessoaPorId).filter(Boolean)}
+                bloqueadaEm={filtro === 'bloqueadas' ? rotuloEtapa(etapaDaObra(obra)) : null}
                 aoAbrir={() => setAbrindo(obra.id)}
               />
             ))}
@@ -238,7 +247,7 @@ export default function Avaliacoes() {
  * pequena, ao lado do nome: ela identifica a empresa de relance sem
  * gastar meia tela por card.
  */
-function CardAvaliacao({ obra, cliente, participantes, aoAbrir }) {
+function CardAvaliacao({ obra, cliente, participantes, bloqueadaEm, aoAbrir }) {
   const cor = useCorDaLogo(cliente?.logo, cliente?.nome)
   const nome = cliente?.nome ?? 'Cliente removido'
 
@@ -288,7 +297,9 @@ function CardAvaliacao({ obra, cliente, participantes, aoAbrir }) {
               {obra.notas?.length > 1 && <em>de {obra.notas.length} notas</em>}
             </span>
           ) : (
-            <span className="avaobra__sem">Sem avaliação</span>
+            <span className={`avaobra__sem ${bloqueadaEm ? 'is-bloqueada' : ''}`.trim()}>
+              {bloqueadaEm ? `Bloqueada · ${bloqueadaEm}` : 'Sem avaliação'}
+            </span>
           )}
 
           {participantes.length > 0 && (
@@ -339,7 +350,8 @@ function ModalAvaliar({ obraId, aoFechar }) {
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
 
-  const podeAvaliar = pode('editar_avaliacoes')
+  const bloqueada = Boolean(obra) && !avaliacaoLiberada(roteiroDaObra(obra), obra)
+  const podeAvaliar = pode('editar_avaliacoes') && !bloqueada
 
   /**
    * Uma linha por ETAPA do roteiro da obra, e todas obrigatorias.
@@ -516,6 +528,12 @@ function ModalAvaliar({ obraId, aoFechar }) {
             )}
           </p>
         </div>
+
+        {bloqueada && (
+          <p className="formava__ninguem">
+            Avaliação bloqueada: ela abre quando a obra chegar à {ETAPA_DA_AVALIACAO}ª etapa.
+          </p>
+        )}
 
         <div className="formava__notas">
           <header className="formava__notastopo">

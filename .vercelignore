@@ -5,9 +5,7 @@
 # secrets: the local .env and its copies (.env.antes-do-nas...)
 .env
 .env.*
-!.env.example
 core/.env*
-!core/.env.example
 
 # dependencies and build output (Vercel installs and builds by itself)
 node_modules
@@ -22,3 +20,7 @@ almoxarife-clientes.csv
 
 # runs on the company NAS, not on Vercel
 /nas
+
+# tools of each machine
+.claude
+.http-forge

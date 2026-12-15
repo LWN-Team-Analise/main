@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Archive, Armchair, ChevronLeft, ChevronRight, Monitor, Plus, Search, X } from 'lucide-react'
 import Avatar from '@/components/Avatar/Avatar'
 import Seletor from '@/components/Seletor/Seletor'
-import { detalheDoEquipamento, marcaDoEquipamento, quemUsaOEquipamento, rotuloDaSituacao, rotuloDoTipo, setorDeQuemUsa, tituloDoEquipamento } from '@/domain/equipamentos'
+import { detalheDoEquipamento, marcaDoEquipamento, quemUsaOEquipamento, rotuloDaSituacao, setorDeQuemUsa, tipoDoEquipamento, tituloDoEquipamento } from '@/domain/equipamentos'
 import { dataBR } from '@/utils/formato'
 import Aparelho, { aparelhoPrincipal } from './Aparelho'
 
@@ -14,7 +14,7 @@ const semAcento = (t) =>
     .toLowerCase()
 
 /* "Notebook · Dell" — embaixo da TAG, que e o titulo ("Notebook · Sem TAG" sem ela) */
-const subtitulo = (item) => [rotuloDoTipo(item.tipo), detalheDoEquipamento(item)].filter(Boolean).join(' · ')
+const subtitulo = (item) => [tipoDoEquipamento(item), detalheDoEquipamento(item)].filter(Boolean).join(' · ')
 
 /**
  * O POSTO aberto, como o Buscar do iPhone: o cartao com a lista dos itens
@@ -23,7 +23,8 @@ const subtitulo = (item) => [rotuloDoTipo(item.tipo), detalheDoEquipamento(item)
  * ali (a cadeira) — escolhido na lista da equipe. "Colocar item" lista
  * todos os disponiveis (tambem os que estao num assento vazio ou no
  * armario, que saem de la). Em uso so com alguem: a pessoa do cadastro ou
- * quem senta no assento.
+ * quem senta no assento. Quando a pessoa sai do assento, os itens com ela
+ * de responsavel vao junto; os sem responsavel ficam (a linha deles diz).
  *
  * No computador e um painel a direita; no celular, a folha que sobe de
  * baixo. Nao grava nada sozinho: cada gesto chama a Planta.
@@ -99,7 +100,7 @@ export default function PostoPainel({
       .filter(
         (i) =>
           !alvo ||
-          semAcento([i.marca, i.modelo, i.patrimonio, i.numeroSerie, rotuloDoTipo(i.tipo), i.responsavelNome, i.quemUsa, i.quemUsaSetor].filter(Boolean).join(' ')).includes(alvo),
+          semAcento([i.marca, i.modelo, i.patrimonio, i.numeroSerie, tipoDoEquipamento(i), i.responsavelNome, i.quemUsa, i.quemUsaSetor].filter(Boolean).join(' ')).includes(alvo),
       )
       .sort((a, b) => tituloDoEquipamento(a).localeCompare(tituloDoEquipamento(b), 'pt-BR'))
     return {
@@ -227,6 +228,8 @@ export default function PostoPainel({
                           <span className="posto__textos">
                             <strong>{tituloDoEquipamento(i)}</strong>
                             <small>{subtitulo(i)}</small>
+                            {/* com alguem sentado: o que fica na mesa quando a pessoa sair */}
+                            {usuarioId && !quemUsaOEquipamento(i) && <small>Sem responsável</small>}
                           </span>
                           <ChevronRight size={16} className="posto__seta" aria-hidden="true" />
                         </button>
@@ -261,7 +264,7 @@ export default function PostoPainel({
 
               <dl className="posto__cartao posto__dados">
                 {[
-                  ['Tipo', rotuloDoTipo(item.tipo)],
+                  ['Tipo', tipoDoEquipamento(item)],
                   ['TAG', item.patrimonio],
                   ['Marca', marcaDoEquipamento(item)],
                   ['Nº de série', item.numeroSerie],

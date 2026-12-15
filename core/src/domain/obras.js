@@ -324,6 +324,18 @@ export function obraFechada(obra) {
   return Boolean(obra?.concluidaEm)
 }
 
+/**
+ * Ja da para AVALIAR a obra? So quando ela chega a 5a etapa (a ultima, num
+ * roteiro mais curto) ou ja foi concluida; antes disso a avaliacao dela esta
+ * bloqueada. A que ja tem nota continua aberta.
+ */
+export const ETAPA_DA_AVALIACAO = 5
+export function avaliacaoLiberada(roteiro, obra) {
+  if (obra?.avaliacao || obraFechada(obra)) return true
+  if (!roteiro?.length) return false
+  return etapaAtual(roteiro, obra?.checks) >= Math.min(ETAPA_DA_AVALIACAO, roteiro.at(-1).numero)
+}
+
 /* a obra CANCELADA (atualizacao 59): os motivos moram em cancelamento.js,
    que a API tambem importa */
 export { MOTIVOS_CANCELAMENTO, motivoDoCancelamento, obraCancelada } from './cancelamento'

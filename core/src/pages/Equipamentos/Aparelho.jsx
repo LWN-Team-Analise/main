@@ -11,7 +11,7 @@ import { useId } from 'react'
    ============================================================ */
 
 /* a ordem de quem aparece na bolha do pino quando o posto tem varios itens */
-const PRIORIDADE = ['notebook', 'desktop', 'monitor', 'roteador', 'impressora', 'telefone', 'dock', 'webcam', 'headset', 'teclado', 'mouse', 'outro']
+const PRIORIDADE = ['notebook', 'desktop', 'monitor', 'roteador', 'impressora', 'telefone', 'dock', 'webcam', 'headset', 'kit', 'teclado', 'mouse', 'outro']
 
 /** O item que representa o posto na bolha (o computador antes do mouse). */
 export function aparelhoPrincipal(itens) {
@@ -213,6 +213,24 @@ function Desenho({ tipo, id }) {
           <rect x="22.5" y="8" width="19" height="48" rx="3.6" fill={u('tela')} />
           <path d="M22.5 8h13L22.5 38z" fill={u('brilho')} />
           <rect x="28.5" y="9.5" width="7" height="2.2" rx="1.1" fill="#18181b" />
+        </>
+      )
+    case 'kit':
+      /* uma caixa aberta, com o que vem nela aparecendo */
+      return (
+        <>
+          {defs}
+          <rect x="13" y="10" width="23" height="30" rx="2.6" fill={u('prata')} stroke="#a4a9b1" strokeWidth="1" />
+          {[14, 19.4, 24.8].map((y) =>
+            [16.6, 22.2, 27.8].map((x) => (
+              <rect key={`${x}-${y}`} x={x} y={y} width="4.4" height="4.2" rx="0.8" fill="#ffffff" stroke="#c4c8ce" strokeWidth="0.5" />
+            )),
+          )}
+          <path d="M45.5 12c4.6 0 7 3.6 7 8.6V40h-14V20.6c0-5 2.4-8.6 7-8.6z" fill={u('branco')} stroke="#aeb3ba" strokeWidth="1" />
+          <rect x="44.4" y="15.2" width="2.2" height="5" rx="1.1" fill="#8e939b" />
+          <path d="M7 31h50v21a4 4 0 0 1-4 4H11a4 4 0 0 1-4-4z" fill="#d9bb8c" />
+          <path d="M7 31h50v5H7z" fill="#c7a472" />
+          <rect x="25" y="42" width="14" height="4.4" rx="2.2" fill="#a9875a" />
         </>
       )
     default:

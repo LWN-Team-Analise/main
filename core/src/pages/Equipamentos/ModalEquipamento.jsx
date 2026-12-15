@@ -10,6 +10,7 @@ import {
   SITUACAO_AUTOMATICA,
   SITUACOES_A_MAO,
   TIPOS_EQUIPAMENTO,
+  ehKit,
   estaComAlguem,
   rotuloDaSituacao,
   situacaoEAutomatica,
@@ -32,6 +33,8 @@ const VAZIO = {
   memoria: '',
   armazenamento: '',
   sistema: '',
+  /* o que vem no kit, so do tipo Kit */
+  kitItens: '',
   /* com quem esta: alguem da equipe OU, pelo botao +, o nome e o setor
      escritos de quem nao tem (e nao vai ter) cadastro (atualizacao 66) */
   responsavelId: '',
@@ -62,6 +65,7 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
   const novo = !alvo?.id
   /* processador, memoria, armazenamento e sistema: so notebook e PC */
   const comConfiguracao = temConfiguracao(form.tipo)
+  const kit = ehKit(form.tipo)
 
   /* true = o botao + foi usado: escreve-se o nome e o setor de quem nao
      tem cadastro, no lugar da lista da equipe */
@@ -130,7 +134,7 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
   const enviar = async (e) => {
     e.preventDefault()
     /* o equipamento antigo que so tinha o modelo segue valendo (a API confere marca ou modelo) */
-    if (!form.marca.trim() && !form.modelo.trim()) return setErros({ marca: 'Informe a marca.' })
+    if (!kit && !form.marca.trim() && !form.modelo.trim()) return setErros({ marca: 'Informe a marca.' })
     if (semCadastro && !form.quemUsa.trim() && form.quemUsaSetor.trim()) return setErros({ quemUsa: 'Escreva o nome de quem usa.' })
     /* tipo sem configuracao: o que se digitou antes de trocar o tipo nao
        vai junto, e o que o equipamento ja tinha fica como estava */
@@ -176,7 +180,18 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
           erro={erros.situacao}
         />
         <CampoTexto rotulo="TAG" maxLength={40} placeholder="Ex.: LWN-NOT-0142" value={form.patrimonio} onChange={mudar('patrimonio')} erro={erros.patrimonio} />
-        <CampoTexto rotulo="Marca" maxLength={60} placeholder="Ex.: Dell" value={form.marca} onChange={mudar('marca')} erro={erros.marca} />
+        <CampoTexto rotulo={kit ? 'Marca (opcional)' : 'Marca'} maxLength={60} placeholder="Ex.: Dell" value={form.marca} onChange={mudar('marca')} erro={erros.marca} />
+        {kit && (
+          <CampoTexto
+            largo
+            rotulo="O que vem no kit (opcional)"
+            maxLength={120}
+            placeholder="Ex.: mouse e teclado"
+            value={form.kitItens}
+            onChange={mudar('kitItens')}
+            erro={erros.kitItens}
+          />
+        )}
         {comConfiguracao && (
           <>
             <CampoTexto rotulo="Processador (opcional)" maxLength={80} placeholder="Ex.: Intel Core i5-1335U" value={form.processador} onChange={mudar('processador')} erro={erros.processador} />

@@ -10,9 +10,11 @@
  *
  * O site escreve SO nas colunas que conhece, achadas pelo titulo (a ordem
  * delas pode mudar): nome, RG, CPF, cargo, nascimento, regime, empresa,
- * celular e idade. CBO e Data de Início nao existem no site e ficam em
- * branco para quem cuida da planilha. Excluir alguem do site nao tira a
- * linha: a planilha tambem e o registro de quem passou pela empresa.
+ * celular e idade. CBO e Data de Início nao existem no site e ficam em branco
+ * para quem cuida da planilha. Quem e da empresa que tem lista propria no fim
+ * da aba (a "AVANBIO") entra nela; os outros, na lista geral. Excluir alguem
+ * do site nao tira a linha: a planilha tambem e o registro de quem passou
+ * pela empresa.
  *
  * NADA aqui derruba o cadastro: com o Excel fora do ar, o que falta fica em
  * usuario.planilha_campos e entra no proximo cadastro ou na tarefa do dia
@@ -166,13 +168,42 @@ export function acharLinha(planilha, pessoa) {
 }
 
 /**
- * Em que linha do Excel o nome entra. A lista esta em ordem alfabetica, mas
- * alguem pode estar fora do lugar e pode haver linha em branco no meio:
- * vale a posicao que deixa menos gente do lado errado, logo abaixo de um
- * nome (ou do titulo).
+ * As LISTAS da aba. Embaixo da lista geral pode haver outra, com o proprio
+ * titulo (a da "AVANBIO"): uma linha que so tem a coluna do nome, depois de
+ * uma linha em branco. Cada lista tem a ordem alfabetica dela.
+ * [{ titulo (null = a geral), cabeca (a linha do titulo), linhas }]
  */
-export function posicaoDoNome(planilha, nome) {
-  const { linhas, colunas, cabeca } = planilha
+export function listasDaPlanilha({ linhas, colunas, cabeca, primeira, ultima }) {
+  const daTabela = (l) => l.celulas.slice(primeira, ultima + 1)
+  const listas = [{ titulo: null, cabeca, linhas: [] }]
+  linhas.forEach((l, i) => {
+    const soONome = !vazia(l.celulas[colunas.nome]) && daTabela(l).filter((c) => !vazia(c)).length === 1
+    if (soONome && i > 0 && daTabela(linhas[i - 1]).every(vazia)) {
+      listas.push({ titulo: simples(l.celulas[colunas.nome]), cabeca: l.linha, linhas: [] })
+    } else {
+      listas.at(-1).linhas.push(l)
+    }
+  })
+  return listas
+}
+
+/** A lista da pessoa: a que tem o nome da empresa dela, ou a geral. */
+const listaDaPessoa = (planilha, pessoa) => {
+  const listas = listasDaPlanilha(planilha)
+  const empresa = simples(pessoa.empresa)
+  return (empresa && listas.find((l) => l.titulo === empresa)) || listas[0]
+}
+
+/**
+ * Em que linha do Excel a pessoa entra, na lista dela. A lista esta em ordem
+ * alfabetica, mas alguem pode estar fora do lugar e pode haver linha em
+ * branco no meio: vale a posicao que deixa menos gente do lado errado, logo
+ * abaixo de um nome (ou do titulo).
+ */
+export function posicaoDaPessoa(planilha, pessoa) {
+  const { nome } = pessoa
+  const { colunas } = planilha
+  const { linhas, cabeca } = listaDaPessoa(planilha, pessoa)
   const comNome = linhas.filter((l) => !vazia(l.celulas[colunas.nome]))
   if (comNome.length === 0) return cabeca + 1
   const depois = comNome.map((l) => compara(l.celulas[colunas.nome], nome) > 0)
@@ -252,9 +283,9 @@ const formulaDaIdade = (p, linha) => {
 
 /** Abre uma linha em branco na posicao, com a aparencia das vizinhas. */
 async function abrirLinhaEm(excel, p, linha) {
-  const primeiraDeDados = p.cabeca + 1
-  const temDados = p.linhas.some((l) => !vazia(l.celulas[p.colunas.nome]))
-  if (linha > primeiraDeDados || !temDados) {
+  const lista = listasDaPlanilha(p).find((l) => l.cabeca + 1 === linha)
+  const temDados = lista?.linhas.some((l) => !vazia(l.celulas[p.colunas.nome]))
+  if (!temDados) {
     await excel.abrirLinha(enderecoDaLinha(p, linha))
     return
   }
@@ -268,7 +299,7 @@ async function abrirLinhaEm(excel, p, linha) {
 
 /** A pessoa nova: a linha aberta no lugar dela e preenchida. */
 async function porLinhaNova(excel, p, pessoa, herdadas = null, trocar = () => true) {
-  const linha = posicaoDoNome(p, pessoa.nome)
+  const linha = posicaoDaPessoa(p, pessoa)
   await abrirLinhaEm(excel, p, linha)
   const valores = valoresDaPessoa(pessoa)
   const largura = p.ultima - p.primeira + 1

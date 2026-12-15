@@ -8,7 +8,7 @@ import './VersaoNova.css'
  * O AVISO DE VERSAO NOVA (14/12).
  *
  * A pagina aberta continua com o codigo de quando foi carregada: depois
- * de um merge no `main`, o NAS se atualiza sozinho (nas/LEIA-ME.md), mas
+ * de um merge no `main`, o NAS se atualiza sozinho, mas
  * quem ja estava com o sistema aberto so via a novidade apertando F5 — e
  * achava que ela nao tinha chegado.
  *

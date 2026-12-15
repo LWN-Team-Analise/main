@@ -278,6 +278,12 @@
   font-weight: 700;
 }
 
+/* a obra que ainda nao chegou na 5a etapa */
+.avaobra__sem.is-bloqueada {
+  background: color-mix(in srgb, var(--text-muted) 14%, transparent);
+  color: var(--text-muted);
+}
+
 .avaobra__avatares {
   display: inline-flex;
   align-items: center;

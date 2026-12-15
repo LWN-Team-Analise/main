@@ -14,7 +14,7 @@
  *
  * No Entra ID, o mesmo aplicativo do login com Outlook precisa das
  * permissoes DELEGADAS do Microsoft Graph Chat.Create e ChatMessage.Send,
- * com o consentimento do administrador (passo a passo no README).
+ * com o consentimento do administrador.
  *
  * Sem a conta conectada nada e enviado, e o resto do sistema segue igual.
  *
@@ -38,6 +38,7 @@
 import crypto from 'node:crypto'
 import { query } from './db.js'
 import { logger } from './logger.js'
+import { emLotes } from './utils/lotes.js'
 import { SEGREDO } from './sessao.js'
 
 const CLIENTE = process.env.OUTLOOK_CLIENT_ID
@@ -81,10 +82,25 @@ function decifrar(pacote) {
   return Buffer.concat([decifra.update(dados), decifra.final()]).toString('utf8')
 }
 
+/* o token foi cifrado com o JWT_SECRET de outro servidor (a ida da Vercel
+   para o NAS, em 10/12/2026) e nao abre mais neste. Sem esta conferencia a
+   conta parecia conectada e nenhuma mensagem saia. So se le: o banco fica
+   como esta, porque no servidor que conectou a conta ele ainda abre */
+const OUTRO_SERVIDOR = 'A conta foi conectada em outro servidor: conecte de novo.'
+function abre(pacote) {
+  try {
+    return Boolean(decifrar(pacote))
+  } catch {
+    return false
+  }
+}
+
 async function lerConexao() {
   try {
     const { rows } = await query('SELECT valor FROM configuracao WHERE chave = $1', [CHAVE])
-    return rows[0] ? JSON.parse(rows[0].valor) : null
+    const conexao = rows[0] ? JSON.parse(rows[0].valor) : null
+    if (conexao?.refresh && !conexao.erro && !abre(conexao.refresh)) return { ...conexao, erro: OUTRO_SERVIDOR }
+    return conexao
   } catch (erro) {
     if (erro.code !== '42P01') logger.error('teams', erro.message)
     return null
@@ -285,6 +301,7 @@ export async function pedirGraph(token, caminho, { metodo = 'GET', corpo, bruto 
     const json = await resposta.json().catch(() => null)
     const erro = new Error(`${resposta.status} ${json?.error?.code ?? ''} ${json?.error?.message ?? ''}`.trim())
     erro.status = resposta.status
+    erro.espera = Number(resposta.headers.get('retry-after')) || null
     throw erro
   }
   if (bruto) {
@@ -294,20 +311,47 @@ export async function pedirGraph(token, caminho, { metodo = 'GET', corpo, bruto 
   return resposta.json().catch(() => null)
 }
 
-const chamarGraph = (token, caminho, corpo) => pedirGraph(token, caminho, { metodo: 'POST', corpo })
+/* mandar para a equipe inteira passa do ritmo que a Microsoft aceita: ela
+   responde 429 com a espera, e o pedido vai de novo (nada saiu) */
+const TENTATIVAS = 3
+const PEDIU_ESPERA = [429, 503]
+async function chamarGraph(token, caminho, corpo) {
+  for (let vez = 1; ; vez++) {
+    try {
+      return await pedirGraph(token, caminho, { metodo: 'POST', corpo })
+    } catch (erro) {
+      if (vez >= TENTATIVAS || !PEDIU_ESPERA.includes(erro.status)) throw erro
+      await new Promise((seguir) => setTimeout(seguir, Math.min(erro.espera ?? vez * 2, 10) * 1000))
+    }
+  }
+}
 
-/* o chat 1:1 da conta com a pessoa: o Graph devolve o que ja existe */
+/* o chat 1:1 da conta com a pessoa: o Graph devolve o que ja existe. A
+   pessoa e achada pelo id da conta Microsoft dela (o Outlook vinculado); sem
+   ele, pelo e-mail, que so serve quando e tambem o nome de login */
 const chats = new Map()
-async function chatCom(token, remetenteId, email) {
+async function chatCom(token, remetenteId, { email, outlook_id: contaId }) {
   if (chats.has(email)) return chats.get(email)
   const membro = (quem) => ({
     '@odata.type': '#microsoft.graph.aadUserConversationMember',
     roles: ['owner'],
     'user@odata.bind': `${GRAPH}/users('${quem}')`,
   })
-  const chat = await chamarGraph(token, '/chats', { chatType: 'oneOnOne', members: [membro(remetenteId), membro(email)] })
-  chats.set(email, chat.id)
-  return chat.id
+  const abrir = (quem) =>
+    chamarGraph(token, '/chats', { chatType: 'oneOnOne', members: [membro(remetenteId), membro(quem)] })
+  try {
+    const chat = contaId
+      ? await abrir(contaId).catch((erro) => {
+          if (PEDIU_ESPERA.includes(erro.status)) throw erro
+          return abrir(email)
+        })
+      : await abrir(email)
+    chats.set(email, chat.id)
+    return chat.id
+  } catch (erro) {
+    if ([400, 403, 404].includes(erro.status)) erro.motivo = 'a Microsoft não achou a conta desta pessoa no Teams'
+    throw erro
+  }
 }
 
 const escapar = (texto) =>
@@ -430,67 +474,62 @@ function corpoDaMensagem(mensagem, { comImagem = true, edicao = false } = {}) {
  * O endereco e o da conta Microsoft da pessoa (o Outlook vinculado) ou,
  * sem ele, o e-mail do cadastro. Espera os envios (na Vercel, o que fica
  * pendente depois da resposta pode nao sair) e nunca derruba quem chamou.
- * Devolve quantos sairam e `entregues`, os ids de quem recebeu.
+ * Devolve quantos sairam, `entregues` (os ids de quem recebeu) e o motivo de
+ * quem nao recebeu: `motivo`, se parou para todos, ou `motivos`, por id.
  */
 export async function mandarNoTeams(usuarioIds, montar, { exceto = null } = {}) {
-  if (!appConfigurado()) return { enviados: 0 }
+  const parado = { enviados: 0, entregues: [], motivo: 'a conta do Teams não está conectada (Configurações)' }
+  if (!appConfigurado()) return parado
   const ids = [...new Set((usuarioIds ?? []).map(String))].filter((id) => id && id !== String(exceto ?? ''))
-  if (ids.length === 0) return { enviados: 0 }
+  if (ids.length === 0) return { enviados: 0, entregues: [] }
 
   try {
     const conexao = await lerConexao()
-    if (!conexao?.refresh || conexao.erro) return { enviados: 0 }
+    if (!conexao?.refresh || conexao.erro) return parado
     const token = await tokenDoRemetente(conexao)
-    if (!token) return { enviados: 0 }
+    if (!token) return { ...parado, motivo: 'a Microsoft recusou a conta que manda as mensagens no Teams' }
 
     const saiu = []
     const entregues = []
-    const envios = (await destinatarios(ids, conexao))
-      .map((p) => {
-        const mensagem = typeof montar === 'function' ? montar({ id: String(p.id), nome: p.name, setor: p.cargo }) : montar
-        if (!mensagem) return null
-        /* o html de duas imagens diferentes e o mesmo: a chave leva a imagem */
-        const html =
-          mensagemEmHtml(mensagem) +
-          (mensagem.imagem ? crypto.createHash('sha1').update(mensagem.imagem.base64).digest('hex') : '')
-        /* acabou de sair igual para ela: conta como entregue */
-        if (jaSaiu(p.email, html)) {
-          entregues.push(String(p.id))
-          return Promise.resolve(true)
-        }
-        return chatCom(token, conexao.id, p.email)
-          .then((chatId) =>
-            chamarGraph(token, `/chats/${chatId}/messages`, corpoDaMensagem(mensagem))
-              .catch((erro) => {
-                /* a imagem recusada nao segura o aviso: vai sem ela */
-                if (!mensagem.imagem) throw erro
-                logger.warn('teams', `imagem do aviso recusada (${erro.message}); vai sem ela`)
-                return chamarGraph(token, `/chats/${chatId}/messages`, corpoDaMensagem(mensagem, { comImagem: false }))
-              })
-              /* o aviso que saiu e agora o ultimo deste chat */
-              .then((nova) => nova?.id && saiu.push({ chatId, mensagemId: nova.id })),
-          )
-          .then(
-            () => {
-              entregues.push(String(p.id))
-              return true
-            },
-            (erro) => {
-              /* nao saiu: libera para a proxima tentativa */
-              recentes.delete(`${p.email}
+    const motivos = {}
+    await emLotes(await destinatarios(ids, conexao), 8, async (p) => {
+      const id = String(p.id)
+      const mensagem = typeof montar === 'function' ? montar({ id, nome: p.name, setor: p.cargo }) : montar
+      if (!mensagem) return
+      /* o html de duas imagens diferentes e o mesmo: a chave leva a imagem */
+      const html =
+        mensagemEmHtml(mensagem) +
+        (mensagem.imagem ? crypto.createHash('sha1').update(mensagem.imagem.base64).digest('hex') : '')
+      /* acabou de sair igual para ela: conta como entregue */
+      if (jaSaiu(p.email, html)) {
+        entregues.push(id)
+        return
+      }
+      try {
+        const chatId = await chatCom(token, conexao.id, p)
+        const postar = (opcoes) => chamarGraph(token, `/chats/${chatId}/messages`, corpoDaMensagem(mensagem, opcoes))
+        const nova = await postar().catch((erro) => {
+          /* a imagem recusada nao segura o aviso: vai sem ela */
+          if (!mensagem.imagem) throw erro
+          logger.warn('teams', `imagem do aviso recusada (${erro.message}); vai sem ela`)
+          return postar({ comImagem: false })
+        })
+        /* o aviso que saiu e agora o ultimo deste chat */
+        if (nova?.id) saiu.push({ chatId, mensagemId: nova.id })
+        entregues.push(id)
+      } catch (erro) {
+        /* nao saiu: libera para a proxima tentativa */
+        recentes.delete(`${p.email}
 ${html}`)
-              logger.warn('teams', `mensagem para ${p.id} nao saiu (${erro.message})`)
-              return false
-            },
-          )
-      })
-      .filter(Boolean)
-    const feitos = await Promise.all(envios)
+        logger.warn('teams', `mensagem para ${id} nao saiu (${erro.message})`)
+        motivos[id] = erro.motivo ?? (PEDIU_ESPERA.includes(erro.status) ? 'a Microsoft pediu para esperar: mande de novo em alguns minutos' : 'não chegou no Teams')
+      }
+    })
     await registrarAvisos(saiu)
-    return { enviados: feitos.filter(Boolean).length, entregues }
+    return { enviados: entregues.length, entregues, motivos }
   } catch (erro) {
     logger.error('teams', erro.message)
-    return { enviados: 0 }
+    return { enviados: 0, entregues: [] }
   }
 }
 
@@ -498,7 +537,7 @@ ${html}`)
    cadastro), sem o painel da TV, sem a propria conta e um por endereco */
 async function destinatarios(ids, conexao) {
   const { rows } = await query(
-    `SELECT u.id, u.name, u.cargo, lower(coalesce(nullif(u.outlook_email, ''), u.email)) AS email
+    `SELECT u.id, u.name, u.cargo, u.outlook_id, lower(coalesce(nullif(u.outlook_email, ''), u.email)) AS email
        FROM usuario u
        LEFT JOIN cargo c ON c.id = u.cargo_id
       WHERE u.id = ANY($1::bigint[]) AND coalesce(u.ativo, true)
@@ -569,7 +608,7 @@ export async function mandarAvisoDoChat(usuarioIds, obraId, montar) {
     const pessoas = await destinatarios(ids, conexao)
     const chatsDe = await Promise.all(
       pessoas.map((p) =>
-        chatCom(token, conexao.id, p.email).catch((erro) => {
+        chatCom(token, conexao.id, p).catch((erro) => {
           logger.warn('teams', `chat com ${p.id} nao abriu (${erro.message})`)
           return null
         }),

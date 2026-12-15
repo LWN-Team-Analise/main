@@ -1530,7 +1530,7 @@ router.get('/usuarios/fotos-outlook/cron', async (req, res) => {
   }
 })
 
-/** O pedido veio das tarefas do dia (nas/tarefas.json, vercel.json)? */
+/** O pedido veio das tarefas do dia (server/tarefas.json, vercel.json)? */
 function cronConfere(req) {
   const segredo = process.env.CRON_SECRET
   if (!segredo) return false

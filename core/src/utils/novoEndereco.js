@@ -1,6 +1,6 @@
 /**
  * O endereco do Atmosfera: ele passou a morar no NAS do escritorio, em
- * atmosfera.lwnengenharia.com.br (nas/LEIA-ME.md). O endereco antigo,
+ * atmosfera.lwnengenharia.com.br. O endereco antigo,
  * lwnengenharia.com.br/core, ainda abre o sistema da Vercel, que grava no
  * Neon — e o que fosse feito ali nao chegaria ao NAS.
  *
