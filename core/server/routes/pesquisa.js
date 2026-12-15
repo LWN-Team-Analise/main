@@ -3,7 +3,7 @@ import { comAsEspecificas } from '../sessao.js'
 import { logger } from '../logger.js'
 import { anotar, estourou, ipDe } from '../limite.js'
 import { avisar } from '../notificacoes.js'
-import { CHECK_DO_TIPO, FORMULARIOS, lerEnvios, marcarManual, SETOR_EXCELENCIA } from '../envioCliente.js'
+import { FORMULARIOS, lerEnvios, marcarManual, SETOR_EXCELENCIA } from '../envioCliente.js'
 import {
   abrirFormulario,
   envioPorToken,
@@ -117,7 +117,7 @@ export async function responderPesquisa(req, res) {
 
     /* o formulario da obra respondido sem ter passado pelo envio (o link
        copiado da tela): o check marca agora, ja verde */
-    if (envio.obraId && CHECK_DO_TIPO[envio.tipo] && envio.situacao === 'pendente') await marcarManual(envio.id, null)
+    if (envio.obraId && envio.situacao === 'pendente') await marcarManual(envio.id, null)
 
     /* quem ve as respostas fica sabendo (o sino e o celular): a Excelencia
        e quem tem ver_respostas_cliente (no setor ou como permissao

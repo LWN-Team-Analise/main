@@ -113,10 +113,11 @@ export function abasDosFormularios(envios) {
           largura: 18,
         },
         { titulo: 'Qual o motivo da sua nota?', tipo: 'texto', largura: 56 },
+        { titulo: 'Obra', tipo: 'texto', largura: 30 },
       ],
       linhas: experiencia.map((e, i) => {
         const r = e.respostas
-        return [...inicio(e, i), r.nome ?? '', e.clienteNome ?? '', r.conheceu ?? '', r.recomendacao ?? null, r.motivo ?? '']
+        return [...inicio(e, i), r.nome ?? '', e.clienteNome ?? '', r.conheceu ?? '', r.recomendacao ?? null, r.motivo ?? '', obraDe(e)]
       }),
     },
   ]

@@ -30,12 +30,13 @@ export const encerrarFormulario = async (id, encerrado) => (await post(`${de(id)
 
 export const excluirFormulario = (id) => del(de(id))
 
-/** { pessoas, canais } — para quem o formulario pode ir. */
-export const carregarPessoas = (id) => get(`${de(id)}/pessoas`)
+/** { pessoas, canais } — para quem o formulario pode ir (e o que ja houve com cada um, naquela obra). */
+export const carregarPessoas = (id, obraId = '') =>
+  get(`${de(id)}/pessoas${obraId ? `?obra=${encodeURIComponent(obraId)}` : ''}`)
 
-/** { resultados: [{ nome, link, meios, falhas }], foraDoEnvio } */
-export const enviarFormulario = (id, { pessoas, meios, recado, soLinks }) =>
-  post(`${de(id)}/enviar`, { pessoas, meios, recado, soLinks })
+/** { resultados: [{ nome, link, meios, falhas }], foraDoEnvio }. Com `obraId`, a nota aparece na obra. */
+export const enviarFormulario = (id, { pessoas, meios, recado, soLinks, obraId }) =>
+  post(`${de(id)}/enviar`, { pessoas, meios, recado, soLinks, obraId })
 
 /** Para quem ainda nao respondeu: { lembrados, resultados } */
 export const lembrarFormulario = (id, { meios, recado }) => post(`${de(id)}/lembrar`, { meios, recado })

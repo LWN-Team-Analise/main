@@ -4,9 +4,11 @@ import Button from '@/components/Button/Button'
 import { CampoSelecao } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
 import { clientesParaEscolher, localDoEndereco } from '@/domain/clientes'
-import { FORMULARIOS, MEIO_DE_CONTATO, estadoDoEnvio } from '@/domain/formularios'
+import { ETAPA_DA_AVALIACAO, FORMULARIOS, MEIO_DE_CONTATO, estadoDoEnvio } from '@/domain/formularios'
+import { naEtapaDaAvaliacao, obraCancelada, tituloDaObra } from '@/domain/obras'
 import { gerarFormulario, mandarEnvio, marcarManual } from '@/services/enviosService'
 import { dataHora } from '@/utils/formato'
+import EscolhaDaObra from './EscolhaDaObra'
 import './FormularioCliente.css'
 
 /* ============================================================
@@ -16,7 +18,8 @@ import './FormularioCliente.css'
    obra (a pesquisa de satisfacao da 5a etapa):
 
      1. a empresa — escolhida na lista (Avaliacoes) ou a da obra — e os
-        dados dela, para conferir;
+        dados dela, para conferir. Em Avaliacoes, tambem a obra dela que
+        esta na 5a etapa (opcional): a nota aparece na obra;
      2. Confirmar gera o link aleatorio (/core/pesquisa/<token>), que
         aparece com o "Copiar";
      3. automatico: escolhe-se o contato do cadastro (WhatsApp ou
@@ -131,11 +134,12 @@ export default function ModalEnviarFormulario({
   autoConfirmar = false,
   aoMudar,
 }) {
-  const { clientes, clientePorId, obraPorId, setores } = useDados()
+  const { clientes, clientePorId, obras, obraPorId, roteiroDaObra, setores } = useDados()
   const obra = obraId ? obraPorId?.(obraId) ?? null : null
   const fixo = tipo === 'satisfacao' ? obra?.clienteId ?? clienteId : clienteId
 
   const [escolhido, setEscolhido] = useState('')
+  const [obraEscolhida, setObraEscolhida] = useState('')
   const [envio, setEnvio] = useState(null)
   const [contatos, setContatos] = useState([])
   const [canais, setCanais] = useState({ email: false, whatsapp: false })
@@ -149,6 +153,7 @@ export default function ModalEnviarFormulario({
   useEffect(() => {
     if (!aberto) return
     setEscolhido(fixo ? String(fixo) : '')
+    setObraEscolhida('')
     setEnvio(null)
     setContatos([])
     setPasso('empresa')
@@ -161,11 +166,30 @@ export default function ModalEnviarFormulario({
 
   const opcoes = useMemo(
     () =>
-      clientesParaEscolher(clientes)
+      clientesParaEscolher(clientes, escolhido)
         .map((c) => ({ valor: String(c.id), rotulo: c.nome }))
         .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR')),
-    [clientes],
+    [clientes, escolhido],
   )
+
+  /* o cliente so avalia a obra que chegou a 5a etapa (a API confere) */
+  const escolheObra = tipo === 'experiencia' && !obraId
+  const paraAvaliar = useMemo(
+    () =>
+      !aberto || !escolheObra
+        ? []
+        : obras
+            .filter((o) => !obraCancelada(o) && naEtapaDaAvaliacao(roteiroDaObra(o), o))
+            .map((o) => ({
+              id: String(o.id),
+              clienteId: String(o.clienteId),
+              titulo: tituloDaObra(o, clientePorId(o.clienteId)),
+              detalhe: o.descricao || `${ETAPA_DA_AVALIACAO}ª etapa`,
+            }))
+            .sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR')),
+    [aberto, escolheObra, obras, roteiroDaObra, clientePorId],
+  )
+  const obrasDaEmpresa = escolhido ? paraAvaliar.filter((o) => o.clienteId === escolhido) : paraAvaliar
 
   const cliente = escolhido ? clientePorId(escolhido) : null
   const matriz = cliente?.matrizId ? clientePorId(cliente.matrizId) : null
@@ -185,7 +209,7 @@ export default function ModalEnviarFormulario({
     setOcupado(true)
     setErro('')
     try {
-      const r = await gerarFormulario({ tipo, clienteId: qual, obraId })
+      const r = await gerarFormulario({ tipo, clienteId: qual, obraId: obraId ?? (obraEscolhida || null) })
       setContatos(r.contatos)
       setCanais(r.canais)
       atualizar(r.envio)
@@ -253,6 +277,7 @@ export default function ModalEnviarFormulario({
                 value={escolhido}
                 onChange={(e) => {
                   setEscolhido(e.target.value)
+                  setObraEscolhida('')
                   setErro('')
                 }}
                 opcoes={opcoes}
@@ -260,6 +285,24 @@ export default function ModalEnviarFormulario({
               />
             )}
             {obra && <p className="fc__nota">Obra: {obra.proposta ? `${cliente?.nome ?? ''} - ${obra.proposta}` : cliente?.nome}</p>}
+            {escolheObra && (
+              <EscolhaDaObra
+                obras={obrasDaEmpresa}
+                escolhida={obraEscolhida}
+                porqueNao={
+                  obrasDaEmpresa.length > 0
+                    ? ''
+                    : `Nenhuma obra ${escolhido ? 'desta empresa ' : ''}na ${ETAPA_DA_AVALIACAO}ª etapa agora`
+                }
+                nota={`A nota vai aparecer na ${ETAPA_DA_AVALIACAO}ª etapa da obra.`}
+                aoEscolher={(id) => {
+                  setObraEscolhida(id)
+                  /* a empresa e a da obra */
+                  if (id) setEscolhido(paraAvaliar.find((o) => o.id === id).clienteId)
+                  setErro('')
+                }}
+              />
+            )}
             <DadosDaEmpresa cliente={cliente} matriz={matriz} setor={setor} />
             {erro && (
               <p className="fc__erro" role="alert">
@@ -281,9 +324,13 @@ export default function ModalEnviarFormulario({
           <>
             <p className="fc__nota">
               <strong>{envio.clienteNome}</strong>
+              {envio.obraProposta && <span>Obra {envio.obraProposta}</span>}
               {estado && <span className={`fc__estado fc__estado--${estado.cor}`}>{estado.rotulo}</span>}
             </p>
             <LinkDoFormulario link={envio.link} />
+            {!respondido && (
+              <p className="fc__nota fc__fraco">O link vale para uma resposta. Para responder de novo, gere outro.</p>
+            )}
             {respondido && <p className="fc__ok">O cliente respondeu em {dataHora(envio.respondidoEm)}. As respostas estão em Avaliações.</p>}
             {!respondido && envio.enviadoEm && passo === 'link' && (
               <p className="fc__nota">

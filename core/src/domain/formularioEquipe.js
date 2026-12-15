@@ -469,6 +469,31 @@ export function respostaEmTexto(r) {
   }
 }
 
+/**
+ * A media de varias notas { valor, ate }. Todas com o mesmo maximo, fica
+ * nele ("4,5 de 5"); com maximos diferentes, vai para 10. Sem nota, null.
+ */
+export function mediaDasNotas(notas) {
+  if (notas.length === 0) return null
+  const ate = notas.every((n) => n.ate === notas[0].ate) ? notas[0].ate : 10
+  const soma = notas.reduce((s, n) => s + (n.valor / n.ate) * ate, 0)
+  return { valor: Math.round((soma / notas.length) * 10) / 10, ate }
+}
+
+/** A nota de uma resposta: a media das perguntas de nota (estrelas, numeros e NPS), ou null. */
+export function notaDasRespostas(perguntas, respostas) {
+  return mediaDasNotas(
+    (respostas ?? []).flatMap((r) => {
+      if (r.tipo === 'nps') return [{ valor: r.valor, ate: 10 }]
+      const p = r.tipo === 'nota' ? perguntas.find((x) => x.id === r.id && x.tipo === 'nota') : null
+      return p ? [{ valor: r.valor, ate: p.ate }] : []
+    }),
+  )
+}
+
+/** "4,5 de 5". */
+export const notaEmTexto = (nota) => (nota ? `${String(nota.valor).replace('.', ',')} de ${nota.ate}` : '')
+
 /** As perguntas do resumo: as de hoje mais as que sairam mas tem resposta. */
 export function perguntasDoResumo(perguntas, respostas) {
   const lista = perguntas.filter((p) => p.tipo !== 'secao')

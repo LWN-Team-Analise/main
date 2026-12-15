@@ -154,6 +154,8 @@ const ARQUIVOS = [
      colaboradores do Excel e os formularios para a equipe */
   'db/atualizacao-75.sql.txt',
   'db/atualizacao-76.sql.txt',
+  /* o formulario do colaborador ligado a uma obra (formulario_envio.obra_id) */
+  'db/atualizacao-77.sql.txt',
 ]
 
 /**
@@ -410,6 +412,7 @@ const CONFERENCIA = [
   ['tabela formulario_resposta', "SELECT to_regclass('public.formulario_resposta') IS NOT NULL AS ok"],
   ['tabela formulario_arquivo', "SELECT to_regclass('public.formulario_arquivo') IS NOT NULL AS ok"],
   ['equipamento_ti.kit_itens (o tipo Kit)', col('equipamento_ti', 'kit_itens')],
+  ['formulario_envio.obra_id (a obra do formulário)', col('formulario_envio', 'obra_id')],
   ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
 ]
 

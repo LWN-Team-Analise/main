@@ -52,6 +52,12 @@ function ModalLembrar({ aberto, aoFechar, id, faltam, anonimo, aoMudar }) {
       .catch((e) => setErro(e.message))
   }, [aberto, id])
 
+  const aoConectarTeams = async () => {
+    const d = await carregarPessoas(id)
+    setCanais(d.canais)
+    if (d.canais.teams) setMeios((atual) => [...new Set([...atual, 'teams'])])
+  }
+
   const lembrar = async () => {
     setOcupado(true)
     setErro('')
@@ -78,7 +84,7 @@ function ModalLembrar({ aberto, aoFechar, id, faltam, anonimo, aoMudar }) {
         ) : (
           canais && (
             <>
-              <EscolhaDeMeios canais={canais} meios={meios} aoMudar={setMeios} />
+              <EscolhaDeMeios canais={canais} meios={meios} aoMudar={setMeios} aoConectar={aoConectarTeams} />
               <label className="ee-recado">
                 <span>Recado (opcional)</span>
                 <textarea
@@ -176,7 +182,7 @@ export default function Enviados({ id, formulario, lidas, encerrado, aoMudar, ao
               <span className="rf-envios__quem">
                 <strong>{e.nome}</strong>
                 <span className="rf-fraco">
-                  {[e.setor, e.meios.length > 0 ? `pelo ${e.meios.map((m) => NOME_DO_MEIO[m]).join(', ')}` : null].filter(Boolean).join(' · ')}
+                  {[e.obra && `Obra ${e.obra}`, e.setor, e.meios.length > 0 ? `pelo ${e.meios.map((m) => NOME_DO_MEIO[m]).join(', ')}` : null].filter(Boolean).join(' · ')}
                 </span>
               </span>
               {estado && (

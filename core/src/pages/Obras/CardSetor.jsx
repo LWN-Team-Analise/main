@@ -42,6 +42,8 @@ import {
   nomeDoCard,
   travaDoCheck,
 } from '@/domain/obras'
+import { avaliacoesDoCliente, doCliente, resumoDasAvaliacoes } from '@/domain/avaliacoesObra'
+import { notaEmTexto } from '@/domain/formularioEquipe'
 import { dataBR } from '@/utils/formato'
 import { Icone } from './IconesObra'
 
@@ -70,6 +72,26 @@ function seloDoEnvio(envio) {
   if (envio.situacao === 'manual') return { texto: apresentacao ? 'feito pela equipe' : 'com a equipe', os: apresentacao ? 'aprovada' : 'aguardando' }
   if (envio.situacao === 'falhou') return { texto: 'envio falhou', os: 'reprovada' }
   return { texto: SELO_PENDENCIA[envio.pendencia] ?? 'pendente', os: 'aguardando' }
+}
+
+/**
+ * O selo do check da pesquisa. O cliente pode ter respondido mais de um
+ * formulario da obra (o automatico da 5a etapa e os de Avaliacoes): com
+ * alguma resposta, vale a nota — a media, quando sao varias; sem nenhuma,
+ * em que pe esta o envio mais novo que saiu.
+ */
+function pesquisaDaObra(envios) {
+  const { respondidas, nota } = resumoDasAvaliacoes(doCliente(envios))
+  if (respondidas > 0) {
+    const quantas = respondidas > 1 ? `${respondidas} respostas` : 'respondida'
+    return {
+      respondida: true,
+      selo: { texto: nota ? `${quantas} · ${respondidas > 1 ? 'média' : 'nota'} ${String(nota.valor).replace('.', ',')}` : quantas, os: 'aprovada' },
+    }
+  }
+  const lista = avaliacoesDoCliente(envios)
+  const envio = lista.find((e) => e.enviadoEm) ?? lista[0] ?? null
+  return { respondida: false, enviada: Boolean(envio?.enviadoEm), existe: Boolean(envio), selo: seloDoEnvio(envio) }
 }
 
 /**
@@ -125,8 +147,13 @@ export default function CardSetor({
   /* { liberado, faturado } da obra (estadoDoFaturamento): o "Faturar"
      espera o "Liberado para faturamento" do Administrativo */
   faturamento = null,
-  /* { apresentacao, satisfacao }: o envio ao cliente de cada um (atualizacao 67) */
+  /* tudo o que o site mandou ao cliente desta obra, o mais novo primeiro
+     (atualizacao 67) */
   enviosCliente = null,
+  /* as avaliacoes de colaborador da obra, so no card que as mostra (o da
+     pesquisa, na 5a etapa), e o clique que abre a lista (atualizacao 77) */
+  colaboradores = null,
+  aoAbrirAvaliacoes = null,
   aoEditarCard,
   aoNovoCheck,
   aoEditarCheck,
@@ -179,6 +206,10 @@ export default function CardSetor({
   }, [card.checks, obra.checks, pessoaPorId])
 
   const donos = card.cargos.map((c) => cargoPorChave(c)?.nome ?? c).join(', ')
+
+  /* o "Avaliação de colaborador": quantos responderam, dos que receberam */
+  const doColaborador = colaboradores ? resumoDasAvaliacoes(colaboradores) : null
+  const todosAvaliaram = doColaborador?.respondidas === doColaborador?.total
 
   return (
     /* a dica (card.informacoes) abre ao passar o mouse no card; num check
@@ -306,23 +337,17 @@ export default function CardSetor({
              verde respondida. O contato mostra o que saiu da mensagem */
           const pesquisa = check.tipo === CHECK_PESQUISA
           const contatoCliente = check.tipo === CHECK_CONTATO_CLIENTE
-          const envioDoCheck = modelo
-            ? null
-            : pesquisa
-              ? (enviosCliente?.satisfacao ?? null)
-              : contatoCliente
-                ? (enviosCliente?.apresentacao ?? null)
-                : null
+          const daPesquisa = pesquisa && !modelo ? pesquisaDaObra(enviosCliente) : null
+          const apresentacao = contatoCliente && !modelo ? (enviosCliente?.find((e) => e.tipo === 'apresentacao') ?? null) : null
           /* o feito sem envio (marcado a mao) nao precisa de selo */
-          const seloEnvio = (pesquisa || contatoCliente) && (envioDoCheck || !feito) ? seloDoEnvio(envioDoCheck) : null
-          const corPesquisa =
-            pesquisa && !modelo
-              ? envioDoCheck?.respondidoEm
-                ? 'verde'
-                : feito || envioDoCheck?.enviadoEm
-                  ? 'amarela'
-                  : null
+          const seloEnvio = daPesquisa
+            ? daPesquisa.respondida || daPesquisa.existe || !feito
+              ? daPesquisa.selo
               : null
+            : contatoCliente && (apresentacao || !feito)
+              ? seloDoEnvio(apresentacao)
+              : null
+          const corPesquisa = !daPesquisa ? null : daPesquisa.respondida ? 'verde' : feito || daPesquisa.enviada ? 'amarela' : null
           const abrePesquisa = pesquisa && !modelo && podeFazer(usuario, 'editar_avaliacoes')
           /* a proposta tecnica (1a etapa) abre o pop-up do documento */
           const proposta = !modelo && ehPropostaTecnica(etapa, check)
@@ -791,6 +816,33 @@ export default function CardSetor({
 
         {card.checks.length === 0 && (
           <li className="setorcard__semcheck">Sem check ainda.</li>
+        )}
+
+        {/* nasce do primeiro formulario enviado a um colaborador com esta
+            obra, em qualquer etapa. Anda sozinho (amarelo, faltando alguem;
+            verde, todos responderam) e nao conta no placar da etapa */}
+        {doColaborador?.total > 0 && (
+          <li>
+            <button
+              type="button"
+              className={`tarefa is-sistema ${todosAvaliaram ? 'is-feita is-pesquisa-verde' : 'is-pesquisa-amarela'}`}
+              onClick={aoAbrirAvaliacoes}
+              title="Ver as avaliações dos colaboradores"
+            >
+              <span className="tarefa__marca" aria-hidden="true">
+                {todosAvaliaram && (
+                  <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m5 12.5 4.5 4.5L19 7" />
+                  </svg>
+                )}
+              </span>
+              <span className="tarefa__texto">Avaliação de colaborador</span>
+              <span className="tarefa__ensaios" data-os={todosAvaliaram ? 'aprovada' : 'aguardando'}>
+                {doColaborador.respondidas} de {doColaborador.total}
+                {doColaborador.nota && ` · nota ${notaEmTexto(doColaborador.nota)}`}
+              </span>
+            </button>
+          </li>
         )}
       </ul>
     </Dica>

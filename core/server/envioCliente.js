@@ -5,7 +5,10 @@
  *                 ENTRA na 2a etapa — o check "Contato com o cliente"
  *                 (contato_cliente) marca sozinho quando ela sai;
  *   experiencia   o formulario "Compartilhe sua experiencia" (o botao
- *                 "Enviar formulario para o cliente" de Avaliacoes);
+ *                 "Enviar formulario para o cliente" de Avaliacoes). Pode
+ *                 ser de uma obra que esta na 5a etapa: a nota aparece no
+ *                 mesmo check da pesquisa. Um link por resposta, quantos
+ *                 links a equipe gerar;
  *   satisfacao    o formulario "Avalie sua experiencia" da obra: sai
  *                 sozinho quando a obra entra na 5a etapa, e o check
  *                 "Pesquisa de satisfacao" (pesquisa_satisfacao) fica
@@ -42,6 +45,7 @@ import { CAIXA_EXCELENCIA, enviarAoCliente, temEmail } from './email.js'
 import { mandarWhatsApp, whatsappLigado } from './whatsapp.js'
 import { avisarEtapasConcluidas, roteiroDaObra } from './avisosObra.js'
 import { descreverObra, registrarAtividade } from './atividade.js'
+import { ETAPA_DA_AVALIACAO } from '../src/domain/formularios.js'
 
 /* quem assina a apresentacao e os contatos que ela da */
 const ASSINA = process.env.EXCELENCIA_NOME || 'Parizi'
@@ -62,8 +66,10 @@ export const AUTOMATICO_DESDE = Date.parse('2026-12-09T00:00:00-03:00')
 export const TIPOS = ['apresentacao', 'experiencia', 'satisfacao']
 export const FORMULARIOS = ['experiencia', 'satisfacao']
 
-/** O check do sistema que cada envio de obra marca. */
+/** O check que cada envio AUTOMATICO da obra marca (um envio por obra). */
 export const CHECK_DO_TIPO = { apresentacao: 'contato_cliente', satisfacao: 'pesquisa_satisfacao' }
+/* o formulario de Avaliacoes, quando e de uma obra, conta no da pesquisa */
+const CHECK_NA_OBRA = { ...CHECK_DO_TIPO, experiencia: 'pesquisa_satisfacao' }
 
 const NOME_DO_TIPO = {
   apresentacao: 'a mensagem de contato com o cliente',
@@ -296,6 +302,20 @@ export async function criarEnvio({ tipo, clienteId, obraId = null, origem = 'tel
    O check da obra
    ------------------------------------------------------------ */
 
+/**
+ * O cliente so avalia a obra aberta que chegou a 5a etapa (a mesma conta de
+ * naEtapaDaAvaliacao, na tela). Devolve o motivo de nao servir, ou null.
+ */
+export async function obraNaoEstaNaAvaliacao(obraId) {
+  const etapas = await roteiroDaObra(obraId)
+  if (etapas.length === 0) return 'Esta obra já foi encerrada ou não tem etapas.'
+  const aberta = etapas.findIndex((e) => !e.completa)
+  const posicao = aberta < 0 ? etapas.length : aberta + 1
+  return posicao >= Math.min(ETAPA_DA_AVALIACAO, etapas.length)
+    ? null
+    : `O cliente avalia a obra na ${ETAPA_DA_AVALIACAO}ª etapa, e esta ainda está na ${posicao}ª.`
+}
+
 /** O check do sistema daquele tipo que ESTA obra enxerga (a mesma conta de routes/dados.js). */
 async function checkDaObra(obraId, tipoCheck) {
   const { rows } = await query(
@@ -338,7 +358,7 @@ async function setoresDoCheck(checkId) {
  * informacao" (atualizacao 36), a marca sai: a informacao chegou.
  */
 async function marcarCheckDoEnvio(obraId, tipo) {
-  const tipoCheck = CHECK_DO_TIPO[tipo]
+  const tipoCheck = CHECK_NA_OBRA[tipo]
   if (!obraId || !tipoCheck) return false
   try {
     const { rows: obra } = await query('SELECT concluida_em FROM obra WHERE id = $1', [obraId])
@@ -407,7 +427,7 @@ async function avisarPendencia(envio, pendencia, contato) {
     let url = linkObra
 
     if (pendencia === 'ligacao' || pendencia === 'contato_manual') {
-      ids = await pessoasDosSetores(await setoresDoCheck(envio.obraId ? await checkDaObra(envio.obraId, CHECK_DO_TIPO[envio.tipo]) : null))
+      ids = await pessoasDosSetores(await setoresDoCheck(envio.obraId ? await checkDaObra(envio.obraId, CHECK_NA_OBRA[envio.tipo]) : null))
       if (ids.length === 0) ids = await pessoasDosSetores([SETOR_EXCELENCIA])
       titulo = pendencia === 'ligacao' ? `Contato por ligação: ${sobre.cliente}` : `Contato manual: ${sobre.cliente}`
       corpo =

@@ -1420,9 +1420,17 @@ body.arrastando-check * {
 .capa__acoes {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: flex-end;
   gap: 6px;
   margin-top: 4px;
+}
+
+/* o Avaliações fica embaixo do Etiquetas, na mesma largura */
+.capa__coluna {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 /* sobre a faixa colorida o botao e translucido: a cor da obra

@@ -69,7 +69,7 @@ const Lixo = () => (
  * separada) abre no clique.
  */
 export default function Avaliacoes() {
-  const { obras: todas, clientePorId, pessoaPorId, pode, roteiroDaObra, etapaDaObra, rotuloEtapa } = useDados()
+  const { obras: todas, clientePorId, pessoaPorId, pode, roteiroDaObra, etapaDaObra, rotuloEtapa, recarregar: recarregarDados } = useDados()
   /* a obra cancelada (atualizacao 59) nao foi entregue: nao se avalia */
   const obras = useMemo(() => todas.filter((o) => !obraCancelada(o)), [todas])
   const [filtro, setFiltro] = useState('sem')
@@ -224,7 +224,11 @@ export default function Avaliacoes() {
         aberto={enviando === 'cliente'}
         tipo="experiencia"
         aoFechar={() => setEnviando(null)}
-        aoMudar={() => setRecarregar((n) => n + 1)}
+        aoMudar={(envio) => {
+          setRecarregar((n) => n + 1)
+          /* enviado com a obra, o servidor marcou o check da 5a etapa */
+          if (envio?.obraId && envio.enviadoEm) recarregarDados()
+        }}
       />
       <ModalEnviarEquipe
         aberto={enviando === 'equipe'}

@@ -13,8 +13,9 @@ import { useTheme } from '@/context/ThemeContext'
 import useOutlook from '@/hooks/useOutlook'
 import { carregarFotoOriginal, editarUsuario, trocarSenha } from '@/services/equipeService'
 import { validateCPF, vincularOutlook } from '@/services/authService'
-import { conectarTeams, estadoTeams, inicioConexaoTeams } from '@/services/pushService'
-import { formatarCPF, formatarTelefone, soDigitos } from '@/utils/formato'
+import useContaDoTeams from '@/hooks/useContaDoTeams'
+import { estadoTeams, testarTeams } from '@/services/pushService'
+import { dataHora, formatarCPF, formatarTelefone, soDigitos } from '@/utils/formato'
 import { formatarRG, limparRG, rgValido } from '@/domain/colaborador'
 import { prepararImagem } from '@/utils/imagem'
 import outlookLogo from '@/assets/outlook.png'
@@ -614,15 +615,15 @@ function BlocoOutlook() {
  * As mensagens do Teams saem sozinhas (server/teams.js), pela conta da
  * empresa (lwnteamanalise@...) conectada uma vez. Se essa conexao cair
  * (senha trocada, autorizacao vencida), elas param sem ninguem perceber.
- * Entao, so nesse caso e so para quem tem acesso total, aparece este
- * aviso com o botao de conectar de novo. Com tudo funcionando, nao
- * aparece nada.
+ *
+ * So para quem tem acesso total, e sempre a vista: parada, o motivo e o
+ * botao de conectar; funcionando, qual conta, desde quando e o teste. Antes
+ * nao aparecia nada com ela conectada, e a pessoa tomava o "Entrar com o
+ * Outlook" (que vincula so a conta dela) por esta conexao.
  */
 function AvisoTeams() {
-  const outlook = useOutlook()
   const [estado, setEstado] = useState(null)
-  const [erro, setErro] = useState('')
-  const [ocupado, setOcupado] = useState(false)
+  const [teste, setTeste] = useState(null) // 'indo' | { ok, texto }
 
   const ler = useCallback(
     () =>
@@ -636,45 +637,59 @@ function AvisoTeams() {
     ler()
   }, [ler])
 
-  const conectar = async () => {
-    setErro('')
-    setOcupado(true)
+  const { conectar, ocupado, erro } = useContaDoTeams(ler)
+
+  const testar = async () => {
+    setTeste('indo')
     try {
-      const { codigo, redirecionar } = await outlook.abrir(inicioConexaoTeams)
-      await conectarTeams(codigo, redirecionar)
-      await ler()
+      const r = await testarTeams()
+      setTeste(
+        r.enviados > 0
+          ? { ok: true, texto: 'Mensagem de teste enviada para o seu Teams.' }
+          : { texto: `O teste não chegou: ${r.motivo ?? 'a conta não está conectada'}.` },
+      )
     } catch (e) {
-      setErro(e.message)
-    } finally {
-      setOcupado(false)
+      setTeste({ texto: e.message })
     }
+    /* um token recusado no teste derruba a conexao: o bloco mostra */
+    ler()
   }
 
-  if (!estado?.appConfigurado || estado.conectado) return null
+  if (!estado?.appConfigurado) return null
 
-  const conta = estado.email ?? estado.remetente
+  const recado = erro ? { texto: erro } : teste?.texto ? teste : null
   return (
     <article className="config__bloco config__bloco--notificacoes vidro">
-      <h2 className="config__titulo">Notificações no Teams paradas</h2>
+      <h2 className="config__titulo">{estado.conectado ? 'Notificações no Teams' : 'Notificações no Teams paradas'}</h2>
       <div className="config__outlookcorpo">
         <div className="config__outlooktexto">
-          <p className="config__nota">
-            <strong>
-              {estado.erro
-                ? `A conexão da conta ${conta} caiu: as mensagens automáticas do Teams não estão saindo.`
-                : `A conta ${conta} ainda não foi conectada: as mensagens automáticas do Teams não estão saindo.`}
-            </strong>
-          </p>
-          {erro && (
-            <p className="config__recado config__recado--erro" role="alert">
-              {erro}
+          {estado.conectado ? (
+            <p className="config__nota">
+              Conectado: as mensagens automáticas saem pela conta <strong>{estado.email ?? estado.remetente}</strong>
+              {estado.conectadoEm ? `, desde ${dataHora(estado.conectadoEm)}` : ''}.
+            </p>
+          ) : (
+            <p className="config__nota">
+              <strong>{estado.motivo} As mensagens automáticas do Teams não estão saindo.</strong> Clique em “Conectar a conta” e entre
+              com {estado.remetente}. Vincular o seu Outlook não faz esta conexão.
+            </p>
+          )}
+          {recado && (
+            <p className={`config__recado ${recado.ok ? '' : 'config__recado--erro'}`.trim()} role={recado.ok ? 'status' : 'alert'}>
+              {recado.texto}
             </p>
           )}
         </div>
         <div className="config__outlookacao config__notifacoes">
-          <Button type="button" onClick={conectar} loading={ocupado}>
-            Conectar a conta
-          </Button>
+          {estado.conectado ? (
+            <Button type="button" variant="ghost" onClick={testar} loading={teste === 'indo'}>
+              Enviar um teste para mim
+            </Button>
+          ) : (
+            <Button type="button" onClick={conectar} loading={ocupado}>
+              Conectar a conta
+            </Button>
+          )}
         </div>
       </div>
     </article>

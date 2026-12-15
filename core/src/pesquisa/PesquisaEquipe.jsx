@@ -43,7 +43,7 @@ export default function PesquisaEquipe({ token, dados }) {
         {dados.encerrado ? (
           <Recado dados={dados} titulo="Formulário encerrado" texto="Ele não está mais recebendo respostas." />
         ) : dados.respondido ? (
-          <Recado dados={dados} titulo="Você já respondeu" texto="Este link vale para uma resposta só. Obrigado pela participação!" />
+          <Recado dados={dados} titulo="Você já respondeu" texto="Este link vale para uma resposta só. Para responder de novo, peça outro link. Obrigado pela participação!" />
         ) : (
           <Responder
             formulario={dados}

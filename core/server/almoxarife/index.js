@@ -8570,10 +8570,8 @@ app.get("/painel", async (req, res) => {
             calibracao.push({ data: f.calibracao_antiga, valor: Number(f.valor_calibracao), tipo: f.tipo || 'Sem tipo' });
         });
 
-        /* a faixa de calibracao de cada ferramenta, hoje. Vai por id porque as
-           isentas ("sem calibração") ficam no navegador de quem marcou
-           (localStorage 'lwn_sem_calibracao', como no lwncontrol): quem tira
-           elas da conta e a tela */
+        /* a faixa de calibracao de cada ferramenta, hoje. As isentas ("sem
+           calibração") ficam fora sozinhas: marcar tira o vencimento */
         const hoje = new Date();
         hoje.setHours(0, 0, 0, 0);
         const calibracaoItens = [];

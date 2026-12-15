@@ -64,18 +64,6 @@ function reaisCurto(valor) {
   return String(Math.round(valor))
 }
 
-/* as ferramentas "sem calibração" ficam no navegador de quem marcou, na
-   tela do Almoxarife (localStorage 'lwn_sem_calibracao', como no
-   lwncontrol): saem da conta da calibracao aqui tambem */
-function isentas() {
-  try {
-    const lista = JSON.parse(localStorage.getItem('lwn_sem_calibracao') || '[]')
-    return new Set((Array.isArray(lista) ? lista : []).map(String))
-  } catch {
-    return new Set()
-  }
-}
-
 /** O primeiro e o ultimo dia que as fatias cobrem ('AAAA-MM-DD', inclusive). */
 function limites(fatias, passo) {
   if (fatias.length === 0) return null
@@ -139,10 +127,9 @@ function Almoxarife({ fatias, passo, rotuloDaFatia }) {
       return [...mapa.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'pt-BR'))
     }
 
-    const semIsentas = isentas()
     const faixas = Object.fromEntries(FAIXAS.map((f) => [f.chave, 0]))
     dados.calibracao.forEach((c) => {
-      if (!semIsentas.has(String(c.id)) && c.faixa in faixas) faixas[c.faixa] += 1
+      if (c.faixa in faixas) faixas[c.faixa] += 1
     })
 
     return {

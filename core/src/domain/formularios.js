@@ -86,6 +86,12 @@ export const FORMULARIOS = {
   },
 }
 
+/**
+ * A etapa em que a obra se avalia: a 5a (a ultima, num roteiro mais curto).
+ * E nela que o cliente recebe o formulario da obra.
+ */
+export const ETAPA_DA_AVALIACAO = 5
+
 /** O nome de cada envio na tela (envio_cliente.tipo). */
 export const NOME_DO_ENVIO = {
   apresentacao: 'Contato com o cliente',
