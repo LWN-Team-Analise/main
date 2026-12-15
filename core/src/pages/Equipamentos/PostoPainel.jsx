@@ -23,7 +23,8 @@ const subtitulo = (item) => [rotuloDoTipo(item.tipo), detalheDoEquipamento(item)
  * ali (a cadeira) — escolhido na lista da equipe. "Colocar item" lista
  * todos os disponiveis (tambem os que estao num assento vazio ou no
  * armario, que saem de la). Em uso so com alguem: a pessoa do cadastro ou
- * quem senta no assento.
+ * quem senta no assento. Os itens do assento de alguem sao da pessoa e vao
+ * com ela quando ela troca de lugar.
  *
  * No computador e um painel a direita; no celular, a folha que sobe de
  * baixo. Nao grava nada sozinho: cada gesto chama a Planta.

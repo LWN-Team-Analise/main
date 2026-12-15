@@ -1,9 +1,10 @@
 import { Router } from 'express'
-import { pool, query } from '../db.js'
+import { emTransacao, pool, query } from '../db.js'
 import { cargoPode, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { acertarSituacoes } from '../situacaoDosItens.js'
-import { SALAS_INICIAIS, SALA_MAXIMA, SALA_MINIMA, ehPosto, limparElementos } from '../../src/domain/planta.js'
+import { itensDeQuemMudou, pessoaDoLugar } from '../itensDaPessoa.js'
+import { SALAS_INICIAIS, SALA_MAXIMA, SALA_MINIMA, ehPosto, limparElementos, pessoaDoPosto } from '../../src/domain/planta.js'
 import { nomeDoEquipamento } from '../../src/domain/equipamentos.js'
 
 /* ============================================================
@@ -15,10 +16,14 @@ import { nomeDoEquipamento } from '../../src/domain/equipamentos.js'
                               reuniao)
      POST   /salas            { nome, largura, altura } -> { sala }
      PUT    /salas/:id        { nome, largura, altura, elementos,
-                              atualizadoEm } -> { sala }. atualizadoEm e o
-                              da sala como a tela a leu: mudou no meio
-                              (outra pessoa salvou), 409 com campo 'versao'
-     DELETE /salas/:id        a sala sai; os itens dela ficam sem posto
+                              atualizadoEm } -> { sala, itens }.
+                              atualizadoEm e o da sala como a tela a leu:
+                              mudou no meio (outra pessoa salvou), 409 com
+                              campo 'versao'. Quem trocou de assento leva
+                              os itens dele (server/itensDaPessoa.js):
+                              `itens` sao os da sala e os que mudaram
+     DELETE /salas/:id        a sala sai -> { itens }: os dela ficam sem
+                              posto (os de alguem, com a pessoa)
      PUT    /itens/:id        { salaId, postoId, trocaCom? } poe o item no
                               posto: o item sem posto, ou o DISPONIVEL que
                               esta em outro lugar (assento vazio,
@@ -27,7 +32,9 @@ import { nomeDoEquipamento } from '../../src/domain/equipamentos.js'
                               alguem (o cadastro ou quem senta no
                               posto); salaId null tira do posto. trocaCom:
                               o item que sai desse posto no mesmo gesto
-                              (o "Trocar")
+                              (o "Trocar"). No assento de alguem, o item
+                              passa a ser da pessoa; retirado dele, deixa
+                              de ser
 
    Ver e `ver_planta` (ou `editar_planta`); o resto e `editar_planta`.
    ============================================================ */
@@ -78,6 +85,28 @@ const paraSala = (l) => ({
 const CONSULTA = `
   SELECT s.*, u.name AS atualizado_por_nome
     FROM planta_sala s LEFT JOIN usuario u ON u.id = s.atualizado_por`
+
+/* o item como a lista do inventario o mostra, so com o que muda aqui: o
+   lugar, a situacao (em uso no posto com pessoa, disponivel sem ninguem) e
+   com quem esta */
+const ITEM = `
+  SELECT e.id, e.planta_sala_id, e.planta_posto, e.situacao, e.responsavel_id, e.quem_usa, e.quem_usa_setor, r.name AS responsavel_nome
+    FROM equipamento_ti e LEFT JOIN usuario r ON r.id = e.responsavel_id`
+const paraPosto = (l) => ({
+  id: String(l.id),
+  plantaSalaId: l.planta_sala_id ? String(l.planta_sala_id) : null,
+  plantaPosto: l.planta_sala_id ? l.planta_posto ?? null : null,
+  situacao: l.situacao,
+  responsavelId: l.responsavel_id ? String(l.responsavel_id) : null,
+  responsavelNome: l.responsavel_nome ?? null,
+  quemUsa: l.quem_usa ?? '',
+  quemUsaSetor: l.quem_usa_setor ?? '',
+})
+/** Os itens como ficaram: os destes ids e, com `sala`, todos os que estao nela. */
+async function itensAgora(ids, sala = null) {
+  const { rows } = await query(`${ITEM} WHERE e.id = ANY ($1::bigint[]) OR e.planta_sala_id = $2::bigint`, [ids, sala])
+  return rows.map(paraPosto)
+}
 
 const tamanho = (valor, padrao) => {
   const n = Math.round(Number(valor))
@@ -155,31 +184,39 @@ router.put('/salas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
   if (!nome) return res.status(400).json({ erro: 'Dê um nome à sala.', campo: 'nome' })
   const elementos = limparElementos(req.body?.elementos)
   try {
-    const { rows: antes } = await query('SELECT atualizado_em FROM planta_sala WHERE id = $1', [req.params.id])
-    if (!antes[0]) return res.status(404).json({ erro: 'Sala não encontrada.' })
     const lida = req.body?.atualizadoEm ? new Date(req.body.atualizadoEm).getTime() : null
-    if (lida !== null && lida !== new Date(antes[0].atualizado_em).getTime()) {
+    const postos = elementos.filter(ehPosto).map((e) => e.id)
+    const feito = await emTransacao(async (db) => {
+      const { rows: antes } = await db.query('SELECT atualizado_em, elementos FROM planta_sala WHERE id = $1 FOR UPDATE', [req.params.id])
+      if (!antes[0]) return { falta: true }
+      if (lida !== null && lida !== new Date(antes[0].atualizado_em).getTime()) return { outraVersao: true }
+      await db.query(
+        `UPDATE planta_sala
+            SET nome = $1, largura = $2, altura = $3, elementos = $4, atualizado_em = now(), atualizado_por = $5
+          WHERE id = $6`,
+        [nome, tamanho(req.body?.largura, 800), tamanho(req.body?.altura, 500), JSON.stringify(elementos), req.dono.sub, req.params.id],
+      )
+      /* quem trocou de assento leva os itens dele */
+      const comAPessoa = await itensDeQuemMudou(db, { salaId: req.params.id, antes: antes[0].elementos, depois: elementos, por: req.dono.sub })
+      /* o posto que saiu do desenho leva os outros itens para "sem posto" */
+      const { rows: soltos } = await db.query(
+        `UPDATE equipamento_ti SET planta_sala_id = NULL, planta_posto = NULL, atualizado_em = now(), atualizado_por = $3
+          WHERE planta_sala_id = $1 AND NOT (planta_posto = ANY ($2))
+          RETURNING id`,
+        [req.params.id, postos, req.dono.sub],
+      )
+      return { mexidos: [...comAPessoa, ...soltos.map((l) => String(l.id))] }
+    })
+    if (feito.falta) return res.status(404).json({ erro: 'Sala não encontrada.' })
+    if (feito.outraVersao) {
       return res.status(409).json({
         erro: 'Alguém salvou esta sala agora há pouco. A planta foi recarregada: confira e faça de novo.',
         campo: 'versao',
       })
     }
-    await query(
-      `UPDATE planta_sala
-          SET nome = $1, largura = $2, altura = $3, elementos = $4, atualizado_em = now(), atualizado_por = $5
-        WHERE id = $6`,
-      [nome, tamanho(req.body?.largura, 800), tamanho(req.body?.altura, 500), JSON.stringify(elementos), req.dono.sub, req.params.id],
-    )
-    /* o posto que saiu do desenho leva os itens para "sem posto" */
-    const postos = elementos.filter(ehPosto).map((e) => e.id)
-    const { rows: soltos } = await query(
-      `UPDATE equipamento_ti SET planta_sala_id = NULL, planta_posto = NULL, atualizado_em = now(), atualizado_por = $3
-        WHERE planta_sala_id = $1 AND NOT (planta_posto = ANY ($2))
-        RETURNING id`,
-      [req.params.id, postos, req.dono.sub],
-    )
     /* a pessoa do posto mudou (ou o posto saiu): em uso / disponivel dos itens */
-    await acertarSituacoes({ sala: req.params.id, itens: soltos.map((l) => l.id) })
+    await acertarSituacoes({ sala: req.params.id, itens: feito.mexidos })
+    const itens = await itensAgora(feito.mexidos, req.params.id)
     const { rows } = await query(`${CONSULTA} WHERE s.id = $1`, [req.params.id])
     await registrarAtividade(req, {
       acao: 'planta.sala_salva',
@@ -188,7 +225,7 @@ router.put('/salas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       descricao: 'Planta do escritório alterada',
       detalhes: { sala: nome, elementos: `${elementos.length} elemento(s)`, postos: `${postos.length} assento(s)` },
     })
-    return res.json({ sala: paraSala(rows[0]) })
+    return res.json({ sala: paraSala(rows[0]), itens })
   } catch (erro) {
     return falhou(erro, res, 'planta/salvar')
   }
@@ -197,34 +234,32 @@ router.put('/salas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
 router.delete('/salas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
   if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Sala não encontrada.' })
   try {
-    const { rows: soltos } = await query(
-      'UPDATE equipamento_ti SET planta_sala_id = NULL, planta_posto = NULL WHERE planta_sala_id = $1 RETURNING id',
-      [req.params.id],
-    )
-    const { rows } = await query('DELETE FROM planta_sala WHERE id = $1 RETURNING nome', [req.params.id])
-    if (!rows[0]) return res.status(404).json({ erro: 'Sala não encontrada.' })
+    const feito = await emTransacao(async (db) => {
+      const { rows: antes } = await db.query('SELECT nome, elementos FROM planta_sala WHERE id = $1 FOR UPDATE', [req.params.id])
+      if (!antes[0]) return null
+      /* os itens de quem sentava ali continuam com a pessoa */
+      const comAPessoa = await itensDeQuemMudou(db, { salaId: req.params.id, antes: antes[0].elementos, depois: [], por: req.dono.sub })
+      const { rows: soltos } = await db.query(
+        'UPDATE equipamento_ti SET planta_sala_id = NULL, planta_posto = NULL WHERE planta_sala_id = $1 RETURNING id',
+        [req.params.id],
+      )
+      await db.query('DELETE FROM planta_sala WHERE id = $1', [req.params.id])
+      return { nome: antes[0].nome, mexidos: [...comAPessoa, ...soltos.map((l) => String(l.id))] }
+    })
+    if (!feito) return res.status(404).json({ erro: 'Sala não encontrada.' })
     /* sem posto, o item sem dono fica disponivel */
-    await acertarSituacoes({ itens: soltos.map((l) => l.id) })
+    await acertarSituacoes({ itens: feito.mexidos })
     await registrarAtividade(req, {
       acao: 'planta.sala_excluida',
       categoria: 'equipamento',
       entidade: ['planta_sala', req.params.id],
       descricao: 'Sala excluída da planta do escritório',
-      detalhes: { sala: rows[0].nome },
+      detalhes: { sala: feito.nome },
     })
-    return res.status(204).end()
+    return res.json({ itens: await itensAgora(feito.mexidos) })
   } catch (erro) {
     return falhou(erro, res, 'planta/excluir')
   }
-})
-
-/* o item como a lista do inventario o mostra, so com o que muda aqui
-   (a situacao: em uso no posto com pessoa, disponivel sem ninguem) */
-const paraPosto = (l) => ({
-  id: String(l.id),
-  plantaSalaId: l.planta_sala_id ? String(l.planta_sala_id) : null,
-  plantaPosto: l.planta_posto ?? null,
-  situacao: l.situacao,
 })
 
 router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
@@ -252,13 +287,22 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       nomeDaSala = rows[0].nome
     }
     await cliente.query('BEGIN')
+    /* no assento de alguem, o item fica com a pessoa (e vai com ela quando
+       ela trocar de lugar); o que sai dele deixa de ser dela */
+    let dono = pessoaDoPosto(posto)
+    if (dono) {
+      const { rows } = await cliente.query('SELECT id FROM usuario WHERE id = $1 AND coalesce(ativo, true)', [dono])
+      if (!rows[0]) dono = null
+    }
     const mudados = []
     if (trocaCom) {
       const { rows } = await cliente.query(
-        `UPDATE equipamento_ti SET planta_sala_id = NULL, planta_posto = NULL, atualizado_em = now(), atualizado_por = $4
+        `UPDATE equipamento_ti
+            SET planta_sala_id = NULL, planta_posto = NULL, responsavel_id = nullif(responsavel_id, $5::bigint),
+                atualizado_em = now(), atualizado_por = $4
           WHERE id = $1 AND planta_sala_id = $2 AND planta_posto = $3
           RETURNING id, planta_sala_id, planta_posto, situacao, tipo, marca, modelo`,
-        [trocaCom, salaId, postoId, req.dono.sub],
+        [trocaCom, salaId, postoId, req.dono.sub, dono],
       )
       if (!rows[0]) {
         await cliente.query('ROLLBACK')
@@ -266,18 +310,28 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       }
       mudados.push(rows[0])
     }
+    /* retirado do assento de alguem: de quem ele deixa de ser */
+    let saiDe = null
+    if (!salaId) {
+      const { rows: agora } = await cliente.query('SELECT planta_sala_id, planta_posto FROM equipamento_ti WHERE id = $1 FOR UPDATE', [req.params.id])
+      saiDe = await pessoaDoLugar(cliente, agora[0]?.planta_sala_id, agora[0]?.planta_posto)
+    }
     /* um item fica num lugar so: por num posto vale para o item sem posto
        (ou ja neste mesmo) e para o disponivel que esta em outro lugar (o
        assento vazio, o armario), que sai de la. O que esta em uso em outra
        mesa ou posto e retirado de la primeiro. Retirar (salaId null) vale
        sempre. `sala_antes`/`posto_antes`: de onde ele saiu */
     const { rows } = await cliente.query(
-      `UPDATE equipamento_ti e SET planta_sala_id = $2, planta_posto = $3, atualizado_em = now(), atualizado_por = $4
+      `UPDATE equipamento_ti e
+          SET planta_sala_id = $2, planta_posto = $3, atualizado_em = now(), atualizado_por = $4,
+              responsavel_id = coalesce($5::bigint, nullif(e.responsavel_id, $6::bigint)),
+              quem_usa = CASE WHEN $5::bigint IS NULL THEN e.quem_usa END,
+              quem_usa_setor = CASE WHEN $5::bigint IS NULL THEN e.quem_usa_setor END
          FROM (SELECT id, planta_sala_id AS sala_antes, planta_posto AS posto_antes FROM equipamento_ti WHERE id = $1) a
         WHERE e.id = a.id
           AND ($2::bigint IS NULL OR e.planta_sala_id IS NULL OR (e.planta_sala_id = $2::bigint AND e.planta_posto = $3) OR e.situacao = 'disponivel')
         RETURNING e.id, e.planta_sala_id, e.planta_posto, e.situacao, e.tipo, e.marca, e.modelo, a.sala_antes, a.posto_antes`,
-      [req.params.id, salaId, postoId, req.dono.sub],
+      [req.params.id, salaId, postoId, req.dono.sub, dono, saiDe],
     )
     if (!rows[0]) {
       await cliente.query('ROLLBACK')
@@ -292,10 +346,7 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
     }
     mudados.push(rows[0])
     await cliente.query('COMMIT')
-    for (const { id, situacao } of await acertarSituacoes({ itens: mudados.map((m) => m.id) })) {
-      const item = mudados.find((m) => String(m.id) === id)
-      if (item) item.situacao = situacao
-    }
+    await acertarSituacoes({ itens: mudados.map((m) => m.id) })
 
     const ondeFica = posto ? `${nomeDaSala} · ${nomeDoPosto(posto)}` : null
     /* veio de outro lugar da planta (o armario): de onde, para o historico */
@@ -318,7 +369,7 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
         ...(trocaCom ? { saiu: nomeDoEquipamento(mudados[0]) } : {}),
       },
     })
-    return res.json({ itens: mudados.map(paraPosto) })
+    return res.json({ itens: await itensAgora(mudados.map((m) => m.id)) })
   } catch (erro) {
     await cliente.query('ROLLBACK').catch(() => {})
     return falhou(erro, res, 'planta/item')

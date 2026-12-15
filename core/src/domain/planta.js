@@ -35,7 +35,9 @@
               posto avulso comum
 
    Os itens do inventario ficam no posto pelo proprio item
-   (equipamento_ti.planta_sala_id + planta_posto = o id do elemento).
+   (equipamento_ti.planta_sala_id + planta_posto = o id do elemento). No
+   assento de alguem eles sao da pessoa, e vao com ela quando ela troca de
+   lugar (server/itensDaPessoa.js).
 
    Sem React e sem imports: a tela e a API (server/routes/planta.js)
    limpam a lista com o mesmo `limparElementos`.
@@ -254,6 +256,14 @@ export const postoTemPessoa = (el) =>
   ehPosto(el) &&
   (Boolean(idPessoa(el.tipo === 'cadeira' && el.posto ? el.posto.usuarioId : el.usuarioId)) ||
     (el.tipo === 'cadeira' && Boolean(textoCurto(el.apelido || el.posto?.apelido, 40))))
+
+/** A pessoa da equipe escolhida para o posto (o id), ou null. */
+export const pessoaDoPosto = (el) =>
+  ehPosto(el) && el.tipo !== 'bloco' && !ehEquipamentoAvulso(el) ? idPessoa(el.tipo === 'cadeira' ? el.posto.usuarioId : el.usuarioId) : null
+
+/** Quem senta em cada posto da sala: Map do id do posto -> id da pessoa (os `elementos` ja limpos). */
+export const pessoasDosPostos = (elementos) =>
+  new Map((elementos ?? []).map((el) => [el.id, pessoaDoPosto(el)]).filter(([, pessoa]) => pessoa))
 
 /**
  * O posto deixa os itens dele "em uso"? Com alguem sentado, ou o

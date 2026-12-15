@@ -2256,6 +2256,20 @@ reuniao) nascem na primeira vez que alguem abre (`SALAS_INICIAIS` em
   `planta_posto` (`PUT /api/planta/itens/:id`, com `trocaCom` para a troca
   num gesto so). O posto que sai do desenho, e a sala que e excluida, deixam
   os itens sem posto.
+- **Os itens andam com a pessoa** (`server/itensDaPessoa.js`): no assento de
+  alguem, o item e da pessoa (`responsavel_id`), e nao da mesa.
+  - Colocar um item no assento de alguem ja grava a pessoa nele; retirar do
+    assento (ou trocar por outro) tira.
+  - Mudar o "Com quem esta" no cadastro leva o item para o assento da pessoa,
+    em qualquer sala; sem assento, ele espera por ela fora da planta.
+  - Trocar a pessoa de assento (no posto aberto ou editando a planta) leva os
+    itens dela junto. Como a lista so oferece quem nao esta sentado, a troca
+    passa por "Ninguem" no assento antigo: ali os itens saem da planta com a
+    pessoa e entram no assento novo quando ela e escolhida nele.
+  - Quem senta assume os itens que estavam livres na mesa. Os de outra pessoa,
+    os de quem so tem o nome escrito, os baixados, os do armario e os dos
+    pontos fixos (o roteador, o PC da recepcao) ficam onde estao. Os de quem
+    foi excluido do site ficam livres na mesa.
 - **Em uso / disponivel pela planta** (`postoEmUso` em `src/domain/planta.js`,
   `server/situacaoDosItens.js`): o item so fica **em uso** com alguem — a
   pessoa do cadastro, o nome escrito ou quem senta no assento onde ele esta
@@ -3651,7 +3665,9 @@ ordem alfabetica (`server/planilhaColaboradores.js`, pelo aplicativo do
 SharePoint). Quem ja esta la nao e repetido; quem ja tinha cadastro no site
 entra pelo "Colocar na planilha" do Editar. Excel fora do ar nao impede o
 cadastro: o que faltou entra no proximo ou na tarefa do dia
-(`/api/equipe/planilha/cron`). Excluir no site nao tira a linha. Se o arquivo
+(`/api/equipe/planilha/cron`). Embaixo da lista geral ha outra com titulo
+proprio (a *AVANBIO*): so quem tem essa empresa entra nela, e cada lista segue a
+sua ordem alfabetica. Excluir no site nao tira a linha. Se o arquivo
 mudar de lugar, `PLANILHA_COLABORADORES_URL` recebe o link novo.
 
 ### Treinamentos (atualizacao 67)

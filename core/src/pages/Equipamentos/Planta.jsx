@@ -28,7 +28,7 @@ import Modal from '@/components/Modal/Modal'
 import Seletor from '@/components/Seletor/Seletor'
 import { CampoTexto } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
-import { detalheDoEquipamento, rotuloDoTipo, situacaoDoEquipamento, tituloDoEquipamento } from '@/domain/equipamentos'
+import { detalheDoEquipamento, rotuloDoTipo, tituloDoEquipamento } from '@/domain/equipamentos'
 import { chaveDoCargo } from '@/domain/obras'
 import {
   FERRAMENTAS,
@@ -49,7 +49,7 @@ import {
   metros,
   mudarCamada,
   novoId,
-  postoEmUso,
+  pessoaDoPosto,
   tamanhoDaForma,
   temTamanho,
 } from '@/domain/planta'
@@ -81,6 +81,31 @@ const normalizarSala = (s) => ({ ...s, elementos: limparElementos(s.elementos) }
 const um = (v) => Math.round(v * 10) / 10
 
 /**
+ * O que dizer dos itens que andaram com a pessoa: os que foram para outro
+ * assento e os que sairam da planta com ela (esperam o proximo assento).
+ * `antes` e a lista da tela; `itens`, os que a API devolveu.
+ */
+function recadoDosItens(antes, itens) {
+  const velhos = new Map(antes.map((e) => [e.id, e]))
+  const daPessoa = itens.filter((i) => {
+    const v = velhos.get(i.id)
+    return v && i.responsavelId && (v.plantaSalaId !== i.plantaSalaId || v.plantaPosto !== i.plantaPosto)
+  })
+  const foram = daPessoa.filter((i) => i.plantaPosto).length
+  const esperam = daPessoa.filter((i) => !i.plantaPosto)
+  const nomes = [...new Set(esperam.map((i) => i.responsavelNome).filter(Boolean))]
+  const n = (q) => (q === 1 ? '1 item' : `${q} itens`)
+  return [
+    foram ? `${n(foram)} ${foram === 1 ? 'foi' : 'foram'} junto para o assento novo.` : '',
+    esperam.length
+      ? `${n(esperam.length)} ${esperam.length === 1 ? 'continua' : 'continuam'} com ${nomes.length === 1 ? nomes[0] : 'as pessoas que saíram'} e ${esperam.length === 1 ? 'vai' : 'vão'} para o próximo assento.`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+/**
  * A PLANTA DO ESCRITORIO (atualizacao 65), a vista "Planta" do Inventario.
  *
  * Uma sala por vez: o seletor (e as setas) troca. Os postos com itens viram
@@ -93,6 +118,10 @@ const um = (v) => Math.round(v * 10) / 10
  * bordas da sala arrastam no desenho. Inclui, move, redimensiona, gira,
  * espelha, duplica e exclui; "Desfazer" (Ctrl+Z) volta um passo. So o
  * "Salvar" grava; se outra pessoa salvou a sala no meio, a tela pergunta.
+ *
+ * Os itens do assento de alguem sao da pessoa: ela trocou de assento (no
+ * posto aberto ou editando a planta), eles vao junto. Quem decide e a API
+ * (server/itensDaPessoa.js), que devolve os itens como ficaram.
  */
 export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   const { pode, equipe, cargos, cargoPorChave } = useDados()
@@ -575,21 +604,10 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     return () => window.removeEventListener('beforeunload', avisar)
   }, [mexida])
 
-  /* o que o servidor fez com os itens: o posto que saiu leva os itens
-     junto, e a situacao segue quem senta no posto (em uso com pessoa ou
-     no equipamento independente, disponivel sem ninguem — a mesma conta
-     de server/situacaoDosItens.js) */
-  const conferirItens = (gravada) => {
-    const postos = new Map(gravada.elementos.filter(ehPosto).map((e) => [e.id, e]))
-    aoMudarEquipamentos((lista) =>
-      (lista ?? []).map((e) => {
-        if (e.plantaSalaId !== gravada.id) return e
-        const noPosto = postos.get(e.plantaPosto)
-        const novo = noPosto ? e : { ...e, plantaSalaId: null, plantaPosto: null }
-        const situacao = situacaoDoEquipamento(novo, Boolean(noPosto) && postoEmUso(noPosto))
-        return situacao === novo.situacao ? novo : { ...novo, situacao }
-      }),
-    )
+  /* os itens como a API os deixou: o lugar, a situacao e com quem estao */
+  const aplicar = (mudados) => {
+    const novos = new Map(mudados.map((m) => [m.id, m]))
+    aoMudarEquipamentos((lista) => (lista ?? []).map((e) => (novos.has(e.id) ? { ...e, ...novos.get(e.id) } : e)))
   }
 
   const salvar = async (porCima = false) => {
@@ -597,15 +615,16 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     setSalvando(true)
     setErro('')
     try {
-      const gravada = normalizarSala(await salvarSala(porCima ? { ...rascunho, atualizadoEm: null } : rascunho))
+      const { sala, itens } = await salvarSala(porCima ? { ...rascunho, atualizadoEm: null } : rascunho)
+      const gravada = normalizarSala(sala)
       setSalas((lista) => lista.map((s) => (s.id === gravada.id ? gravada : s)))
-      conferirItens(gravada)
+      aplicar(itens)
       setRascunho(null)
       setHistorico([])
       setFuturo([])
       setSelecionado(null)
       setConflito(false)
-      setRecado(`Planta da sala ${gravada.nome} salva.`)
+      setRecado([`Planta da sala ${gravada.nome} salva.`, recadoDosItens(todos, itens)].filter(Boolean).join(' '))
     } catch (falha) {
       if (falha.campo === 'versao') setConflito(true)
       else setErro(falha.message)
@@ -641,7 +660,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
     const alvo = salaAtual
     setExcluindo(false)
     try {
-      await excluirSala(alvo.id)
+      const itens = await excluirSala(alvo.id)
       const resto = salas.filter((s) => s.id !== alvo.id)
       setSalas(resto)
       setSalaId(resto[0]?.id ?? null)
@@ -649,13 +668,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
       setHistorico([])
       setFuturo([])
       setSelecionado(null)
-      aoMudarEquipamentos((lista) =>
-        (lista ?? []).map((e) => {
-          if (e.plantaSalaId !== alvo.id) return e
-          const solto = { ...e, plantaSalaId: null, plantaPosto: null }
-          return { ...solto, situacao: situacaoDoEquipamento(solto) }
-        }),
-      )
+      aplicar(itens)
       setRecado(`Sala ${alvo.nome} excluída. Os itens dela saíram da planta (continuam no inventário).`)
     } catch (falha) {
       setErro(falha.message)
@@ -667,21 +680,15 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   /* ---------------- o posto aberto ---------------- */
   const posto = !editando && postoId ? salaAtual?.elementos.find((e) => e.id === postoId && ehPosto(e)) ?? null : null
 
-  const aplicar = (mudados) =>
-    aoMudarEquipamentos((lista) =>
-      (lista ?? []).map((e) => {
-        const m = mudados.find((x) => x.id === e.id)
-        return m ? { ...e, plantaSalaId: m.plantaSalaId, plantaPosto: m.plantaPosto, situacao: m.situacao ?? e.situacao } : e
-      }),
-    )
-
   const mudarPessoa = async (usuarioId) => {
     const elementos = salaAtual.elementos.map((e) => (e.id === postoId ? pessoaNaCadeira(e, usuarioId) : e))
     try {
-      const gravada = normalizarSala(await salvarSala({ ...salaAtual, elementos }))
+      const { sala, itens } = await salvarSala({ ...salaAtual, elementos })
+      const gravada = normalizarSala(sala)
       setSalas((lista) => lista.map((s) => (s.id === gravada.id ? gravada : s)))
-      /* com a pessoa, os itens do posto ficam em uso; sem, disponiveis */
-      conferirItens(gravada)
+      /* os itens de quem saiu foram com a pessoa; os de quem chegou vieram */
+      aplicar(itens)
+      setRecado(recadoDosItens(todos, itens))
     } catch (falha) {
       if (falha.campo === 'versao') {
         await ler()
@@ -935,7 +942,8 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
           aoPor={porItem}
           aoRetirar={retirarItem}
           aoAlterarItem={(item) => setCadastro({ alvo: item })}
-          aoNovoItem={(trocaCom) => setCadastro({ alvo: {}, porAqui: true, trocaCom })}
+          /* o item novo ja nasce com quem senta aqui */
+          aoNovoItem={(trocaCom) => setCadastro({ alvo: { responsavelId: pessoaDoPosto(posto) ?? '' }, porAqui: true, trocaCom })}
         />
       )}
 
@@ -948,7 +956,11 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
             novo ? [salvo, ...(lista ?? [])] : (lista ?? []).map((e) => (e.id === salvo.id ? { ...e, ...salvo } : e)),
           )
           if (novo && pedido?.porAqui) {
-            porItem(salvo.id, pedido.trocaCom ?? null).catch((falha) => setErro(falha.message))
+            /* no cadastro escolheram outra pessoa: o item ja foi para ela */
+            const sentado = posto ? pessoaDoPosto(posto) : null
+            const deOutra = salvo.responsavelId && salvo.responsavelId !== sentado && (sentado || salvo.plantaPosto)
+            if (deOutra) setRecado(`Item cadastrado com ${salvo.responsavelNome}.`)
+            else porItem(salvo.id, pedido.trocaCom ?? null).catch((falha) => setErro(falha.message))
           }
         }}
       />

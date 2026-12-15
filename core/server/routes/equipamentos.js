@@ -1,8 +1,9 @@
 import { Router } from 'express'
-import { query } from '../db.js'
+import { emTransacao, query } from '../db.js'
 import { exige, exigeSessao, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { acertarSituacoes } from '../situacaoDosItens.js'
+import { itemMudouDeDono } from '../itensDaPessoa.js'
 import {
   CAMPOS_EQUIPAMENTO,
   SITUACAO_AUTOMATICA,
@@ -26,6 +27,9 @@ import {
    A situacao em uso / disponivel e automatica (server/situacaoDosItens.js):
    o corpo so escolhe manutencao ou baixado; qualquer outra coisa
    ('automatica', 'em_uso'...) vira a conta de quem esta com o item.
+
+   O item acompanha a pessoa (server/itensDaPessoa.js): mudou o "Com quem
+   esta", ele vai para o assento dela na planta.
    ============================================================ */
 
 const router = Router()
@@ -154,20 +158,24 @@ router.post('/', exigeSessao, exige(EDITAR), async (req, res) => {
   if (lido.erro) return res.status(400).json(lido)
   const colunas = Object.keys(COLUNA)
   try {
-    const { rows } = await query(
-      `INSERT INTO equipamento_ti
-         (tipo, situacao, ${colunas.map((c) => COLUNA[c]).join(', ')}, responsavel_id, aquisicao, garantia_ate, atualizado_por)
-       VALUES ($1, $2, ${colunas.map((_, i) => `$${i + 3}`).join(', ')}, $${colunas.length + 3}, $${colunas.length + 4},
-               $${colunas.length + 5}, $${colunas.length + 6})
-       RETURNING id`,
-      [lido.tipo, lido.situacao, ...colunas.map((c) => lido.campos[c]), lido.responsavelId, lido.aquisicao, lido.garantiaAte, req.dono.sub],
-    )
-    await acertarSituacoes({ itens: [rows[0].id] })
-    const equipamento = await lerUm(rows[0].id)
+    const id = await emTransacao(async (db) => {
+      const { rows } = await db.query(
+        `INSERT INTO equipamento_ti
+           (tipo, situacao, ${colunas.map((c) => COLUNA[c]).join(', ')}, responsavel_id, aquisicao, garantia_ate, atualizado_por)
+         VALUES ($1, $2, ${colunas.map((_, i) => `$${i + 3}`).join(', ')}, $${colunas.length + 3}, $${colunas.length + 4},
+                 $${colunas.length + 5}, $${colunas.length + 6})
+         RETURNING id`,
+        [lido.tipo, lido.situacao, ...colunas.map((c) => lido.campos[c]), lido.responsavelId, lido.aquisicao, lido.garantiaAte, req.dono.sub],
+      )
+      await itemMudouDeDono(db, rows[0].id, null, req.dono.sub)
+      return rows[0].id
+    })
+    await acertarSituacoes({ itens: [id] })
+    const equipamento = await lerUm(id)
     await registrarAtividade(req, {
       acao: 'equipamento.cadastrado',
       categoria: 'equipamento',
-      entidade: ['equipamento', rows[0].id],
+      entidade: ['equipamento', id],
       descricao: 'Equipamento cadastrado',
       detalhes: { tipo: rotuloDoTipo(lido.tipo), modelo: [lido.campos.marca, lido.campos.modelo].filter(Boolean).join(' '), patrimonio: lido.campos.patrimonio },
     })
@@ -183,25 +191,31 @@ router.put('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
   if (lido.erro) return res.status(400).json(lido)
   const colunas = Object.keys(COLUNA)
   try {
-    const { rowCount } = await query(
-      `UPDATE equipamento_ti
-          SET tipo = $1, situacao = $2,
-              ${colunas.map((c, i) => `${COLUNA[c]} = $${i + 3}`).join(', ')},
-              responsavel_id = $${colunas.length + 3}, aquisicao = $${colunas.length + 4},
-              garantia_ate = $${colunas.length + 5}, atualizado_por = $${colunas.length + 6}, atualizado_em = now()
-        WHERE id = $${colunas.length + 7}`,
-      [
-        lido.tipo,
-        lido.situacao,
-        ...colunas.map((c) => lido.campos[c]),
-        lido.responsavelId,
-        lido.aquisicao,
-        lido.garantiaAte,
-        req.dono.sub,
-        req.params.id,
-      ],
-    )
-    if (!rowCount) return res.status(404).json({ erro: 'Equipamento não encontrado.' })
+    const achou = await emTransacao(async (db) => {
+      const { rows: antes } = await db.query('SELECT responsavel_id, quem_usa FROM equipamento_ti WHERE id = $1 FOR UPDATE', [req.params.id])
+      if (!antes[0]) return false
+      await db.query(
+        `UPDATE equipamento_ti
+            SET tipo = $1, situacao = $2,
+                ${colunas.map((c, i) => `${COLUNA[c]} = $${i + 3}`).join(', ')},
+                responsavel_id = $${colunas.length + 3}, aquisicao = $${colunas.length + 4},
+                garantia_ate = $${colunas.length + 5}, atualizado_por = $${colunas.length + 6}, atualizado_em = now()
+          WHERE id = $${colunas.length + 7}`,
+        [
+          lido.tipo,
+          lido.situacao,
+          ...colunas.map((c) => lido.campos[c]),
+          lido.responsavelId,
+          lido.aquisicao,
+          lido.garantiaAte,
+          req.dono.sub,
+          req.params.id,
+        ],
+      )
+      await itemMudouDeDono(db, req.params.id, antes[0], req.dono.sub)
+      return true
+    })
+    if (!achou) return res.status(404).json({ erro: 'Equipamento não encontrado.' })
     /* no posto de alguem da planta, o item sem dono continua em uso */
     await acertarSituacoes({ itens: [req.params.id] })
     const equipamento = await lerUm(req.params.id)
