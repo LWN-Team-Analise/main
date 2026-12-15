@@ -69,6 +69,26 @@ export async function prepararImagem(arquivo, { lado = LADO_MAXIMO } = {}) {
   }
 }
 
+/** Acima disto (em letras de base64, ~450 KB) o PNG vira WEBP. */
+const PNG_PESADO = 600_000
+
+/**
+ * A imagem de um texto (a do formulario da equipe): ate `lado` px, sem
+ * recortar. O print de tela sai em PNG com alguns MB; passando do razoavel
+ * ele vai em WEBP, que guarda a transparencia e pesa um decimo.
+ */
+export async function prepararIlustracao(arquivo, { lado = 1400 } = {}) {
+  const pronta = await prepararImagem(arquivo, { lado })
+  if (!pronta?.startsWith('data:image/png') || pronta.length < PNG_PESADO) return pronta
+  const img = await carregar(pronta)
+  const tela = document.createElement('canvas')
+  tela.width = img.width
+  tela.height = img.height
+  tela.getContext('2d').drawImage(img, 0, 0)
+  const leve = tela.toDataURL('image/webp', QUALIDADE)
+  return leve.length < pronta.length ? leve : pronta
+}
+
 /**
  * A capa (thumbnail de video): recorta o meio da imagem na proporcao
  * pedida (16:9) e sai em JPEG de ate `largura` px — ~100-200 KB, cabe no

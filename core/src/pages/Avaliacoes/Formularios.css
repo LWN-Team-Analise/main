@@ -64,6 +64,32 @@
   box-shadow: 0 14px 26px -18px rgba(0, 0, 0, 0.55);
 }
 
+/* o da equipe (FormulariosEquipe.jsx): a faixa na cor do formulario */
+.formulario--equipe {
+  border-top: 5px solid var(--cor-formulario);
+  text-decoration: none;
+}
+
+.formulario--novo {
+  align-items: center;
+  justify-content: center;
+  min-height: 118px;
+  border-style: dashed;
+  border-color: var(--control-border);
+  background: none;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.formulario--novo :is(svg, strong) {
+  color: var(--text-strong);
+}
+
+.formulario--novo:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 .formulario__topo {
   display: flex;
   align-items: center;

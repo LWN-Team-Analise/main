@@ -1,0 +1,614 @@
+/* ============================================================
+   As abas "Respostas" e "Enviados" do formulario da equipe.
+
+   Graficos: uma serie, uma cor (--rf-serie); o texto fica nas cores de
+   texto do tema. O azul e o vermelho do NPS foram conferidos para
+   daltonismo e contraste nos dois temas.
+   ============================================================ */
+
+.rf {
+  --rf-serie: #1a56c4;
+  --rf-contra: #c2453b;
+  --rf-meio: #aab1bb;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+[data-theme='dark'] .rf {
+  --rf-serie: #5b8def;
+  --rf-contra: #e0675c;
+  --rf-meio: #5d6570;
+}
+
+.rf-fraco {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.rf-vazio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.rf-vazio p {
+  margin: 0;
+}
+
+.rf-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.rf-numeros {
+  display: flex;
+  flex: 1;
+  gap: 28px;
+  margin: 0;
+}
+
+.rf-numeros dt {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.rf-numeros dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: var(--text-strong);
+}
+
+.rf-numeros small {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.rf-modos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rf-cartao {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.rf-cartao h3 {
+  margin: 0 0 2px;
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  color: var(--text-strong);
+}
+
+/* ---------------- O balao ---------------- */
+
+.rf-balao {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  z-index: 4;
+  width: max-content;
+  max-width: 230px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: #1d232b;
+  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.6);
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+/* nas beiradas ele encosta no lado, para nao sair da caixa */
+:is(.rf-colunas li, .rf-parte):first-child > .rf-balao {
+  left: 0;
+  transform: none;
+}
+
+:is(.rf-colunas li:nth-last-child(-n + 2), .rf-parte:last-child, .rf-calor td:last-child) > .rf-balao {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.rf-balao strong {
+  font-size: 0.9rem;
+  color: #ffffff;
+}
+
+:is(.rf-barras li, .rf-colunas li, .rf-parte, .rf-calor td):is(:hover, :focus-visible) > .rf-balao {
+  display: block;
+}
+
+:is(.rf-barras li, .rf-colunas li, .rf-parte, .rf-calor td):focus-visible {
+  outline: 2px solid var(--rf-serie);
+  outline-offset: 2px;
+}
+
+/* ---------------- Barras ---------------- */
+
+.rf-barras {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rf-barras li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(90px, 34%) 1fr;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 0;
+  border-radius: 6px;
+}
+
+.rf-barras__nome {
+  font-size: 0.86rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  color: var(--text-base);
+}
+
+/* a ponta do numero cabe sempre: a barra cheia deixa 40px para ele */
+.rf-barras__trilho {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 40px;
+  border-left: 1px solid var(--line);
+}
+
+.rf-barra {
+  flex: none;
+  min-width: 3px;
+  height: 18px;
+  border-radius: 0 4px 4px 0;
+  background: var(--rf-serie);
+}
+
+.rf-barras__n {
+  font-size: 0.84rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+}
+
+.rf-barras__trilho > .rf-barras__n:first-child {
+  margin-left: 8px;
+  font-weight: 500;
+  color: var(--text-faint);
+}
+
+.rf-barras li:hover .rf-barra,
+.rf-colunas li:hover .rf-coluna {
+  filter: brightness(1.12);
+}
+
+/* ---------------- Nota: o numero e as colunas ---------------- */
+
+.rf-nota {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 18px 34px;
+}
+
+.rf-destaque {
+  flex: none;
+}
+
+.rf-destaque strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 2.3rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--text-strong);
+}
+
+.rf-destaque span {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.rf-colunas {
+  display: flex;
+  flex: 1 1 300px;
+  gap: 2px;
+  max-width: 560px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rf-colunas li {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 6px;
+}
+
+.rf-coluna__vao {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  height: 118px;
+  padding-top: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rf-coluna {
+  flex: none;
+  width: min(24px, 72%);
+  min-height: 3px;
+  border-radius: 4px 4px 0 0;
+  background: var(--rf-serie);
+}
+
+.rf-coluna__n,
+.rf-coluna__nota {
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.rf-coluna__n {
+  margin-bottom: 2px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.rf-coluna__nota {
+  padding-top: 5px;
+  color: var(--text-muted);
+}
+
+/* ---------------- NPS ---------------- */
+
+.rf-nps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rf-partes {
+  display: flex;
+  gap: 2px;
+}
+
+.rf-parte {
+  position: relative;
+  display: grid;
+  flex-basis: 0;
+  place-items: center;
+  min-width: 6px;
+  height: 24px;
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.rf-parte:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.rf-parte:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.rf-parte:only-child {
+  border-radius: 4px;
+}
+
+.rf-parte--promotores {
+  background: var(--rf-serie);
+}
+
+.rf-parte--neutros {
+  background: var(--rf-meio);
+  color: #14181d;
+}
+
+.rf-parte--detratores {
+  background: var(--rf-contra);
+}
+
+[data-theme='dark'] .rf-parte {
+  color: #10141a;
+}
+
+[data-theme='dark'] .rf-parte--neutros {
+  color: #ffffff;
+}
+
+.rf-legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  font-size: 0.8rem;
+  list-style: none;
+  color: var(--text-base);
+}
+
+.rf-legenda li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.rf-chave {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+/* ---------------- Classificacao, Likert e textos ---------------- */
+
+.rf-ordem,
+.rf-textos {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rf-ordem li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+
+.rf-ordem__n {
+  min-width: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+}
+
+.rf-ordem__nome {
+  flex: 1;
+  min-width: 120px;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+  color: var(--text-strong);
+}
+
+.rf-rola {
+  overflow-x: auto;
+  /* o balao da primeira linha cabe dentro da caixa que rola */
+  margin-top: -34px;
+  padding-top: 34px;
+}
+
+.rf-calor {
+  width: 100%;
+  min-width: 520px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 2px;
+  font-size: 0.82rem;
+}
+
+.rf-calor thead td {
+  width: 26%;
+}
+
+.rf-calor thead th {
+  padding: 4px 6px 8px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  vertical-align: bottom;
+  color: var(--text-muted);
+}
+
+.rf-calor tbody th {
+  padding: 8px 12px 8px 0;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--text-base);
+}
+
+.rf-calor tbody td {
+  position: relative;
+  height: 40px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--rf-serie) var(--forca), var(--control-bg));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--text-strong);
+}
+
+.rf-textos li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--text-strong);
+}
+
+.rf-textos li > span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rf-textos em {
+  font-size: 0.78rem;
+  font-style: normal;
+  color: var(--text-muted);
+}
+
+.rf a {
+  overflow-wrap: anywhere;
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+/* ---------------- Uma resposta ---------------- */
+
+.rf-anda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rf-quem {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rf-ficha {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.rf-ficha > div {
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+
+.rf-ficha dt {
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+}
+
+.rf-ficha dd {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 3px 0 0;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-strong);
+}
+
+.rf-ficha dd em {
+  font-style: normal;
+  color: var(--text-faint);
+}
+
+/* ---------------- Enviados ---------------- */
+
+.rf-envios {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 4px 18px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  list-style: none;
+}
+
+.rf-envios li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 60px;
+  padding: 9px 0;
+}
+
+.rf-envios li + li {
+  border-top: 1px solid var(--line);
+}
+
+.rf-envios__quem {
+  display: flex;
+  flex: 1 1 170px;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rf-envios__quem strong {
+  font-size: 0.88rem;
+  color: var(--text-strong);
+}
+
+.rf-envios__estado {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 190px;
+}
+
+.rf-envios__acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  width: 152px;
+  min-height: 34px;
+}
+
+@media (max-width: 620px) {
+  .rf-barras li {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+
+  .rf-cartao {
+    padding-inline: 14px;
+  }
+
+  .rf-envios__estado,
+  .rf-envios__acoes {
+    width: auto;
+  }
+
+  .rf-envios__estado {
+    flex: 1;
+    padding-left: 46px;
+  }
+}

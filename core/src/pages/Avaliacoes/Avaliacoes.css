@@ -45,9 +45,19 @@
   gap: 6px;
 }
 
-/* "Enviar formulario para o cliente": um chip como os filtros, a direita */
-.avaliacoes__enviar {
+/* os "Enviar formulário": chips como os filtros, encostados a direita */
+.avaliacoes__envios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-left: auto;
+}
+
+.avaliacoes__filtro > .avaliacoes__enviar {
+  margin-left: auto;
+}
+
+.avaliacoes__enviar {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -57,6 +67,30 @@
 .avaliacoes__enviar:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* Formularios: do cliente ou dos colaboradores */
+.avaliacoes__lados {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.avaliacoes__lados button {
+  padding: 9px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.avaliacoes__lados button[aria-selected='true'] {
+  border-bottom-color: var(--text-strong);
+  color: var(--text-strong);
 }
 
 .avaliacoes__vazio {

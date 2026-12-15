@@ -126,7 +126,7 @@ const ATALHOS = [
     titulo: 'Organograma',
     detalhe: 'Os setores, quem lidera cada um e quem está neles (Área admin)',
     rota: '/app/organograma',
-    permissao: 'ver_usuarios',
+    permissao: 'ver_organograma',
     termos: 'organograma hierarquia setores lider lideranca equipe estrutura',
   },
   /* os notebooks e PCs (atualizacao 59) */
@@ -222,6 +222,15 @@ const ATALHOS = [
     rota: '/app/avaliacoes',
     permissao: 'ver_avaliacoes',
     termos: 'avaliacoes notas nota estrelas satisfacao pesquisa desempenho',
+  },
+  {
+    id: 'tela-formularios-equipe',
+    grupo: 'Telas',
+    titulo: 'Formulários dos colaboradores',
+    detalhe: 'Montar um questionário, enviar à equipe e ver as respostas',
+    rota: '/app/avaliacoes?formularios=equipe',
+    permissao: 'formularios_equipe',
+    termos: 'formulario formularios forms questionario enquete pesquisa interna colaborador equipe perguntas respostas',
   },
   {
     id: 'tela-despesas',

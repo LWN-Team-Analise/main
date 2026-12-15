@@ -150,6 +150,9 @@ const ARQUIVOS = [
   'db/atualizacao-73.sql.txt',
   /* tirar uma permissao de uma pessoa ou de um cargo, sem mexer no setor */
   'db/atualizacao-74.sql.txt',
+  /* o RG, a empresa e o regime no cadastro do colaborador, a planilha de
+     colaboradores do Excel e os formularios para a equipe */
+  'db/atualizacao-75.sql.txt',
 ]
 
 /**
@@ -396,6 +399,15 @@ const CONFERENCIA = [
   ['cargo.avisos_whatsapp (notificacoes pelo WhatsApp)', col('cargo', 'avisos_whatsapp')],
   ['usuario.permissoes_negadas (permissao tirada da pessoa)', col('usuario', 'permissoes_negadas')],
   ['cargo_titulo.permissoes_negadas (permissao tirada do cargo)', col('cargo_titulo', 'permissoes_negadas')],
+  ['usuario.rg (o RG do colaborador)', col('usuario', 'rg')],
+  ['usuario.empresa_id (a empresa do colaborador)', col('usuario', 'empresa_id')],
+  ['usuario.regime (o regime de contrato)', col('usuario', 'regime')],
+  ['usuario.planilha_campos (a planilha de colaboradores)', col('usuario', 'planilha_campos')],
+  ['tabela empresa_colaborador', "SELECT to_regclass('public.empresa_colaborador') IS NOT NULL AS ok"],
+  ['tabela formulario (os formularios para a equipe)', "SELECT to_regclass('public.formulario') IS NOT NULL AS ok"],
+  ['tabela formulario_envio', "SELECT to_regclass('public.formulario_envio') IS NOT NULL AS ok"],
+  ['tabela formulario_resposta', "SELECT to_regclass('public.formulario_resposta') IS NOT NULL AS ok"],
+  ['tabela formulario_arquivo', "SELECT to_regclass('public.formulario_arquivo') IS NOT NULL AS ok"],
   ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
 ]
 

@@ -55,6 +55,8 @@ const doServidor = (c, clientes, usuarios) => ({
   termos: { ...TERMOS_PADRAO, ...(c.quadro?.termos ?? {}) },
   cargos: c.equipe?.cargos ?? [],
   titulos: c.equipe?.titulos ?? [],
+  /* as empresas do cadastro do colaborador (atualizacao 75) */
+  empresas: c.equipe?.empresas ?? [],
   equipe: usuarios,
   /* quem saiu da equipe: so o nome, para o historico (ver lerEquipe) */
   antigos: c.equipe?.antigos ?? [],
@@ -70,6 +72,7 @@ const INICIAL = {
   ensaios: [],
   cargos: [],
   titulos: [],
+  empresas: [],
   equipe: [],
   antigos: [],
   roteiro: [],
@@ -382,6 +385,12 @@ export function DadosProvider({ children }) {
     (id) => estado.titulos.find((t) => String(t.id) === String(id)) ?? null,
     [estado.titulos],
   )
+
+  /* As empresas do colaborador (atualizacao 75): quem cadastra usuario
+     acrescenta, renomeia e exclui */
+  const adicionarEmpresa = useCallback((campos) => gravar(() => equipeApi.criarEmpresa(campos)), [gravar])
+  const atualizarEmpresa = useCallback((id, campos) => gravar(() => equipeApi.editarEmpresa(id, campos)), [gravar])
+  const removerEmpresa = useCallback((id) => gravar(() => equipeApi.apagarEmpresa(id)), [gravar])
 
   /* ============================================================
      Clientes
@@ -1452,6 +1461,9 @@ export function DadosProvider({ children }) {
       atualizarTitulo,
       removerTitulo,
       tituloPorId,
+      adicionarEmpresa,
+      atualizarEmpresa,
+      removerEmpresa,
 
       adicionarCliente,
       atualizarCliente,
@@ -1592,6 +1604,9 @@ export function DadosProvider({ children }) {
       atualizarTitulo,
       removerTitulo,
       tituloPorId,
+      adicionarEmpresa,
+      atualizarEmpresa,
+      removerEmpresa,
       adicionarCliente,
       atualizarCliente,
       removerCliente,

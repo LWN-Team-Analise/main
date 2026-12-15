@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { COMO_CONHECEU, CONTATOS_PREFERIDOS, SETORES_DA_LWN, escala, lerResposta } from '../domain/formularios'
+import PesquisaEquipe from './PesquisaEquipe'
+import { chamar } from './api'
 import './Pesquisa.css'
 
 /* ============================================================
@@ -8,24 +10,9 @@ import './Pesquisa.css'
    /core/pesquisa/<token> — sem login. A pagina busca o cabecalho em
    GET /api/pesquisa/<token> e manda as respostas no POST do mesmo
    endereco (server/routes/pesquisa.js). As perguntas e a conferencia
-   sao as de domain/formularios.js, as mesmas que a API usa.
+   sao as de domain/formularios.js, as mesmas que a API usa. O link de um
+   formulario da equipe (atualizacao 75) abre a PesquisaEquipe.
    ============================================================ */
-
-async function chamar(token, corpo) {
-  const resposta = await fetch(`/api/pesquisa/${encodeURIComponent(token)}`, {
-    method: corpo ? 'POST' : 'GET',
-    headers: corpo ? { 'Content-Type': 'application/json' } : undefined,
-    body: corpo ? JSON.stringify(corpo) : undefined,
-  })
-  const dados = await resposta.json().catch(() => ({}))
-  if (!resposta.ok) {
-    const erro = new Error(dados.erro ?? 'Não foi possível falar com o servidor. Tente de novo.')
-    erro.status = resposta.status
-    erro.campo = dados.campo
-    throw erro
-  }
-  return dados
-}
 
 const VAZIO = {
   experiencia: { nome: '', conheceu: '', recomendacao: null, motivo: '' },
@@ -169,6 +156,8 @@ export default function Pesquisa({ token }) {
   }
 
   const erroDe = (campo) => (erro.campo === campo ? erro.texto : '')
+
+  if (cabecalho?.tipo === 'equipe') return <PesquisaEquipe token={token} dados={cabecalho} />
 
   return (
     <main className="pq">

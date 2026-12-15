@@ -11,6 +11,7 @@ import Encontros from '@/pages/Encontros/Encontros'
 import Atualizacoes from '@/pages/Frotas/Atualizacoes'
 import Localizacao from '@/pages/Frotas/Localizacao'
 import Avaliacoes from '@/pages/Avaliacoes/Avaliacoes'
+import EditorFormulario from '@/pages/Avaliacoes/formulario/EditorFormulario'
 import Usuarios from '@/pages/Usuarios/Usuarios'
 import SetorPagina from '@/pages/Usuarios/SetorPagina'
 import GerenciarPermissoes from '@/pages/Usuarios/GerenciarPermissoes'
@@ -244,12 +245,12 @@ export default function AppRoutes() {
           </Interna>
         }
       />
-      {/* o organograma (atualizacao 59): quem ve a equipe ve; editar e
-          `editar_organograma` */}
+      {/* o organograma (atualizacao 59), na Area admin: `ver_organograma`;
+          editar e `editar_organograma` */}
       <Route
         path="/app/organograma"
         element={
-          <Interna permissao="ver_usuarios">
+          <Interna permissao="ver_organograma">
             <Organograma />
           </Interna>
         }
@@ -316,6 +317,15 @@ export default function AppRoutes() {
         element={
           <Interna permissao="ver_avaliacoes">
             <Avaliacoes />
+          </Interna>
+        }
+      />
+      {/* o questionario para a equipe: montar, enviar e ver as respostas */}
+      <Route
+        path="/app/avaliacoes/formularios/:id"
+        element={
+          <Interna permissao="formularios_equipe">
+            <EditorFormulario />
           </Interna>
         }
       />

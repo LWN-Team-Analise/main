@@ -8019,3 +8019,195 @@ UNION ALL
 SELECT 'cargo_titulo.permissoes_negadas',
        EXISTS (SELECT 1 FROM information_schema.columns
                 WHERE table_schema = 'public' AND table_name = 'cargo_titulo' AND column_name = 'permissoes_negadas');
+
+-- @@@ db/atualizacao-75.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 75 — RG, EMPRESA E REGIME NO CADASTRO, A PLANILHA DE
+--  COLABORADORES E OS FORMULARIOS PARA A EQUIPE
+--
+--  1. usuario.rg, usuario.empresa_id e usuario.regime — o cadastro do
+--     colaborador passa a ter o RG, a empresa (LWN, Análise, F&C...) e o
+--     regime de contrato. As empresas moram em empresa_colaborador: a tela
+--     acrescenta, renomeia e exclui (excluida, quem estava nela fica sem).
+--  2. usuario.planilha_em, planilha_nome e planilha_campos — o colaborador
+--     NOVO entra sozinho na planilha de colaboradores do Excel
+--     (planilhaColaboradores.js): quando entrou, com que nome, e se ainda
+--     falta gravar (o Excel fora do ar). Quem ja estava no sistema antes fica
+--     como esta.
+--  3. formulario, formulario_envio, formulario_resposta e formulario_arquivo
+--     — os questionarios que a equipe monta no site (Avaliacoes > "Enviar
+--     formulario para colaborador"). No anonimo, a resposta nao guarda de
+--     quem e: so o envio diz que a pessoa respondeu, e no dia.
+--  4. As permissoes: `formularios_equipe` para os setores que veem as
+--     respostas do cliente, e a AREA do menu (area_*) junto das telas que o
+--     cargo ou a pessoa ja tinham a mais — sem a area, a tela nao aparece.
+--
+--  Roda de novo sem estragar nada.
+-- ============================================================
+
+BEGIN;
+
+-- 1. as empresas do colaborador ------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.empresa_colaborador (
+    id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nome      text NOT NULL,
+    ordem     integer NOT NULL DEFAULT 0,
+    criado_em timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT empresa_colaborador_nome_ok CHECK (btrim(nome) <> '' AND length(nome) <= 80)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS empresa_colaborador_nome_unico
+    ON public.empresa_colaborador (lower(btrim(nome)));
+
+-- so na primeira vez: rodar de novo nao traz de volta a que foi excluida
+INSERT INTO public.empresa_colaborador (nome, ordem)
+SELECT v.nome, v.ordem
+  FROM (VALUES ('LWN', 1), ('Análise', 2), ('F&C', 3), ('LWN Análise', 4),
+               ('DDJ', 5), ('Gabriel', 6), ('SGR', 7), ('Avanbio', 8)) AS v(nome, ordem)
+ WHERE NOT EXISTS (SELECT 1 FROM public.empresa_colaborador);
+
+COMMENT ON TABLE public.empresa_colaborador IS
+    'As empresas do cadastro do colaborador (LWN, Análise, F&C...): a tela de Usuarios acrescenta, renomeia e exclui.';
+
+ALTER TABLE public.usuario ADD COLUMN IF NOT EXISTS rg text;
+ALTER TABLE public.usuario ADD COLUMN IF NOT EXISTS empresa_id bigint
+    REFERENCES public.empresa_colaborador(id) ON DELETE SET NULL;
+ALTER TABLE public.usuario ADD COLUMN IF NOT EXISTS regime text;
+
+COMMENT ON COLUMN public.usuario.rg IS 'O RG, so com letras e numeros (a tela e a planilha poem os pontos).';
+COMMENT ON COLUMN public.usuario.regime IS 'O regime de contrato: CLT, PJ, Estágio ou Jovem Aprendiz (src/domain/colaborador.js).';
+
+-- 2. a planilha de colaboradores -----------------------------------------------
+
+ALTER TABLE public.usuario ADD COLUMN IF NOT EXISTS planilha_em timestamp with time zone;
+ALTER TABLE public.usuario ADD COLUMN IF NOT EXISTS planilha_nome text;
+ALTER TABLE public.usuario ADD COLUMN IF NOT EXISTS planilha_campos text[] NOT NULL DEFAULT '{}';
+
+COMMENT ON COLUMN public.usuario.planilha_em IS 'Quando a pessoa entrou na planilha de colaboradores do Excel pelo site.';
+COMMENT ON COLUMN public.usuario.planilha_nome IS 'O nome com que ela esta escrita la: e por ele que a linha e achada quando o nome muda.';
+COMMENT ON COLUMN public.usuario.planilha_campos IS
+    'O que falta gravar na planilha (tudo, nome, empresa...). Vazio = em dia; o que o Excel nao aceitou fica aqui ate a proxima tentativa.';
+
+-- 3. os formularios para a equipe ------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.formulario (
+    id             bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    titulo         text NOT NULL,
+    descricao      text NOT NULL DEFAULT '',
+    imagem         text,
+    cor            text NOT NULL DEFAULT '#1a56c4',
+    agradecimento  text NOT NULL DEFAULT '',
+    perguntas      jsonb NOT NULL DEFAULT '[]',
+    anonimo        boolean NOT NULL DEFAULT false,
+    encerrado_em   timestamp with time zone,
+    criado_por     bigint REFERENCES public.usuario(id) ON DELETE SET NULL,
+    criado_em      timestamp with time zone NOT NULL DEFAULT now(),
+    atualizado_por bigint REFERENCES public.usuario(id) ON DELETE SET NULL,
+    atualizado_em  timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT formulario_perguntas_lista CHECK (jsonb_typeof(perguntas) = 'array'),
+    CONSTRAINT formulario_cor_ok CHECK (cor ~ '^#[0-9a-fA-F]{6}$')
+);
+
+CREATE TABLE IF NOT EXISTS public.formulario_envio (
+    id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    formulario_id bigint NOT NULL REFERENCES public.formulario(id) ON DELETE CASCADE,
+    usuario_id    bigint NOT NULL REFERENCES public.usuario(id) ON DELETE CASCADE,
+    token         text NOT NULL UNIQUE,
+    criado_por    bigint REFERENCES public.usuario(id) ON DELETE SET NULL,
+    criado_em     timestamp with time zone NOT NULL DEFAULT now(),
+    meios         text[] NOT NULL DEFAULT '{}',
+    enviado_em    timestamp with time zone,
+    aberto_em     timestamp with time zone,
+    respondido_em timestamp with time zone,
+    CONSTRAINT formulario_envio_token_ok CHECK (token ~ '^[A-Za-z0-9_-]{20,64}$')
+);
+
+-- um link por responder para cada pessoa: mandar de novo usa o mesmo
+CREATE UNIQUE INDEX IF NOT EXISTS formulario_envio_um_aberto
+    ON public.formulario_envio (formulario_id, usuario_id) WHERE respondido_em IS NULL;
+CREATE INDEX IF NOT EXISTS formulario_envio_do_formulario ON public.formulario_envio (formulario_id, criado_em DESC);
+
+CREATE TABLE IF NOT EXISTS public.formulario_resposta (
+    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    formulario_id bigint NOT NULL REFERENCES public.formulario(id) ON DELETE CASCADE,
+    envio_id      bigint REFERENCES public.formulario_envio(id) ON DELETE SET NULL,
+    iniciado_em   timestamp with time zone,
+    respondido_em timestamp with time zone NOT NULL,
+    respostas     jsonb NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS formulario_resposta_do_formulario ON public.formulario_resposta (formulario_id, respondido_em);
+CREATE UNIQUE INDEX IF NOT EXISTS formulario_resposta_uma_por_envio ON public.formulario_resposta (envio_id) WHERE envio_id IS NOT NULL;
+
+COMMENT ON TABLE public.formulario IS
+    'Os questionarios que a equipe monta no site para os colaboradores (src/domain/formularioEquipe.js).';
+COMMENT ON COLUMN public.formulario_resposta.envio_id IS
+    'De quem e a resposta. NULL no formulario anonimo: ali respondido_em e so o dia.';
+
+-- o arquivo anexado enquanto a pessoa responde (ele fica no SharePoint);
+-- a linha sai quando a resposta e enviada
+CREATE TABLE IF NOT EXISTS public.formulario_arquivo (
+    id        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    envio_id  bigint NOT NULL REFERENCES public.formulario_envio(id) ON DELETE CASCADE,
+    pergunta  text NOT NULL,
+    nome      text NOT NULL,
+    tamanho   bigint NOT NULL DEFAULT 0,
+    url       text NOT NULL,
+    criado_em timestamp with time zone NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS formulario_arquivo_do_envio ON public.formulario_arquivo (envio_id);
+
+-- 4. as permissoes ---------------------------------------------------------------
+
+UPDATE public.cargo
+   SET permissoes = array_append(permissoes, 'formularios_equipe')
+ WHERE 'ver_respostas_cliente' = ANY (permissoes)
+   AND 'ver_avaliacoes' = ANY (permissoes)
+   AND NOT ('formularios_equipe' = ANY (permissoes))
+   -- so na primeira vez: rodar de novo nao devolve a que alguem tirou
+   AND NOT EXISTS (SELECT 1 FROM public.cargo WHERE 'formularios_equipe' = ANY (permissoes));
+
+-- a area do menu junto das telas que o cargo e a pessoa tem a mais: o que
+-- foi dado antes de a area ter o check dela continua aparecendo. So quando
+-- a lista ainda nao tem area nenhuma (depois disso, quem manda e a tela)
+WITH area (chave, telas) AS (
+    VALUES ('area_atmosfera',  ARRAY['ver_inicio', 'ver_obras', 'ver_concluidas', 'ver_turnos', 'ver_avisos']),
+           ('area_comercial',  ARRAY['ver_clientes', 'ver_comercial']),
+           ('area_espaco',     ARRAY['ver_ponto', 'ver_despesas', 'ver_insumos', 'ver_treinamentos']),
+           ('area_tecnica',    ARRAY['ver_encontros', 'ver_frotas']),
+           ('area_qualidade',  ARRAY['ver_documentos', 'ver_correio']),
+           ('area_excelencia', ARRAY['ver_avaliacoes', 'ver_equipamentos', 'ver_usuarios'])
+), pessoa AS (
+    UPDATE public.usuario u
+       SET permissoes_extras = u.permissoes_extras || x.novas
+      FROM (SELECT y.id, array_agg(a.chave) AS novas
+              FROM public.usuario y JOIN area a ON a.telas && y.permissoes_extras
+             GROUP BY y.id) x
+     WHERE x.id = u.id AND NOT EXISTS (SELECT 1 FROM unnest(u.permissoes_extras) c WHERE c LIKE 'area\_%')
+    RETURNING u.id
+)
+UPDATE public.cargo_titulo t
+   SET permissoes_extras = t.permissoes_extras || x.novas
+  FROM (SELECT y.id, array_agg(a.chave) AS novas
+          FROM public.cargo_titulo y JOIN area a ON a.telas && y.permissoes_extras
+         GROUP BY y.id) x
+ WHERE x.id = t.id AND NOT EXISTS (SELECT 1 FROM unnest(t.permissoes_extras) c WHERE c LIKE 'area\_%');
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'empresa_colaborador' AS item, to_regclass('public.empresa_colaborador') IS NOT NULL AS ok
+UNION ALL SELECT 'formulario', to_regclass('public.formulario') IS NOT NULL
+UNION ALL SELECT 'formulario_envio', to_regclass('public.formulario_envio') IS NOT NULL
+UNION ALL SELECT 'formulario_resposta', to_regclass('public.formulario_resposta') IS NOT NULL
+UNION ALL SELECT 'formulario_arquivo', to_regclass('public.formulario_arquivo') IS NOT NULL
+UNION ALL SELECT 'usuario.' || c.nome,
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'usuario' AND column_name = c.nome)
+  FROM (VALUES ('rg'), ('empresa_id'), ('regime'), ('planilha_em'), ('planilha_nome'), ('planilha_campos')) AS c(nome);

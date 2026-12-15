@@ -95,6 +95,42 @@
   color: var(--text-muted);
 }
 
+/* a empresa, com o "Editar lista" na linha do rotulo */
+.formcolab__empresa {
+  position: relative;
+  min-width: 0;
+}
+
+.formcolab__editarempresas {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.72rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.formcolab__editarempresas:hover {
+  color: var(--accent);
+}
+
+/* se a pessoa ja esta na planilha do Excel */
+.formcolab__planilha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
 /* abre o resto do formulario no cadastro novo — fica com cara de link,
    e nao de botao, porque e o caminho opcional */
 .formcolab__mais {

@@ -26,9 +26,11 @@ import insumosRouter from './routes/insumos.js'
 import notificacoesRouter from './routes/notificacoes.js'
 import qualidadeRouter from './routes/qualidade.js'
 import enviosRouter from './routes/envios.js'
+import formulariosRouter from './routes/formularios.js'
 import treinamentosRouter from './routes/treinamentos.js'
 import lembretesRouter from './routes/lembretes.js'
-import { lerPesquisa, responderPesquisa } from './routes/pesquisa.js'
+import { apagarArquivo, conferirLinkDoArquivo, lerPesquisa, receberArquivo, responderPesquisa } from './routes/pesquisa.js'
+import { LIMITES } from '../src/domain/formularioEquipe.js'
 import almoxarifeRouter, { notificacoesDiarias } from './almoxarife/index.js'
 import cargaRouter, { cargaJunto } from './carga.js'
 import { receberAvisosDoTeams } from './respostasTeams.js'
@@ -125,9 +127,18 @@ app.get('/api/teams/imagem/:id/:assinatura', servirImagemDoChat)
 
 /* O FORMULARIO PUBLICO (atualizacao 67, routes/pesquisa.js): quem responde
    e o cliente, pelo link que recebeu — sem sessao. O token e a chave, o
-   corpo e pequeno e ha limite por IP. */
+   corpo e pequeno e ha limite por IP. O link dos formularios da equipe
+   (atualizacao 75) e o mesmo: la um questionario comprido cabe em 512kb, e
+   o arquivo anexado so e lido depois de o link ser conferido. */
 app.get('/api/pesquisa/:token', lerPesquisa)
-app.post('/api/pesquisa/:token', express.json({ limit: '32kb' }), responderPesquisa)
+app.post('/api/pesquisa/:token', express.json({ limit: '512kb' }), responderPesquisa)
+app.post(
+  '/api/pesquisa/:token/arquivo',
+  conferirLinkDoArquivo,
+  express.raw({ type: () => true, limit: LIMITES.bytesDoArquivo }),
+  receberArquivo,
+)
+app.delete('/api/pesquisa/:token/arquivo/:arquivo', conferirLinkDoArquivo, apagarArquivo)
 
 /* O login e o "esqueci minha senha" abrem sem sessao: ali o corpo fica
    pequeno, para ninguem fazer o servidor ler 8 MB por tentativa. (O
@@ -197,6 +208,8 @@ app.use('/api/qualidade', qualidadeRouter)
 /* o que o site manda ao cliente: a apresentacao da 2a etapa e os
    formularios (atualizacao 67) */
 app.use('/api/envios', enviosRouter)
+/* os questionarios que a equipe monta e responde (atualizacao 75) */
+app.use('/api/formularios', formulariosRouter)
 /* Seu espaco > Treinamentos (atualizacao 67) */
 app.use('/api/treinamentos', treinamentosRouter)
 /* o lembrete individual da pagina inicial (14/12) */
@@ -227,7 +240,9 @@ app.use((erro, req, res, _next) => {
     return res.status(413).json({
       erro: req.path.startsWith('/api/auth')
         ? 'O pedido veio grande demais.'
-        : 'A imagem é grande demais para ser salva. Escolha uma menor.',
+        : req.path.endsWith('/arquivo')
+          ? 'O arquivo passa de 10 MB.'
+          : 'A imagem é grande demais para ser salva. Escolha uma menor.',
     })
   }
   if (erro.type === 'entity.parse.failed') {

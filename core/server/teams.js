@@ -430,6 +430,7 @@ function corpoDaMensagem(mensagem, { comImagem = true, edicao = false } = {}) {
  * O endereco e o da conta Microsoft da pessoa (o Outlook vinculado) ou,
  * sem ele, o e-mail do cadastro. Espera os envios (na Vercel, o que fica
  * pendente depois da resposta pode nao sair) e nunca derruba quem chamou.
+ * Devolve quantos sairam e `entregues`, os ids de quem recebeu.
  */
 export async function mandarNoTeams(usuarioIds, montar, { exceto = null } = {}) {
   if (!appConfigurado()) return { enviados: 0 }
@@ -443,6 +444,7 @@ export async function mandarNoTeams(usuarioIds, montar, { exceto = null } = {}) 
     if (!token) return { enviados: 0 }
 
     const saiu = []
+    const entregues = []
     const envios = (await destinatarios(ids, conexao))
       .map((p) => {
         const mensagem = typeof montar === 'function' ? montar({ id: String(p.id), nome: p.name, setor: p.cargo }) : montar
@@ -452,7 +454,10 @@ export async function mandarNoTeams(usuarioIds, montar, { exceto = null } = {}) 
           mensagemEmHtml(mensagem) +
           (mensagem.imagem ? crypto.createHash('sha1').update(mensagem.imagem.base64).digest('hex') : '')
         /* acabou de sair igual para ela: conta como entregue */
-        if (jaSaiu(p.email, html)) return Promise.resolve(true)
+        if (jaSaiu(p.email, html)) {
+          entregues.push(String(p.id))
+          return Promise.resolve(true)
+        }
         return chatCom(token, conexao.id, p.email)
           .then((chatId) =>
             chamarGraph(token, `/chats/${chatId}/messages`, corpoDaMensagem(mensagem))
@@ -466,7 +471,10 @@ export async function mandarNoTeams(usuarioIds, montar, { exceto = null } = {}) 
               .then((nova) => nova?.id && saiu.push({ chatId, mensagemId: nova.id })),
           )
           .then(
-            () => true,
+            () => {
+              entregues.push(String(p.id))
+              return true
+            },
             (erro) => {
               /* nao saiu: libera para a proxima tentativa */
               recentes.delete(`${p.email}
@@ -479,7 +487,7 @@ ${html}`)
       .filter(Boolean)
     const feitos = await Promise.all(envios)
     await registrarAvisos(saiu)
-    return { enviados: feitos.filter(Boolean).length }
+    return { enviados: feitos.filter(Boolean).length, entregues }
   } catch (erro) {
     logger.error('teams', erro.message)
     return { enviados: 0 }

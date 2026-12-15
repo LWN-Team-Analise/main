@@ -9,8 +9,10 @@ import { CampoArea } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
 import { obraCancelada, tituloDaObra } from '@/domain/obras'
 import useCorDaLogo from '@/hooks/useCorDaLogo'
+import ModalEnviarEquipe from '@/components/FormularioEquipe/ModalEnviarEquipe'
 import ModalEnviarFormulario from '@/components/FormularioCliente/ModalEnviarFormulario'
 import Formularios from './Formularios'
+import FormulariosEquipe from './FormulariosEquipe'
 import { dataBR, dataHora } from '@/utils/formato'
 
 /** 'AAAA-MM-DD' de um carimbo ISO — o que `dataBR` sabe ler. */
@@ -23,7 +25,7 @@ import './Avaliacoes.css'
 const FILTROS = [
   { valor: 'sem', rotulo: 'Sem avaliação' },
   { valor: 'com', rotulo: 'Avaliadas' },
-  /* o que foi mandado ao cliente e as respostas dele (atualizacao 67) */
+  /* o que foi mandado ao cliente (atualizacao 67) e aos colaboradores (75) */
   { valor: 'formularios', rotulo: 'Formulários' },
 ]
 
@@ -37,6 +39,13 @@ const NOTA_MAXIMA = 5
 const Mais = ({ tamanho = 15 }) => (
   <svg viewBox="0 0 24 24" width={tamanho} height={tamanho} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
     <path d="M12 5v14M5 12h14" />
+  </svg>
+)
+
+const Enviar = () => (
+  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M22 2 11 13" />
+    <path d="M22 2 15 22l-4-9-9-4 20-7Z" />
   </svg>
 )
 
@@ -76,14 +85,17 @@ export default function Avaliacoes() {
   }, [pedida, obras, setParams])
 
   /* os formularios ao cliente (atualizacao 67): o aviso da resposta traz
-     ?resposta=ID (abre ela) e o do envio pendente, ?formularios=1 */
-  const [enviando, setEnviando] = useState(false)
+     ?resposta=ID (abre ela) e o do envio pendente, ?formularios=1. O "voltar"
+     do editor dos formularios da equipe traz ?formularios=equipe */
+  const [enviando, setEnviando] = useState(null) // 'cliente' | 'equipe'
+  const [deQuem, setDeQuem] = useState('cliente')
   const [recarregar, setRecarregar] = useState(0)
   const [respostaPedida, setRespostaPedida] = useState(null)
   useEffect(() => {
     const resposta = params.get('resposta')
     if (!resposta && !params.get('formularios')) return
     setFiltro('formularios')
+    setDeQuem(params.get('formularios') === 'equipe' ? 'equipe' : 'cliente')
     if (resposta) setRespostaPedida(resposta)
     setParams({}, { replace: true })
   }, [params, setParams])
@@ -101,7 +113,10 @@ export default function Avaliacoes() {
   const contagem = { sem: obras.length - avaliadas.length, com: avaliadas.length, formularios: null }
   /* a aba Formularios: quem envia (o estado de cada envio) e quem ve as
      respostas (a Excelencia, ver_respostas_cliente) */
-  const veFormularios = pode('ver_respostas_cliente') || pode('editar_avaliacoes')
+  const doCliente = pode('ver_respostas_cliente') || pode('editar_avaliacoes')
+  const daEquipe = pode('formularios_equipe')
+  const veFormularios = doCliente || daEquipe
+  const lado = !doCliente ? 'equipe' : daEquipe ? deQuem : 'cliente'
   const media =
     avaliadas.length > 0
       ? avaliadas.reduce((soma, o) => soma + Number(o.avaliacao.nota), 0) / avaliadas.length
@@ -136,18 +151,40 @@ export default function Avaliacoes() {
             </button>
           ))}
           {/* do tamanho dos filtros, na mesma linha, encostado a direita */}
-          {pode('editar_avaliacoes') && (
-            <button type="button" className="chip avaliacoes__enviar" onClick={() => setEnviando(true)}>
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M22 2 11 13" />
-                <path d="M22 2 15 22l-4-9-9-4 20-7Z" />
-              </svg>
-              Enviar formulário para o cliente
-            </button>
+          {(pode('editar_avaliacoes') || daEquipe) && (
+            <div className="avaliacoes__envios">
+              {pode('editar_avaliacoes') && (
+                <button type="button" className="chip avaliacoes__enviar" onClick={() => setEnviando('cliente')}>
+                  <Enviar />
+                  Enviar formulário para o cliente
+                </button>
+              )}
+              {daEquipe && (
+                <button type="button" className="chip avaliacoes__enviar" onClick={() => setEnviando('equipe')}>
+                  <Enviar />
+                  Enviar formulário para colaborador
+                </button>
+              )}
+            </div>
           )}
         </div>
 
-        {filtro === 'formularios' ? (
+        {filtro === 'formularios' && doCliente && daEquipe && (
+          <div className="avaliacoes__lados" role="tablist" aria-label="Formulários">
+            {[
+              ['cliente', 'Do cliente'],
+              ['equipe', 'Dos colaboradores'],
+            ].map(([v, rotulo]) => (
+              <button key={v} type="button" role="tab" aria-selected={lado === v} onClick={() => setDeQuem(v)}>
+                {rotulo}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {filtro === 'formularios' && lado === 'equipe' ? (
+          <FormulariosEquipe recarregar={recarregar} />
+        ) : filtro === 'formularios' ? (
           <Formularios
             recarregar={recarregar}
             abrirId={respostaPedida}
@@ -175,10 +212,15 @@ export default function Avaliacoes() {
       <ModalAvaliar obraId={abrindo} aoFechar={() => setAbrindo(null)} />
 
       <ModalEnviarFormulario
-        aberto={enviando}
+        aberto={enviando === 'cliente'}
         tipo="experiencia"
-        aoFechar={() => setEnviando(false)}
+        aoFechar={() => setEnviando(null)}
         aoMudar={() => setRecarregar((n) => n + 1)}
+      />
+      <ModalEnviarEquipe
+        aberto={enviando === 'equipe'}
+        aoFechar={() => setEnviando(null)}
+        aoEnviar={() => setRecarregar((n) => n + 1)}
       />
     </AppShell>
   )

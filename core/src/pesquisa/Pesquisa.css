@@ -332,6 +332,33 @@ body {
   }
 }
 
+/* ---------------- O formulario da equipe (atualizacao 75) ----------------
+   O desenho dele e o de components/FormularioEquipe; aqui so a moldura. */
+
+.pq__equipe {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 740px;
+}
+
+.pq__equipe .fq {
+  width: 100%;
+  box-shadow: 0 30px 60px -40px rgba(9, 30, 74, 0.45);
+}
+
+.pq__equipe .pq__logo {
+  width: 120px;
+  margin: 0;
+}
+
+.pq__site {
+  font-size: 0.86rem;
+  color: var(--pq-fraco);
+}
+
 .pq__expira {
   margin-top: 10px;
   font-size: 0.82rem;

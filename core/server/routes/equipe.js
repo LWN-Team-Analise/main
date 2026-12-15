@@ -21,6 +21,8 @@ import { gerarSenhaProvisoria } from '../utils/senha.js'
 import { registrarAtividade } from '../atividade.js'
 import { avisarSetores, linkDoSite, nomeDe } from '../avisosSetor.js'
 import { SemPermissao, atualizarFotosDoOutlook, buscaAutomatica } from '../fotosOutlook.js'
+import { camposDaPlanilha, gravarPendentes, levarGrupoParaPlanilha, levarParaPlanilha } from '../planilhaColaboradores.js'
+import { REGIMES, limparRG, rgValido } from '../../src/domain/colaborador.js'
 
 const router = Router()
 
@@ -66,8 +68,14 @@ const ROTULO_CAMPO_USUARIO = {
   cargo_id: 'setor',
   cargo: 'setor',
   cpf: 'CPF',
+  rg: 'RG',
+  empresa_id: 'empresa',
+  regime: 'regime de contrato',
   permissoes_pessoais: 'quadro de avisos e agenda',
 }
+
+const FALTA_A_75 = 'O banco ainda não tem o RG, a empresa e o regime (atualização 75 em core/db). Rode npm run db:atualizar.'
+const semA75 = (erro) => erro.code === '42703' || erro.code === '42P01'
 
 /** A senha com que todo colaborador novo entrava, e que esta escrita no
     repositorio publico. Nao abre mais conta nenhuma (ver /auth/login): fica
@@ -821,6 +829,7 @@ router.patch('/titulos/:id', exigeSessao, exige('editar_cargo_titulo'), async (r
       descricao: 'Cargo renomeado',
       detalhes: { cargo: nome },
     })
+    await levarGrupoParaPlanilha('cargo_titulo_id', req.params.id)
     return res.json({ titulo: paraTitulo(rows[0]) })
   } catch (erro) {
     if (erro.code === '23505') {
@@ -858,6 +867,115 @@ router.delete('/titulos/:id', exigeSessao, exige('editar_cargo_titulo'), async (
     return res.status(204).end()
   } catch (erro) {
     return tratar(erro, res, 'equipe/titulos-apagar')
+  }
+})
+
+/* ------------------------------------------------------------
+   EMPRESAS do colaborador (atualizacao 75): LWN, Análise, F&C...
+
+     GET    /empresas       { empresas: [{ id, nome }] }
+     POST   /empresas       { nome }
+     PATCH  /empresas/:id   { nome } — vale na hora para quem esta nela
+     DELETE /empresas/:id   quem estava nela fica sem empresa
+
+   Quem mexe e quem cadastra colaborador (`editar_usuario`).
+   ------------------------------------------------------------ */
+
+const paraEmpresa = (l) => ({ id: String(l.id), nome: l.nome })
+
+async function lerEmpresas() {
+  try {
+    const { rows } = await query('SELECT id, nome FROM empresa_colaborador ORDER BY ordem, nome')
+    return rows.map(paraEmpresa)
+  } catch (erro) {
+    if (erro.code === '42P01') return []
+    throw erro
+  }
+}
+
+function falhouEmpresa(erro, res, onde) {
+  if (erro.code === '23505') return res.status(409).json({ erro: 'Já existe uma empresa com esse nome.' })
+  if (semA75(erro)) return res.status(503).json({ erro: FALTA_A_75 })
+  return tratar(erro, res, onde)
+}
+
+/** O nome da empresa do corpo: { nome } ou { erro }. */
+function nomeDaEmpresa(corpo) {
+  const nome = texto(corpo?.nome).replace(/\s+/g, ' ')
+  if (!nome) return { erro: 'Informe o nome da empresa.' }
+  if (nome.length > 80) return { erro: 'O nome da empresa tem até 80 letras.' }
+  return { nome }
+}
+
+router.get('/empresas', exigeSessao, async (_req, res) => {
+  try {
+    return res.json({ empresas: await lerEmpresas() })
+  } catch (erro) {
+    return falhouEmpresa(erro, res, 'equipe/empresas')
+  }
+})
+
+router.post('/empresas', exigeSessao, exige('editar_usuario'), async (req, res) => {
+  const { nome, erro: falta } = nomeDaEmpresa(req.body)
+  if (falta) return res.status(400).json({ erro: falta })
+  try {
+    const { rows } = await query(
+      `INSERT INTO empresa_colaborador (nome, ordem)
+       VALUES ($1, (SELECT coalesce(max(ordem), 0) + 1 FROM empresa_colaborador)) RETURNING id, nome`,
+      [nome],
+    )
+    await registrarAtividade(req, {
+      acao: 'empresa.criada',
+      categoria: 'equipe',
+      entidade: ['empresa_colaborador', rows[0].id],
+      descricao: 'Empresa do cadastro de colaborador criada',
+      detalhes: { empresa: nome },
+    })
+    return res.status(201).json({ empresa: paraEmpresa(rows[0]) })
+  } catch (erro) {
+    return falhouEmpresa(erro, res, 'equipe/empresas-criar')
+  }
+})
+
+router.patch('/empresas/:id', exigeSessao, exige('editar_usuario'), async (req, res) => {
+  if (!/^\d{1,15}$/.test(req.params.id)) return res.status(404).json({ erro: 'Empresa não encontrada.' })
+  const { nome, erro: falta } = nomeDaEmpresa(req.body)
+  if (falta) return res.status(400).json({ erro: falta })
+  try {
+    const { rows } = await query('UPDATE empresa_colaborador SET nome = $1 WHERE id = $2 RETURNING id, nome', [
+      nome,
+      req.params.id,
+    ])
+    if (!rows[0]) return res.status(404).json({ erro: 'Empresa não encontrada.' })
+    await registrarAtividade(req, {
+      acao: 'empresa.editada',
+      categoria: 'equipe',
+      entidade: ['empresa_colaborador', rows[0].id],
+      descricao: 'Empresa do cadastro de colaborador renomeada',
+      detalhes: { empresa: nome },
+    })
+    await levarGrupoParaPlanilha('empresa_id', rows[0].id)
+    return res.json({ empresa: paraEmpresa(rows[0]) })
+  } catch (erro) {
+    return falhouEmpresa(erro, res, 'equipe/empresas-editar')
+  }
+})
+
+router.delete('/empresas/:id', exigeSessao, exige('editar_usuario'), async (req, res) => {
+  if (!/^\d{1,15}$/.test(req.params.id)) return res.status(404).json({ erro: 'Empresa não encontrada.' })
+  try {
+    const { rows } = await query('DELETE FROM empresa_colaborador WHERE id = $1 RETURNING nome', [req.params.id])
+    if (!rows[0]) return res.status(404).json({ erro: 'Empresa não encontrada.' })
+    await registrarAtividade(req, {
+      acao: 'empresa.excluida',
+      categoria: 'equipe',
+      entidade: ['empresa_colaborador', req.params.id],
+      descricao: 'Empresa do cadastro de colaborador excluída',
+      detalhes: { empresa: rows[0].nome },
+    })
+    return res.status(204).end()
+  } catch (erro) {
+    return falhouEmpresa(erro, res, 'equipe/empresas-apagar')
   }
 })
 
@@ -1067,6 +1185,37 @@ async function pessoaisDaEquipe() {
   }
 }
 
+/* O RG, a empresa, o regime e a planilha do Excel (atualizacao 75), lidos a
+   parte como as pessoais. null = banco sem as colunas: a tela esconde os
+   campos. */
+async function contratosDaEquipe(id = null) {
+  try {
+    const { rows } = await query(
+      `SELECT u.id, u.rg, u.empresa_id, e.nome AS empresa_nome, u.regime, u.planilha_em, cardinality(u.planilha_campos) > 0 AS planilha_pendente
+         FROM usuario u LEFT JOIN empresa_colaborador e ON e.id = u.empresa_id
+        WHERE ${id ? 'u.id = $1' : 'u.ativo'}`,
+      id ? [id] : [],
+    )
+    return new Map(rows.map((l) => [String(l.id), l]))
+  } catch (erro) {
+    if (semA75(erro)) return null
+    throw erro
+  }
+}
+
+const comContrato = (contratos) => (u) => {
+  if (!contratos) return u
+  const l = contratos.get(String(u.id))
+  return {
+    ...u,
+    rg: l?.rg ?? null,
+    empresaId: l?.empresa_id ? String(l.empresa_id) : null,
+    empresaNome: l?.empresa_nome ?? null,
+    regime: l?.regime ?? null,
+    planilha: l?.planilha_pendente ? 'pendente' : l?.planilha_em ? 'gravada' : null,
+  }
+}
+
 const comPessoais = (pessoais) => (u) => ({
   ...u,
   permissoesPessoais: pessoais ? pessoais.get(String(u.id)) ?? [] : null,
@@ -1162,7 +1311,9 @@ const paraUsuario = (l) => ({
 
      CPF                para quem edita usuario ou tem a permissao
                         do CPF (`editar_cpf`);
-     nascimento         so para quem edita usuario;
+     RG                 como o CPF;
+     nascimento, empresa e regime de contrato
+                        so para quem edita usuario;
      telefone           para quem abre a tela de Usuarios (`ver_usuarios`);
 
    e cada um sempre ve os proprios. Antes a lista inteira, com CPF,
@@ -1178,6 +1329,15 @@ function recortarPessoal(usuario, meu, meuId) {
     cpf: veCpf ? usuario.cpf : null,
     nascimento: gestor ? usuario.nascimento : null,
     telefone: abreUsuarios ? usuario.telefone : null,
+    ...('rg' in usuario
+      ? {
+          rg: veCpf ? usuario.rg : null,
+          empresaId: gestor ? usuario.empresaId : null,
+          empresaNome: gestor ? usuario.empresaNome : null,
+          regime: gestor ? usuario.regime : null,
+          planilha: gestor ? usuario.planilha : null,
+        }
+      : {}),
   }
 }
 
@@ -1194,7 +1354,7 @@ async function lerAntigos() {
  * carga (server/carga.js). `imagens: false` deixa as fotos de fora.
  */
 export async function lerEquipe(usuarioId, { imagens = true } = {}) {
-  const [cargos, titulos, usuarios, meu, pessoais, posicoes, antigos] = await Promise.all([
+  const [cargos, titulos, usuarios, meu, pessoais, posicoes, antigos, contratos, empresas] = await Promise.all([
     query('SELECT * FROM cargo ORDER BY ordem, nome'),
     query('SELECT * FROM cargo_titulo ORDER BY ordem, nome').catch((erro) => {
       if (erro.code === '42P01') return { rows: [] }
@@ -1205,6 +1365,8 @@ export async function lerEquipe(usuarioId, { imagens = true } = {}) {
     pessoaisDaEquipe(),
     posicoesDoOrg(),
     lerAntigos(),
+    contratosDaEquipe(),
+    lerEmpresas(),
   ])
   return {
     cargos: cargos.rows.map(paraCargo),
@@ -1213,24 +1375,29 @@ export async function lerEquipe(usuarioId, { imagens = true } = {}) {
       .map(paraUsuario)
       .map(comPessoais(pessoais))
       .map(comPosicoes(posicoes))
+      .map(comContrato(contratos))
       .map((u) => recortarPessoal(u, meu, usuarioId)),
     antigos,
+    /* as empresas do cadastro (atualizacao 75): so quem cadastra as escolhe */
+    empresas: cargoPode(meu, 'editar_usuario') ? empresas : [],
   }
 }
 
 router.get('/usuarios', exigeSessao, async (req, res) => {
   try {
-    const [{ rows }, meu, pessoais, posicoes] = await Promise.all([
+    const [{ rows }, meu, pessoais, posicoes, contratos] = await Promise.all([
       query(`${CONSULTA_USUARIOS} ORDER BY c.ordem NULLS LAST, u.name`),
       meuCargo(req.dono.sub),
       pessoaisDaEquipe(),
       posicoesDoOrg(),
+      contratosDaEquipe(),
     ])
     return res.json({
       usuarios: rows
         .map(paraUsuario)
         .map(comPessoais(pessoais))
         .map(comPosicoes(posicoes))
+        .map(comContrato(contratos))
         .map((u) => recortarPessoal(u, meu, req.dono.sub)),
     })
   } catch (erro) {
@@ -1354,11 +1521,7 @@ router.post('/usuarios/fotos-outlook/automatica', exigeSessao, async (req, res) 
  * sem erro (o botao e que explica o que conceder).
  */
 router.get('/usuarios/fotos-outlook/cron', async (req, res) => {
-  const segredo = process.env.CRON_SECRET
-  if (!segredo) return res.status(401).json({ erro: 'Sem permissão.' })
-  const a = crypto.createHash('sha256').update(String(req.headers.authorization ?? '')).digest()
-  const b = crypto.createHash('sha256').update(`Bearer ${segredo}`).digest()
-  if (!crypto.timingSafeEqual(a, b)) return res.status(401).json({ erro: 'Sem permissão.' })
+  if (!cronConfere(req)) return res.status(401).json({ erro: 'Sem permissão.' })
   try {
     return res.json(await atualizarFotosDoOutlook({ todas: false }))
   } catch (erro) {
@@ -1366,6 +1529,70 @@ router.get('/usuarios/fotos-outlook/cron', async (req, res) => {
     return tratar(erro, res, 'equipe/fotos-outlook-cron')
   }
 })
+
+/** O pedido veio das tarefas do dia (nas/tarefas.json, vercel.json)? */
+function cronConfere(req) {
+  const segredo = process.env.CRON_SECRET
+  if (!segredo) return false
+  const a = crypto.createHash('sha256').update(String(req.headers.authorization ?? '')).digest()
+  const b = crypto.createHash('sha256').update(`Bearer ${segredo}`).digest()
+  return crypto.timingSafeEqual(a, b)
+}
+
+/**
+ * GET /api/equipe/planilha/cron — a tarefa do dia: leva para a planilha de
+ * colaboradores do Excel quem ficou pendente (server/planilhaColaboradores.js).
+ */
+router.get('/planilha/cron', async (req, res) => {
+  if (!cronConfere(req)) return res.status(401).json({ erro: 'Sem permissão.' })
+  return res.json(await gravarPendentes())
+})
+
+/**
+ * POST /api/equipe/usuarios/:id/planilha — "Tentar agora": a pessoa vai para
+ * a planilha de colaboradores na hora, e a resposta espera o Excel.
+ */
+router.post('/usuarios/:id/planilha', exigeSessao, exige('editar_usuario'), async (req, res) => {
+  const alvo = String(req.params.id)
+  if (!/^\d{1,15}$/.test(alvo)) return res.status(400).json({ erro: 'Usuário inválido.' })
+  try {
+    const { rowCount } = await query("UPDATE usuario SET planilha_campos = '{tudo}' WHERE id = $1 AND ativo", [alvo])
+    if (rowCount === 0) return res.status(404).json({ erro: 'Usuário não encontrado.' })
+    const r = await gravarPendentes({ id: alvo })
+    if (r.motivo) return res.status(502).json({ erro: r.motivo })
+    return res.json({ ok: true })
+  } catch (erro) {
+    if (semA75(erro)) return res.status(503).json({ erro: FALTA_A_75 })
+    return tratar(erro, res, 'equipe/planilha')
+  }
+})
+
+/**
+ * O RG, a empresa e o regime do corpo, ja conferidos: { colunas } com so o
+ * que veio, ou { erro }.
+ */
+async function lerContrato(corpo) {
+  const colunas = {}
+  if (corpo?.rg !== undefined) {
+    if (!rgValido(corpo.rg)) return { erro: 'RG inválido.' }
+    colunas.rg = limparRG(corpo.rg) || null
+  }
+  if (corpo?.regime !== undefined) {
+    const regime = texto(corpo.regime)
+    if (regime && !REGIMES.includes(regime)) return { erro: 'Escolha o regime de contrato da lista.' }
+    colunas.regime = regime || null
+  }
+  if (corpo?.empresaId !== undefined) {
+    const id = texto(corpo.empresaId)
+    if (id) {
+      if (!/^\d{1,15}$/.test(id)) return { erro: 'Escolha a empresa da lista.' }
+      const { rows } = await query('SELECT 1 FROM empresa_colaborador WHERE id = $1', [id])
+      if (!rows[0]) return { erro: 'Esta empresa não existe mais. Escolha outra.' }
+    }
+    colunas.empresa_id = id || null
+  }
+  return { colunas }
+}
 
 /**
  * POST /api/equipe/usuarios — cadastra o colaborador.
@@ -1431,14 +1658,22 @@ router.post('/usuarios', exigeSessao, async (req, res) => {
       ? await acharTitulo(req.body?.cargoTituloId, req.body?.cargoTitulo)
       : null
 
+    /* o RG, a empresa e o regime (atualizacao 75): so os preenchidos, para o
+       cadastro continuar funcionando em banco sem as colunas */
+    const contrato = await lerContrato(
+      Object.fromEntries(['rg', 'empresaId', 'regime'].filter((c) => texto(req.body?.[c])).map((c) => [c, req.body[c]])),
+    )
+    if (contrato.erro) return res.status(400).json({ erro: contrato.erro })
+    const extras = Object.entries(contrato.colunas)
+
     const senhaProvisoria = gerarSenhaProvisoria()
     const hash = await bcrypt.hash(senhaProvisoria, 12)
 
     const { rows } = await query(
       `INSERT INTO usuario (name, email, cpf, data_nascimento, telefone,
                             cargo, cargo_id, cargo_titulo, cargo_titulo_id,
-                            foto, foto_original, recorte_foto, senha_hash, senha_temporaria)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, true)
+                            foto, foto_original, recorte_foto, senha_hash, senha_temporaria${extras.map(([c]) => `, ${c}`).join('')})
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, true${extras.map((_, i) => `, $${14 + i}`).join('')})
        RETURNING id`,
       [
         nome,
@@ -1456,8 +1691,11 @@ router.post('/usuarios', exigeSessao, async (req, res) => {
         req.body?.fotoOriginal || null,
         req.body?.recorteFoto ? JSON.stringify(req.body.recorteFoto) : null,
         hash,
+        ...extras.map(([, valor]) => valor),
       ],
     )
+    /* o colaborador novo entra na planilha do Excel, no lugar dele */
+    await levarParaPlanilha(rows[0].id, { nova: true })
 
     const criado = await query(`${CONSULTA_USUARIOS} AND u.id = $1`, [rows[0].id])
     await registrarAtividade(req, {
@@ -1485,8 +1723,12 @@ router.post('/usuarios', exigeSessao, async (req, res) => {
     )
     return res
       .status(201)
-      .json({ usuario: paraUsuario(criado.rows[0]), senhaPadrao: senhaProvisoria })
+      .json({
+        usuario: comContrato(await contratosDaEquipe(rows[0].id))(paraUsuario(criado.rows[0])),
+        senhaPadrao: senhaProvisoria,
+      })
   } catch (erro) {
+    if (semA75(erro)) return res.status(503).json({ erro: FALTA_A_75 })
     if (erro.code === '23505') {
       const qual = String(erro.detail ?? '').includes('cpf') ? 'CPF' : 'e-mail'
       return res.status(409).json({ erro: `Já existe alguém cadastrado com esse ${qual}.` })
@@ -1626,6 +1868,17 @@ router.patch('/usuarios/:id', exigeSessao, async (req, res) => {
       }
     }
 
+    /* o RG cada um corrige o proprio; a empresa e o regime sao de quem
+       cadastra colaborador (atualizacao 75) */
+    if (['rg', 'empresaId', 'regime'].some((c) => req.body?.[c] !== undefined)) {
+      if ((req.body?.empresaId !== undefined || req.body?.regime !== undefined) && !cargoPode(meu, 'editar_usuario')) {
+        return res.status(403).json({ erro: 'Seu setor não pode definir a empresa e o regime de contrato.' })
+      }
+      const contrato = await lerContrato(req.body)
+      if (contrato.erro) return res.status(400).json({ erro: contrato.erro })
+      for (const [coluna, valor] of Object.entries(contrato.colunas)) por(coluna, valor)
+    }
+
     /* as permissoes da PESSOA (atualizacao 53): colocar informacoes no
        quadro de avisos e na agenda da pagina inicial. So quem tem acesso
        total marca — e nao sao do setor, entao trocar de setor nao as leva */
@@ -1655,6 +1908,10 @@ router.patch('/usuarios/:id', exigeSessao, async (req, res) => {
     )
     if (!rows[0]) return res.status(404).json({ erro: 'Usuário não encontrado.' })
 
+    /* quem o site pos na planilha de colaboradores muda la tambem */
+    const mudados = camposDaPlanilha(campos.map((c) => c.split(' ')[0]))
+    if (mudados.length > 0) await levarParaPlanilha(alvo, { mudados })
+
     const salvo = await query(`${CONSULTA_USUARIOS} AND u.id = $1`, [alvo])
     await registrarAtividade(req, {
       acao: souEu ? 'perfil.editado' : 'usuario.editado',
@@ -1670,8 +1927,12 @@ router.patch('/usuarios/:id', exigeSessao, async (req, res) => {
           .join(', '),
       },
     })
-    return res.json({ usuario: comPessoais(await pessoaisDaEquipe())(paraUsuario(salvo.rows[0])) })
+    const usuario = comContrato(await contratosDaEquipe(alvo))(paraUsuario(salvo.rows[0]))
+    return res.json({ usuario: comPessoais(await pessoaisDaEquipe())(usuario) })
   } catch (erro) {
+    if (erro.code === '42703' && ['rg', 'empresaId', 'regime'].some((c) => req.body?.[c] !== undefined)) {
+      return res.status(503).json({ erro: FALTA_A_75 })
+    }
     if (erro.code === '23505') {
       const qual = String(erro.detail ?? '').includes('cpf') ? 'CPF' : 'e-mail'
       return res.status(409).json({ erro: `Já existe alguém cadastrado com esse ${qual}.` })
@@ -1764,6 +2025,12 @@ const APAGAR_DO_USUARIO = {
   permissoes_pessoais: [],
   permissoes_extras: [],
   avisos_email: false,
+  rg: null,
+  empresa_id: null,
+  regime: null,
+  planilha_em: null,
+  planilha_nome: null,
+  planilha_campos: [],
   org_x: null,
   org_y: null,
 }
@@ -1781,6 +2048,8 @@ const APAGAR_DAS_TABELAS = [
   ['obra_chat_mencao', 'usuario_id = $1'],
   ['obra_chat_oculta', 'usuario_id = $1'],
   ['cronograma_membro', 'usuario_id = $1'],
+  /* o formulario da equipe que ela ainda nao respondeu (o respondido fica) */
+  ['formulario_envio', 'usuario_id = $1 AND respondido_em IS NULL'],
   /* os turnos de AMANHA em diante; os de hoje para tras sao historico */
   ['turno', 'usuario_id = $1 AND data_inicio > $2'],
   /* o check com horario dos proximos dias */

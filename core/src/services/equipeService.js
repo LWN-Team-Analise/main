@@ -67,6 +67,21 @@ export async function editarTitulo(id, campos) {
 
 export const apagarTitulo = (id) => del(`/equipe/titulos/${id}`)
 
+/* ---------------- Empresas do colaborador (atualizacao 75) ----------------
+   LWN, Análise, F&C...: a lista vem na carga da equipe (`empresas`). */
+
+export async function criarEmpresa(campos) {
+  const { empresa } = await post('/equipe/empresas', campos)
+  return empresa
+}
+
+export async function editarEmpresa(id, campos) {
+  const { empresa } = await patch(`/equipe/empresas/${id}`, campos)
+  return empresa
+}
+
+export const apagarEmpresa = (id) => del(`/equipe/empresas/${id}`)
+
 /* ---------------- Usuarios ---------------- */
 
 export async function carregarUsuarios() {
@@ -114,6 +129,9 @@ export const apagarUsuario = (id) => del(`/equipe/usuarios/${id}`)
 export const trazerFotosDoOutlook = () => post('/equipe/usuarios/fotos-outlook')
 /** A busca sozinha de quando o site abre: so quem esta sem foto (o servidor segura a 1 vez a cada 2 h). */
 export const buscarFotosAutomaticas = () => post('/equipe/usuarios/fotos-outlook/automatica')
+
+/** Leva a pessoa agora para a planilha de colaboradores do Excel (a resposta espera o Excel). */
+export const levarParaPlanilha = (id) => post(`/equipe/usuarios/${id}/planilha`)
 
 /** Sorteia outra senha provisória (quem não recebe o código por e-mail). */
 export const gerarSenhaProvisoria = (id) => post(`/equipe/usuarios/${id}/senha-provisoria`)
