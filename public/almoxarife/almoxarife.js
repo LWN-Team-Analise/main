@@ -1741,14 +1741,14 @@ function renderCalibracaoTable() {
     if (paginationText) {
         const totalVencidos = instruments.filter(i => {
             const venc = calDatas(i).vencimento;
-            if (!venc || i.status === 'em_calibracao' || instrumentoSemCalibracao(i.id)) return false;
+            if (!venc || i.status === 'em_calibracao' || isentaDeCalibracao(i)) return false;
             return new Date(venc) < today;
         }).length;
         
         const totalEmCalibracao = instruments.filter(i =>i.status === 'em_calibracao').length;
         const totalAlerta = instruments.filter(i => {
             const venc = calDatas(i).vencimento;
-            if (!venc || i.status === 'em_calibracao' || instrumentoSemCalibracao(i.id)) return false;
+            if (!venc || i.status === 'em_calibracao' || isentaDeCalibracao(i)) return false;
             const diff = Math.ceil((new Date(venc) - today) / (1000 * 60 * 60 * 24));
             return diff >0 && diff <= 30;
         }).length;
@@ -1786,7 +1786,7 @@ function renderCalibracaoTable() {
         let statusCounts = { vencido: 0, alerta: 0, em_calibracao: 0, ok: 0 };
         
         items.forEach(i => {
-            if (instrumentoSemCalibracao(i.id)) { statusCounts.isento = (statusCounts.isento || 0) + 1; return; }
+            if (isentaDeCalibracao(i)) { statusCounts.isento = (statusCounts.isento || 0) + 1; return; }
             if (i.status === 'em_calibracao') {
                 statusCounts.em_calibracao++;
                 return;
@@ -1828,7 +1828,7 @@ function renderCalibracaoTable() {
             let cls = 'status-ok';
             let label = `${diff || 0} dias`;
             let statusText = '';
-            const isento = instrumentoSemCalibracao(inst.id);
+            const isento = isentaDeCalibracao(inst);
 
             if (isento) {
                 // CINZA — isento (marcado como "sem calibração")
@@ -1916,31 +1916,56 @@ function renderCalibracaoTable() {
 // ============================================================
 // INSTRUMENTOS QUE NÃO PRECISAM DE CALIBRAÇÃO
 // ============================================================
-function carregarSemCalibracao() {
-    try {
-        const raw = localStorage.getItem('lwn_sem_calibracao');
-        const lista = raw ? JSON.parse(raw) : [];
-        return Array.isArray(lista) ? lista.map(String) : [];
-    } catch (e) {
-        return [];
-    }
+// A marca mora no BANCO, na própria ferramenta: marcar grava este texto em
+// observacoes_calibracao e tira o vencimento. Antes ela ficava no localStorage
+// de quem marcou ('lwn_sem_calibracao'), e só aquele navegador mostrava a
+// ferramenta como isenta: para os colegas ela seguia "Não calibrado".
+const CAL_TEXTO_ISENTO = 'Instrumento isento de calibração';
+// o texto que a janela antiga gravava
+const CAL_TEXTOS_ISENTO = [CAL_TEXTO_ISENTO, 'Instrumento não requer calibração'];
+
+function temTextoDeIsenta(inst) {
+    return CAL_TEXTOS_ISENTO.includes(String(inst?.observacoes_calibracao || '').trim());
 }
 
+// O texto sozinho não basta: um certificado lançado depois devolve o
+// vencimento, e aí vale a data — uma marca velha não pode esconder uma
+// calibração vencida.
+function isentaDeCalibracao(inst) {
+    return temTextoDeIsenta(inst) && !inst.vencimento_calibracao && inst.status !== 'em_calibracao';
+}
+window.isentaDeCalibracao = isentaDeCalibracao;
+
 function instrumentoSemCalibracao(id) {
-    return carregarSemCalibracao().includes(String(id));
+    return isentaDeCalibracao(instruments.find(i => String(i.id) === String(id)));
 }
 window.instrumentoSemCalibracao = instrumentoSemCalibracao;
 
-function definirSemCalibracao(id, valor) {
-    let lista = carregarSemCalibracao();
-    if (valor) {
-        if (!lista.includes(String(id))) lista.push(String(id));
-    } else {
-        lista = lista.filter(x => x !== String(id));
-    }
-    localStorage.setItem('lwn_sem_calibracao', JSON.stringify(lista));
-    if (typeof renderCertificadosTable === 'function' && document.getElementById('certificados-cards-container')) {
-        try { renderCertificadosTable(); } catch (e) { /* noop */ }
+// Grava a isenção. Devolve null quando deu certo, ou o motivo de não ter dado:
+// quem chama só pode dizer "marcado" depois que o servidor confirmou.
+async function gravarIsencaoDeCalibracao(id) {
+    const inst = instruments.find(i => String(i.id) === String(id));
+    const dados = {
+        vencimento_calibracao: null,
+        data_calibracao_agendada: null,
+        novo_vencimento_agendado: null,
+        observacoes_calibracao: CAL_TEXTO_ISENTO
+    };
+    // Só quem estava na calibração volta a ficar disponível. A ferramenta em
+    // campo, em manutenção ou inativa continua onde está.
+    if (inst?.status === 'em_calibracao') dados.status = 'disponivel';
+    try {
+        const resposta = await fetch(`${API_URL}/ferramentas/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify(dados)
+        });
+        if (resposta.ok) return null;
+        const corpo = await resposta.json().catch(() => ({}));
+        return corpo.erro || `o servidor respondeu com o erro ${resposta.status}`;
+    } catch (erro) {
+        console.error('Erro ao marcar instrumento como isento:', erro);
+        return 'sem resposta do servidor. Tente de novo em instantes';
     }
 }
 
@@ -2122,23 +2147,10 @@ async function handleCalibrarInstrumento(e, id) {
     const valorCalibracao = calParseValor(document.getElementById('cal-valor')?.value || '');
 
     if (semCalibracao) {
-        definirSemCalibracao(id, true);
-        try {
-            await fetch(`${API_URL}/ferramentas/${id}`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json", "Accept": "application/json" },
-                body: JSON.stringify({
-                    status: 'disponivel',
-                    vencimento_calibracao: null,
-                    data_calibracao_agendada: null,
-                    novo_vencimento_agendado: null,
-                    data_envio_calibracao: null,
-                    data_retorno_calibracao: null,
-                    observacoes_calibracao: observacoes || 'Instrumento não requer calibração'
-                })
-            });
-        } catch (erro) {
-            console.error('Erro ao marcar instrumento sem calibração:', erro);
+        const motivo = await gravarIsencaoDeCalibracao(id);
+        if (motivo) {
+            showToast(`Não foi possível marcar: ${motivo}.`, 'danger');
+            return false;
         }
 
         showToast('Instrumento marcado como "Não precisa de calibração".', 'success');
@@ -2149,8 +2161,6 @@ async function handleCalibrarInstrumento(e, id) {
         locInvalidarPorCalibracao();
         return false;
     }
-
-    definirSemCalibracao(id, false);
 
     if (!dataCalibracao || !novoVencimento) {
         showToast("Preencha todas as datas obrigatórias!", "danger");
@@ -2677,7 +2687,7 @@ function renderDashboard() {
     const sixtyDaysLater = new Date();
     sixtyDaysLater.setDate(hoje.getDate() + 60);
     const urgentCalibrations = instruments.filter(i => {
-        if (!i.vencimento_calibracao || instrumentoSemCalibracao(i.id)) return false;
+        if (!i.vencimento_calibracao || isentaDeCalibracao(i)) return false;
         return new Date(i.vencimento_calibracao) <= sixtyDaysLater;
     }).sort((a, b) =>new Date(a.vencimento_calibracao) - new Date(b.vencimento_calibracao));
     
@@ -10635,10 +10645,6 @@ window.locManutencaoNoDia = locManutencaoNoDia;
 // esse nome (não existe coluna `empresa_calibracao`); ele vem do certificado
 // mais recente, quando a lista de certificados já estiver carregada. Sem ela,
 // a tela mostra só "Calibração" — nunca quebra por causa disso.
-// Texto que a marcação de "sem calibração" deixa em observacoes_calibracao.
-// Ele fica gravado na ferramenta, e é o que a Localização mostrava embaixo de
-// "Em Calibração" — duas frases que se contradizem no mesmo cartão.
-const CAL_TEXTO_ISENTO = 'Instrumento isento de calibração';
 
 // Ferramenta dada baixa no Inventário (check "Ferramenta inativa"). Ela
 // continua cadastrada e com todo o histórico, mas não é mais oferecida para
@@ -11011,7 +11017,7 @@ function locMontarDia(dia) {
                 // na calibração, e dizer que ela é isenta logo abaixo disso é
                 // o cartão se contradizendo. Cobre também as TAGs que ficaram
                 // com a marca antiga gravada no banco.
-                calibracao_observacao: String(inst.observacoes_calibracao || '').trim() === CAL_TEXTO_ISENTO
+                calibracao_observacao: temTextoDeIsenta(inst)
                     ? null
                     : (inst.observacoes_calibracao || null),
                 baia_id: null,
@@ -13199,7 +13205,7 @@ function renderCertificadosTable() {
         let key = inst.tipo || 'Sem tipo';
         if (key.startsWith('Data Logger')) key = 'Data Logger';
         if (!(key in semCalTodos)) semCalTodos[key] = true;
-        if (!instrumentoSemCalibracao(inst.id)) semCalTodos[key] = false;
+        if (!isentaDeCalibracao(inst)) semCalTodos[key] = false;
     });
     Object.keys(groups).forEach(key => {
         if (semCalTodos[key]) delete groups[key];
@@ -13593,21 +13599,14 @@ function alternarCamposCertificado(checkbox) {
 window.alternarCamposCertificado = alternarCamposCertificado;
 
 async function marcarInstrumentoSemCalibracao(instrumentoId) {
-    definirSemCalibracao(instrumentoId, true);
-    try {
-        await fetch(`${API_URL}/ferramentas/${instrumentoId}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-            body: JSON.stringify({
-                status: 'disponivel',
-                vencimento_calibracao: null,
-                data_calibracao_agendada: null,
-                novo_vencimento_agendado: null,
-                observacoes_calibracao: 'Instrumento isento de calibração'
-            })
-        });
-    } catch (erro) {
-        console.error('Erro ao marcar instrumento como isento:', erro);
+    const btn = document.querySelector('#certificado-modal .btn-primary');
+    if (btn) { btn.disabled = true; btn.textContent = 'Salvando...'; }
+    const motivo = await gravarIsencaoDeCalibracao(instrumentoId);
+    if (motivo) {
+        // a janela fica aberta, para a pessoa tentar de novo
+        if (btn) { btn.disabled = false; btn.textContent = 'Salvar'; }
+        showToast(`Não foi possível marcar como isento: ${motivo}.`, 'danger');
+        return;
     }
     showToast('Instrumento marcado como isento de calibração.', 'success');
     fecharModalCertificado();
@@ -13677,7 +13676,9 @@ async function sincronizarCalibracaoDoInstrumento(instrumentoId) {
 
     const ultimo = doInstrumento[0] || null;
     const novaUltima = ultimo ? String(ultimo.data_emissao || '').slice(0, 10) : null;
-    const novoVenc = ultimo ? String(ultimo.data_vencimento || '').slice(0, 10) : null;
+    // isenta continua isenta: corrigir ou excluir um certificado antigo não traz
+    // o vencimento de volta
+    const novoVenc = ultimo && !isentaDeCalibracao(inst) ? String(ultimo.data_vencimento || '').slice(0, 10) : null;
 
     const atualUltima = inst.ultima_calibracao ? String(inst.ultima_calibracao).slice(0, 10) : null;
     const atualVenc = inst.vencimento_calibracao ? String(inst.vencimento_calibracao).slice(0, 10) : null;
@@ -13732,7 +13733,9 @@ function locInvalidarPorCalibracao() {
 }
 window.locInvalidarPorCalibracao = locInvalidarPorCalibracao;
 
-async function salvarPeriodoCalibracaoInstrumento(instrumentoId, envio, retorno) {
+// `desmarcou`: a pessoa tirou o "Sem calibração" na janela Calibrar. A marca cai
+// mesmo que as datas sejam as que já estavam lá.
+async function salvarPeriodoCalibracaoInstrumento(instrumentoId, envio, retorno, desmarcou = false) {
     if (!instrumentoId) return;
     const inst = (typeof instruments !== 'undefined' ? instruments : [])
         .find(i => String(i.id) === String(instrumentoId));
@@ -13747,16 +13750,14 @@ async function salvarPeriodoCalibracaoInstrumento(instrumentoId, envio, retorno)
     // para trás: o cartão saía "Em Calibração ... Instrumento isento de
     // calibração". Informando um período, a isenção cai — a observação velha
     // é limpa e a TAG sai da lista de isentas.
-    if (envio || retorno) {
-        if (typeof definirSemCalibracao === 'function') definirSemCalibracao(instrumentoId, false);
-        const obsAtual = String(inst?.observacoes_calibracao || '').trim();
-        if (obsAtual === CAL_TEXTO_ISENTO) payload.observacoes_calibracao = null;
-    }
-    if (inst) {
+    const tiraAMarca = !!(envio || retorno) && temTextoDeIsenta(inst);
+    if (tiraAMarca) payload.observacoes_calibracao = null;
+    if (inst && !(desmarcou && tiraAMarca)) {
         const atualE = (inst.data_envio_calibracao || '').toString().slice(0, 10) || null;
         const atualR = (inst.data_retorno_calibracao || '').toString().slice(0, 10) || null;
-        if (atualE === payload.data_envio_calibracao && atualR === payload.data_retorno_calibracao) return;
+        if (atualE === payload.data_envio_calibracao && atualR === payload.data_retorno_calibracao) return true;
     }
+    let salvou = false;
     try {
         const r = await fetch(`${API_URL}/ferramentas/${instrumentoId}`, {
             method: 'PUT',
@@ -13766,6 +13767,7 @@ async function salvarPeriodoCalibracaoInstrumento(instrumentoId, envio, retorno)
         if (r.ok) {
             const atualizado = await r.json();
             if (inst) Object.assign(inst, atualizado);
+            salvou = true;
         } else if (inst) {
             Object.assign(inst, payload);
         }
@@ -13774,6 +13776,7 @@ async function salvarPeriodoCalibracaoInstrumento(instrumentoId, envio, retorno)
         if (inst) Object.assign(inst, payload);
     }
     locInvalidarPorCalibracao();
+    return salvou;
 }
 window.salvarPeriodoCalibracaoInstrumento = salvarPeriodoCalibracaoInstrumento;
 
@@ -13787,7 +13790,6 @@ async function handleSalvarCertificado(e, instrumentoId) {
         await marcarInstrumentoSemCalibracao(instrumentoId);
         return false;
     }
-    definirSemCalibracao(instrumentoId, false);
     
     const numero = document.getElementById('cert-numero').value.trim();
     const data_emissao = document.getElementById('cert-data-emissao').value;
@@ -13836,7 +13838,14 @@ async function handleSalvarCertificado(e, instrumentoId) {
     const temDadosDoCertificado = !!(numero || data_emissao || data_vencimento
         || certArquivoSelecionado || (valor > 0));
     if (!temDadosDoCertificado) {
-        await salvarPeriodoCalibracaoInstrumento(instrumentoId, envioCalibracao, retornoCalibracao);
+        const inst = instruments.find(i => String(i.id) === String(instrumentoId));
+        const antes = { ...inst };
+        const salvou = await salvarPeriodoCalibracaoInstrumento(instrumentoId, envioCalibracao, retornoCalibracao, true);
+        if (!salvou) {
+            if (inst) Object.assign(inst, antes);
+            showToast("Não foi possível registrar o envio. Tente de novo em instantes.", "danger");
+            return false;
+        }
         showToast("Envio para calibração registrado. O certificado pode ser lançado quando a ferramenta voltar.", "success");
         fecharModalCertificado();
         if (typeof carregarFerramentas === 'function') await carregarFerramentas();
@@ -13927,7 +13936,7 @@ async function handleSalvarCertificado(e, instrumentoId) {
         certArquivoSelecionado = null;
         certNomeArquivo = '';
 
-        await salvarPeriodoCalibracaoInstrumento(instrumentoId, envioCalibracao, retornoCalibracao);
+        await salvarPeriodoCalibracaoInstrumento(instrumentoId, envioCalibracao, retornoCalibracao, true);
 
         await carregarCertificados();
         renderCertificadosTable();
