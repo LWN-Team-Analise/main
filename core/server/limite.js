@@ -30,7 +30,7 @@ const SEM_TABELA = '42P01'
  * por IP nao se aplica (o limite por conta continua).
  */
 export function ipDe(req) {
-  /* No NAS, atras do tunel da Cloudflare (nas/docker-compose.yml), quem
+  /* No NAS, atras do tunel da Cloudflare (CABECALHO_DO_IP), quem
      escreve o IP de verdade e a Cloudflare, no cabecalho que o
      CABECALHO_DO_IP diz (cf-connecting-ip) */
   const cabecalho = process.env.CABECALHO_DO_IP?.trim().toLowerCase()

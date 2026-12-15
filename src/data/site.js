@@ -24,7 +24,7 @@ export const termsPath = '/termos-de-uso';
 export const accessibilityPath = '/acessibilidade';
 
 // Atmosfera LWN, the employees' management platform (core/). It runs on the
-// office NAS, through the Cloudflare tunnel (nas/LEIA-ME.md), so the
+// office NAS, through the Cloudflare tunnel, so the
 // "Área do colaborador" link points there and not to this site's /core.
 export const corePath = 'https://atmosfera.lwnengenharia.com.br/core/';
 

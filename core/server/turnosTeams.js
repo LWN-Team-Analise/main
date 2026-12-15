@@ -30,7 +30,7 @@
  * entrou com o Outlook) ou, com a permissao User.Read.All, pelo e-mail.
  * Turno de quem nao esta no site fica de fora (conta no resumo).
  *
- * O que precisa (passo a passo no README)
+ * O que precisa
  *   GRAPH_TENANT_ID, GRAPH_CLIENT_ID e GRAPH_CLIENT_SECRET — o mesmo
  *   aplicativo do e-mail, com a permissao de APLICATIVO Schedule.Read.All
  *   (e, para achar pelo e-mail, User.Read.All), com o consentimento do

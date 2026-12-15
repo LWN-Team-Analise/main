@@ -130,7 +130,7 @@ async function despachar({ para, cco, assunto, html, texto, embutidas = [] }) {
       return {
         ok: false,
         motivo:
-          'A Microsoft bloqueia o envio por SMTP neste domínio. Configure o envio pela API (GRAPH_TENANT_ID, GRAPH_CLIENT_ID e GRAPH_CLIENT_SECRET no .env) — veja o README.',
+          'A Microsoft bloqueia o envio por SMTP neste domínio. Configure o envio pela API (GRAPH_TENANT_ID, GRAPH_CLIENT_ID e GRAPH_CLIENT_SECRET no .env).',
       }
     }
     if (erro.responseCode === 535 || erro.code === 'EAUTH') {

@@ -2,7 +2,7 @@
  * O aviso do novo endereco, no LWN Control.
  *
  * O Atmosfera passou a morar no NAS do escritorio, em
- * atmosfera.lwnengenharia.com.br (nas/LEIA-ME.md). O endereco antigo,
+ * atmosfera.lwnengenharia.com.br. O endereco antigo,
  * lwnengenharia.com.br, ainda abre a copia da Vercel, que grava no banco
  * do Neon — e o que alguem fizesse ali nao chegaria ao NAS.
  *

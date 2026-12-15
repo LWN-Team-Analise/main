@@ -18,7 +18,7 @@ const contar = (modulo, texto) => console.log(`[${new Date().toISOString()}] [${
 
 /**
  * O ATMOSFERA INTEIRO NUM PROCESSO SO — o jeito de rodar no NAS da empresa
- * (nas/docker-compose.yml, passo a passo em nas/LEIA-ME.md):
+ * (o container chama o nas/iniciar.sh):
  *
  *   npm run build && npm start
  *
@@ -28,7 +28,7 @@ const contar = (modulo, texto) => console.log(`[${new Date().toISOString()}] [${
  *   - as telas ja montadas (dist/, do `npm run build`), com os desvios e
  *     os cabecalhos de seguranca do vercel.json — lidos de la, para os
  *     dois lugares nao ficarem diferentes;
- *   - as tarefas do dia (nas/tarefas.json, server/tarefas.js) e a fila
+ *   - as tarefas do dia (server/tarefas.json, server/tarefas.js) e a fila
  *     dos avisos do chat no Teams, so com TAREFAS_DIARIAS=sim: enquanto a
  *     Vercel ainda roda as dela, ligar aqui mandaria cada aviso duas vezes
  *     (e com uma copia de teste do banco, avisos que ja sairam);
@@ -46,12 +46,12 @@ const PORTA = Number(process.env.PORT ?? 8080)
 const SITE_PRINCIPAL = (process.env.SITE_PRINCIPAL || 'https://www.lwnengenharia.com.br').replace(/\/+$/, '')
 const vercel = JSON.parse(fs.readFileSync(path.join(RAIZ, 'vercel.json'), 'utf8'))
 
-/* as tarefas do dia moram em nas/tarefas.json: na virada elas saem do
+/* as tarefas do dia moram em server/tarefas.json: na virada elas saem do
    vercel.json (senao a Vercel tambem rodaria, no banco antigo). Sem o
    arquivo, os crons do vercel.json */
 const TAREFAS = (() => {
   try {
-    return JSON.parse(fs.readFileSync(path.join(RAIZ, 'nas', 'tarefas.json'), 'utf8'))
+    return JSON.parse(fs.readFileSync(path.join(RAIZ, 'core', 'server', 'tarefas.json'), 'utf8'))
   } catch {
     return vercel.crons ?? []
   }

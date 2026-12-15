@@ -1,6 +1,6 @@
 #!/bin/sh
 # ============================================================
-#  Sobe o Atmosfera no NAS (chamado pelo nas/docker-compose.yml)
+#  Sobe o Atmosfera no NAS (o container chama este arquivo: nao mude de lugar)
 #
 #  1. traz a versao mais nova do ramo (RAMO, padrao main) do GitHub —
 #     sem internet, segue com a que ja estava aqui;
