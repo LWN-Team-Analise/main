@@ -29,7 +29,8 @@ import './ModalAnexos.css'
  * mudariam o registro de uma obra ja fechada.
  *
  * Abrir a proposta tecnica daqui vale como abrir pelo check: inclui a
- * pessoa na obra (`aoAbrirProposta`).
+ * pessoa na obra (`aoAbrirProposta`). `arquivos` e o acesso ao SharePoint
+ * (./useArquivosLiberados): qualquer pessoa da equipe abre.
  */
 
 const Icone = {
@@ -67,7 +68,7 @@ const Icone = {
   ),
 }
 
-export default function ModalAnexos({ aberto, obra, somenteLeitura = false, aoAbrirProposta, aoFechar }) {
+export default function ModalAnexos({ aberto, obra, somenteLeitura = false, arquivos, aoAbrirProposta, aoFechar }) {
   const { user } = useAuth()
   const {
     adicionarAnexo,
@@ -368,11 +369,12 @@ export default function ModalAnexos({ aberto, obra, somenteLeitura = false, aoAb
                       linkValido(a.link) && (
                         <a
                           className="anexos__acao"
-                          href={linkValido(a.link)}
+                          href={arquivos.liberando(a) ? undefined : arquivos.endereco(a)}
+                          aria-disabled={arquivos.liberando(a) || undefined}
                           target="_blank"
                           rel="noopener noreferrer"
-                          onClick={() => contarProposta(a)}
-                          title="Abrir"
+                          onClick={() => !arquivos.liberando(a) && contarProposta(a)}
+                          title={arquivos.liberando(a) ? 'Liberando o acesso...' : 'Abrir'}
                           aria-label={`Abrir ${a.nome}`}
                         >
                           <Icone.abrir />

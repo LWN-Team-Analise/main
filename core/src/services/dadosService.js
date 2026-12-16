@@ -288,6 +288,8 @@ export const tirarEtiqueta = (obraId, etiquetaId) =>
    si so e buscado quando alguem clica para abrir. */
 
 export const criarAnexo = (obraId, campos) => post(`/dados/obras/${obraId}/anexos`, campos)
+/** Libera para quem esta logado os arquivos da obra no SharePoint: { liberado, enderecos: { [anexoId]: url } }. */
+export const liberarArquivos = (obraId) => post(`/dados/obras/${obraId}/arquivos/liberar`)
 export const baixarAnexo = (id) => get(`/dados/anexos/${id}`)
 
 /** As ferramentas das O.S. do LWN Control ligadas a obra (retirada, devolucao, avaria, prazo). */

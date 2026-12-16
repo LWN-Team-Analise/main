@@ -85,6 +85,7 @@ import PedidoInclusao from '@/components/PedidoInclusao/PedidoInclusao'
 import Rastreabilidade from './Rastreabilidade'
 import ModalEtiquetas from './ModalEtiquetas'
 import ModalAnexos from './ModalAnexos'
+import { useArquivosLiberados } from './useArquivosLiberados'
 import ModalFerramentas from './ModalFerramentas'
 import ModalAvaliacoesObra from './ModalAvaliacoesObra'
 import ModalObra from './ModalObra'
@@ -239,6 +240,8 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
   const [cancelandoObra, setCancelandoObra] = useState(false)
 
   const obra = obraPorId(id)
+  /* a proposta e os anexos no SharePoint abrem para qualquer pessoa da equipe */
+  const arquivos = useArquivosLiberados(obra, anexos || Boolean(propondo))
 
   /* o recado de um arraste recusado (check do sistema fora da etapa) */
   const [avisoRoteiro, setAvisoRoteiro] = useState(null)
@@ -1772,6 +1775,7 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
         check={propondo?.check}
         nomeCard={propondo?.card ? nomeDoCard(propondo.card, nomeDoCargo) : ''}
         anexo={anexoDaProposta(obra)}
+        arquivos={arquivos}
         marcado={Boolean(propondo && obra.checks[propondo.check.id])}
         podeMarcar={Boolean(propondo) && !soLeitura && podeEditarCheck(user, propondo.check, propondo.card, obra)}
         podeAnexar={pode('editar_obras')}
@@ -1892,6 +1896,7 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
         obra={obra}
         somenteLeitura={soLeitura}
         aoAbrirProposta={entrarPelaProposta}
+        arquivos={arquivos}
         aoFechar={() => setAnexos(false)}
       />
 

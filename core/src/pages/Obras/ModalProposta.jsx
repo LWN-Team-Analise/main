@@ -58,6 +58,7 @@ export default function ModalProposta({
   check,
   nomeCard,
   anexo = null,
+  arquivos,
   marcado = false,
   podeMarcar = false,
   podeAnexar = false,
@@ -159,10 +160,11 @@ export default function ModalProposta({
               linkValido(anexo.link) && (
                 <a
                   className="anexos__acao"
-                  href={linkValido(anexo.link)}
+                  href={arquivos.liberando(anexo) ? undefined : arquivos.endereco(anexo)}
+                  aria-disabled={arquivos.liberando(anexo) || undefined}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="Abrir"
+                  title={arquivos.liberando(anexo) ? 'Liberando o acesso...' : 'Abrir'}
                   aria-label={`Abrir ${nomeDaProposta(anexo)}`}
                 >
                   <IconeAbrir />

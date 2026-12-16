@@ -132,6 +132,11 @@
   color: var(--text-strong);
 }
 
+.anexos__acao[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: progress;
+}
+
 .anexos__acao--perigo:hover {
   background: var(--danger-bg);
   color: var(--danger);
