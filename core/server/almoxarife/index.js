@@ -2420,8 +2420,7 @@ app.put("/solicitacoes/:id/aprovar", async (req, res) => {
             excluir: usuario?.id
         });
 
-        // A aprovação é a primeira mudança de status da obra, e a que mais
-        // interessa a quem enviou a solicitação.
+        // A aprovação é a primeira mudança de status da obra.
         await mail.notificar(pool, 'status_obra', {
             os: r.rows[0],
             statusAnterior: os.status,
@@ -2430,7 +2429,6 @@ app.put("/solicitacoes/:id/aprovar", async (req, res) => {
             statusNovoRotulo: rotuloStatusOS(r.rows[0].status),
             usuario: usuario?.nome || null,
             data: new Date(),
-            somenteIds: [os.solicitado_por_id, os.responsavel_id].filter(Boolean),
             excluirId: usuario?.id
         });
 
@@ -5916,7 +5914,8 @@ app.put("/solicitacoes/:id/separar", async (req, res) => {
             instrumentos: bipagem.map(b => ({ tag: b.tag, tipo: b.tipo })),
             separadoPor: responsavel || null,
             separadoEm: new Date(),
-            baia: bipagem.find(b => b.baia)?.baia || null
+            baia: bipagem.find(b => b.baia)?.baia || null,
+            somenteIds: os.responsavel_id ? [os.responsavel_id] : []
         });
 
         cache.invalidar("solicitacoes");
@@ -8084,8 +8083,8 @@ async function notificacoesDiarias(req, res) {
                     (new Date(hoje) - new Date(String(os.data_fim).slice(0, 10))) / 86400000
                 ));
 
-                // Quem responde pela obra recebe sempre; os demais dependem da
-                // permissão de notificação (ver destinatarios em email.js).
+                // Quem responde pela obra e quem pediu, pelos canais que o setor
+                // de cada um tem marcados (ver destinatarios em email.js).
                 const alvos = [];
                 if (os.responsavel_id) alvos.push(os.responsavel_id);
                 if (os.solicitado_por_id) alvos.push(os.solicitado_por_id);

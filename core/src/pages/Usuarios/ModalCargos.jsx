@@ -28,8 +28,9 @@ export const CORES_SETOR = [
  * Fora da selecao, o clique num setor abre a tela dele
  * (/app/usuarios/setores/:id): nome, sigla, cor, acesso total e TV.
  *
- * Setor novo nasce sem permissao nenhuma e ja abre a tela das permissoes,
- * com a coluna dele marcada, para dar o que ele pode.
+ * Setor novo nasce so com as Obras e as notificacoes de fabrica (quem diz e
+ * a API) e ja abre a tela das permissoes, com a coluna dele marcada, para
+ * dar o que mais ele pode.
  *
  * Setor e o grupo da equipe, de onde saem as permissoes; o cargo de
  * cada pessoa (Analista, Coordenador) e o titulo dela dentro dele.

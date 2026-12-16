@@ -30,8 +30,10 @@
    desmarcado fica GUARDADO (sem valer) e volta com ele — ver
    `separar`, mais abaixo.
 
-   Setor novo nasce com a lista VAZIA: quem administra marca
-   uma a uma. A unica excecao e o setor com `acessoTotal`
+   Setor novo nasce so com as Obras (todo mundo abre a obra, a
+   proposta tecnica e os anexos, atualizacao 79) e com as
+   notificacoes de fabrica (`avisosDeFabrica`): o resto quem
+   administra marca. A unica excecao e o setor com `acessoTotal`
    (diretoria), que passa por tudo sem depender da lista.
    ============================================================ */
 
@@ -91,6 +93,26 @@ export const AREAS = [
 ]
 const CHAVES_AREA = AREAS.map((a) => a.chave)
 
+/**
+ * Uma NOTIFICACAO QUE TEM DONO (atualizacao 79): o acontecimento escolhe a
+ * pessoa (os membros da obra, quem pediu, o responsavel) e o setor dela
+ * decide por onde ela recebe. Nas outras (`aviso_obra_nova`...), quem
+ * recebe e todo mundo do setor marcado.
+ *
+ * `padrao`: os canais (CANAIS_AVISO) em que ela ja nasce marcada — os que
+ * o site usava antes de existir a caixa. Vale na atualizacao 79, no setor
+ * novo e no banco que ainda nao tem a 79. `soEm`: so nesses setores.
+ */
+const notificacao = (chave, curto, dependeDe, padrao, extra = {}) => ({
+  chave,
+  rotulo: `Notificação: ${curto}`,
+  curto,
+  ...(dependeDe ? { dependeDe } : {}),
+  aviso: true,
+  padrao,
+  ...extra,
+})
+
 /** Toda permissao de visualizacao. A ordem e a que aparece na tela. */
 export const VISUALIZACAO = [
   { chave: 'ver_inicio', rotulo: 'Página inicial', rota: '/app' },
@@ -145,6 +167,12 @@ export const VISUALIZACAO = [
  * consegue abrir a aba.
  */
 export const ALTERACAO = [
+  /* as notificacoes que nao sao de uma aba so: os chats e as tarefas que a
+     Qualidade da a qualquer pessoa (Seu espaco > Minhas tarefas) */
+  notificacao('aviso_chat_equipe', 'Mensagem nova no chat da equipe', null, ['site']),
+  notificacao('aviso_mencao', 'Menção com @ no chat (da equipe ou da obra)', null, ['site']),
+  notificacao('aviso_tarefa_qualidade', 'Tarefa nova da Qualidade (para o responsável)', null, ['site', 'teams']),
+  notificacao('aviso_tarefa_concluida', 'Tarefa da Qualidade concluída (para quem distribui)', null, ['site']),
   /* O Dashboard da pagina inicial: os numeros da empresa inteira (tempo
      de obra, prazo, despesas) e a exportacao para o Power BI. Nao e de
      todo mundo — por isso tem chave propria, embaixo de "Pagina inicial":
@@ -168,7 +196,7 @@ export const ALTERACAO = [
   { chave: 'editar_organograma', rotulo: 'Atualizar o organograma', dependeDe: 'ver_organograma' },
   {
     chave: 'aviso_usuario_novo',
-    rotulo: 'Receber no Teams: colaborador novo cadastrado',
+    rotulo: 'Notificação: colaborador novo cadastrado',
     curto: 'Colaborador novo cadastrado',
     dependeDe: 'ver_usuarios',
     aviso: true,
@@ -180,6 +208,14 @@ export const ALTERACAO = [
      API confere em server/routes/ponto.js). Mora embaixo do Ponto desde a
      atualizacao 55 */
   { chave: 'gerenciar_ponto', rotulo: 'Ver a folha de ponto de todos e importar', dependeDe: 'ver_ponto' },
+  notificacao('aviso_avaliacao_pendente', 'Obra concluída esperando avaliação (para quem avalia)', 'ver_avaliacoes', ['teams']),
+  notificacao('aviso_cliente_respondeu', 'Cliente respondeu o formulário (para quem vê as respostas)', 'ver_avaliacoes', ['site']),
+  notificacao(
+    'aviso_formulario_respondido',
+    'Colaborador respondeu o formulário (para quem criou e quem enviou)',
+    'ver_avaliacoes',
+    ['site'],
+  ),
   { chave: 'editar_avaliacoes', rotulo: 'Adicionar / editar avaliações e enviar formulários ao cliente', dependeDe: 'ver_avaliacoes' },
   /* as RESPOSTAS dos formularios do cliente (atualizacao 69): so quem tem
      esta ve o que o cliente respondeu e a nota (a Excelencia). Sem ela,
@@ -201,6 +237,7 @@ export const ALTERACAO = [
     rotulo: 'Cadastrar treinamentos e acompanhar quem assistiu',
     dependeDe: 'ver_treinamentos',
   },
+  notificacao('aviso_treinamento_novo', 'Treinamento novo (para quem deve assistir)', 'ver_treinamentos', ['site', 'teams']),
   { chave: 'editar_equipamentos', rotulo: 'Adicionar / editar o inventário', dependeDe: 'ver_equipamentos' },
   /* a PLANTA do escritorio, dentro do Inventario (atualizacao 65): as salas,
      as mesas e cadeiras, os postos, quem senta em cada um e os itens que
@@ -223,41 +260,62 @@ export const ALTERACAO = [
   /* cancelar a obra aberta, com o motivo (atualizacao 59): ela fecha como
      a concluida, mas fica marcada como cancelada. A 59 deu a quem cria obra */
   { chave: 'cancelar_obras', rotulo: 'Cancelar obra (com o motivo)', dependeDe: 'ver_obras' },
-  /* As NOTIFICACOES NO TEAMS (`aviso: true`): moram na aba "Notificações"
-     da tela do setor, e nao na das permissoes. Sao aviso, e nao acesso:
+  /* As NOTIFICACOES (`aviso: true`): moram na aba "Notificações" de
+     Gerenciar permissoes, e nao na das permissoes. Sao aviso, e nao acesso:
      vale so o setor que tem a chave marcada — o acesso total nao entra
-     sozinho. `curto` e o nome na aba das notificacoes, onde o "Receber no
-     Teams" ja esta no titulo.
+     sozinho. `curto` e o nome na aba das notificacoes. As que tem dono
+     (`notificacao(...)`) vem primeiro.
 
      As do prazo da EXECUCAO sao da atualizacao 59: a 59 deu a primeira ao
      Administrativo (quem revisa as despesas de todos) e a segunda ao
      Comercial (quem edita negocio). As outras nasceram vazias (04/12):
      quem administra marca o setor que deve receber. */
-  { chave: 'aviso_obra_nova', rotulo: 'Receber no Teams: obra nova criada', curto: 'Obra nova criada', dependeDe: 'ver_obras', aviso: true },
+  notificacao('aviso_chat_obra', 'Mensagem nova no chat da obra (para os membros)', 'ver_obras', ['site', 'teams']),
+  notificacao('aviso_inclusao_obra', 'Inclusão em uma obra (para quem foi incluído)', 'ver_obras', ['site', 'teams']),
+  notificacao('aviso_inclusao_resposta', 'Inclusão aceita ou recusada (para quem incluiu)', 'ver_obras', ['site']),
+  notificacao('aviso_etapa_obra', 'Etapa concluída e as próximas tarefas (para os membros)', 'ver_obras', ['teams']),
+  notificacao('aviso_obra_participou', 'Parabéns pela obra concluída (para os membros)', 'ver_obras', ['teams']),
+  notificacao('aviso_obra_avaliada', 'Obra avaliada: a nota dela e a da pessoa (para os membros)', 'ver_obras', ['teams']),
+  notificacao('aviso_pendencia_obra', 'Aviso de pendência enviado ao setor', 'ver_obras', ['site', 'email']),
+  notificacao('aviso_ponto_encontro', 'Ponto de encontro marcado ou alterado (para quem vai)', 'ver_obras', ['site', 'teams']),
+  notificacao(
+    'aviso_envio_cliente',
+    'Formulário do cliente esperando contato ou cadastro (para quem resolve)',
+    'ver_obras',
+    ['site', 'teams'],
+  ),
+  notificacao(
+    'aviso_protocolos_aprovados',
+    'Protocolos aprovados: análise para o faturamento',
+    'ver_obras',
+    ['site', 'teams', 'email'],
+    { soEm: ['comercial'] },
+  ),
+  { chave: 'aviso_obra_nova', rotulo: 'Notificação: obra nova criada', curto: 'Obra nova criada', dependeDe: 'ver_obras', aviso: true },
   {
     chave: 'aviso_prazo_obra',
-    rotulo: 'Receber no Teams: obra prolongada ou terminada antes do prazo (hospedagem)',
+    rotulo: 'Notificação: obra prolongada ou terminada antes do prazo (hospedagem)',
     curto: 'Obra prolongada ou terminada antes do prazo (hospedagem)',
     dependeDe: 'ver_obras',
     aviso: true,
   },
   {
     chave: 'aviso_aditivo_obra',
-    rotulo: 'Receber no Teams: obra prolongada e o motivo (aditivo)',
+    rotulo: 'Notificação: obra prolongada e o motivo (aditivo)',
     curto: 'Obra prolongada e o motivo (aditivo)',
     dependeDe: 'ver_obras',
     aviso: true,
   },
   {
     chave: 'aviso_obra_concluida',
-    rotulo: 'Receber no Teams: obra concluída',
+    rotulo: 'Notificação: obra concluída',
     curto: 'Obra concluída',
     dependeDe: 'ver_obras',
     aviso: true,
   },
   {
     chave: 'aviso_obra_cancelada',
-    rotulo: 'Receber no Teams: obra cancelada e o motivo',
+    rotulo: 'Notificação: obra cancelada e o motivo',
     curto: 'Obra cancelada e o motivo',
     dependeDe: 'ver_obras',
     aviso: true,
@@ -265,10 +323,6 @@ export const ALTERACAO = [
   { chave: 'excluir_concluidas', rotulo: 'Excluir obra concluída', dependeDe: 'ver_concluidas' },
   /* marca os checks de qualquer setor e nao espera a etapa anterior fechar */
   { chave: 'check_todas_etapas', rotulo: 'Check em todas as etapas', dependeDe: 'ver_obras' },
-  /* o check e de quem esta NA OBRA (Membros > Incluir membro; quem ja
-     marcou check nela tambem conta). Com esta, o setor marca os checks
-     dele em qualquer obra, sem ser incluido (atualizacao 37) */
-  { chave: 'check_todas_obras', rotulo: 'Marcar check em obra sem ser membro', dependeDe: 'ver_obras' },
   /* concluir o check que PEDE informacao (a resposta Sim/Nao, o horario,
      os ensaios, o prazo da execucao, o documento da proposta, a reserva
      e a retirada do carro) sem preencher a informacao (atualizacao 36).
@@ -309,7 +363,7 @@ export const ALTERACAO = [
   { chave: 'definir_valores_reembolso', rotulo: 'Editar valores pré-definidos', dependeDe: 'ver_despesas' },
   {
     chave: 'aviso_reembolso_enviado',
-    rotulo: 'Receber no Teams: reembolso enviado (despesa, refeição ou bônus)',
+    rotulo: 'Notificação: reembolso enviado (despesa, refeição ou bônus)',
     curto: 'Reembolso enviado (despesa, refeição ou bônus)',
     dependeDe: 'ver_despesas',
     aviso: true,
@@ -317,10 +371,12 @@ export const ALTERACAO = [
   /* a lista de TODOS os pedidos de insumos (Area admin > Insumos): aprovar,
      reprovar com o motivo, reabrir e excluir (atualizacao 57) */
   { chave: 'gerenciar_insumos', rotulo: 'Aprovar / reprovar pedidos de insumos', dependeDe: 'ver_insumos' },
-  /* o pedido novo no Teams, com os itens pedidos (um envio pode ter varios) */
+  notificacao('aviso_insumo_decidir', 'Pedido de insumo esperando decisão (para quem aprova)', 'ver_insumos', ['site']),
+  notificacao('aviso_insumo_resposta', 'Pedido de insumo respondido (para quem pediu)', 'ver_insumos', ['site']),
+  /* o pedido novo, com os itens pedidos (um envio pode ter varios) */
   {
     chave: 'aviso_insumo_pedido',
-    rotulo: 'Receber no Teams: pedido de insumos, com os itens pedidos',
+    rotulo: 'Notificação: pedido de insumos, com os itens pedidos',
     curto: 'Pedido de insumos, com os itens pedidos',
     dependeDe: 'ver_insumos',
     aviso: true,
@@ -337,12 +393,12 @@ export const ALTERACAO = [
      execucao; quem tem esta concede o carro antes, liberando a retirada na
      vespera (atualizacao 54, o check "Reserva de carro") */
   { chave: 'conceder_carro', rotulo: 'Conceder o carro: liberar a retirada na véspera da obra', dependeDe: 'ver_frotas' },
-  /* quem RECEBE no Teams o aviso da devolucao com o tanque abaixo da
+  /* quem RECEBE o aviso da devolucao com o tanque abaixo da
      metade (atualizacao 39). E aviso, e nao acesso: vale so para o setor
      que tem a chave marcada — o acesso total nao entra sozinho */
   {
     chave: 'alerta_combustivel_frota',
-    rotulo: 'Receber alerta no Teams: devolução com menos de 50% de combustível',
+    rotulo: 'Notificação: devolução com menos de 50% de combustível',
     curto: 'Devolução com menos de 50% de combustível',
     dependeDe: 'ver_frotas',
     aviso: true,
@@ -354,7 +410,7 @@ export const ALTERACAO = [
   { chave: 'manutencao_frota', rotulo: 'Lançar manutenção (custo) e resolver problema do carro', dependeDe: 'ver_frotas' },
   {
     chave: 'aviso_problema_frota',
-    rotulo: 'Receber no Teams: problema relatado no carro',
+    rotulo: 'Notificação: problema relatado no carro',
     curto: 'Problema relatado no carro',
     dependeDe: 'ver_frotas',
     aviso: true,
@@ -364,21 +420,21 @@ export const ALTERACAO = [
      parada. Dada aos setores que ja tinham aviso_problema_frota */
   {
     chave: 'aviso_troca_frota',
-    rotulo: 'Receber no Teams: carro chegando no km da próxima troca',
+    rotulo: 'Notificação: carro chegando no km da próxima troca',
     curto: 'Carro chegando no km da próxima troca',
     dependeDe: 'ver_frotas',
     aviso: true,
   },
   {
     chave: 'aviso_reserva_carro',
-    rotulo: 'Receber no Teams: carro reservado para uma obra',
+    rotulo: 'Notificação: carro reservado para uma obra',
     curto: 'Carro reservado para uma obra',
     dependeDe: 'ver_frotas',
     aviso: true,
   },
   {
     chave: 'aviso_saida_frota',
-    rotulo: 'Receber no Teams: saída e devolução de veículo',
+    rotulo: 'Notificação: saída e devolução de veículo',
     curto: 'Saída e devolução de veículo',
     dependeDe: 'ver_frotas',
     aviso: true,
@@ -389,6 +445,33 @@ export const ALTERACAO = [
      dele (ALMOXARIFE, mais abaixo). "Usuarios", "Alterar cargo", "Criar
      cargos" e "Cadastrar facial" nao vieram: quem cuida disso e o main. */
   ...ALMOXARIFE_MODULOS.map(([chave, rotulo]) => ({ chave: `almox_${chave}`, rotulo, dependeDe: 'ver_almoxarife' })),
+  /* as notificacoes do Almoxarife (server/almoxarife/push.js e email.js).
+     As tres ultimas vao para o setor marcado; as outras tem dono: quem
+     aprova, quem separa, o responsavel da obra, quem pediu */
+  notificacao('aviso_almox_aprovar', 'OS esperando aprovação (para quem aprova)', 'ver_almoxarife', ['site', 'email']),
+  notificacao(
+    'aviso_almox_retirada',
+    'OS para separar e ferramentas liberadas para retirada (para quem separa e o responsável)',
+    'ver_almoxarife',
+    ['site'],
+  ),
+  notificacao('aviso_almox_devolucao', 'Devolução de ferramentas pendente (para o responsável)', 'ver_almoxarife', ['site']),
+  notificacao('aviso_almox_os', 'OS concluída ou reprovada (para quem pediu e o responsável)', 'ver_almoxarife', ['site']),
+  notificacao(
+    'aviso_almox_prorrogacao',
+    'Prorrogação pedida e a resposta (para quem decide e quem pediu)',
+    'ver_almoxarife',
+    ['site'],
+  ),
+  notificacao(
+    'aviso_almox_remanejamento',
+    'Remanejamento para aprovar ou receber (para quem aprova e quem recebe)',
+    'ver_almoxarife',
+    ['site', 'email'],
+  ),
+  notificacao('aviso_almox_avaria', 'Ferramenta devolvida com avaria', 'ver_almoxarife', []),
+  notificacao('aviso_almox_status', 'Mudança de status da OS', 'ver_almoxarife', []),
+  notificacao('aviso_almox_certificado', 'Certificado vencendo, vencido ou atualizado', 'ver_almoxarife', []),
   /* Comercial: ver a aba e os funis e `ver_comercial`; criar, editar e
      mover negocio (e marcar ganho ou perdido) e `editar_negocios`;
      apagar de vez e `excluir_negocios`; mandar e-mail ao contato pela
@@ -396,13 +479,13 @@ export const ALTERACAO = [
   { chave: 'editar_negocios', rotulo: 'Adicionar / editar negócios', dependeDe: 'ver_comercial' },
   { chave: 'excluir_negocios', rotulo: 'Excluir negócio', dependeDe: 'ver_comercial' },
   { chave: 'responder_emails', rotulo: 'Responder e-mails pelo site', dependeDe: 'ver_comercial' },
-  { chave: 'aviso_negocio_ganho', rotulo: 'Receber no Teams: negócio ganho', curto: 'Negócio ganho', dependeDe: 'ver_comercial', aviso: true },
+  { chave: 'aviso_negocio_ganho', rotulo: 'Notificação: negócio ganho', curto: 'Negócio ganho', dependeDe: 'ver_comercial', aviso: true },
   /* Qualidade (atualizacao 58): criar, editar, mover pelas etapas,
      concluir e excluir documento. Quem so ve tambem comenta */
   { chave: 'editar_documentos', rotulo: 'Adicionar / editar / mover documentos', dependeDe: 'ver_documentos' },
   {
     chave: 'aviso_documento_novo',
-    rotulo: 'Receber no Teams: documento novo no acompanhamento',
+    rotulo: 'Notificação: documento novo no acompanhamento',
     curto: 'Documento novo no acompanhamento',
     dependeDe: 'ver_documentos',
     aviso: true,
@@ -412,7 +495,7 @@ export const ALTERACAO = [
   { chave: 'gerenciar_correio', rotulo: 'Atender os envios (etiqueta, postagem e rastreio)', dependeDe: 'ver_correio' },
   {
     chave: 'aviso_correio_pedido',
-    rotulo: 'Receber no Teams: nova solicitação de correio',
+    rotulo: 'Notificação: nova solicitação de correio',
     curto: 'Nova solicitação de correio',
     dependeDe: 'ver_correio',
     aviso: true,
@@ -480,6 +563,9 @@ export const CHAVES = TODAS.map((p) => p.chave)
 
    Chave que nao estiver em tela nenhuma cai em "Outras", no fim, para nada
    sumir da tela.
+
+   A area ou a tela sem `chave` (Geral, Minhas tarefas, as notificacoes do
+   Almoxarife) so aparece na aba Notificações: nao ha caixa que a abra.
    ------------------------------------------------------------ */
 
 /** As alteracoes de uma aba, menos as que moram em outra tela do menu. */
@@ -487,6 +573,12 @@ const dentroDe = (aba, ...fora) =>
   ALTERACAO.filter((p) => p.dependeDe === aba && !fora.includes(p.chave)).map((p) => p.chave)
 
 const AREAS_DO_MENU = [
+  {
+    id: 'geral',
+    rotulo: 'Geral',
+    chave: null,
+    telas: [{ id: 'chats', rotulo: 'Chats', chave: null, alteracoes: ['aviso_chat_equipe', 'aviso_mencao'] }],
+  },
   {
     id: 'atmosfera',
     rotulo: 'Atmosfera',
@@ -518,6 +610,12 @@ const AREAS_DO_MENU = [
         chave: 'ver_treinamentos',
         alteracoes: dentroDe('ver_treinamentos', 'gerenciar_treinamentos'),
       },
+      {
+        id: 'minhas-tarefas',
+        rotulo: 'Minhas tarefas',
+        chave: null,
+        alteracoes: ['aviso_tarefa_qualidade', 'aviso_tarefa_concluida'],
+      },
     ],
   },
   {
@@ -541,12 +639,20 @@ const AREAS_DO_MENU = [
     rotulo: 'Almoxarife',
     /* a caixa da area: sem ela, nenhuma aba do Almoxarife abre */
     chave: 'ver_almoxarife',
-    telas: ALMOX_SUBABAS.map((sub) => ({
-      id: sub.chave,
-      rotulo: sub.rotulo,
-      chave: sub.chave,
-      alteracoes: sub.alteracoes,
-    })),
+    telas: [
+      ...ALMOX_SUBABAS.map((sub) => ({
+        id: sub.chave,
+        rotulo: sub.rotulo,
+        chave: sub.chave,
+        alteracoes: sub.alteracoes,
+      })),
+      {
+        id: 'almox-notificacoes',
+        rotulo: 'Ordens de serviço e ferramentas',
+        chave: null,
+        alteracoes: ALTERACAO.filter((p) => p.aviso && p.dependeDe === 'ver_almoxarife').map((p) => p.chave),
+      },
+    ],
   },
   {
     id: 'comercial',
@@ -636,40 +742,43 @@ export const AREAS_PERMISSAO = (() => {
 /* ------------------------------------------------------------
    As duas abas da tela do setor: PERMISSOES e NOTIFICACOES
 
-   As notificacoes no Teams (`aviso: true`) saem do quadro das permissoes
+   As notificacoes (`aviso: true`) saem do quadro das permissoes
    e vao para uma aba so delas, arrumada do mesmo jeito (por area e por
    tela). Na aba das notificacoes a tela vira so o titulo: a caixa que
    abre a tela continua na das permissoes, e e dela que o aviso depende.
    ------------------------------------------------------------ */
 
-/** As chaves das notificacoes no Teams, na ordem de CHAVES. */
+/** As chaves das notificacoes, na ordem de CHAVES. */
 export const CHAVES_AVISO = ALTERACAO.filter((p) => p.aviso).map((p) => p.chave)
 
 /** As outras: as permissoes de verdade (abrir a tela e mexer nela). */
 export const CHAVES_PRINCIPAIS = CHAVES.filter((c) => !CHAVES_AVISO.includes(c))
 
-/** O nome da chave na aba das notificacoes (sem o "Receber no Teams"). */
+/** O nome da chave na aba das notificacoes (sem o "Notificação:"). */
 export const rotuloCurto = (chave) => {
   const p = TODAS.find((x) => x.chave === chave)
   return p?.curto ?? p?.rotulo ?? chave
 }
 
 /* ------------------------------------------------------------
-   OS CANAIS DAS NOTIFICACOES (atualizacao 73)
+   OS CANAIS DAS NOTIFICACOES (atualizacoes 73 e 79)
 
-   Cada notificacao pode sair por tres caminhos, e cada um tem a SUA
+   Cada notificacao pode sair por quatro caminhos, e cada um tem a SUA
    lista no setor — um nao depende do outro:
 
+     site      cargo.avisos_site: o sino do site e o celular de quem ligou
+               as notificacoes nele;
      teams     a chave marcada em cargo.permissoes (como sempre foi);
      email     cargo.avisos_email;
      whatsapp  cargo.avisos_whatsapp (o telefone do cadastro da pessoa).
 
    A notificacao continua precisando da tela dela marcada nas Permissoes:
-   com a tela desmarcada, a do e-mail e a do WhatsApp ficam guardadas (nao
-   saem) e voltam a valer com a tela, como as do Teams.
+   com a tela desmarcada, as dos outros canais ficam guardadas (nao saem) e
+   voltam a valer com a tela, como as do Teams.
    ------------------------------------------------------------ */
 
 export const CANAIS_AVISO = [
+  { id: 'site', rotulo: 'Site e celular', campo: 'avisosSite', coluna: 'avisos_site' },
   { id: 'teams', rotulo: 'Teams' },
   { id: 'email', rotulo: 'E-mail', campo: 'avisosEmail', coluna: 'avisos_email' },
   { id: 'whatsapp', rotulo: 'WhatsApp', campo: 'avisosWhatsapp', coluna: 'avisos_whatsapp' },
@@ -681,6 +790,10 @@ export function normalizarCanal(lista) {
   return CHAVES_AVISO.filter((c) => pedidas.has(c))
 }
 
+/** As que o setor `setor` (a chave dele) ja tem marcadas no canal ao nascer. */
+export const avisosDeFabrica = (canal, setor = null) =>
+  ALTERACAO.filter((p) => p.padrao?.includes(canal) && (!p.soEm || p.soEm.includes(setor))).map((p) => p.chave)
+
 /** As do canal que valem agora: as que tem a tela marcada em `permissoes`. */
 export function canalValendo(lista, permissoes) {
   const valem = new Set(permissoes ?? [])
@@ -689,8 +802,8 @@ export function canalValendo(lista, permissoes) {
 
 /**
  * As areas do quadro de uma aba: 'principais' (sem as notificacoes),
- * 'avisos' (so as notificacoes, e so as telas que tem alguma) ou 'todas'
- * (o quadro inteiro, como nas Permissoes especificas).
+ * 'avisos' (so as notificacoes) ou 'todas' (o quadro inteiro, como nas
+ * Permissoes especificas). So aparece a tela que tem alguma caixa.
  */
 export function areasDoQuadro(grupo = 'todas') {
   if (grupo !== 'principais' && grupo !== 'avisos') return AREAS_PERMISSAO
@@ -698,7 +811,7 @@ export function areasDoQuadro(grupo = 'todas') {
   return AREAS_PERMISSAO.map((area) => {
     const telas = area.telas
       .map((t) => ({ ...t, alteracoes: t.alteracoes.filter((c) => CHAVES_AVISO.includes(c) === avisos) }))
-      .filter((t) => !avisos || t.alteracoes.length > 0)
+      .filter((t) => t.alteracoes.length > 0 || (!avisos && t.chave))
     const chaveDaArea = avisos ? null : area.chave
     return {
       ...area,
@@ -742,7 +855,9 @@ const EXIGE = (() => {
     area.telas
       .filter((tela) => !tela.atalho)
       .forEach((tela) => {
-        mapa.get(tela.chave).add(area.chave)
+        /* a tela sem caixa propria: o que mora nela so depende do `dependeDe` */
+        if (!tela.chave) return
+        if (area.chave) mapa.get(tela.chave).add(area.chave)
         tela.alteracoes.forEach((c) => mapa.get(c).add(tela.chave))
       }),
   )

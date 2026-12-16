@@ -10,6 +10,7 @@ import {
   VISUALIZACAO,
   limparGuardadas,
   normalizar,
+  avisosDeFabrica,
   normalizarCanal,
   normalizarEspecificas,
   normalizarPessoais,
@@ -124,10 +125,15 @@ const paraCargo = (linha) => ({
     linha.permissoes_guardadas === undefined
       ? null
       : limparGuardadas(linha.permissoes_guardadas, normalizar(linha.permissoes ?? [])),
-  /* as notificacoes por e-mail e pelo WhatsApp (atualizacao 73). null = o
-     banco ainda nao tem a coluna, e a tela so mostra o Teams */
-  avisosEmail: linha.avisos_email === undefined ? null : normalizarCanal(linha.avisos_email),
-  avisosWhatsapp: linha.avisos_whatsapp === undefined ? null : normalizarCanal(linha.avisos_whatsapp),
+  /* as notificacoes fora do Teams: avisosSite, avisosEmail e avisosWhatsapp
+     (atualizacoes 73 e 79). null = o banco ainda nao tem a coluna, e a tela
+     nao mostra o canal */
+  ...Object.fromEntries(
+    CANAIS_AVISO.filter((c) => c.campo).map((c) => [
+      c.campo,
+      linha[c.coluna] === undefined ? null : normalizarCanal(linha[c.coluna]),
+    ]),
+  ),
   /* quem do setor marca qual check (atualizacao 37): por cargo e por
      pessoa, a partir de que etapa e os checks de fora. null = o banco
      ainda nao tem a coluna, e a tela de Setores esconde a parte */
@@ -210,7 +216,6 @@ router.post('/cargos', exigeSessao, exige('editar_cargo'), async (req, res) => {
   const cor = texto(req.body?.cor) || '#6b7280'
   const curto = texto(req.body?.curto).slice(0, 6) || chaveDe(nome).slice(0, 3)
   const acessoTotal = Boolean(req.body?.acessoTotal)
-  const permissoes = normalizar(req.body?.permissoes)
 
   if (!nome) return res.status(400).json({ erro: 'Informe o nome do cargo.' })
   if (!/^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(cor)) return res.status(400).json({ erro: 'Cor inválida.' })
@@ -221,13 +226,31 @@ router.post('/cargos', exigeSessao, exige('editar_cargo'), async (req, res) => {
     return res.status(400).json({ erro: 'O nome precisa começar com uma letra.' })
   }
 
+  /* o setor nasce com as Obras (todo mundo abre a obra, a proposta e os
+     anexos) e com as notificacoes de fabrica; o resto quem administra marca.
+     As do Teams cuja aba ainda nao esta marcada ficam guardadas e valem
+     quando ela for */
+  const marcadas = ['area_atmosfera', 'ver_obras', ...avisosDeFabrica('teams', chave), ...(req.body?.permissoes ?? [])]
+  const permissoes = normalizar(marcadas)
+
   try {
-    const { rows } = await query(
+    let { rows } = await query(
       `INSERT INTO cargo (chave, nome, curto, cor, acesso_total, fixo, ordem, permissoes)
        VALUES ($1, $2, $3, $4, $5, false, (SELECT coalesce(max(ordem), 0) + 10 FROM cargo), $6)
        RETURNING *`,
       [chave, nome, curto, cor, acessoTotal, permissoes],
     )
+    /* as colunas que o banco ja tiver (as guardadas e os outros canais) */
+    const deFabrica = [
+      ['permissoes_guardadas', limparGuardadas(marcadas, permissoes)],
+      ...CANAIS_AVISO.filter((c) => c.coluna).map((c) => [c.coluna, avisosDeFabrica(c.id, chave)]),
+    ].filter(([coluna]) => rows[0][coluna] !== undefined)
+    if (deFabrica.length > 0) {
+      ;({ rows } = await query(
+        `UPDATE cargo SET ${deFabrica.map(([coluna], i) => `${coluna} = $${i + 2}`).join(', ')} WHERE id = $1 RETURNING *`,
+        [rows[0].id, ...deFabrica.map(([, lista]) => lista)],
+      ))
+    }
     await registrarAtividade(req, {
       acao: 'setor.criado',
       categoria: 'equipe',
@@ -461,8 +484,7 @@ router.patch('/cargos/:id', exigeSessao, exige('editar_cargo'), async (req, res)
     req.body?.painelTv === undefined &&
     req.body?.permissoes === undefined &&
     req.body?.permissoesGuardadas === undefined &&
-    req.body?.avisosEmail === undefined &&
-    req.body?.avisosWhatsapp === undefined &&
+    CANAIS_AVISO.every((c) => !c.campo || req.body?.[c.campo] === undefined) &&
     req.body?.regrasCheck === undefined &&
     req.body?.painel === undefined &&
     req.body?.painelExclusivo === undefined
@@ -536,13 +558,13 @@ router.patch('/cargos/:id', exigeSessao, exige('editar_cargo'), async (req, res)
       }
     }
 
-    /* as notificacoes por e-mail e pelo WhatsApp (atualizacao 73): a mesma
-       trava das permissoes (as do proprio setor so com acesso total) */
+    /* as notificacoes fora do Teams (atualizacoes 73 e 79): a mesma trava
+       das permissoes (as do proprio setor so com acesso total) */
     for (const canal of CANAIS_AVISO.filter((c) => c.campo)) {
       if (req.body?.[canal.campo] === undefined) continue
       if (alvo.rows[0][canal.coluna] === undefined) {
         return res.status(503).json({
-          erro: 'O banco ainda não tem as notificações por e-mail e WhatsApp. Rode npm run db:atualizar (atualização 73).',
+          erro: `O banco ainda não tem o canal "${canal.rotulo}" das notificações. Rode npm run db:atualizar.`,
         })
       }
       const lista = normalizarCanal(req.body[canal.campo])

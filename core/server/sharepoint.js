@@ -221,32 +221,27 @@ const corpoDoConvite = (emails) =>
 /**
  * Da leitura no item a cada e-mail, sem mandar convite. Tenta todos de uma
  * vez; se a Microsoft recusar (um e-mail que nao e da empresa derruba o
- * lote), vai um por um. Devolve { dados: [emails], falhas: [{ email, erro }] }.
+ * lote), tenta cada metade, ate sobrar so o recusado. Devolve { dados: [emails], falhas: [{ email, erro }] }.
  * Item que nao existe mais sobe o erro (status 404).
  */
 export async function darLeitura(itemId, emails) {
   if (!emails.length) return { dados: [], falhas: [] }
   const drive = await idDaBiblioteca()
-  const caminho = `/drives/${drive}/items/${itemId}/invite`
   try {
-    await graph(caminho, { metodo: 'POST', corpo: corpoDoConvite(emails), tipo: 'application/json' })
+    await graph(`/drives/${drive}/items/${itemId}/invite`, {
+      metodo: 'POST',
+      corpo: corpoDoConvite(emails),
+      tipo: 'application/json',
+    })
     return { dados: emails, falhas: [] }
   } catch (erro) {
     if (erro.status === 404) throw erro
     if (emails.length === 1) return { dados: [], falhas: [{ email: emails[0], erro: erro.message }] }
   }
-  const dados = []
-  const falhas = []
-  for (const email of emails) {
-    try {
-      await graph(caminho, { metodo: 'POST', corpo: corpoDoConvite([email]), tipo: 'application/json' })
-      dados.push(email)
-    } catch (erro) {
-      if (erro.status === 404) throw erro
-      falhas.push({ email, erro: erro.message })
-    }
-  }
-  return { dados, falhas }
+  const meio = Math.ceil(emails.length / 2)
+  const a = await darLeitura(itemId, emails.slice(0, meio))
+  const b = await darLeitura(itemId, emails.slice(meio))
+  return { dados: [...a.dados, ...b.dados], falhas: [...a.falhas, ...b.falhas] }
 }
 
 /* os e-mails de uma permissao do item, em minusculas (o Graph espalha o

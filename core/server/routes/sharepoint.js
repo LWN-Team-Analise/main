@@ -28,8 +28,9 @@ import { atualizarPlanilhaNoSharePoint } from './despesas.js'
      POST   /reembolso      grava agora a planilha do reembolso (so acesso
                             total) — ela ja se atualiza sozinha a cada envio
      POST   /acessos        acerta agora quem ve as pastas das obras e as
-                            propostas tecnicas (so acesso total; ~45 s por
-                            vez, devolve quantas obras restam)
+                            propostas tecnicas (so acesso total; ate 9 min
+                            por vez, 45 s na Vercel; devolve quantas obras
+                            restam)
      GET    /acessos/cron   o mesmo, pelo cron da Vercel (CRON_SECRET)
    ============================================================ */
 
@@ -128,13 +129,13 @@ router.post('/reembolso', exigeSessao, soAcessoTotal, async (_req, res) => {
    Quem ve as pastas das obras e as propostas tecnicas
    (server/acessoSharePoint.js, atualizacao 64)
 
-   Entrar e sair da obra ja acerta a pasta na hora. Isto e o resto: quem
-   ganhou ou perdeu `incluir_membro_obra`, quem saiu da equipe, e as
-   pastas de antes da atualizacao. A Vercel corta em 60 s: cada chamada
-   anda o que cabe e diz quantas obras restam (o cron continua no dia
-   seguinte; o npm run sharepoint:acessos faz tudo de uma vez).
+   O anexo que sobe ja acerta a pasta da obra. Isto e o resto: quem entrou
+   e quem saiu da equipe e as pastas de antes da atualizacao. A Vercel corta
+   em 60 s e, no NAS, a tarefa do dia espera 10 minutos (server/tarefas.js):
+   cada chamada anda o que cabe e diz quantas obras restam (o cron continua
+   no dia seguinte; o npm run sharepoint:acessos faz tudo de uma vez).
    ------------------------------------------------------------ */
-const PRAZO_DOS_ACESSOS = 45 * 1000
+const PRAZO_DOS_ACESSOS = (process.env.VERCEL ? 45 : 9 * 60) * 1000
 
 async function responderAcessos(res) {
   if (!sharepointConfigurado()) return res.status(503).json({ erro: 'O SharePoint ainda não foi configurado no servidor.' })

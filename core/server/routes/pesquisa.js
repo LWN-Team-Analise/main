@@ -2,7 +2,7 @@ import { query } from '../db.js'
 import { comAsEspecificas } from '../sessao.js'
 import { logger } from '../logger.js'
 import { anotar, estourou, ipDe } from '../limite.js'
-import { avisar } from '../notificacoes.js'
+import { avisarPessoas, linkDoSite } from '../avisosSetor.js'
 import { FORMULARIOS, lerEnvios, marcarManual, SETOR_EXCELENCIA } from '../envioCliente.js'
 import {
   abrirFormulario,
@@ -119,7 +119,7 @@ export async function responderPesquisa(req, res) {
        copiado da tela): o check marca agora, ja verde */
     if (envio.obraId && envio.situacao === 'pendente') await marcarManual(envio.id, null)
 
-    /* quem ve as respostas fica sabendo (o sino e o celular): a Excelencia
+    /* quem ve as respostas fica sabendo: a Excelencia
        e quem tem ver_respostas_cliente (no setor ou como permissao
        especifica). Some do sino quando alguem abre a resposta em Avaliacoes */
     const { rows } = await query(
@@ -132,17 +132,13 @@ export async function responderPesquisa(req, res) {
       rows.map((l) => l.id),
       'ver_respostas_cliente',
     ).catch(() => rows.map((l) => String(l.id)))
-    await avisar(
-      ids,
-      {
-        tipo: 'resposta_cliente',
-        chave: `resposta:${envio.id}`,
-        titulo: `Nova resposta de ${envio.clienteNome}`,
-        corpo: `${CABECALHOS[envio.tipo].nome}${envio.obraProposta ? ` (${envio.obraProposta})` : ''}: nota ${lida.nota}.`,
-        url: `/core/app/avaliacoes?resposta=${envio.id}`,
-        detalhes: { envioId: envio.id },
-      },
-    )
+    const titulo = `Nova resposta de ${envio.clienteNome}`
+    const corpo = `${CABECALHOS[envio.tipo].nome}${envio.obraProposta ? ` (${envio.obraProposta})` : ''}: nota ${lida.nota}.`
+    const url = `/core/app/avaliacoes?resposta=${envio.id}`
+    await avisarPessoas('aviso_cliente_respondeu', ids, {
+      sino: { tipo: 'resposta_cliente', chave: `resposta:${envio.id}`, titulo, corpo, url, detalhes: { envioId: envio.id } },
+      mensagem: { titulo, linhas: [corpo], link: linkDoSite(url), rotuloLink: 'Ver a resposta' },
+    })
     return res.json({ ok: true })
   } catch (erro) {
     if (erro.status) return res.status(erro.status).json({ erro: erro.message, campo: erro.campo })

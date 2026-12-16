@@ -1,9 +1,9 @@
 import { Router } from 'express'
 import { query } from '../db.js'
-import { comAsEspecificas, exige, exigeSessao, tratar } from '../sessao.js'
+import { exige, exigeSessao, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { logger } from '../logger.js'
-import { linkDoSite, mandarNoTeams } from '../teams.js'
+import { avisarSetores, linkDoSite } from '../avisosSetor.js'
 import { lerValor } from '../../src/domain/despesas.js'
 
 /* ============================================================
@@ -153,21 +153,14 @@ router.post('/ocorrencias', exigeSessao, exige(VER), async (req, res) => {
 })
 
 /**
- * O problema relatado vai no Teams para quem esta num setor com
+ * O problema relatado vai para quem esta num setor com
  * `aviso_problema_frota` (o Administrativo e a lideranca tecnica). Nunca
  * derruba o relato.
  */
 async function avisarProblema(ocorrencia) {
   try {
-    const { rows } = await query(
-      `SELECT u.id FROM usuario u JOIN cargo c ON c.id = u.cargo_id
-        WHERE coalesce(u.ativo, true) AND 'aviso_problema_frota' = ANY (c.permissoes)`,
-    )
-    /* o setor com a chave, mais as especificas, menos as tiradas (atualizacoes 63 e 74) */
-    const ids = await comAsEspecificas(rows.map((r) => r.id), 'aviso_problema_frota')
-    if (!ids.length) return
-    await mandarNoTeams(
-      ids,
+    await avisarSetores(
+      'aviso_problema_frota',
       {
         titulo: ocorrencia.impedeUso ? 'Carro com problema: não pode ser usado' : 'Problema relatado no carro',
         linhas: [

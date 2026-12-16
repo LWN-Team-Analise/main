@@ -459,6 +459,9 @@ export function DadosProvider({ children }) {
     [gravar, user?.id],
   )
 
+  /** Abriu a proposta tecnica: passa a fazer parte da obra, ja aceito (16/12). */
+  const entrarNaObra = useCallback((obraId) => gravar(() => dados.entrarNaObra(obraId)), [gravar])
+
   const tirarMembroParcial = useCallback(
     (obraId, usuarioId) => gravar(() => dados.tirarParcial(obraId, usuarioId)),
     [gravar],
@@ -583,7 +586,7 @@ export function DadosProvider({ children }) {
         .find((c) => c.checks.some((k) => String(k.id) === String(checkId)))
       const check = card?.checks.find((k) => String(k.id) === String(checkId))
 
-      /* de outro setor, fora da obra ou fora do que o cargo marca */
+      /* de outro setor ou fora do que o cargo marca */
       const trava = check ? travaDoCheck(user, check, card, obra) : null
       if (trava) {
         setErro(MOTIVO_DA_TRAVA[trava])
@@ -1515,6 +1518,7 @@ export function DadosProvider({ children }) {
       minhasSolicitacoes,
       incluirMembroParcial,
       responderInclusao,
+      entrarNaObra,
       tirarMembroParcial,
       definirHorarios,
       definirHospedagem,
@@ -1652,6 +1656,7 @@ export function DadosProvider({ children }) {
       minhasSolicitacoes,
       incluirMembroParcial,
       responderInclusao,
+      entrarNaObra,
       tirarMembroParcial,
       definirHorarios,
       definirHospedagem,

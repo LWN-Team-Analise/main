@@ -135,6 +135,9 @@ export const incluirParcial = (obraId, usuarioId) => post(`/dados/obras/${obraId
 export const responderParcial = (obraId, usuarioId, resposta) =>
   post(`/dados/obras/${obraId}/parciais/${usuarioId}/resposta`, resposta)
 
+/** Quem abre a proposta tecnica entra na obra, ja aceito. */
+export const entrarNaObra = (obraId) => post(`/dados/obras/${obraId}/entrar`)
+
 export const tirarParcial = (obraId, usuarioId) => del(`/dados/obras/${obraId}/parciais/${usuarioId}`)
 
 /* ---------------- Check com horario (atualizacao 31) ---------------- */

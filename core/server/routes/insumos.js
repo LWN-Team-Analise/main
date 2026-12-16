@@ -2,8 +2,8 @@ import { Router } from 'express'
 import { emTransacao, query } from '../db.js'
 import { cargoPode, exige, exigeSessao, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
-import { avisar, concluir, pessoasComPermissao } from '../notificacoes.js'
-import { avisarSetores, linkDoSite } from '../avisosSetor.js'
+import { concluir, pessoasComPermissao } from '../notificacoes.js'
+import { avisarPessoas, avisarSetores, linkDoSite } from '../avisosSetor.js'
 
 /* ============================================================
    /api/insumos — os pedidos de insumos (db/atualizacao-57.sql.txt)
@@ -70,6 +70,16 @@ function paraPedido(l) {
     criadoEm: l.criado_em,
   }
 }
+
+/** O pedido no sino de quem aprova e reprova: fica ate a decisao. */
+const sinoDoPedido = (pedido) => ({
+  tipo: 'insumo_pedido',
+  chave: `insumo_pedido:${pedido.id}`,
+  titulo: `Pedido de insumo de ${pedido.usuarioNome}`,
+  corpo: `${itemComQuantidade(pedido)} — esperando aprovação.`,
+  url: '/app/insumos/pedidos',
+  detalhes: { pedidoId: pedido.id, situacao: 'pendente' },
+})
 
 /**
  * O envio, ja conferido: { itens: [{ item, quantidade }], observacao } — ou
@@ -170,38 +180,32 @@ router.post('/', exigeSessao, exige(VER), async (req, res) => {
     /* o selo de quem aprova e reprova acende ate a decisao: um por item,
        porque cada item e aprovado (ou reprovado) a parte */
     const alvos = await pessoasComPermissao(GERENCIAR)
+    const exceto = req.dono.sub
+    let noSino = []
     for (const pedido of pedidos) {
-      await avisar(
-        alvos,
-        {
-          tipo: 'insumo_pedido',
-          chave: `insumo_pedido:${pedido.id}`,
-          titulo: `Pedido de insumo de ${pedido.usuarioNome}`,
-          corpo: `${itemComQuantidade(pedido)} — esperando aprovação.`,
-          url: '/app/insumos/pedidos',
-          detalhes: { pedidoId: pedido.id, situacao: 'pendente' },
-        },
-        { exceto: req.dono.sub },
-      )
+      noSino = (await avisarPessoas('aviso_insumo_decidir', alvos, { sino: sinoDoPedido(pedido) }, { exceto })).site
     }
 
-    /* e a mensagem no Teams de quem tem aviso_insumo_pedido: uma so, com
-       todos os itens do envio */
+    /* e uma mensagem so, com todos os itens do envio: a quem decide e a quem
+       tem aviso_insumo_pedido (sem repetir no canal em que ja recebeu) */
     const quem = pedidos[0]?.usuarioNome || 'Alguém'
-    await avisarSetores(
-      'aviso_insumo_pedido',
-      {
-        titulo: pedidos.length > 1 ? `Pedido de insumos (${pedidos.length} itens)` : 'Pedido de insumo',
-        linhas: [
-          `**${quem}** pediu ${pedidos.length > 1 ? 'estes insumos' : 'este insumo'}:`,
-          pedidos.map((p) => `- ${p.item} — **${p.quantidade} ${p.quantidade === 1 ? 'unidade' : 'unidades'}**`).join('\n'),
-          envio.observacao ? `Observação: ${envio.observacao}` : null,
-        ],
-        link: linkDoSite('/core/app/insumos/pedidos'),
-        rotuloLink: 'Abrir os pedidos de insumos',
-      },
-      { exceto: req.dono.sub },
+    const mensagem = {
+      titulo: pedidos.length > 1 ? `Pedido de insumos (${pedidos.length} itens)` : 'Pedido de insumo',
+      linhas: [
+        `**${quem}** pediu ${pedidos.length > 1 ? 'estes insumos' : 'este insumo'}:`,
+        pedidos.map((p) => `- ${p.item} — **${p.quantidade} ${p.quantidade === 1 ? 'unidade' : 'unidades'}**`).join('\n'),
+        envio.observacao ? `Observação: ${envio.observacao}` : null,
+      ],
+      link: linkDoSite('/core/app/insumos/pedidos'),
+      rotuloLink: 'Abrir os pedidos de insumos',
+    }
+    const decidem = await avisarPessoas(
+      'aviso_insumo_decidir',
+      alvos,
+      { mensagem, canais: ['teams', 'email', 'whatsapp'] },
+      { exceto },
     )
+    await avisarSetores('aviso_insumo_pedido', mensagem, { exceto, tambemFora: { ...decidem, site: noSino } })
 
     return res.status(201).json({ pedidos, pedido: pedidos[0] ?? null })
   } catch (erro) {
@@ -245,33 +249,27 @@ router.patch('/:id', exigeSessao, exige(GERENCIAR), async (req, res) => {
     if (pendente) {
       /* reaberto: o selo de quem aprova acende de novo */
       const alvos = await pessoasComPermissao(GERENCIAR)
-      await avisar(
-        alvos,
-        {
-          tipo: 'insumo_pedido',
-          chave: `insumo_pedido:${pedido.id}`,
-          titulo: `Pedido de insumo de ${pedido.usuarioNome}`,
-          corpo: `${itemComQuantidade(pedido)} — esperando aprovação.`,
-          url: '/app/insumos/pedidos',
-          detalhes: { pedidoId: pedido.id, situacao: 'pendente' },
-        },
-        { exceto: req.dono.sub },
-      )
+      await avisarPessoas('aviso_insumo_decidir', alvos, { sino: sinoDoPedido(pedido) }, { exceto: req.dono.sub })
     } else {
       /* decidido: o pedido sai do selo de quem aprova e vira recado
-         para quem pediu — este nasce concluido, e so aviso */
+         para quem pediu — este e so informe */
       await concluir(`insumo_pedido:${pedido.id}`)
       const palavra = PALAVRA[situacao]
-      await avisar(
+      const titulo = `Seu pedido de insumo foi ${palavra}`
+      const corpo = `${pedido.item}${pedido.resposta ? ` — ${pedido.resposta}` : ''}`
+      await avisarPessoas(
+        'aviso_insumo_resposta',
         [pedido.usuarioId],
         {
-          tipo: 'insumo_resposta',
-          chave: `insumo_resposta:${pedido.id}:${situacao}`,
-          titulo: `Seu pedido de insumo foi ${palavra}`,
-          corpo: `${pedido.item}${pedido.resposta ? ` — ${pedido.resposta}` : ''}`,
-          url: '/app/insumos',
-          detalhes: { pedidoId: pedido.id, situacao },
-          concluida: true,
+          sino: {
+            tipo: 'insumo_resposta',
+            chave: `insumo_resposta:${pedido.id}:${situacao}`,
+            titulo,
+            corpo,
+            url: '/app/insumos',
+            detalhes: { pedidoId: pedido.id, situacao, informe: true },
+          },
+          mensagem: { titulo, linhas: [corpo], link: linkDoSite('/core/app/insumos'), rotuloLink: 'Abrir os meus pedidos' },
         },
         { exceto: req.dono.sub },
       )

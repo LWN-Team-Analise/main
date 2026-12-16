@@ -45,7 +45,9 @@ const IconeBaixar = () => (
  * e a obra que ja tem a proposta anexada marca de novo com ela mesma
  * (`aoMarcar`), sem precisar enviar o arquivo outra vez.
  *
- * Quem nao e do setor do check (`podeMarcar` false) so ve e baixa.
+ * Quem nao e do setor do check (`podeMarcar` false) so ve e baixa. Abrir
+ * este pop-up inclui a pessoa na obra; `entrou` mostra que isso acabou de
+ * acontecer (16/12).
  *
  * No lugar do arquivo vale um LINK (Google Drive, OneDrive): no banco
  * fica so o endereco, e o documento continua na nuvem de onde veio
@@ -59,6 +61,7 @@ export default function ModalProposta({
   marcado = false,
   podeMarcar = false,
   podeAnexar = false,
+  entrou = false,
   aoAnexar,
   aoMarcar,
   aoBaixar,
@@ -177,6 +180,12 @@ export default function ModalProposta({
               </button>
             )}
           </div>
+        )}
+
+        {entrou && (
+          <p className="proposta__entrou" role="status">
+            Você agora é membro desta obra.
+          </p>
         )}
 
         {anexa && (

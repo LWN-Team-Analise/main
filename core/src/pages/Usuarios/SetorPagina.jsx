@@ -7,7 +7,7 @@ import Confirma from '@/components/Confirma/Confirma'
 import EscolhaCor from '@/components/EscolhaCor/EscolhaCor'
 import { useAuth } from '@/context/AuthContext'
 import { useDados } from '@/context/DadosContext'
-import { CHAVES_AVISO, CHAVES_PRINCIPAIS, normalizar } from '@/domain/permissoes'
+import { CANAIS_AVISO, CHAVES_AVISO, CHAVES_PRINCIPAIS, canalValendo, normalizar } from '@/domain/permissoes'
 import { CORES_SETOR } from './ModalCargos'
 import './ModalCargos.css'
 import './SetorPagina.css'
@@ -87,8 +87,7 @@ export default function SetorPagina() {
   const nPermissoes = valem.filter((c) => CHAVES_PRINCIPAIS.includes(c)).length
   const nAvisos = new Set([
     ...valem.filter((c) => CHAVES_AVISO.includes(c)),
-    ...(cargo.avisosEmail ?? []),
-    ...(cargo.avisosWhatsapp ?? []),
+    ...CANAIS_AVISO.flatMap((c) => (c.campo ? canalValendo(cargo[c.campo], valem) : [])),
   ]).size
 
   const mudar = (campo) => (valor) => {

@@ -16,14 +16,21 @@ import { exigeSessao, tratar } from '../sessao.js'
      POST   /visto     marca a hora do pop-up (agora)
      POST   /:id/lida  marca uma como lida
      POST   /lidas     marca todas como lidas
+     POST   /informes  tira do sino os informes (a pessoa abriu o
+                        painel e os viu)
 
    A notificacao continua no selo ate a situacao se resolver —
-   lida e so o "ja vi", nao tira do selo.
+   lida e so o "ja vi", nao tira do selo. A excecao e o INFORME
+   (detalhes.informe, atualizacao 79): nao ha o que resolver, entao
+   ver e o que o conclui.
    ============================================================ */
 
 const router = Router()
 
 const LIMITE = 50
+
+/* o informe sai do sino ao ser visto; a pendencia, so quando se resolve */
+const CONCLUIR_INFORME = "concluida_em = CASE WHEN detalhes ->> 'informe' = 'true' THEN coalesce(concluida_em, now()) ELSE concluida_em END"
 
 const CAMPOS = `id, tipo, titulo, corpo, url, detalhes, criada_em,
                 lida_em IS NOT NULL AS lida,
@@ -120,7 +127,10 @@ router.post('/visto', exigeSessao, async (req, res) => {
 
 router.post('/lidas', exigeSessao, async (req, res) => {
   try {
-    await query('UPDATE notificacao SET lida_em = now() WHERE usuario_id = $1 AND lida_em IS NULL', [req.dono.sub])
+    await query(
+      `UPDATE notificacao SET lida_em = now(), ${CONCLUIR_INFORME} WHERE usuario_id = $1 AND lida_em IS NULL`,
+      [req.dono.sub],
+    )
     return res.json({ ok: true })
   } catch (erro) {
     if (erro.code === '42P01' || erro.code === '42703') return res.json({ ok: true })
@@ -128,11 +138,28 @@ router.post('/lidas', exigeSessao, async (req, res) => {
   }
 })
 
+router.post('/informes', exigeSessao, async (req, res) => {
+  try {
+    await query(
+      `UPDATE notificacao SET lida_em = coalesce(lida_em, now()), concluida_em = now()
+        WHERE usuario_id = $1 AND concluida_em IS NULL AND detalhes ->> 'informe' = 'true'`,
+      [req.dono.sub],
+    )
+    return res.json({ ok: true })
+  } catch (erro) {
+    if (erro.code === '42P01' || erro.code === '42703') return res.json({ ok: true })
+    return tratar(erro, res, 'notificacoes/informes')
+  }
+})
+
 router.post('/:id/lida', exigeSessao, async (req, res) => {
   const id = String(req.params.id ?? '')
   if (!/^\d{1,15}$/.test(id)) return res.status(404).json({ erro: 'Notificação não encontrada.' })
   try {
-    await query('UPDATE notificacao SET lida_em = now() WHERE id = $1 AND usuario_id = $2', [id, req.dono.sub])
+    await query(`UPDATE notificacao SET lida_em = now(), ${CONCLUIR_INFORME} WHERE id = $1 AND usuario_id = $2`, [
+      id,
+      req.dono.sub,
+    ])
     return res.json({ ok: true })
   } catch (erro) {
     if (erro.code === '42P01' || erro.code === '42703') return res.json({ ok: true })

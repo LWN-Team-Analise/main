@@ -1204,10 +1204,10 @@ export function checkTemDonoProprio(check) {
    ------------------------------------------------------------ */
 
 /**
- * A pessoa esta NA OBRA? E quem ja marcou check nela, ou quem foi
- * incluido em Membros e ACEITOU — a inclusao pendente ainda nao vale:
- * a pessoa so marca depois de aceitar participar. `obra.membros` ja vem
- * do servidor com os dois (o check e o parcial aceito).
+ * A pessoa esta NA OBRA? E quem ja marcou check nela, quem entrou sozinho
+ * abrindo a proposta tecnica (16/12) ou quem foi incluido em Membros e
+ * ACEITOU — a inclusao pendente ainda nao vale. `obra.membros` ja vem do
+ * servidor com todos eles. Nao trava nada: quem marca entra na obra.
  */
 export function ehMembroDaObra(usuario, obra) {
   const eu = String(usuario?.id ?? '')
@@ -1218,15 +1218,14 @@ export function ehMembroDaObra(usuario, obra) {
 /**
  * Por que a pessoa NAO marca este check — ou null quando marca.
  *
- *   'membro'  ela nao esta na obra (e o setor nao tem "Marcar check em
- *             obra sem ser membro");
  *   'cargo'   a regra do cargo dela no setor deixa este check de fora
  *             (a etapa vem antes da que ela marca, ou o check foi tirado);
  *   'setor'   o check e de outro setor.
  *
  * As portas de saida: acesso total passa por tudo; "check em todas as
  * etapas" passa pela trava do setor; a obra de EMERGENCIA passa pela do
- * setor e pela do cargo — mas quem marca continua tendo de estar na obra.
+ * setor e pela do cargo. Estar na obra nao e mais condicao (16/12): marcar
+ * o check e o que inclui a pessoa nela (server/membrosObra.js).
  *
  * O servidor (podeMarcar, em server/routes/dados.js) responde a MESMA
  * coisa — se os dois divergirem, o check pisca: a tela libera e a API
@@ -1239,9 +1238,6 @@ export function travaDoCheck(usuario, check, card, obra) {
      obra, e dali em diante valem as travas de sempre, abaixo */
   if (ehCheckDaOS(check) && !podeFazer(usuario, 'check_sem_informacao')) return 'sistema'
   if (temAcessoTotal(usuario)) return null
-  if (usuario.checkSoNaObra !== false && !podeFazer(usuario, 'check_todas_obras') && !ehMembroDaObra(usuario, obra)) {
-    return 'membro'
-  }
   const emergencia = obra?.tipo === 'emergencia'
   /* o setor antes do cargo: o check de OUTRO setor e "de outro setor",
      mesmo que a etapa dele tambem fique fora do cargo da pessoa */

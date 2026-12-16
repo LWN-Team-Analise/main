@@ -3,39 +3,27 @@
  *
  * O anexo da obra (a proposta tecnica tambem) sobe pelo APLICATIVO
  * (sharepoint.js), e a pasta nascia sem dar acesso a ninguem: quem
- * clicava no link caia no "pedir acesso". A regra agora:
- *
- *   - a PASTA da obra (01 - Anexos de obra / ano / Mês / obra) e de quem
- *     esta na obra: quem marcou check nela e quem foi incluido e aceitou
- *     (os mesmos "membros" dos avisos). Quem entra depois ganha; quem
- *     sai perde;
- *   - cada arquivo de PROPOSTA TECNICA (o anexo com o nome comecando por
- *     "Proposta técnica - ") tambem e de quem tem `incluir_membro_obra`,
- *     esteja ou nao na obra — e quem decide quem entra na obra.
- *
- * Quem nao entra numa nem noutra nao ganha nada do sistema. (Quem ja e
- * membro do site no SharePoint continua vendo pelo site: isso e la.)
+ * clicava no link caia no "pedir acesso". A regra (16/12): a PASTA da obra
+ * (01 - Anexos de obra / ano / Mês / obra) e de TODA A EQUIPE ativa, so
+ * para ler, como a obra no site. Antes era so de quem estava na obra.
  *
  * O que o sistema deu fica gravado (sharepoint_acesso): TIRAR e so disso.
  * O que alguem deu a mao no SharePoint, e os grupos do site, nao mudam.
- * O arquivo da proposta ganha acesso proprio, e o SharePoint para de
- * herdar a pasta nele: por isso o da proposta leva os da obra tambem.
+ * O arquivo de PROPOSTA TECNICA (o anexo com o nome comecando por
+ * "Proposta técnica - ") que ja ganhou acesso proprio deixou de herdar o da
+ * pasta: por isso ele e acertado tambem, com a mesma lista.
  *
  * Quando roda:
  *   - no anexo que sobe (a pasta e a proposta ficam registradas ali);
- *   - quando alguem entra ou sai da obra (incluir, aceitar, tirar, marcar
- *     check);
- *   - todo dia, no cron (vercel.json), para o resto: quem ganhou ou perdeu
- *     `incluir_membro_obra`, quem saiu da equipe, as pastas de antes desta
- *     atualizacao. O npm run sharepoint:acessos faz o mesmo de uma vez.
+ *   - todo dia, no cron (vercel.json), para o resto: quem entrou e quem
+ *     saiu da equipe e as pastas de antes desta atualizacao. O npm run
+ *     sharepoint:acessos faz o mesmo de uma vez.
  *
  * Nada aqui derruba o pedido de quem esta na tela: erro do SharePoint vai
  * para o log e o cron tenta de novo no dia seguinte.
  */
 import { query } from './db.js'
 import { logger } from './logger.js'
-import { cargoPode } from './sessao.js'
-import { somarPermissoes } from '../src/domain/permissoes.js'
 import { PREFIXO_PROPOSTA, TIPO_LINK } from '../src/domain/anexos.js'
 import {
   arquivosDaPasta,
@@ -46,8 +34,6 @@ import {
   sharepointConfigurado,
   tirarLeitura,
 } from './sharepoint.js'
-
-const CHAVE_PROPOSTAS = 'incluir_membro_obra'
 
 const ehProposta = (nome) => String(nome ?? '').startsWith(PREFIXO_PROPOSTA)
 
@@ -63,68 +49,18 @@ function avisarSemTabela() {
 
 /* ---------------- quem deve ver ---------------- */
 
-/** Os e-mails (minusculas) de quem esta na obra e continua na equipe. */
-async function emailsDaObra(obraId) {
-  const sql = (comParciais) => `
-    SELECT DISTINCT lower(u.email) AS email
-      FROM usuario u
-     WHERE coalesce(u.ativo, true)
-       AND u.id IN (SELECT usuario_id FROM obra_membro WHERE obra_id = $1
-                    ${comParciais ? "UNION SELECT usuario_id FROM obra_membro_parcial WHERE obra_id = $1 AND status = 'aceito'" : ''})`
-  const { rows } = await query(sql(true), [obraId]).catch((erro) => {
-    /* sem a atualizacao 30, so os do check */
-    if (erro.code !== '42P01') throw erro
-    return query(sql(false), [obraId])
-  })
-  return new Set(rows.map((l) => l.email).filter(Boolean))
-}
-
-/** Os e-mails de quem tem `incluir_membro_obra` (setor + cargo + pessoa, ou acesso total). */
-export async function emailsDasPropostas() {
-  const CONSULTAS = [
-    `SELECT lower(u.email) AS email, c.acesso_total, c.permissoes,
-            u.permissoes_extras AS extras_pessoa, t.permissoes_extras AS extras_cargo,
-            u.permissoes_negadas AS negadas_pessoa, t.permissoes_negadas AS negadas_cargo
+/**
+ * Os enderecos (minusculas) da equipe ativa: o da conta Microsoft da pessoa
+ * (o Outlook vinculado) ou, sem ele, o do cadastro. A conta da TV nao entra.
+ */
+export async function emailsDaEquipe() {
+  const { rows } = await query(
+    `SELECT DISTINCT lower(coalesce(nullif(btrim(u.outlook_email), ''), btrim(u.email))) AS email
        FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id
-       LEFT JOIN cargo_titulo t ON t.id = u.cargo_titulo_id
-      WHERE coalesce(u.ativo, true)`,
-    `SELECT lower(u.email) AS email, c.acesso_total, c.permissoes,
-            u.permissoes_extras AS extras_pessoa, t.permissoes_extras AS extras_cargo
-       FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id
-       LEFT JOIN cargo_titulo t ON t.id = u.cargo_titulo_id
-      WHERE coalesce(u.ativo, true)`,
-    `SELECT lower(u.email) AS email, c.acesso_total, c.permissoes
-       FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id
-      WHERE coalesce(u.ativo, true)`,
-  ]
-  let rows = []
-  for (let i = 0; i < CONSULTAS.length; i += 1) {
-    try {
-      ;({ rows } = await query(CONSULTAS[i]))
-      break
-    } catch (erro) {
-      if (erro.code !== '42703' || i === CONSULTAS.length - 1) throw erro
-    }
-  }
-  return new Set(
-    rows
-      .filter((l) =>
-        cargoPode(
-          {
-            acessoTotal: Boolean(l.acesso_total),
-            permissoes: somarPermissoes(l.permissoes ?? [], {
-              cargoExtras: l.extras_cargo,
-              cargoNegadas: l.negadas_cargo,
-              pessoaExtras: l.extras_pessoa,
-              pessoaNegadas: l.negadas_pessoa,
-            }),
-          },
-          CHAVE_PROPOSTAS,
-        ),
-      )
-      .map((l) => l.email)
-      .filter(Boolean),
+      WHERE coalesce(u.ativo, true)
+        AND NOT coalesce((to_jsonb(c) ->> 'painel_tv')::boolean, false)`,
   )
+  return new Set(rows.map((l) => l.email).filter(Boolean))
 }
 
 /* ---------------- os itens da obra ---------------- */
@@ -192,8 +128,11 @@ async function acertarItem(itemId, quem) {
   if (!dar.length && !tirar.length) return { dados: 0, tirados: 0, falhas: 0 }
   try {
     const feito = await darLeitura(itemId, dar)
-    for (const email of feito.dados) {
-      await query('INSERT INTO sharepoint_acesso (item_id, email) VALUES ($1, $2) ON CONFLICT DO NOTHING', [itemId, email])
+    if (feito.dados.length) {
+      await query(
+        'INSERT INTO sharepoint_acesso (item_id, email) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING',
+        [itemId, feito.dados],
+      )
     }
     feito.falhas.forEach((f) => logger.warn('sharepoint/acesso', `item ${itemId}, ${f.email}: ${f.erro}`))
     if (tirar.length) {
@@ -212,16 +151,16 @@ async function acertarItem(itemId, quem) {
 }
 
 /**
- * Acerta quem ve a pasta da obra e as propostas tecnicas dela.
- * `propostas` (o Set de quem tem incluir_membro_obra) pode vir pronto,
- * para o cron nao recalcular a cada obra. Devolve o resumo, ou null
- * quando nao ha o que fazer (sem SharePoint, sem a atualizacao 64).
+ * Acerta quem ve a pasta da obra e as propostas tecnicas dela. `equipe` (o
+ * Set dos enderecos) pode vir pronto, para o cron nao ler de novo a cada
+ * obra. Devolve o resumo, ou null quando nao ha o que fazer (sem
+ * SharePoint, sem a atualizacao 64).
  */
-export async function acertarAcessoDaObra(obraId, { propostas = null, procurar = true } = {}) {
+export async function acertarAcessoDaObra(obraId, { equipe = null } = {}) {
   if (!sharepointConfigurado() || !obraId) return null
   try {
     let { rows: itens } = await query('SELECT item_id, tipo FROM sharepoint_item WHERE obra_id = $1', [obraId])
-    if (procurar && !itens.some((i) => i.tipo === 'pasta')) {
+    if (!itens.some((i) => i.tipo === 'pasta')) {
       /* so procura quem tem arquivo no SharePoint (o anexo que e link dele) */
       const { rows: temArquivo } = await query(
         `SELECT 1 FROM obra_anexo WHERE obra_id = $1 AND tipo = $2 AND conteudo ILIKE '%sharepoint.com%' LIMIT 1`,
@@ -233,19 +172,16 @@ export async function acertarAcessoDaObra(obraId, { propostas = null, procurar =
     }
     if (!itens.length) return { dados: 0, tirados: 0, falhas: 0 }
 
-    const daObra = await emailsDaObra(obraId)
+    const todos = equipe ?? (await emailsDaEquipe())
     const total = { dados: 0, tirados: 0, falhas: 0 }
-    const somar = (r) => {
+    /* a pasta primeiro: o arquivo que ganha acesso proprio copia o dela */
+    const emOrdem = [...itens].sort((a, b) => Number(b.tipo === 'pasta') - Number(a.tipo === 'pasta'))
+    for (const item of emOrdem) {
+      const r = await acertarItem(item.item_id, todos)
       total.dados += r.dados
       total.tirados += r.tirados
       total.falhas += r.falhas
     }
-    /* a pasta primeiro: o arquivo que ganha acesso proprio copia o dela */
-    for (const item of itens.filter((i) => i.tipo === 'pasta')) somar(await acertarItem(item.item_id, daObra))
-    const daProposta = itens.some((i) => i.tipo === 'proposta')
-      ? new Set([...daObra, ...(propostas ?? (await emailsDasPropostas()))])
-      : null
-    for (const item of itens.filter((i) => i.tipo === 'proposta')) somar(await acertarItem(item.item_id, daProposta))
     return total
   } catch (erro) {
     if (semTabela(erro)) {
@@ -284,11 +220,11 @@ export async function acertarTodas({ prazo = null } = {}) {
     if (semTabela(erro)) return { configurado: true, semAtualizacao: true }
     throw erro
   }
-  const propostas = await emailsDasPropostas()
+  const equipe = await emailsDaEquipe()
   const resumo = { obras: obras.length, feitas: 0, restam: 0, dados: 0, tirados: 0, falhas: 0 }
   for (const obra of obras) {
     if (prazo && Date.now() - inicio > prazo) break
-    const r = await acertarAcessoDaObra(obra.id, { propostas })
+    const r = await acertarAcessoDaObra(obra.id, { equipe })
     resumo.feitas += 1
     if (r) {
       resumo.dados += r.dados

@@ -4,7 +4,7 @@ import { exige, exigeSessao, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { avisar } from '../notificacoes.js'
 import { logger } from '../logger.js'
-import { linkDoSite, mandarNoTeams } from '../teams.js'
+import { avisarPessoas, celularDoSino, linkDoSite } from '../avisosSetor.js'
 import { IMAGEM_INVALIDA, imagemValida } from '../utils/imagem.js'
 import { acompanhado, concluiu, tipoDoVideo } from '../../src/domain/treinamentos.js'
 
@@ -210,10 +210,11 @@ async function imagemDoAviso(treinamento) {
 }
 
 /**
- * Avisa quem deve assistir (os que ainda nao concluiram), no sino e no
- * Teams. `soNovos`: so quem ainda nao tem o aviso pendente (a edicao nao
- * toca o celular nem manda Teams a quem ja foi avisado). `quem` e quem
- * postou: nao recebe o proprio aviso no Teams.
+ * Avisa quem deve assistir (os que ainda nao concluiram). A pendencia no
+ * sino e de todos, porque e ela que acende o numero na aba Treinamentos; o
+ * celular, o Teams e os outros seguem `aviso_treinamento_novo`. `soNovos`:
+ * so quem ainda nao tem a pendencia (a edicao nao avisa de novo). `quem` e
+ * quem postou: nao recebe a propria mensagem.
  */
 async function avisarQuemAssiste(treinamento, { soNovos = false, quem = null } = {}) {
   try {
@@ -232,35 +233,33 @@ async function avisarQuemAssiste(treinamento, { soNovos = false, quem = null } =
     }
     const destinatarios = ids.filter((id) => !feitos.has(id))
     if (destinatarios.length === 0) return
-    await avisar(
-      destinatarios,
-      {
-        tipo: 'treinamento',
-        chave: `treinamento:${treinamento.id}`,
-        titulo: `Treinamento pendente: ${treinamento.titulo}`,
-        corpo: treinamento.prazo
-          ? `Assista até ${treinamento.prazo.split('-').reverse().join('/')} em Seu espaço > Treinamentos.`
-          : 'Assista em Seu espaço > Treinamentos.',
-        url: '/core/app/treinamentos',
-        detalhes: { treinamentoId: treinamento.id },
-      },
-    )
-    /* o Teams: o mesmo aviso, com a capa do video quando ha */
+    const pendencia = {
+      tipo: 'treinamento',
+      chave: `treinamento:${treinamento.id}`,
+      titulo: `Treinamento pendente: ${treinamento.titulo}`,
+      corpo: treinamento.prazo
+        ? `Assista até ${treinamento.prazo.split('-').reverse().join('/')} em Seu espaço > Treinamentos.`
+        : 'Assista em Seu espaço > Treinamentos.',
+      url: '/core/app/treinamentos',
+      detalhes: { treinamentoId: treinamento.id },
+    }
+    await avisar(destinatarios, pendencia, { celular: false })
+    await avisarPessoas('aviso_treinamento_novo', destinatarios, { celular: celularDoSino(pendencia) })
+    /* a mensagem: o mesmo aviso, com a capa do video quando ha */
     const descricao = treinamento.descricao.length > 300 ? `${treinamento.descricao.slice(0, 297)}...` : treinamento.descricao
     const imagem = await imagemDoAviso(treinamento)
-    await mandarNoTeams(
+    await avisarPessoas(
+      'aviso_treinamento_novo',
       destinatarios,
       {
-        titulo: `Novo treinamento: ${treinamento.titulo}`,
-        linhas: [
-          descricao,
-          treinamento.prazo
-            ? `Assista até ${treinamento.prazo.split('-').reverse().join('/')} em Seu espaço > Treinamentos.`
-            : 'Assista em Seu espaço > Treinamentos.',
-        ].filter(Boolean),
-        link: linkDoSite('/core/app/treinamentos'),
-        rotuloLink: 'Assistir o treinamento',
-        ...(imagem ? { imagem } : {}),
+        mensagem: {
+          titulo: `Novo treinamento: ${treinamento.titulo}`,
+          linhas: [descricao, pendencia.corpo].filter(Boolean),
+          link: linkDoSite('/core/app/treinamentos'),
+          rotuloLink: 'Assistir o treinamento',
+          ...(imagem ? { imagem } : {}),
+        },
+        canais: ['teams', 'email', 'whatsapp'],
       },
       { exceto: quem },
     )
