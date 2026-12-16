@@ -32,6 +32,7 @@ import ObrasCanceladas from '@/pages/Concluidas/ObrasCanceladas'
 import Equipamentos from '@/pages/Equipamentos/Equipamentos'
 import Organograma from '@/pages/Usuarios/Organograma'
 import Documentos from '@/pages/Qualidade/Documentos'
+import MinhasTarefas from '@/pages/Qualidade/MinhasTarefas'
 import Correio from '@/pages/Qualidade/Correio'
 import AlmoxarifeNaArea from '@/pages/Almoxarife/AlmoxarifeNaArea'
 import ProtectedRoute from './ProtectedRoute'
@@ -293,6 +294,16 @@ export default function AppRoutes() {
         }
       />
       <Route path="/app/qualidade" element={<Mudou para="/app/qualidade/documentos" />} />
+      {/* as tarefas da Qualidade de cada um (atualizacao 78), em Seu espaco. Sem
+          permissao: a tarefa pode ir para alguem de outro setor */}
+      <Route
+        path="/app/tarefas"
+        element={
+          <Interna>
+            <MinhasTarefas />
+          </Interna>
+        }
+      />
       {/* os funis de venda (os negocios do Pipedrive); a API confere a
           mesma chave em cada chamada de /api/comercial */}
       <Route

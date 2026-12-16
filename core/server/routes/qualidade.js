@@ -1,8 +1,19 @@
 import { Router } from 'express'
 import { emTransacao, query } from '../db.js'
-import { cargoPode, exige, exigeSessao, tratar } from '../sessao.js'
+import { cargoPode, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { avisarSetores, dataBr, linkDoSite, nomeDe } from '../avisosSetor.js'
+import {
+  abreOsDocumentos,
+  avisarConclusao,
+  avisarResponsaveis,
+  definirFocalPoint,
+  ehFocalPoint,
+  encerrarAviso,
+  guardarRegra,
+  lerRegras,
+  papelNasTarefas,
+} from '../tarefasQualidade.js'
 import {
   CORREIO_CANCELADA,
   CORREIO_CUSTO_MAXIMO,
@@ -15,16 +26,19 @@ import {
   DOC_OBS_MAXIMA,
   DOC_REVISAO_MAXIMA,
   DOC_TITULO_MAXIMO,
+  FUNIL_TAREFAS,
   PRIORIDADES_DOC,
   SERVICOS_CORREIO,
   TIPOS_DOCUMENTO,
   TODAS_SITUACOES_CORREIO,
   UFS,
+  ehTarefa,
   etapaDoc,
   funilDoc,
   rotuloEtapaDoc,
   rotuloSituacaoCorreio,
 } from '../../src/domain/qualidade.js'
+import { TAREFAS_POR_VEZ, responsavelDoCliente } from '../../src/domain/tarefasQualidade.js'
 
 /* ============================================================
    /api/qualidade — a Area da qualidade (db/atualizacao-58.sql.txt)
@@ -42,6 +56,24 @@ import {
      DELETE /documentos/:id            apaga de vez
      GET    /documentos/:id/eventos    { eventos } — o historico
      POST   /documentos/:id/comentarios { texto } — quem ve tambem comenta
+
+   AS TAREFAS (atualizacao 78): linhas de qualidade_documento no funil
+   "tarefas". Quem distribui e o focal point ou o acesso total.
+
+     GET    /tarefas/painel            { pronto, focalPoint, souFocalPoint,
+                                       podeDistribuir, regras, sugestoes }
+     PUT    /tarefas/focal-point       { usuarioId | null }
+     PUT    /tarefas/regras            { clientes, responsavelId | null } —
+                                       quem cuida daqueles clientes
+     POST   /tarefas                   { tarefas, guardarResponsaveis } — cria
+                                       todas ou nenhuma; sem responsavel, vale
+                                       o da regra do cliente
+     GET    /tarefas/minhas            { tarefas } — as da pessoa logada: as
+                                       abertas e as concluidas ha pouco
+
+   Na propria tarefa, o responsavel anda as etapas, conclui, reabre e comenta
+   mesmo sem `editar_documentos` (nem `ver_documentos`); o focal point mexe
+   em todas.
 
    SOLICITACAO DE CORREIO (ver_correio; atender e gerenciar_correio)
 
@@ -72,7 +104,11 @@ const DIAS_NO_QUADRO = 30
 
 const texto = (valor) => String(valor ?? '').trim()
 const idValido = (valor) => /^\d{1,15}$/.test(String(valor ?? ''))
-const dataValida = (valor) => /^\d{4}-\d{2}-\d{2}$/.test(valor) && !Number.isNaN(Date.parse(`${valor}T00:00:00Z`))
+/* a ida e volta pega o dia que nao existe: para o Date, 31/02 e 3 de marco */
+const dataValida = (valor) => {
+  const instante = /^\d{4}-\d{2}-\d{2}$/.test(valor) ? Date.parse(`${valor}T00:00:00Z`) : NaN
+  return !Number.isNaN(instante) && new Date(instante).toISOString().slice(0, 10) === valor
+}
 const id = (v) => (v === null || v === undefined ? null : String(v))
 
 function falhou(erro, res, onde) {
@@ -84,6 +120,32 @@ function falhou(erro, res, onde) {
   if (erro.code === '23503') return res.status(400).json({ erro: 'A obra, o cliente ou a pessoa escolhida não existe mais.' })
   return tratar(erro, res, onde)
 }
+
+/* ---------------- quem mexe em cada documento ---------------- */
+
+/**
+ * Passa quem tem a permissao `chave`. Na TAREFA passam tambem o focal point
+ * e, com `dono`, o responsavel por ela (req.soDono: ele nao cancela).
+ */
+const exigeNoDocumento = (chave, { dono = false } = {}) =>
+  async function checar(req, res, next) {
+    try {
+      if (cargoPode(await meuCargo(req.dono.sub), chave)) return next()
+      if (idValido(req.params.id)) {
+        const { rows } = await query('SELECT funil, responsavel_id FROM qualidade_documento WHERE id = $1', [req.params.id])
+        if (ehTarefa(rows[0])) {
+          if (await ehFocalPoint(req.dono.sub)) return next()
+          if (dono && id(rows[0].responsavel_id) === String(req.dono.sub)) {
+            req.soDono = true
+            return next()
+          }
+        }
+      }
+      return res.status(403).json({ erro: 'Seu setor não tem permissão para esta ação.' })
+    } catch (erro) {
+      return falhou(erro, res, 'qualidade/permissao')
+    }
+  }
 
 /** A obra (e o cliente dela) existe? Devolve { obraId, clienteId } limpos, ou { erro }. */
 async function lerObraECliente(corpo) {
@@ -237,6 +299,7 @@ router.get('/documentos', exigeSessao, exige(VER_DOC), async (req, res) => {
 })
 
 router.post('/documentos', exigeSessao, exige(EDITAR_DOC), async (req, res) => {
+  if (ehTarefa(req.body)) return res.status(400).json({ erro: 'A tarefa se cadastra na planilha de tarefas.', campo: 'funil' })
   try {
     const lido = await lerDocumento(req.body, { novo: true })
     if (lido.erro) return res.status(400).json(lido)
@@ -279,11 +342,14 @@ router.post('/documentos', exigeSessao, exige(EDITAR_DOC), async (req, res) => {
   }
 })
 
-router.put('/documentos/:id', exigeSessao, exige(EDITAR_DOC), async (req, res) => {
+router.put('/documentos/:id', exigeSessao, exigeNoDocumento(EDITAR_DOC), async (req, res) => {
   if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Documento não encontrado.' })
   try {
-    const { rows: atual } = await query('SELECT funil, etapa FROM qualidade_documento WHERE id = $1', [req.params.id])
+    const { rows: atual } = await query('SELECT funil, etapa, responsavel_id FROM qualidade_documento WHERE id = $1', [req.params.id])
     if (!atual[0]) return res.status(404).json({ erro: 'Documento não encontrado.' })
+    if (ehTarefa(atual[0]) !== ehTarefa(req.body)) {
+      return res.status(400).json({ erro: 'Uma tarefa não vira documento, nem um documento vira tarefa.', campo: 'funil' })
+    }
     const lido = await lerDocumento(req.body, { novo: false })
     if (lido.erro) return res.status(400).json(lido)
     const c = { ...lido.campos }
@@ -312,13 +378,19 @@ router.put('/documentos/:id', exigeSessao, exige(EDITAR_DOC), async (req, res) =
       descricao: 'Documento da Qualidade editado',
       detalhes: { documento: c.titulo },
     })
-    return res.json({ documento: await lerDocumentoDoBanco(req.params.id) })
+    const salvo = await lerDocumentoDoBanco(req.params.id)
+    /* a tarefa mudou de maos: sai da lista de um e entra na do outro */
+    if (ehTarefa(salvo) && salvo.status === 'aberto' && salvo.responsavelId !== id(atual[0].responsavel_id)) {
+      await encerrarAviso(salvo.id)
+      await avisarResponsaveis([salvo], req.dono.sub)
+    }
+    return res.json({ documento: salvo })
   } catch (erro) {
     return falhou(erro, res, 'qualidade/documento-editar')
   }
 })
 
-router.patch('/documentos/:id/etapa', exigeSessao, exige(EDITAR_DOC), async (req, res) => {
+router.patch('/documentos/:id/etapa', exigeSessao, exigeNoDocumento(EDITAR_DOC, { dono: true }), async (req, res) => {
   if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Documento não encontrado.' })
   const etapa = texto(req.body?.etapa)
   try {
@@ -326,7 +398,7 @@ router.patch('/documentos/:id/etapa', exigeSessao, exige(EDITAR_DOC), async (req
     const doc = rows[0]
     if (!doc) return res.status(404).json({ erro: 'Documento não encontrado.' })
     if (!etapaDoc(doc.funil, etapa)) return res.status(400).json({ erro: 'Essa etapa não existe neste funil.' })
-    if (doc.status !== 'aberto') return res.status(409).json({ erro: 'Reabra o documento antes de mudar a etapa.' })
+    if (doc.status !== 'aberto') return res.status(409).json({ erro: 'Reabra antes de mudar a etapa.' })
     if (doc.etapa === etapa) return res.json({ documento: await lerDocumentoDoBanco(req.params.id) })
     await emTransacao(async (db) => {
       await db.query(
@@ -348,12 +420,15 @@ router.patch('/documentos/:id/etapa', exigeSessao, exige(EDITAR_DOC), async (req
   }
 })
 
-router.patch('/documentos/:id/status', exigeSessao, exige(EDITAR_DOC), async (req, res) => {
+router.patch('/documentos/:id/status', exigeSessao, exigeNoDocumento(EDITAR_DOC, { dono: true }), async (req, res) => {
   if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Documento não encontrado.' })
   const status = texto(req.body?.status)
   const motivo = texto(req.body?.texto)
   if (!['aberto', 'concluido', 'cancelado'].includes(status)) return res.status(400).json({ erro: 'Situação inválida.' })
-  if (status === 'cancelado' && !motivo) return res.status(400).json({ erro: 'Diga por que o documento foi cancelado.', campo: 'texto' })
+  if (status === 'cancelado' && req.soDono) {
+    return res.status(403).json({ erro: 'Quem cancela a tarefa é o focal point da Qualidade. Escreva o motivo num comentário.' })
+  }
+  if (status === 'cancelado' && !motivo) return res.status(400).json({ erro: 'Diga por que foi cancelado.', campo: 'texto' })
   if (motivo.length > DOC_COMENTARIO_MAXIMO) {
     return res.status(400).json({ erro: `O texto vai até ${DOC_COMENTARIO_MAXIMO} caracteres.`, campo: 'texto' })
   }
@@ -361,6 +436,9 @@ router.patch('/documentos/:id/status', exigeSessao, exige(EDITAR_DOC), async (re
     const { rows } = await query('SELECT titulo, status FROM qualidade_documento WHERE id = $1', [req.params.id])
     const doc = rows[0]
     if (!doc) return res.status(404).json({ erro: 'Documento não encontrado.' })
+    if (doc.status === 'cancelado' && req.soDono) {
+      return res.status(403).json({ erro: 'Essa tarefa foi cancelada. Quem reabre é o focal point da Qualidade.' })
+    }
     if (doc.status === status) return res.json({ documento: await lerDocumentoDoBanco(req.params.id) })
     const evento = status === 'aberto' ? 'reaberto' : status
     await emTransacao(async (db) => {
@@ -379,7 +457,13 @@ router.patch('/documentos/:id/status', exigeSessao, exige(EDITAR_DOC), async (re
       descricao: { concluido: 'Documento da Qualidade concluído', cancelado: 'Documento da Qualidade cancelado', reaberto: 'Documento da Qualidade reaberto' }[evento],
       detalhes: { documento: doc.titulo, ...(motivo ? { motivo } : {}) },
     })
-    return res.json({ documento: await lerDocumentoDoBanco(req.params.id) })
+    const salvo = await lerDocumentoDoBanco(req.params.id)
+    if (ehTarefa(salvo)) {
+      await encerrarAviso(salvo.id)
+      if (status === 'aberto') await avisarResponsaveis([salvo], req.dono.sub)
+      if (status === 'concluido') await avisarConclusao(salvo, req.dono.sub)
+    }
+    return res.json({ documento: salvo })
   } catch (erro) {
     return falhou(erro, res, 'qualidade/documento-status')
   }
@@ -419,11 +503,12 @@ router.patch('/documentos/:id/revisao', exigeSessao, exige(EDITAR_DOC), async (r
   }
 })
 
-router.delete('/documentos/:id', exigeSessao, exige(EDITAR_DOC), async (req, res) => {
+router.delete('/documentos/:id', exigeSessao, exigeNoDocumento(EDITAR_DOC), async (req, res) => {
   if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Documento não encontrado.' })
   try {
-    const { rows } = await query('DELETE FROM qualidade_documento WHERE id = $1 RETURNING titulo', [req.params.id])
+    const { rows } = await query('DELETE FROM qualidade_documento WHERE id = $1 RETURNING titulo, funil', [req.params.id])
     if (!rows[0]) return res.status(404).json({ erro: 'Documento não encontrado.' })
+    if (ehTarefa(rows[0])) await encerrarAviso(req.params.id)
     await registrarAtividade(req, {
       acao: 'qualidade.documento_excluido',
       categoria: 'qualidade',
@@ -437,7 +522,7 @@ router.delete('/documentos/:id', exigeSessao, exige(EDITAR_DOC), async (req, res
   }
 })
 
-router.get('/documentos/:id/eventos', exigeSessao, exige(VER_DOC), async (req, res) => {
+router.get('/documentos/:id/eventos', exigeSessao, exigeNoDocumento(VER_DOC, { dono: true }), async (req, res) => {
   if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Documento não encontrado.' })
   try {
     const { rows } = await query(
@@ -466,7 +551,7 @@ router.get('/documentos/:id/eventos', exigeSessao, exige(VER_DOC), async (req, r
   }
 })
 
-router.post('/documentos/:id/comentarios', exigeSessao, exige(VER_DOC), async (req, res) => {
+router.post('/documentos/:id/comentarios', exigeSessao, exigeNoDocumento(VER_DOC, { dono: true }), async (req, res) => {
   if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Documento não encontrado.' })
   const comentario = texto(req.body?.texto)
   if (!comentario) return res.status(400).json({ erro: 'Escreva o comentário.', campo: 'texto' })
@@ -480,6 +565,213 @@ router.post('/documentos/:id/comentarios', exigeSessao, exige(VER_DOC), async (r
     return res.status(201).json({ documento: await lerDocumentoDoBanco(req.params.id) })
   } catch (erro) {
     return falhou(erro, res, 'qualidade/documento-comentar')
+  }
+})
+
+/* ============================================================
+   AS TAREFAS (server/tarefasQualidade.js)
+   ============================================================ */
+
+/* por quanto tempo a concluida continua em "Minhas tarefas" */
+const DIAS_DA_CONCLUIDA = 30
+
+const SEM_TAREFAS = 'O banco ainda não tem as tarefas da Qualidade (atualização 78 em core/db). Rode npm run db:atualizar.'
+
+function falhouTarefa(erro, res, onde) {
+  if (erro.code === '42P01' || erro.constraint === 'qualidade_documento_funil_ok') return res.status(503).json({ erro: SEM_TAREFAS })
+  return falhou(erro, res, onde)
+}
+
+/** So quem distribui: o focal point e o acesso total. Deixa o papel em req.papel. */
+async function exigeDistribuir(req, res, next) {
+  try {
+    req.papel = await papelNasTarefas(req.dono.sub)
+    if (!req.papel.distribui) {
+      return res.status(403).json({ erro: 'Quem distribui as tarefas é o focal point da Qualidade.' })
+    }
+    return next()
+  } catch (erro) {
+    return falhouTarefa(erro, res, 'qualidade/papel')
+  }
+}
+
+async function painelDasTarefas(usuarioId) {
+  const [papel, regras, { rows: usadas }] = await Promise.all([
+    papelNasTarefas(usuarioId),
+    lerRegras(),
+    query(
+      `SELECT titulo FROM qualidade_documento WHERE funil = $1
+        GROUP BY titulo ORDER BY count(*) DESC, max(criado_em) DESC LIMIT 40`,
+      [FUNIL_TAREFAS],
+    ),
+  ])
+  return {
+    pronto: regras !== null,
+    focalPoint: papel.focal,
+    souFocalPoint: papel.ehFocal,
+    podeDistribuir: papel.distribui,
+    regras: regras ?? {},
+    sugestoes: usadas.map((l) => l.titulo),
+  }
+}
+
+router.get('/tarefas/painel', exigeSessao, exige(VER_DOC), async (req, res) => {
+  try {
+    return res.json(await painelDasTarefas(req.dono.sub))
+  } catch (erro) {
+    return falhouTarefa(erro, res, 'qualidade/tarefas-painel')
+  }
+})
+
+router.put('/tarefas/focal-point', exigeSessao, exigeDistribuir, async (req, res) => {
+  const usuarioId = texto(req.body?.usuarioId) || null
+  if (usuarioId && !idValido(usuarioId)) return res.status(400).json({ erro: 'Pessoa inválida.' })
+  try {
+    let nome = ''
+    if (usuarioId) {
+      const { rows } = await query('SELECT name FROM usuario WHERE id = $1 AND coalesce(ativo, true)', [usuarioId])
+      if (!rows[0]) return res.status(400).json({ erro: 'Essa pessoa não está mais na equipe.' })
+      nome = rows[0].name
+      /* o focal point trabalha nesta tela: sem ela, nao teria onde cadastrar */
+      if (!(await abreOsDocumentos(usuarioId))) {
+        return res.status(400).json({
+          erro: `${nome} não abre o Acompanhamento dos documentos. Libere essa tela no setor (ou no cadastro) da pessoa e tente de novo.`,
+        })
+      }
+    }
+    await definirFocalPoint(usuarioId, req.dono.sub)
+    await registrarAtividade(req, {
+      acao: 'qualidade.focal_point',
+      categoria: 'qualidade',
+      descricao: usuarioId ? 'Focal point da Qualidade definido' : 'Focal point da Qualidade retirado',
+      detalhes: { de: req.papel.focal?.nome ?? '', para: nome },
+    })
+    return res.json(await painelDasTarefas(req.dono.sub))
+  } catch (erro) {
+    return falhouTarefa(erro, res, 'qualidade/focal-point')
+  }
+})
+
+router.put('/tarefas/regras', exigeSessao, exigeDistribuir, async (req, res) => {
+  const clientes = [...new Set((Array.isArray(req.body?.clientes) ? req.body.clientes : []).map(texto))]
+  const responsavelId = texto(req.body?.responsavelId) || null
+  if (clientes.length === 0 || clientes.length > 2000 || !clientes.every(idValido)) {
+    return res.status(400).json({ erro: 'Escolha os clientes.' })
+  }
+  if (responsavelId && !idValido(responsavelId)) return res.status(400).json({ erro: 'Responsável inválido.' })
+  try {
+    let nome = ''
+    if (responsavelId) {
+      const { rows } = await query('SELECT name FROM usuario WHERE id = $1 AND coalesce(ativo, true)', [responsavelId])
+      if (!rows[0]) return res.status(400).json({ erro: 'Essa pessoa não está mais na equipe.' })
+      nome = rows[0].name
+    }
+    await guardarRegra({ query }, clientes, responsavelId, req.dono.sub)
+    const { rows: nomes } = await query('SELECT nome FROM cliente WHERE id = ANY ($1::bigint[]) ORDER BY nome LIMIT 10', [clientes])
+    await registrarAtividade(req, {
+      acao: 'qualidade.responsavel_cliente',
+      categoria: 'qualidade',
+      descricao: 'Responsável por cliente na Qualidade alterado',
+      detalhes: {
+        clientes: `${nomes.map((l) => l.nome).join(', ')}${clientes.length > nomes.length ? ` e mais ${clientes.length - nomes.length}` : ''}`,
+        responsavel: nome || 'ninguém',
+      },
+    })
+    return res.json(await painelDasTarefas(req.dono.sub))
+  } catch (erro) {
+    return falhouTarefa(erro, res, 'qualidade/responsavel-cliente')
+  }
+})
+
+router.post('/tarefas', exigeSessao, exigeDistribuir, async (req, res) => {
+  const pedidas = Array.isArray(req.body?.tarefas) ? req.body.tarefas : []
+  if (pedidas.length === 0) return res.status(400).json({ erro: 'Nenhuma tarefa para distribuir.' })
+  if (pedidas.length > TAREFAS_POR_VEZ) {
+    return res.status(400).json({ erro: `São até ${TAREFAS_POR_VEZ} tarefas por vez.` })
+  }
+  try {
+    const regras = await lerRegras()
+    if (regras === null) return res.status(503).json({ erro: SEM_TAREFAS })
+    const ids = [...new Set(pedidas.map((t) => texto(t?.clienteId)).filter(idValido))]
+    const { rows } = await query('SELECT id, matriz_id FROM cliente WHERE id = ANY ($1::bigint[])', [ids])
+    const clientes = new Map(rows.map((l) => [String(l.id), { id: String(l.id), matrizId: id(l.matriz_id) }]))
+
+    const prontas = []
+    /* o cliente sem responsavel ganha o que foi escolhido aqui — se as linhas
+       dele concordam */
+    const novasRegras = new Map()
+    for (const [indice, t] of pedidas.entries()) {
+      const recusar = (erro, campo) => res.status(400).json({ erro, campo, indice })
+      const cliente = clientes.get(texto(t?.clienteId))
+      if (!cliente) return recusar('Escolha o cliente.', 'clienteId')
+      if (!texto(t?.titulo)) return recusar('Escreva a tarefa.', 'titulo')
+      if (!texto(t?.prazo)) return recusar('Coloque o prazo.', 'prazo')
+      const daRegra = responsavelDoCliente(cliente, regras)
+      const responsavelId = texto(t?.responsavelId) || daRegra
+      if (!responsavelId) return recusar('Esse cliente ainda não tem responsável: escolha a pessoa.', 'responsavelId')
+      const lido = await lerDocumento(
+        { ...t, funil: FUNIL_TAREFAS, tipo: 'outro', codigo: '', revisao: 0, responsavelId },
+        { novo: true },
+      )
+      if (lido.erro) return recusar(lido.erro, lido.campo)
+      prontas.push({ ...lido.campos, criado_por: req.dono.sub })
+      if (!daRegra) novasRegras.set(cliente.id, novasRegras.has(cliente.id) && novasRegras.get(cliente.id) !== responsavelId ? null : responsavelId)
+    }
+
+    const criadas = await emTransacao(async (db) => {
+      const novos = []
+      for (const c of prontas) {
+        const colunas = Object.keys(c)
+        const { rows: nova } = await db.query(
+          `INSERT INTO qualidade_documento (${colunas.join(', ')})
+           VALUES (${colunas.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`,
+          Object.values(c),
+        )
+        await registrarEvento(db, nova[0].id, req.dono.sub, { tipo: 'criado', para: c.etapa })
+        novos.push(nova[0].id)
+      }
+      if (req.body?.guardarResponsaveis) {
+        for (const [clienteId, responsavelId] of novasRegras) {
+          if (responsavelId) await guardarRegra(db, [clienteId], responsavelId, req.dono.sub)
+        }
+      }
+      return novos
+    })
+
+    const { rows: gravadas } = await query(`SELECT ${CAMPOS_DOC} ${DE_DOC} WHERE d.id = ANY ($1::bigint[]) ORDER BY d.id`, [criadas])
+    const documentos = gravadas.map(paraDocumento)
+    const porPessoa = new Map()
+    documentos.forEach((d) => porPessoa.set(d.responsavelNome, (porPessoa.get(d.responsavelNome) ?? 0) + 1))
+    await registrarAtividade(req, {
+      acao: 'qualidade.tarefas_distribuidas',
+      categoria: 'qualidade',
+      entidade: documentos.length === 1 ? ['qualidade_documento', documentos[0].id] : undefined,
+      descricao: documentos.length === 1 ? 'Tarefa da Qualidade distribuída' : `${documentos.length} tarefas da Qualidade distribuídas`,
+      detalhes: {
+        ...(documentos.length === 1 ? { tarefa: documentos[0].titulo } : {}),
+        para: [...porPessoa].map(([nome, n]) => `${nome} (${n})`).join(', '),
+      },
+    })
+    await avisarResponsaveis(documentos, req.dono.sub)
+    return res.status(201).json({ documentos, painel: await painelDasTarefas(req.dono.sub) })
+  } catch (erro) {
+    return falhouTarefa(erro, res, 'qualidade/tarefas-distribuir')
+  }
+})
+
+router.get('/tarefas/minhas', exigeSessao, async (req, res) => {
+  try {
+    const { rows } = await query(
+      `SELECT ${CAMPOS_DOC} ${DE_DOC}
+        WHERE d.funil = $2 AND d.responsavel_id = $1
+          AND (d.status = 'aberto' OR d.status = 'concluido' AND d.concluido_em > now() - make_interval(days => $3))
+        ORDER BY d.status, d.prazo NULLS LAST, d.criado_em, d.id
+        LIMIT ${LIMITE}`,
+      [req.dono.sub, FUNIL_TAREFAS, DIAS_DA_CONCLUIDA],
+    )
+    return res.json({ tarefas: rows.map(paraDocumento) })
+  } catch (erro) {
+    return falhouTarefa(erro, res, 'qualidade/tarefas-minhas')
   }
 })
 

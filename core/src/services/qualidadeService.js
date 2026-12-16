@@ -83,3 +83,27 @@ export async function mudarSituacaoEnvio(id, campos) {
 }
 
 export const excluirSolicitacao = (id) => del(envio(id))
+
+/* ---------------- tarefas (atualizacao 78) ----------------
+
+   A tarefa e um documento do funil "tarefas": abrir, mover, concluir e
+   comentar usam as funcoes la de cima. Quem cadastra e diz quem cuida de
+   cada cliente e o focal point (e o acesso total). */
+
+/** { pronto, focalPoint, souFocalPoint, podeDistribuir, regras, sugestoes } */
+export const carregarPainelDasTarefas = () => get('/qualidade/tarefas/painel')
+
+export const definirFocalPoint = (usuarioId) => put('/qualidade/tarefas/focal-point', { usuarioId: usuarioId || null })
+
+/** Quem cuida dos clientes; sem `responsavelId`, eles ficam sem ninguem. */
+export const definirResponsavel = (clientes, responsavelId) =>
+  put('/qualidade/tarefas/regras', { clientes, responsavelId: responsavelId || null })
+
+/** Cria todas ou nenhuma. { documentos, painel }; a recusa traz `indice` e `campo`. */
+export const distribuirTarefas = (tarefas, { guardarResponsaveis = false } = {}) =>
+  post('/qualidade/tarefas', { tarefas, guardarResponsaveis })
+
+export async function carregarMinhasTarefas() {
+  const { tarefas } = await get('/qualidade/tarefas/minhas')
+  return tarefas ?? []
+}

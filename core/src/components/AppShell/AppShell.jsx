@@ -26,7 +26,7 @@ import { painelPorChave } from '@/domain/permissoes'
    ...Black = para fundo preto  (modo escuro) */
 import logoModoClaro from '@/assets/firstLogoWhite.png'
 import logoModoEscuro from '@/assets/firstLogoBlack.webp'
-import { definirRecarga, publicarNovidades, useSeloDaAba, useSeloDaArea } from './novidades'
+import { definirRecarga, publicarNovidades, useSeloDaAba, useSeloDaArea, useTemPendencia } from './novidades'
 import './AppShell.css'
 
 const traco = {
@@ -223,6 +223,14 @@ const Icone = {
     <svg viewBox="0 0 24 24" width="21" height="21" {...traco}>
       <rect x="3" y="4.5" width="18" height="12.5" rx="2.2" />
       <path d="m10.3 8.3 4.4 2.5-4.4 2.5zM8 20.5h8" />
+    </svg>
+  ),
+  /* Minhas tarefas: a prancheta com o feito */
+  tarefas: () => (
+    <svg viewBox="0 0 24 24" width="21" height="21" {...traco}>
+      <path d="M8.5 4.8h-2a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V6.8a2 2 0 0 0-2-2h-2" />
+      <rect x="8.5" y="3" width="7" height="3.6" rx="1.2" />
+      <path d="m8.7 13.6 2.4 2.4 4.3-4.7" />
     </svg>
   ),
   /* Insumos: a caixa */
@@ -481,6 +489,9 @@ const AREAS = [
       { id: 'pedir-insumos', icone: 'insumos', rotulo: 'Pedir insumos', rota: '/app/insumos', exato: true, permissao: 'ver_insumos', semTv: true },
       /* os videos de treinamento de cada um (atualizacao 67) */
       { id: 'treinamentos', icone: 'treinamentos', rotulo: 'Treinamentos', rota: '/app/treinamentos', exato: true, permissao: 'ver_treinamentos', semTv: true },
+      /* as tarefas da Qualidade dadas a pessoa (atualizacao 78): para quem ve
+         os documentos e para quem, de outro setor, tem alguma aberta */
+      { id: 'minhas-tarefas', icone: 'tarefas', rotulo: 'Minhas tarefas', rota: '/app/tarefas', exato: true, permissao: 'ver_documentos', ouComTarefa: true, semTv: true },
     ],
   },
   {
@@ -639,9 +650,17 @@ let areasAbertas = (() => {
   }
 })()
 
+/** "Minhas tarefas" para quem nao ve os documentos: com uma tarefa aberta, ou
+ *  ja na pagina (ao concluir a ultima, o item nao some debaixo do mouse). */
+function useComTarefa() {
+  const { pathname } = useLocation()
+  return useTemPendencia('tarefa_qualidade') || pathname === '/app/tarefas'
+}
+
 /** O item entra no menu de quem esta logado? A mesma regra para todo menu. */
-function itemVisivel(item, pode, painelTv) {
+function itemVisivel(item, pode, painelTv, comTarefa = false) {
   if (item.semTv && painelTv) return false
+  if (item.ouComTarefa && comTarefa) return true
   if (item.quandoNao && pode(item.quandoNao)) return false
   if (item.permissoes) return item.permissoes.some((p) => pode(p))
   return item.permissao ? pode(item.permissao) : true
@@ -652,10 +671,10 @@ function itemVisivel(item, pode, painelTv) {
  * abre. Area sem tela que seja dela de verdade (so com `soComOutros`) nao
  * aparece.
  */
-function areasVisiveis(pode, painelTv) {
+function areasVisiveis(pode, painelTv, comTarefa) {
   return AREAS.map((area) => {
     if (area.permissao && !pode(area.permissao)) return null
-    const itens = area.itens.filter((item) => itemVisivel(item, pode, painelTv))
+    const itens = area.itens.filter((item) => itemVisivel(item, pode, painelTv, comTarefa))
     if (!itens.some((item) => !item.soComOutros)) return null
     return { ...area, itens }
   }).filter(Boolean)
@@ -1253,13 +1272,14 @@ function MenuCompleto({ aberto, aoFechar, aoSolicitar }) {
 
   /* as telas soltas do alto e, depois, uma secao por area (as mesmas da
      barra, so com o que a permissao abre) */
+  const comTarefa = useComTarefa()
   const secoes = useMemo(() => {
     const soltos = MENU.filter((item) => itemVisivel(item, pode, user?.painelTv))
     return [
       { id: 'atmosfera', titulo: 'Atmosfera', itens: soltos },
-      ...areasVisiveis(pode, user?.painelTv).map((area) => ({ id: area.id, titulo: area.rotulo, itens: area.itens })),
+      ...areasVisiveis(pode, user?.painelTv, comTarefa).map((area) => ({ id: area.id, titulo: area.rotulo, itens: area.itens })),
     ].filter((s) => s.itens.length > 0)
-  }, [pode, user?.painelTv])
+  }, [pode, user?.painelTv, comTarefa])
 
   const fora = aberto ? undefined : -1
   const classe = ({ isActive }) => `menutudo__item ${isActive ? 'is-atual' : ''}`.trim()
@@ -1668,7 +1688,8 @@ export default function AppShell({
     () => MENU.filter((item) => itemVisivel(item, pode, user?.painelTv)),
     [pode, user?.painelTv],
   )
-  const areas = useMemo(() => areasVisiveis(pode, user?.painelTv), [pode, user?.painelTv])
+  const comTarefa = useComTarefa()
+  const areas = useMemo(() => areasVisiveis(pode, user?.painelTv, comTarefa), [pode, user?.painelTv, comTarefa])
   const onde = ondeEstou(abas, areas, local.pathname)
 
   /* o atalho do celular (o Reembolso), para quem tem a tela */

@@ -165,7 +165,18 @@ export const ASSUNTOS = [
       'mudar a etapa, ou abra o documento: lá ficam os dados (tipo, código, revisão, obra, responsável, prazo e ' +
       'prioridade), o histórico e os comentários, e os botões Concluir, Nova revisão e Cancelar. O prazo fica ' +
       'vermelho quando passa. Criar e mover pede a permissão "Adicionar / editar / mover documentos"; quem só ' +
-      'vê também comenta.',
+      'vê também comenta. O funil Tarefas é o das tarefas que o focal point distribui.',
+  },
+  {
+    id: 'qualidade-tarefas',
+    titulo: 'Tarefas da Qualidade',
+    gatilhos: ['tarefa', 'tarefas', 'distribuir', 'distribuicao', 'focal', 'planilha', 'responsavel'],
+    resposta:
+      'O focal point da Qualidade (o botão ao lado do título, em Acompanhamento dos documentos) usa "Cadastrar ' +
+      'tarefas": uma planilha com cliente, tarefa, prazo e responsável, que aceita colar do Excel. O responsável ' +
+      'entra sozinho quando o cliente já tem um em "Responsáveis por cliente". Em "Distribuir", cada tarefa ' +
+      'aparece no funil Tarefas e em Seu espaço > Minhas tarefas de quem recebeu, que é avisado no sino e no ' +
+      'Teams. Ali a pessoa muda o andamento, comenta e conclui.',
   },
   {
     id: 'qualidade-correio',

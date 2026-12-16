@@ -1,0 +1,662 @@
+/* ============================================================
+   AS TAREFAS DA QUALIDADE (atualizacao 78): a planilha do focal point
+   (.ptar), quem cuida de cada cliente (.qresp) e Minhas tarefas (.mtar).
+   As cores sao as do Comercial (--com-*), como o resto da Qualidade.
+   ============================================================ */
+
+.qualidade .comercial__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.qfocal {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--com-texto-2);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.qfocal strong {
+  color: var(--com-texto);
+  font-weight: 600;
+}
+
+.qfocal__texto {
+  margin: 0;
+  color: var(--text-base);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.qcartao__quem {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--com-texto-2);
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------------- a planilha ---------------- */
+
+.ptar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ptar__barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ptar__so-icone {
+  justify-content: center;
+  width: 34px;
+  padding: 0;
+}
+
+.ptar__barra .comercial__botao:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ptar__rolagem {
+  overflow-x: auto;
+  border: 1px solid var(--com-fundo-borda);
+  border-radius: 8px;
+}
+
+/* a base do campo que flutua em cima da celula atual */
+.ptar__caixa {
+  position: relative;
+  min-width: 760px;
+}
+
+.ptar__caixa table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.84rem;
+  user-select: none;
+}
+
+.ptar__caixa thead th {
+  padding: 9px 10px;
+  background: var(--com-coluna);
+  color: var(--com-texto-2);
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.ptar__caixa thead th[data-coluna='cliente'] {
+  width: 27%;
+}
+
+.ptar__caixa thead th[data-coluna='prazo'] {
+  width: 128px;
+}
+
+.ptar__caixa thead th[data-coluna='responsavel'] {
+  width: 27%;
+}
+
+.ptar__caixa .ptar__numero {
+  width: 40px;
+  padding: 0;
+  border-right: 1px solid var(--com-fundo-borda);
+  background: var(--com-coluna);
+  color: var(--com-texto-2);
+  font-size: 0.72rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.ptar__caixa tbody .ptar__numero {
+  border-top: 1px solid var(--com-fundo-borda);
+  cursor: e-resize;
+}
+
+.ptar__caixa .ptar__numero[data-marcada='sim'] {
+  background: var(--com-azul-suave);
+  color: var(--com-azul-forte);
+  font-weight: 700;
+}
+
+.ptar__caixa td {
+  position: relative;
+  height: 38px;
+  padding: 0 30px 0 10px;
+  border-top: 1px solid var(--com-fundo-borda);
+  border-right: 1px solid var(--com-fundo-borda);
+  color: var(--com-texto);
+  white-space: nowrap;
+  cursor: cell;
+}
+
+.ptar__caixa td[data-marcada='sim'] {
+  background: var(--com-azul-suave);
+}
+
+.ptar__caixa td[data-erro='sim'] {
+  background: color-mix(in srgb, #e5484d 13%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #e5484d 55%, transparent);
+}
+
+.ptar__texto {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ptar__caixa td[data-coluna='prazo'] .ptar__texto {
+  font-variant-numeric: tabular-nums;
+}
+
+.ptar__texto em {
+  color: #b45d06;
+  font-style: normal;
+}
+
+:root[data-theme='dark'] .ptar__texto em {
+  color: #ffb36b;
+}
+
+/* "automático": veio da regra do cliente, ninguem escolheu */
+.ptar__auto {
+  position: absolute;
+  top: 50%;
+  right: 30px;
+  color: var(--com-texto-2);
+  font-size: 0.68rem;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+
+.ptar__caixa td:has(.ptar__auto) {
+  padding-right: 96px;
+}
+
+/* a seta da lista e o calendario: no canto, so na celula atual ou no mouse */
+.ptar__seta,
+.ptar__calendario {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  transform: translateY(-50%);
+}
+
+.ptar__seta {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--com-texto-2);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.ptar__caixa td:hover .ptar__seta,
+.ptar__caixa[data-focada='sim'] td[data-atual='sim'] .ptar__seta {
+  opacity: 1;
+}
+
+.ptar__seta:hover {
+  background: var(--com-controle-hover);
+  color: var(--com-texto);
+}
+
+/* o CampoData inteiro reduzido ao icone; o rotulo fica para o leitor de tela */
+.ptar__calendario .campo {
+  gap: 0;
+}
+
+.ptar__calendario .campo__rotulo,
+.ptar__calendario .datahora__valor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.ptar__calendario .datahora__botao {
+  justify-content: center;
+  width: 24px;
+  min-height: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.ptar__calendario .datahora__botao:hover {
+  background: var(--com-controle-hover);
+}
+
+.ptar__calendario .datahora__icone {
+  color: var(--com-texto-2);
+}
+
+.ptar__alca {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  z-index: 3;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--com-fundo);
+  border-radius: 2px;
+  background: var(--com-azul);
+  cursor: crosshair;
+}
+
+.ptar__caixa .ptar__acoes {
+  width: 66px;
+  padding: 0 4px;
+  border-right: 0;
+  text-align: center;
+  cursor: default;
+}
+
+.ptar__acoes button {
+  display: inline-grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--com-texto-2);
+  cursor: pointer;
+}
+
+.ptar__acoes button:hover {
+  background: var(--com-controle-hover);
+  color: var(--com-texto);
+}
+
+/* o campo: fechado, so o contorno da celula atual (o texto e o da celula);
+   aberto, cobre a celula */
+.ptar__campo {
+  position: absolute;
+  z-index: 2;
+  margin: 0;
+  padding: 0 30px 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font: inherit;
+  font-size: 0.84rem;
+  outline: none;
+  pointer-events: none;
+}
+
+.ptar__caixa[data-focada='sim'] .ptar__campo {
+  box-shadow: inset 0 0 0 2px var(--com-azul);
+}
+
+.ptar__campo[data-aberto='sim'] {
+  background: var(--com-fundo);
+  color: var(--com-texto);
+  caret-color: currentColor;
+  pointer-events: auto;
+}
+
+.ptar__opcoes {
+  margin: 0;
+}
+
+.ptar__rodape {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ptar__resumo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+.ptar__resumo span {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--com-mais);
+  color: var(--com-texto);
+  font-size: 0.76rem;
+}
+
+.ptar__resumo b {
+  margin-left: 3px;
+  color: var(--com-azul-forte);
+  font-variant-numeric: tabular-nums;
+}
+
+.ptar__guardar {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  color: var(--com-texto);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.ptar__guardar input,
+.qresp input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--com-azul);
+  cursor: pointer;
+}
+
+.ptar__dica {
+  margin: 0;
+  color: var(--com-texto-2);
+  font-size: 0.76rem;
+}
+
+/* no toque nao ha teclado de atalhos, e as setas ficam sempre a vista */
+@media (pointer: coarse) {
+  .ptar__dica,
+  .ptar__alca {
+    display: none;
+  }
+
+  .ptar__seta {
+    opacity: 1;
+  }
+
+  .ptar__campo {
+    /* abaixo de 16px o iPhone da zoom ao focar */
+    font-size: 16px;
+  }
+}
+
+/* ---------------- quem cuida de cada cliente ---------------- */
+
+.qresp {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.qresp__barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 42px;
+}
+
+.qresp__busca {
+  flex: 1 1 220px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.84rem;
+}
+
+.qresp__busca:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.qresp__filtro,
+.qresp__cliente {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-base);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.qresp__varios {
+  flex: 0 1 290px;
+  min-width: 0;
+}
+
+.qresp__lista {
+  display: flex;
+  flex-direction: column;
+  max-height: min(56dvh, 520px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.qresp__lista li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 270px);
+  align-items: center;
+  gap: 12px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.qresp__lista li[data-unidade='sim'] .qresp__cliente {
+  padding-left: 24px;
+}
+
+.qresp__cliente span {
+  overflow: hidden;
+  color: var(--text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qresp__lista li[data-unidade='sim'] .qresp__cliente span {
+  color: var(--text-base);
+}
+
+.qresp__lista .qresp__vazio {
+  display: block;
+  padding: 22px 4px;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  text-align: center;
+}
+
+/* ---------------- Minhas tarefas ---------------- */
+
+.mtar__grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mtar__grupo h2,
+.mtar__feitas summary {
+  margin: 0;
+  color: var(--com-texto-2);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.mtar__grupo[data-grupo='atrasado'] h2 {
+  color: #c4292e;
+}
+
+:root[data-theme='dark'] .mtar__grupo[data-grupo='atrasado'] h2 {
+  color: #ff8a8d;
+}
+
+.mtar__grupo h2 span {
+  margin-left: 4px;
+  font-weight: 500;
+}
+
+.mtar__feitas summary {
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+
+.mtar__grupo ul {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--com-fundo-borda);
+  border-radius: 10px;
+  list-style: none;
+}
+
+.mtar__linha {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+}
+
+.mtar__linha + .mtar__linha {
+  border-top: 1px solid var(--com-fundo-borda);
+}
+
+.mtar__linha:hover {
+  background: var(--com-controle-hover);
+}
+
+.mtar__feito {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--com-controle-borda);
+  border-radius: 50%;
+  background: transparent;
+  color: transparent;
+  cursor: pointer;
+}
+
+.mtar__feito:hover {
+  border-color: var(--com-verde);
+  color: var(--com-verde);
+}
+
+.mtar__feito[aria-checked='true'] {
+  border-color: var(--com-verde);
+  background: var(--com-verde);
+  color: #fff;
+}
+
+.mtar__dados {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--com-texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mtar__dados strong {
+  font-size: 0.9rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mtar__dados span {
+  color: var(--com-texto-2);
+  font-size: 0.78rem;
+}
+
+.mtar__linha[data-feita='sim'] .mtar__dados strong {
+  color: var(--com-texto-2);
+  font-weight: 500;
+  text-decoration: line-through;
+}
+
+.mtar__selos {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.mtar__prioridade {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--cor) 18%, transparent);
+  color: var(--com-texto);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.mtar__etapa {
+  flex: 0 0 190px;
+}
+
+.recado .mtar__desfazer {
+  margin-left: auto;
+  color: var(--text-strong);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .mtar__linha {
+    flex-wrap: wrap;
+  }
+
+  .mtar__dados {
+    flex-basis: calc(100% - 120px);
+  }
+
+  .mtar__selos {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+
+  .mtar__etapa {
+    flex: 1 1 100%;
+    padding-left: 36px;
+  }
+
+  .qresp__lista li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 10px 4px;
+  }
+}

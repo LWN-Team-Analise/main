@@ -12,13 +12,16 @@ import {
   DOC_COMENTARIO_MAXIMO,
   DOC_OBS_MAXIMA,
   DOC_TITULO_MAXIMO,
+  FUNIL_TAREFAS,
   FUNIS_DOCUMENTOS,
+  FUNIS_SO_DOCUMENTOS,
   PRIORIDADES_DOC,
-  ROTULO_STATUS_DOC,
   TIPOS_DOCUMENTO,
   diasDesde,
+  ehTarefa,
   funilDoc,
   rotuloRevisao,
+  rotuloStatusDoc,
 } from '@/domain/qualidade'
 import * as qualidade from '@/services/qualidadeService'
 import { dataHora } from '@/utils/formato'
@@ -48,25 +51,31 @@ function rotuloDaEtapa(id) {
   return id
 }
 
+/* a tarefa (atualizacao 78) usa o mesmo pop-up, com as palavras dela */
+const PALAVRAS = {
+  documento: { nome: 'documento', o: 'o documento', do: 'do documento', novo: 'Novo documento', concluido: 'concluído', cancelado: 'cancelado', reabrao: 'reabra-o' },
+  tarefa: { nome: 'tarefa', o: 'a tarefa', do: 'da tarefa', novo: 'Nova tarefa', concluido: 'concluída', cancelado: 'cancelada', reabrao: 'reabra-a' },
+}
+
 /** O que cada evento do historico diz. */
-function textoDoEvento(e) {
+function textoDoEvento(e, p) {
   switch (e.tipo) {
     case 'criado':
-      return `criou o documento${e.para ? ` em ${rotuloDaEtapa(e.para)}` : ''}`
+      return `criou ${p.o}${e.para ? ` em ${rotuloDaEtapa(e.para)}` : ''}`
     case 'editado':
       return e.de && e.para
         ? `passou o documento de ${funilDoc(e.de)?.rotulo ?? e.de} para ${funilDoc(e.para)?.rotulo ?? e.para}`
-        : 'editou os dados do documento'
+        : `editou os dados ${p.do}`
     case 'etapa':
       return `moveu de ${rotuloDaEtapa(e.de)} para ${rotuloDaEtapa(e.para)}`
     case 'revisao':
       return `abriu a ${rotuloRevisao(e.para)}`
     case 'concluido':
-      return 'concluiu o documento'
+      return `concluiu ${p.o}`
     case 'cancelado':
-      return 'cancelou o documento'
+      return `cancelou ${p.o}`
     case 'reaberto':
-      return 'reabriu o documento'
+      return `reabriu ${p.o}`
     default:
       return 'comentou'
   }
@@ -80,8 +89,12 @@ function textoDoEvento(e) {
  * Reabrir e Excluir — e o historico, com a caixa de comentario (quem so ve
  * o documento tambem comenta). Mudar a etapa no formulario move o cartao,
  * como arrastar no funil.
+ *
+ * Na TAREFA, quem e o responsavel anda as etapas, conclui e reabre mesmo sem
+ * `podeEditar`. `responsavelDe(clienteId)`: quem cuida do cliente — entra
+ * sozinho na tarefa nova quando se escolhe o cliente.
  */
-export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, aoExcluir }) {
+export default function ModalDocumento({ alvo, podeEditar, responsavelDe = () => null, aoFechar, aoSalvar, aoExcluir }) {
   const { user } = useAuth()
   const { obras, clientes, clientePorId, equipe, concluida, pessoaPorId } = useDados()
   const documento = alvo?.documento ?? null
@@ -135,15 +148,20 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
         funil: f.id,
         etapa: f.etapas.some((e) => e.id === alvo.inicial?.etapa) ? alvo.inicial.etapa : f.etapas[0].id,
         tipo: f.tipoPadrao,
-        responsavelId: String(user?.id ?? ''),
+        /* o da tarefa vem do cliente */
+        responsavelId: f.id === FUNIL_TAREFAS ? '' : String(user?.id ?? ''),
       })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alvo])
 
   const funil = funilDoc(form.funil) ?? FUNIS_DOCUMENTOS[0]
+  const tarefa = ehTarefa(form)
+  const p = PALAVRAS[tarefa ? 'tarefa' : 'documento']
   const fechado = atual && atual.status !== 'aberto'
   const travado = !podeEditar || fechado
+  /* o dono da tarefa leva ela ate o fim, sem poder mudar os dados */
+  const soDono = !podeEditar && ehTarefa(atual) && atual.responsavelId === String(user?.id ?? '') && atual.status !== 'cancelado'
 
   const mudar = (campo) => (evento) => {
     const valor = evento?.target ? evento.target.value : evento
@@ -159,6 +177,11 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
       if (campo === 'obraId') {
         const obra = obras.find((o) => String(o.id) === String(valor))
         proximo.clienteId = obra?.clienteId ? String(obra.clienteId) : valor ? '' : antes.clienteId
+      }
+      /* a tarefa nova acompanha quem cuida do cliente, enquanto ninguem
+         escolheu outra pessoa */
+      if (novo && ehTarefa(antes) && proximo.clienteId !== antes.clienteId && antes.responsavelId === (responsavelDe(antes.clienteId) ?? '')) {
+        proximo.responsavelId = responsavelDe(proximo.clienteId) ?? ''
       }
       return proximo
     })
@@ -200,7 +223,7 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
   const salvar = async (evento) => {
     evento.preventDefault()
     if (!form.titulo.trim()) {
-      setErros({ titulo: 'Dê um título ao documento.' })
+      setErros({ titulo: tarefa ? 'Escreva a tarefa.' : 'Dê um título ao documento.' })
       return
     }
     setSalvando(true)
@@ -220,14 +243,17 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
         observacao: form.observacao.trim(),
       }
       let salvo
-      if (novo) {
+      if (novo && tarefa) {
+        salvo = (await qualidade.distribuirTarefas([campos])).documentos[0]
+        aoSalvar(salvo, `"${salvo.titulo}" foi para ${salvo.responsavelNome}.`)
+      } else if (novo) {
         salvo = await qualidade.criarDocumento(campos)
         aoSalvar(salvo, `"${salvo.titulo}" entrou em ${funil.rotulo.toLowerCase()}.`)
       } else {
         salvo = await qualidade.editarDocumento(atual.id, campos)
         /* a etapa escolhida no formulario: anda como no arrastar */
         if (form.etapa !== salvo.etapa && salvo.funil === form.funil) salvo = await qualidade.moverDocumento(atual.id, form.etapa)
-        aoSalvar(salvo, 'Documento salvo.')
+        aoSalvar(salvo, tarefa ? 'Tarefa salva.' : 'Documento salvo.')
       }
       aoFechar()
     } catch (e) {
@@ -288,7 +314,7 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
     }
   }
 
-  const titulo = novo ? 'Novo documento' : atual?.titulo ?? 'Documento'
+  const titulo = novo ? p.novo : atual?.titulo ?? 'Documento'
   const parado = atual ? diasDesde(atual.etapaDesde) : 0
 
   return (
@@ -296,22 +322,25 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
       aberto={Boolean(alvo)}
       aoFechar={aoFechar}
       titulo={titulo}
-      subtitulo={novo ? funil.rotulo : `${funil.rotulo} · ${rotuloRevisao(atual?.revisao)}`}
+      subtitulo={tarefa ? (atual?.clienteNome ?? '') : novo ? funil.rotulo : `${funil.rotulo} · ${rotuloRevisao(atual?.revisao)}`}
       largura={novo ? 600 : 960}
     >
       <div className={novo ? 'qdoc' : 'qdoc qdoc--aberto'}>
         <form className="qdoc__form" onSubmit={salvar} noValidate>
           <fieldset disabled={travado}>
-            <div className="qdoc__dupla">
+            {/* o dono da tarefa muda o andamento nos botoes ao lado */}
+            <div className={tarefa ? undefined : 'qdoc__dupla'} hidden={soDono}>
+              {!tarefa && (
+                <CampoSelecao
+                  rotulo="Funil"
+                  value={form.funil}
+                  onChange={mudar('funil')}
+                  opcoes={FUNIS_SO_DOCUMENTOS.map((f) => ({ valor: f.id, rotulo: f.rotulo }))}
+                  disabled={travado}
+                />
+              )}
               <CampoSelecao
-                rotulo="Funil"
-                value={form.funil}
-                onChange={mudar('funil')}
-                opcoes={FUNIS_DOCUMENTOS.map((f) => ({ valor: f.id, rotulo: f.rotulo }))}
-                disabled={travado}
-              />
-              <CampoSelecao
-                rotulo="Etapa"
+                rotulo={tarefa ? 'Andamento' : 'Etapa'}
                 value={form.etapa}
                 onChange={mudar('etapa')}
                 opcoes={funil.etapas.map((e) => ({ valor: e.id, rotulo: e.rotulo }))}
@@ -320,8 +349,8 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
             </div>
 
             <CampoTexto
-              rotulo="Título"
-              placeholder="Ex.: Protocolo de qualificação térmica — Sala limpa 2"
+              rotulo={tarefa ? 'Tarefa' : 'Título'}
+              placeholder={tarefa ? 'Ex.: Revisão por e-mail' : 'Ex.: Protocolo de qualificação térmica — Sala limpa 2'}
               value={form.titulo}
               onChange={mudar('titulo')}
               erro={erros.titulo}
@@ -329,34 +358,36 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
               autoFocus={novo}
             />
 
-            <div className="qdoc__tripla">
-              <CampoSelecao
-                rotulo="Tipo"
-                value={form.tipo}
-                onChange={mudar('tipo')}
-                opcoes={TIPOS_DOCUMENTO.map((t) => ({ valor: t.id, rotulo: t.rotulo }))}
-                erro={erros.tipo}
-                disabled={travado}
-              />
-              <CampoTexto
-                rotulo="Código (opcional)"
-                placeholder="Ex.: PQ-0123"
-                value={form.codigo}
-                onChange={mudar('codigo')}
-                erro={erros.codigo}
-                maxLength={DOC_CODIGO_MAXIMO}
-              />
-              <CampoTexto
-                rotulo="Revisão"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={99}
-                value={form.revisao}
-                onChange={mudar('revisao')}
-                erro={erros.revisao}
-              />
-            </div>
+            {!tarefa && (
+              <div className="qdoc__tripla">
+                <CampoSelecao
+                  rotulo="Tipo"
+                  value={form.tipo}
+                  onChange={mudar('tipo')}
+                  opcoes={TIPOS_DOCUMENTO.map((t) => ({ valor: t.id, rotulo: t.rotulo }))}
+                  erro={erros.tipo}
+                  disabled={travado}
+                />
+                <CampoTexto
+                  rotulo="Código (opcional)"
+                  placeholder="Ex.: PQ-0123"
+                  value={form.codigo}
+                  onChange={mudar('codigo')}
+                  erro={erros.codigo}
+                  maxLength={DOC_CODIGO_MAXIMO}
+                />
+                <CampoTexto
+                  rotulo="Revisão"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={99}
+                  value={form.revisao}
+                  onChange={mudar('revisao')}
+                  erro={erros.revisao}
+                />
+              </div>
+            )}
 
             <div className="qdoc__dupla">
               <CampoSelecao
@@ -369,7 +400,7 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
                 disabled={travado}
               />
               <CampoSelecao
-                rotulo="Cliente (opcional)"
+                rotulo={tarefa ? 'Cliente' : 'Cliente (opcional)'}
                 value={form.clienteId}
                 onChange={mudar('clienteId')}
                 opcoes={opcoesCliente}
@@ -389,7 +420,7 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
                 erro={erros.responsavelId}
                 disabled={travado}
               />
-              <CampoData rotulo="Prazo (opcional)" valor={form.prazo} aoMudar={mudar('prazo')} erro={erros.prazo} />
+              <CampoData rotulo={tarefa ? 'Prazo' : 'Prazo (opcional)'} valor={form.prazo} aoMudar={mudar('prazo')} erro={erros.prazo} />
             </div>
 
             <div className="campo">
@@ -439,13 +470,13 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
                 </button>
               )}
               <Button type="submit" loading={salvando}>
-                {novo ? 'Criar documento' : 'Salvar'}
+                {!novo ? 'Salvar' : tarefa ? 'Distribuir a tarefa' : 'Criar documento'}
               </Button>
             </footer>
           )}
           {fechado && podeEditar && (
             <p className="qdoc__fechado">
-              Documento {ROTULO_STATUS_DOC[atual.status].toLowerCase()}. Para mudar os dados, reabra-o.
+              {tarefa ? 'Tarefa' : 'Documento'} {p[atual.status]}. Para mudar os dados, {p.reabrao}.
             </p>
           )}
         </form>
@@ -454,7 +485,7 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
           <aside className="qdoc__lado">
             <div className="qdoc__andamento">
               <span className="qlista__status" data-status={atual.status}>
-                {ROTULO_STATUS_DOC[atual.status]}
+                {rotuloStatusDoc(atual)}
               </span>
               <p>
                 {atual.status === 'aberto' ? (
@@ -467,11 +498,29 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
                 )}
               </p>
               <p className="qdoc__criado">
-                Criado por {atual.criadoPorNome || '—'} em {dataHora(atual.criadoEm)}
+                {tarefa ? 'Criada' : 'Criado'} por {atual.criadoPorNome || '—'} em {dataHora(atual.criadoEm)}
               </p>
             </div>
 
-            {podeEditar && (
+            {soDono && atual.status === 'aberto' && (
+              <div className="qdoc__prioridades" role="radiogroup" aria-label="Andamento">
+                {funil.etapas.map((e) => (
+                  <button
+                    key={e.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={atual.etapa === e.id}
+                    className="qdoc__prioridade"
+                    disabled={salvando}
+                    onClick={() => atual.etapa !== e.id && agir(() => qualidade.moverDocumento(atual.id, e.id))}
+                  >
+                    {e.rotulo}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {(podeEditar || soDono) && (
               <div className="qdoc__acoes">
                 {atual.status === 'aberto' ? (
                   <>
@@ -479,23 +528,27 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
                       type="button"
                       className="comercial__verde"
                       disabled={salvando}
-                      onClick={() => agir(() => qualidade.mudarStatusDocumento(atual.id, 'concluido'), `"${atual.titulo}" concluído.`)}
+                      onClick={() => agir(() => qualidade.mudarStatusDocumento(atual.id, 'concluido'), `"${atual.titulo}" ${p.concluido}.`)}
                     >
                       Concluir
                     </button>
-                    <button type="button" className="comercial__botao" disabled={salvando} onClick={() => setPedindo('revisao')}>
-                      Nova revisão
-                    </button>
-                    <button type="button" className="comercial__botao" disabled={salvando} onClick={() => setPedindo('cancelar')}>
-                      Cancelar documento
-                    </button>
+                    {!tarefa && (
+                      <button type="button" className="comercial__botao" disabled={salvando} onClick={() => setPedindo('revisao')}>
+                        Nova revisão
+                      </button>
+                    )}
+                    {podeEditar && (
+                      <button type="button" className="comercial__botao" disabled={salvando} onClick={() => setPedindo('cancelar')}>
+                        Cancelar {p.nome}
+                      </button>
+                    )}
                   </>
                 ) : (
                   <button
                     type="button"
                     className="comercial__botao"
                     disabled={salvando}
-                    onClick={() => agir(() => qualidade.mudarStatusDocumento(atual.id, 'aberto'), `"${atual.titulo}" voltou para o funil.`)}
+                    onClick={() => agir(() => qualidade.mudarStatusDocumento(atual.id, 'aberto'), `"${atual.titulo}" voltou para ${tarefa ? 'as tarefas' : 'o funil'}.`)}
                   >
                     Reabrir
                   </button>
@@ -510,7 +563,7 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
                   e.preventDefault()
                   const texto = motivo.trim()
                   if (pedindo === 'cancelar' && !texto) {
-                    setErros({ motivo: 'Diga por que o documento foi cancelado.' })
+                    setErros({ motivo: `Diga por que ${p.o} foi ${p.cancelado}.` })
                     return
                   }
                   const salvo = await agir(
@@ -518,7 +571,7 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
                       pedindo === 'cancelar'
                         ? qualidade.mudarStatusDocumento(atual.id, 'cancelado', texto)
                         : qualidade.novaRevisao(atual.id, texto),
-                    pedindo === 'cancelar' ? `"${atual.titulo}" cancelado.` : 'Nova revisão aberta.',
+                    pedindo === 'cancelar' ? `"${atual.titulo}" ${p.cancelado}.` : 'Nova revisão aberta.',
                   )
                   if (salvo) {
                     setPedindo(null)
@@ -543,7 +596,7 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
                     Voltar
                   </button>
                   <button type="submit" className="comercial__verde" disabled={salvando}>
-                    {pedindo === 'cancelar' ? 'Cancelar documento' : 'Abrir a revisão'}
+                    {pedindo === 'cancelar' ? `Cancelar ${p.nome}` : 'Abrir a revisão'}
                   </button>
                 </div>
               </form>
@@ -579,7 +632,7 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
                       <Avatar nome={e.usuarioNome || '?'} foto={pessoaPorId(e.usuarioId)?.foto} tamanho={24} />
                       <div>
                         <p>
-                          <strong>{e.usuarioNome || 'Alguém'}</strong> {textoDoEvento(e)}
+                          <strong>{e.usuarioNome || 'Alguém'}</strong> {textoDoEvento(e, p)}
                         </p>
                         {e.texto && <p className="qdoc__texto">{e.texto}</p>}
                         <time dateTime={e.criadoEm}>{dataHora(e.criadoEm)}</time>
@@ -595,7 +648,7 @@ export default function ModalDocumento({ alvo, podeEditar, aoFechar, aoSalvar, a
 
       <Confirma
         aberto={pedindo === 'excluir'}
-        titulo="Excluir este documento?"
+        titulo={tarefa ? 'Excluir esta tarefa?' : 'Excluir este documento?'}
         mensagem={atual ? `"${atual.titulo}" sai do acompanhamento, com o histórico e os comentários. Para guardar, use Concluir ou Cancelar.` : ''}
         rotuloConfirmar="Excluir"
         nivel={1}

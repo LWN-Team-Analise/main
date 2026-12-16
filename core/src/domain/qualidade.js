@@ -60,9 +60,29 @@ export const FUNIS_DOCUMENTOS = [
       { id: 'publicado', rotulo: 'Publicado / arquivado' },
     ],
   },
+  /* as TAREFAS (atualizacao 78): o focal point cadastra na planilha e cada
+     uma vai para quem cuida do cliente (domain/tarefasQualidade.js) */
+  {
+    id: 'tarefas',
+    rotulo: 'Tarefas',
+    descricao: 'As tarefas da Qualidade: cada uma vai para quem cuida do cliente, com o prazo e o andamento.',
+    tipoPadrao: 'outro',
+    etapas: [
+      { id: 'a_fazer', rotulo: 'A fazer' },
+      { id: 'fazendo', rotulo: 'Em andamento' },
+      { id: 'aguardando', rotulo: 'Aguardando retorno' },
+    ],
+  },
 ]
 
 export const FUNIL_DOC_PADRAO = 'protocolos'
+
+export const FUNIL_TAREFAS = 'tarefas'
+export const ehTarefa = (documento) => documento?.funil === FUNIL_TAREFAS
+
+/* tarefa nao vira documento, nem documento vira tarefa: a troca de funil no
+   pop-up e so entre estes */
+export const FUNIS_SO_DOCUMENTOS = FUNIS_DOCUMENTOS.filter((f) => f.id !== FUNIL_TAREFAS)
 
 export const funilDoc = (id) => FUNIS_DOCUMENTOS.find((f) => f.id === id) ?? null
 
@@ -94,6 +114,8 @@ export const prioridadeDoc = (id) => PRIORIDADES_DOC.find((p) => p.id === id) ??
 
 export const STATUS_DOC = ['aberto', 'concluido', 'cancelado']
 export const ROTULO_STATUS_DOC = { aberto: 'Em andamento', concluido: 'Concluído', cancelado: 'Cancelado' }
+const ROTULO_STATUS_TAREFA = { aberto: 'Aberta', concluido: 'Concluída', cancelado: 'Cancelada' }
+export const rotuloStatusDoc = (d) => (ehTarefa(d) ? ROTULO_STATUS_TAREFA : ROTULO_STATUS_DOC)[d.status]
 
 /* o que entra no historico do documento (qualidade_documento_evento) */
 export const EVENTOS_DOC = ['criado', 'editado', 'etapa', 'revisao', 'concluido', 'cancelado', 'reaberto', 'comentario']
