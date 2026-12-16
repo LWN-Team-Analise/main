@@ -11,10 +11,12 @@
      - os MODELOS (titulo e corpo de cada aviso);
      - as REGRAS de quem recebe (o vocabulario de destinatarios.js);
 
-   e o envio vai pelo notificar() do main. O clique na notificacao abre
-   a aba certa do Almoxarife (?aba=, lido em public/almoxarife).
+   e o envio vai pelo avisarPessoas() do main (avisosSetor.js): por onde
+   cada um recebe e o setor dele que diz, em Gerenciar permissoes >
+   Notificações > Almoxarife. O clique na notificacao abre a aba certa do
+   Almoxarife (?aba=, lido em public/almoxarife).
    ============================================================ */
-import { notificar as notificarNoCelular } from '../push.js'
+import { avisarPessoas, linkDoSite } from '../avisosSetor.js'
 import * as dest from './destinatarios.js'
 
 /* ------------------------------------------------------------
@@ -40,6 +42,24 @@ const MODELOS = {
     prorrogacao_rejeitada:  { titulo: 'Prorrogação Rejeitada',  corpo: 'Seu pedido de prorrogação foi rejeitado.',       aba: 'devolutiva' },
     remanejamento:{ titulo: 'Receber Ferramenta', corpo: 'Nova ferramenta aguardando o seu recebimento.', aba: 'remanejamento' }
 };
+
+/* A caixa de cada aviso em Gerenciar permissões (src/domain/permissoes.js). */
+const CHAVES = {
+    aprovar: 'aviso_almox_aprovar',
+    separar: 'aviso_almox_retirada',
+    bipar: 'aviso_almox_retirada',
+    devolver: 'aviso_almox_devolucao',
+    concluida: 'aviso_almox_os',
+    reprovada: 'aviso_almox_os',
+    prorrogada: 'aviso_almox_prorrogacao',
+    prorrogacao_solicitada: 'aviso_almox_prorrogacao',
+    prorrogacao_rejeitada: 'aviso_almox_prorrogacao',
+    remanejamento: 'aviso_almox_remanejamento'
+};
+
+/* Estes têm e-mail próprio, com todos os detalhes (email.js). Os outros vão
+   por e-mail no modelo comum do site. */
+const COM_EMAIL_PROPRIO = ['aprovar', 'bipar', 'devolver', 'remanejamento'];
 
 function numeroOS(os) {
     const n = (os && (os.numero_os || os.id)) || 0;
@@ -125,14 +145,15 @@ export async function notificar(pool, tipo, opcoes) {
         const ids = await destinatariosDoAviso(pool, tipo, o);
         if (!ids.length) return { enviadas: 0, motivo: 'sem destinatários' };
 
-        const r = await notificarNoCelular(ids, {
-            titulo: modelo.titulo,
-            corpo: `${o.corpo || modelo.corpo} ${o.detalhe || linhaOS(o.os, o.remetente)}`,
-            tag: `lwn-${tipo}-${(o.os && o.os.id) || Date.now()}`,
-            /* abre a aba DENTRO do Atmosfera, na Area almoxarife do menu por area */
-            url: `/core/app/almoxarife/${modelo.aba}`
+        const corpo = `${o.corpo || modelo.corpo} ${o.detalhe || linhaOS(o.os, o.remetente)}`;
+        /* abre a aba DENTRO do Atmosfera, na Area almoxarife do menu por area */
+        const url = `/core/app/almoxarife/${modelo.aba}`;
+        const saiu = await avisarPessoas(CHAVES[tipo], ids, {
+            celular: { titulo: modelo.titulo, corpo, url, tag: `lwn-${tipo}-${(o.os && o.os.id) || Date.now()}` },
+            mensagem: { titulo: modelo.titulo, linhas: [corpo], link: linkDoSite(url), rotuloLink: 'Abrir o Almoxarife' },
+            canais: ['site', 'teams', 'whatsapp', ...(COM_EMAIL_PROPRIO.includes(tipo) ? [] : ['email'])]
         });
-        return { enviadas: r.enviados, destinatarios: ids };
+        return { enviadas: saiu.site.length, destinatarios: saiu.site };
     } catch (e) {
         console.warn("AVISO: Falha ao notificar (" + tipo + "):", e.message);
         return { enviadas: 0, motivo: e.message };

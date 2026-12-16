@@ -14,15 +14,16 @@ import {
   avisarObraConcluida,
   avisarObraNova,
   avisarPrazoDaExecucao,
+  avisarRespostaDaInclusao,
 } from '../avisosObra.js'
 import { apagarNegocioDaObra } from '../negocioDaObra.js'
 import { depoisDeMarcar, incluirNaObra } from '../membrosObra.js'
 import { bytesDoDataUrl, guardarAnexoDaObra, nomeDaPastaDaObra, sharepointConfigurado } from '../sharepoint.js'
 import { acertarAcessoDaObra, registrarAnexoNoSharePoint } from '../acessoSharePoint.js'
-import { notificar, pessoasDosSetores, todosAtivos } from '../push.js'
-import { mandarNoTeams, linkDoSite } from '../teams.js'
-import { avisarNoCelular, estaNaObra, podeVerObra, publicarNoChatDaObra } from '../chatObra.js'
-import { avisar, concluir } from '../notificacoes.js'
+import { pessoasDosSetores, todosAtivos } from '../push.js'
+import { avisarPessoas, linkDoSite, quemRecebe } from '../avisosSetor.js'
+import { avisarMensagem, podeVerObra, publicarNoChatDaObra } from '../chatObra.js'
+import { concluir } from '../notificacoes.js'
 import { IMAGEM_INVALIDA, imagemValida } from '../utils/imagem.js'
 import { primeiroNome } from '../../src/utils/pessoa.js'
 import { proximaProposta } from '../../src/domain/proposta.js'
@@ -2311,7 +2312,8 @@ router.post('/chat', exigeSessao, async (req, res) => {
       )
     }
 
-    await avisarNoCelular({
+    await avisarMensagem({
+      chave: 'aviso_chat_equipe',
       destinos: await todosAtivos(),
       mencoes,
       linha: rows[0],
@@ -2883,12 +2885,10 @@ router.post('/obras/:id/cancelar', exigeSessao, exige('cancelar_obras'), async (
      - a obra e de EMERGENCIA (obra.tipo = 'emergencia'): ali ninguem
        espera por setor, e qualquer setor marca qualquer check.
 
-   Mais duas travas (atualizacao 37). Antes de tudo, a pessoa precisa
-   estar NA OBRA (membro pelo check, ou incluida em Membros e que ja
-   ACEITOU — a inclusao pendente nao vale) — a nao ser que o setor tenha
-   `check_todas_obras`. Depois da
-   trava do setor, a regra do CARGO dela no setor (cargo.regras_check: a
-   partir de que etapa, e os checks de fora) tem de deixar.
+   Mais uma trava (atualizacao 37): depois da do setor, a regra do CARGO
+   dela no setor (cargo.regras_check: a partir de que etapa, e os checks de
+   fora) tem de deixar. Estar na obra nao e mais condicao (16/12): marcar e
+   o que inclui a pessoa nela (depoisDeMarcar, em server/membrosObra.js).
    ------------------------------------------------------------ */
 
 /** O nome do check e da etapa dele, para o historico. */
@@ -2909,8 +2909,8 @@ async function descreverCheck(checkId) {
 }
 
 /**
- * Por que a pessoa NAO marca o check — 'membro', 'cargo' ou 'setor' — ou
- * null quando marca. A mesma resposta de travaDoCheck (src/domain/obras.js).
+ * Por que a pessoa NAO marca o check — 'cargo' ou 'setor' — ou null quando
+ * marca. A mesma resposta de travaDoCheck (src/domain/obras.js).
  */
 async function travaDoMarcar(usuarioId, checkId, obraId) {
   const meu = await meuCargo(usuarioId)
@@ -2918,8 +2918,8 @@ async function travaDoMarcar(usuarioId, checkId, obraId) {
 
   const [obra, quem, etapa] = await Promise.all([
     query('SELECT tipo FROM obra WHERE id = $1', [obraId]),
-    /* sem a atualizacao 37 nao ha regra nem trava de membro: o check
-       segue so a regra do setor, como antes */
+    /* sem a atualizacao 37 nao ha regra do cargo: o check segue so a do
+       setor, como antes */
     query(
       `SELECT (to_jsonb(c) ? 'regras_check') AS tem37, to_jsonb(c) -> 'regras_check' AS regras,
               (to_jsonb(u) ->> 'cargo_titulo_id') AS cargo_titulo_id
@@ -2938,13 +2938,10 @@ async function travaDoMarcar(usuarioId, checkId, obraId) {
   ])
   const emergencia = obra.rows[0]?.tipo === 'emergencia'
 
-  const tem37 = quem.rows[0]?.tem37 === true
-  if (tem37 && !cargoPode(meu, 'check_todas_obras') && !(await estaNaObra(obraId, usuarioId))) return 'membro'
-
   /* o setor antes do cargo: o check de OUTRO setor e "de outro setor" */
   if (!(cargoPode(meu, 'check_todas_etapas') || emergencia || (await doMeuSetor(meu.chave, checkId)))) return 'setor'
 
-  if (tem37 && !emergencia) {
+  if (quem.rows[0]?.tem37 === true && !emergencia) {
     const regra = regraDoUsuario(quem.rows[0].regras, usuarioId, quem.rows[0].cargo_titulo_id)
     const check = { id: String(checkId), origemId: etapa.rows[0]?.origem_id ? String(etapa.rows[0].origem_id) : null }
     if (!regraLibera(regra, etapa.rows[0]?.ordem ?? null, check)) return 'cargo'
@@ -3463,7 +3460,7 @@ router.put('/obras/:id/checks/:checkId', exigeSessao, obraAberta, async (req, re
             sem_informacao: falta.falta,
           },
         })
-        /* quem marca sem precisar estar na obra entra nela; a etapa que fechou vai para os membros no Teams */
+        /* quem marca entra na obra; a etapa que fechou vai para os membros no Teams */
         await depoisDeMarcar(req.dono.sub, req.params.id)
         if (regra.tipo === 'aprovacao_protocolos') await avisarComercialDoFaturamento(req, req.params.id)
       }
@@ -3512,7 +3509,7 @@ router.put('/obras/:id/checks/:checkId', exigeSessao, obraAberta, async (req, re
           ...(pergunta ? { resposta: rotuloResposta(resposta) } : {}),
         },
       })
-      /* quem marca sem precisar estar na obra entra nela; a etapa que fechou vai para os membros no Teams */
+      /* quem marca entra na obra; a etapa que fechou vai para os membros no Teams */
       if (novo) await depoisDeMarcar(req.dono.sub, req.params.id)
       if (novo && regra.tipo === 'aprovacao_protocolos') await avisarComercialDoFaturamento(req, req.params.id)
     }
@@ -5250,26 +5247,27 @@ router.delete('/observacoes/:id', exigeSessao, async (req, res) => {
  *
  * Duas coisas que esta funcao NAO faz, e de proposito:
  *
- *   - nao manda para quem desmarcou `avisos_email` no cadastro;
+ *   - nao manda para quem desmarcou `avisos_email` no cadastro, nem para
+ *     o setor sem a notificacao `chave` no e-mail;
  *   - nao estoura. O aviso ja esta gravado quando ela roda, e um
  *     e-mail que nao saiu nao pode desfazer uma cobranca que saiu.
  *     O que der errado vira log e o motivo na resposta.
  */
-async function avisarPorEmail({ obraId, setores, etapa, mensagem, quem }) {
+async function avisarPorEmail({ chave, pessoas, obraId, setores, etapa, mensagem, quem }) {
   if (!temEmail()) return { enviados: 0, motivo: 'o envio de e-mail não está configurado' }
 
+  const { email: marcados } = await quemRecebe(chave, pessoas)
   const alvos = await query(
     `SELECT u.email
-       FROM usuario u JOIN cargo c ON c.id = u.cargo_id
-      WHERE c.chave = ANY($1)
-        AND u.ativo
+       FROM usuario u
+      WHERE u.id = ANY($1::bigint[])
         AND coalesce(u.avisos_email, true)
         AND u.email IS NOT NULL AND u.email <> ''`,
-    [setores],
+    [marcados.map((p) => p.id)],
   )
   const para = [...new Set(alvos.rows.map((l) => l.email))]
   if (para.length === 0) {
-    return { enviados: 0, motivo: 'ninguém desse setor tem e-mail cadastrado' }
+    return { enviados: 0, motivo: 'ninguém desse setor recebe por e-mail' }
   }
 
   const dados = await query(
@@ -5339,7 +5337,10 @@ router.post('/obras/:id/avisos', exigeSessao, exige('enviar_avisos'), obraAberta
 
     /* o e-mail vem DEPOIS de gravar, e o que ele devolver nao muda o
        resultado da chamada — a tela ja pode dizer "aviso enviado" */
+    const pessoas = await pessoasDosSetores(setores)
     const email = await avisarPorEmail({
+      chave: 'aviso_pendencia_obra',
+      pessoas,
       obraId: req.params.id,
       setores,
       etapa,
@@ -5350,15 +5351,19 @@ router.post('/obras/:id/avisos', exigeSessao, exige('enviar_avisos'), obraAberta
       return { enviados: 0, motivo: erro.message }
     })
 
-    /* e no celular de quem e dos setores avisados (menos quem mandou) */
+    /* e nos outros canais de quem e dos setores avisados (menos quem
+       mandou). No sino o aviso ja aparece, com os da obra: so o celular */
     const sobre = await descreverObra(req.params.id)
-    await notificar(
-      await pessoasDosSetores(setores),
+    const titulo = `Aviso — ${[sobre.obra, sobre.cliente].filter(Boolean).join(' - ') || 'obra'}`
+    const corpo = mensagem || `Novo aviso da ${etapa}ª etapa.`
+    const url = `/core/app/obras/${req.params.id}`
+    await avisarPessoas(
+      'aviso_pendencia_obra',
+      pessoas,
       {
-        titulo: `Aviso — ${[sobre.obra, sobre.cliente].filter(Boolean).join(' - ') || 'obra'}`,
-        corpo: mensagem || `Novo aviso da ${etapa}ª etapa.`,
-        url: `/core/app/obras/${req.params.id}`,
-        tag: `aviso-${rows[0].id}`,
+        celular: { titulo, corpo, url, tag: `aviso-${rows[0].id}` },
+        mensagem: { titulo, linhas: [corpo], link: linkDoSite(url), rotuloLink: 'Abrir a obra' },
+        canais: ['site', 'teams', 'whatsapp'],
       },
       { exceto: req.dono.sub },
     )
@@ -5394,8 +5399,10 @@ router.post('/obras/:id/avisos', exigeSessao, exige('enviar_avisos'), obraAberta
    Protocolos aprovados: a tarefa e o aviso do Comercial
 
    A tarefa e o check "Análise para liberar para faturamento" (atualizacao
-   50), que so aparece depois da aprovacao. O aviso e o mesmo de um aviso
-   manual ao setor (sininho, e-mail e celular), mais o Teams.
+   50), que so aparece depois da aprovacao. O aviso entra no sininho dele
+   como um aviso manual ao setor; no celular, no Teams, no e-mail e no
+   WhatsApp, vai a quem tem a notificacao `aviso_protocolos_aprovados` (o
+   Comercial, de fabrica).
 
    Sai uma vez por obra: a Qualidade que desmarca e marca de novo, por
    engano, nao cobra o Comercial duas vezes. Marcar o check nunca falha
@@ -5439,6 +5446,8 @@ async function avisarComercialDoFaturamento(req, obraId) {
     ])
 
     await avisarPorEmail({
+      chave: 'aviso_protocolos_aprovados',
+      pessoas: null,
       obraId,
       setores: [SETOR_DO_FATURAMENTO],
       etapa: numeroDaEtapa,
@@ -5446,19 +5455,8 @@ async function avisarComercialDoFaturamento(req, obraId) {
       quem: req.dono.sub,
     }).catch((erro) => logger.error('dados/faturamento-email', erro.message))
 
-    const pessoas = await pessoasDosSetores([SETOR_DO_FATURAMENTO])
     const sobre = await descreverObra(obraId)
-    await notificar(
-      pessoas,
-      {
-        titulo: `Protocolos aprovados — ${[sobre.obra, sobre.cliente].filter(Boolean).join(' - ') || 'obra'}`,
-        corpo: 'Faça a análise para liberar para faturamento.',
-        url: `/core/app/obras/${obraId}`,
-        tag: `aviso-${rows[0].id}`,
-      },
-      { exceto: req.dono.sub },
-    )
-    await avisarAnaliseDeFaturamento(obraId, pessoas)
+    await avisarAnaliseDeFaturamento(obraId, { avisoId: rows[0].id, quemId: req.dono.sub })
 
     await registrarAtividade(req, {
       acao: 'aviso.enviado',
@@ -5836,8 +5834,8 @@ router.post('/obras/:id/anexos', exigeSessao, exige('editar_obras'), obraAberta,
       descricao: link ? 'Link anexado à obra' : gravado.link ? 'Documento anexado à obra (SharePoint)' : 'Documento anexado à obra',
       detalhes: { ...(await descreverObra(req.params.id)), arquivo: nome, ...(link ? { link } : {}) },
     })
-    /* quem esta na obra ve a pasta; a proposta tecnica, tambem quem tem
-       incluir_membro_obra (server/acessoSharePoint.js). Erro so vai ao log */
+    /* a equipe inteira ve a pasta da obra (server/acessoSharePoint.js). Erro
+       so vai ao log */
     if (noSharePoint) {
       await registrarAnexoNoSharePoint(req.params.id, { ...noSharePoint, nomeNoBanco: nome })
       await acertarAcessoDaObra(req.params.id)
@@ -6117,17 +6115,12 @@ router.delete('/obras/:id/chat/:mensagemId', exigeSessao, verObra, obraAberta, a
    por que) e pode ser refeita: incluir de novo volta a pendente.
    ============================================================ */
 
-const nomeDaObra = async (obraId) => {
-  const { obra, cliente } = await descreverObra(obraId)
-  return [obra, cliente].filter(Boolean).join(' - ') || 'obra'
-}
-
 const idValido = (valor) => /^\d{1,15}$/.test(String(valor ?? ''))
 
 /**
  * Inclui a pessoa na obra como membro parcial: pendente ate ela
- * responder (aceito direto quando e a propria pessoa). Avisa no
- * celular e grava no historico.
+ * responder (aceito direto quando e a propria pessoa). Avisa a pessoa e
+ * grava no historico.
  *
  * Devolve { status } — ou { ja: 'check' } (marcou check: ja e membro)
  * ou { ja: 'incluido' } (pendente ou aceita). { erro } se a obra ou a
@@ -6158,7 +6151,6 @@ async function pedirInclusao(req, obraId, usuarioId) {
   )
   if (!rows[0]) return { ja: 'incluido' }
 
-  const nome = await nomeDaObra(obraId)
   await registrarAtividade(req, {
     acao: 'obra.membro_incluido',
     categoria: 'obra',
@@ -6166,16 +6158,7 @@ async function pedirInclusao(req, obraId, usuarioId) {
     descricao: 'Membro parcial incluído na obra',
     detalhes: { ...(await descreverObra(obraId)), pessoa: pessoa.rows[0].name },
   })
-  if (!euMesmo) {
-    const { rows: eu } = await query('SELECT name FROM usuario WHERE id = $1', [req.dono.sub])
-    await notificar([usuarioId], {
-      titulo: 'Inclusão em obra',
-      corpo: `${eu[0]?.name ?? 'Alguém'} incluiu você como membro da obra ${nome}. Aceite ou recuse.`,
-      url: `/core/app/obras/${obraId}`,
-      tag: `parcial-${obraId}`,
-    })
-    await avisarInclusao({ obraId, usuarioId, quemId: req.dono.sub })
-  }
+  if (!euMesmo) await avisarInclusao({ obraId, usuarioId, quemId: req.dono.sub })
   return { status: rows[0].status }
 }
 
@@ -6190,14 +6173,42 @@ router.post('/obras/:id/parciais', exigeSessao, exige('incluir_membro_obra'), as
       return res.status(409).json({ erro: 'Essa pessoa já é membro da obra: ela marcou check aqui.' })
     }
     if (feito.ja) return res.status(409).json({ erro: 'Essa pessoa já foi incluída nesta obra.' })
-    /* quem se incluiu entra ja aceito: passa a ver a pasta no SharePoint */
-    if (feito.status === 'aceito') await acertarAcessoDaObra(req.params.id)
     return res.status(201).json({ status: feito.status })
   } catch (e) {
     if (e.code === '42P01') {
       return res.status(503).json({ erro: 'O banco ainda não tem o membro parcial (atualização 30). Rode npm run db:atualizar.' })
     }
     return tratar(e, res, 'dados/parcial-incluir')
+  }
+})
+
+/**
+ * Quem abre a proposta tecnica entra na obra, ja aceito (16/12): a tela
+ * chama daqui ao abrir o pop-up dela ou o documento nos Anexos. Ja estando
+ * na obra, nada muda. A conta da TV nao e de ninguem: nao entra.
+ */
+router.post('/obras/:id/entrar', exigeSessao, verObra, obraAberta, async (req, res) => {
+  try {
+    const { rows } = await query(
+      `SELECT coalesce((to_jsonb(c) ->> 'painel_tv')::boolean, false) AS tv
+         FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id
+        WHERE u.id = $1`,
+      [req.dono.sub],
+    )
+    if (rows[0]?.tv) return res.json({ entrou: false })
+    const entrou = await incluirNaObra(req.params.id, req.dono.sub)
+    if (entrou) {
+      await registrarAtividade(req, {
+        acao: 'obra.membro_entrou',
+        categoria: 'obra',
+        entidade: ['obra', req.params.id],
+        descricao: 'Entrou na obra ao abrir a proposta técnica',
+        detalhes: await descreverObra(req.params.id),
+      })
+    }
+    return res.json({ entrou })
+  } catch (e) {
+    return tratar(e, res, 'dados/obra-entrar')
   }
 })
 
@@ -6223,9 +6234,6 @@ router.post('/obras/:id/parciais/:usuarioId/resposta', exigeSessao, async (req, 
     )
     if (!rows[0]) return res.status(409).json({ erro: 'Essa solicitação já foi respondida ou cancelada.' })
 
-    const nome = await nomeDaObra(req.params.id)
-    const { rows: eu } = await query('SELECT name FROM usuario WHERE id = $1', [req.dono.sub])
-    const quem = eu[0]?.name ?? 'A pessoa'
     await registrarAtividade(req, {
       acao: aceitar ? 'obra.membro_aceitou' : 'obra.membro_recusou',
       categoria: 'obra',
@@ -6235,17 +6243,14 @@ router.post('/obras/:id/parciais/:usuarioId/resposta', exigeSessao, async (req, 
     })
     /* quem incluiu fica sabendo da resposta */
     if (rows[0].incluido_por !== null) {
-      await notificar([rows[0].incluido_por], {
-        titulo: aceitar ? 'Inclusão aceita' : 'Inclusão recusada',
-        corpo: aceitar
-          ? `${quem} aceitou ser membro da obra ${nome}.`
-          : `${quem} recusou ser membro da obra ${nome}: ${motivo}`,
-        url: `/core/app/obras/${req.params.id}`,
-        tag: `parcial-resposta-${req.params.id}-${req.params.usuarioId}`,
+      await avisarRespostaDaInclusao({
+        obraId: req.params.id,
+        usuarioId: req.dono.sub,
+        quemIncluiuId: rows[0].incluido_por,
+        aceitou: aceitar,
+        motivo,
       })
     }
-    /* aceitou: passa a ver a pasta da obra no SharePoint */
-    if (aceitar) await acertarAcessoDaObra(req.params.id)
     return res.json({ status: aceitar ? 'aceito' : 'recusado' })
   } catch (e) {
     return tratar(e, res, 'dados/parcial-responder')
@@ -6280,8 +6285,6 @@ router.delete('/obras/:id/parciais/:usuarioId', exigeSessao, exige('ver_obras'),
       descricao: desfazendo && !podeTirar ? 'Inclusão de membro cancelada' : 'Membro parcial tirado da obra',
       detalhes: { ...(await descreverObra(req.params.id)), pessoa: rows[0].name },
     })
-    /* saiu da obra: perde a pasta no SharePoint (a nao ser que tenha check nela) */
-    if (rows[0].status === 'aceito') await acertarAcessoDaObra(req.params.id)
     return res.status(204).end()
   } catch (e) {
     return tratar(e, res, 'dados/parcial-tirar')
@@ -6328,7 +6331,8 @@ function diaPorExtenso(iso) {
   if (iso === fmt(agora)) return 'hoje'
   if (iso === fmt(amanha)) return 'amanhã'
   const d = new Date(`${iso}T12:00:00`)
-  return `na ${SEMANA_POR_EXTENSO[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`
+  /* o sabado e o domingo; a segunda-feira */
+  return `${[0, 6].includes(d.getDay()) ? 'no' : 'na'} ${SEMANA_POR_EXTENSO[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
 /* onde o encontro acontece, em palavras: "no escritório", "na obra
@@ -6586,26 +6590,25 @@ router.put('/obras/:id/horarios/:checkId', exigeSessao, obraAberta, async (req, 
         await concluir(chaveNotif)
         if (!d.membros.length) continue
         const frase = `Nos encontramos ${diaPorExtenso(dia)} às ${d.hora}, ${ondeDoEncontro(d, enderecoCliente)}.`
-        await avisar(
-          d.membros,
-          {
-            tipo: 'ponto_encontro',
-            chave: chaveNotif,
-            titulo: `Ponto de encontro · ${clienteNome}`,
-            corpo: `Equipe ${clienteNome}. ${frase}`,
-            url: '/app/encontros',
-            detalhes: { dia, obraId: String(obraId), checkId: String(checkId), grupo: numeroGrupo },
-          },
-          { exceto: req.dono.sub },
-        )
         const colaboradores = d.membros.map((id) => primeiroNome(nomeDe[id] ?? '')).filter(Boolean).join(', ')
-        await mandarNoTeams(
+        await avisarPessoas(
+          'aviso_ponto_encontro',
           d.membros,
           {
-            titulo: `Ponto de encontro · ${clienteNome}`,
-            linhas: [`Equipe ${clienteNome}. ${frase} ${colaboradores}.`],
-            link: linkDoSite(`/core/app/obras/${obraId}`),
-            rotuloLink: 'Abrir a obra',
+            sino: {
+              tipo: 'ponto_encontro',
+              chave: chaveNotif,
+              titulo: `Ponto de encontro · ${clienteNome}`,
+              corpo: `Equipe ${clienteNome}. ${frase}`,
+              url: '/app/encontros',
+              detalhes: { dia, obraId: String(obraId), checkId: String(checkId), grupo: numeroGrupo },
+            },
+            mensagem: {
+              titulo: `Ponto de encontro · ${clienteNome}`,
+              linhas: [`Equipe ${clienteNome}. ${frase} ${colaboradores}.`],
+              link: linkDoSite(`/core/app/obras/${obraId}`),
+              rotuloLink: 'Abrir a obra',
+            },
           },
           { exceto: req.dono.sub },
         )

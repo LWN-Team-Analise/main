@@ -4,7 +4,7 @@ import { logger } from './logger.js'
 import { estadoDoTeams, linkDoSite, mandarNoTeams } from './teams.js'
 import { enviarNotificacao, temEmail } from './email.js'
 import { MODELO_AVISO, mandarWhatsApp, numeroDoWhatsApp, whatsappLigado } from './whatsapp.js'
-import { textoDoWhatsApp } from './avisosSetor.js'
+import { avisarPessoas, textoDoWhatsApp } from './avisosSetor.js'
 import { avisar, concluir } from './notificacoes.js'
 import { apagarDoLink, guardarArquivo, sharepointConfigurado } from './sharepoint.js'
 import { emLotes } from './utils/lotes.js'
@@ -414,12 +414,12 @@ async function avisarDaResposta(envio) {
   )
   const { enviados, respondidos } = rows[0]
   const quem = [f.criadoPor, envio.criado_por && String(envio.criado_por)].filter(Boolean)
-  await avisar(quem, {
-    tipo: 'formulario_resposta',
-    chave: chaveDasRespostas(f.id),
-    titulo: respondidos >= enviados ? `Todos responderam: ${f.titulo}` : `Nova resposta: ${f.titulo}`,
-    corpo: `${f.anonimo ? '' : `${envio.nome} respondeu${envio.obra ? ` (obra ${envio.obra})` : ''}. `}${respondidos} de ${enviados} já responderam.`,
-    url: `/core/app/avaliacoes/formularios/${f.id}?aba=respostas`,
+  const titulo = respondidos >= enviados ? `Todos responderam: ${f.titulo}` : `Nova resposta: ${f.titulo}`
+  const corpo = `${f.anonimo ? '' : `${envio.nome} respondeu${envio.obra ? ` (obra ${envio.obra})` : ''}. `}${respondidos} de ${enviados} já responderam.`
+  const url = `/core/app/avaliacoes/formularios/${f.id}?aba=respostas`
+  await avisarPessoas('aviso_formulario_respondido', quem, {
+    sino: { tipo: 'formulario_resposta', chave: chaveDasRespostas(f.id), titulo, corpo, url },
+    mensagem: { titulo, linhas: [corpo], link: linkDoSite(url), rotuloLink: 'Ver as respostas' },
   })
 }
 

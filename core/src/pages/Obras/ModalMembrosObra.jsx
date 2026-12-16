@@ -19,12 +19,12 @@ const SITUACAO = {
 /**
  * Os membros de UMA obra — abre ao clicar em "Membros" na tela dela.
  *
- * So a lista dos INCLUIDOS (os membros parciais, atualizacao 30): quem
- * foi incluido a mao, cada um com a situacao — aguardando a resposta,
- * aceitou, ou recusou (com o motivo que a pessoa deu). Desde a
- * atualizacao 37 e a inclusao que libera os checks do setor da pessoa
- * na obra. A lista "Pelo check" (quem entrou marcando check) saiu da
- * tela: essas pessoas continuam nos rostos do botao Membros.
+ * A lista dos INCLUIDOS (os membros parciais, atualizacao 30), de dois em
+ * dois: quem foi incluido a mao e quem entrou sozinho, abrindo a proposta
+ * tecnica ou marcando um check (16/12), cada um com a situacao —
+ * aguardando a resposta, aceitou, ou recusou (com o motivo que a pessoa
+ * deu). Quem so marcou check antes disso aparece nos rostos do botao
+ * Membros.
  *
  * Embaixo, o "Incluir membro" (so com `incluir_membro_obra`, atualizacao
  * 63): escolhe a pessoa e ela recebe a solicitacao (sino e celular) para
@@ -128,7 +128,7 @@ export default function ModalMembrosObra({ aberto, aoFechar, obra, titulo }) {
   }
 
   return (
-    <Modal aberto={aberto} aoFechar={aoFechar} titulo="Membros da obra" subtitulo={titulo} largura={560}>
+    <Modal aberto={aberto} aoFechar={aoFechar} titulo="Membros da obra" subtitulo={titulo} largura={960}>
       <div className="mobra">
         {meuPedido && (
           <section className="mobra__pedido" aria-label="Sua solicitação">
@@ -148,6 +148,8 @@ export default function ModalMembrosObra({ aberto, aoFechar, obra, titulo }) {
                 const pessoa = pessoaPorId(p.usuarioId)
                 /* quem incluiu desfaz enquanto a pessoa nao respondeu */
                 const desfaz = !podeTirar && p.status === 'pendente' && p.incluidoPor === eu
+                /* abriu a proposta, marcou um check ou se incluiu: ninguem chamou */
+                const entrouSozinho = p.status === 'aceito' && p.incluidoPor === p.usuarioId
                 return (
                   <li key={p.usuarioId} className="mobra__pessoa mobra__pessoa--parcial">
                     {linhaDaPessoa(pessoa ?? { id: p.usuarioId })}
@@ -168,8 +170,13 @@ export default function ModalMembrosObra({ aberto, aoFechar, obra, titulo }) {
                       </button>
                     )}
                     <p className="mobra__meta">
-                      Incluído por {p.incluidoPorNome ?? '—'} em {dataHora(p.incluidoEm)}
-                      {p.respondidoEm && p.status !== 'pendente' && ` · respondeu em ${dataHora(p.respondidoEm)}`}
+                      {entrouSozinho
+                        ? `Entrou na obra em ${dataHora(p.respondidoEm ?? p.incluidoEm)}`
+                        : `Incluído por ${p.incluidoPorNome ?? '—'} em ${dataHora(p.incluidoEm)}`}
+                      {!entrouSozinho &&
+                        p.respondidoEm &&
+                        p.status !== 'pendente' &&
+                        ` · respondeu em ${dataHora(p.respondidoEm)}`}
                     </p>
                     {p.status === 'recusado' && p.motivo && (
                       <p className="mobra__motivo">

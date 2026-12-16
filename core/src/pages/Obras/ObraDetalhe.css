@@ -413,18 +413,6 @@
 }
 
 /* incluidos que ainda nao responderam */
-/* a pessoa nao esta na obra (atualizacao 37): os checks do setor dela
-   ficam travados ate ela entrar em Membros */
-.info__fora {
-  padding: 2px 9px;
-  border-radius: var(--radius-pill);
-  background: var(--pri-alta-suave);
-  color: var(--pri-alta);
-  font-size: 0.68rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
 .info__aguardando {
   padding: 2px 9px;
   border-radius: var(--radius-pill);

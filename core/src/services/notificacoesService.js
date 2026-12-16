@@ -16,3 +16,6 @@ export const marcarVisto = () => post('/notificacoes/visto', {})
 export const marcarLida = (id) => post(`/notificacoes/${id}/lida`, {})
 
 export const marcarTodasLidas = () => post('/notificacoes/lidas', {})
+
+/** Os informes (so contam o que aconteceu) saem do sino: a pessoa abriu o painel. */
+export const verInformes = () => post('/notificacoes/informes', {})

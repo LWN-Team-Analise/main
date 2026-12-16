@@ -30,6 +30,8 @@
    OUTLOOK_REMETENTE etc. do lwncontrol nao sao mais usadas. */
 import * as graph from '../graph.js'
 import * as dest from './destinatarios.js'
+import { avisarSetores, linkDoSite, quemRecebe } from '../avisosSetor.js'
+import { idsComPermissaoNegada } from '../sessao.js'
 
 /* o endereco do site (sem o /core do APP_URL): o botao do e-mail abre o
    Almoxarife, que mora em /almoxarife */
@@ -77,25 +79,28 @@ async function enviarEmail({ para, assunto, html, texto }) {
 }
 
 /* ============================================================
-   QUEM RECEBE E-MAIL — REGRA FIXA, NÃO CONFIGURÁVEL
+   QUEM RECEBE E-MAIL
    ------------------------------------------------------------
-   Isto era uma permissão marcável na tela de Cargos. Deixou de ser: a lista
-   de quem recebe e-mail agora mora aqui, no código, e é curta de propósito.
+   Duas perguntas, nesta ordem:
 
-   Por que saiu da tela: a caixa marcável convidava a ligar avisos "por
-   garantia", e todo aviso a mais é um aviso que alguém aprende a ignorar.
-   Quando o e-mail vira ruído, o que importava passa batido junto.
-
-   A REGRA:
+   1. DE QUEM É O AVISO (aqui, no código). Os que têm dono:
 
      Supervisor / Gerente   -> aprovação de OS (só quando a OS é dirigida a
                                ele) e aprovação de remanejamento.
      Auxiliar Técnico       -> só remanejamento APROVADO, e só quando a
                                ferramenta vem para ele.
-     marcelo@lwnengenharia  -> tudo.
+     Responsável pela obra  -> a retirada liberada e a devolutiva.
 
-   Todo o resto — os cargos de hoje e os que forem criados amanhã — não
-   recebe e-mail nenhum deste site.
+   Os sem dono (avaria, certificado, status da OS) são de quem está num
+   setor com a notificação marcada.
+
+   2. O SETOR DELE RECEBE POR E-MAIL? (na tela: Gerenciar permissões >
+      Notificações > Almoxarife, atualização 79). Sem a caixa marcada, não
+      sai. De fábrica só a aprovação de OS e o remanejamento vêm marcados no
+      e-mail, que era a regra fixa de antes.
+
+   Quem está em RECEBE_TUDO (destinatarios.js) recebe todos os e-mails, a não
+   ser que a notificação tenha sido tirada dele na tela.
 
    O REMANEJAMENTO SÃO DOIS AVISOS, não um:
 
@@ -113,39 +118,49 @@ async function enviarEmail({ para, assunto, html, texto }) {
 // para elas discordarem — foi o que aconteceu com o push.
 const { textoSimples, ehAprovador, recebeFerramenta, recebeTudo } = dest;
 
-// `quemRecebe` responde uma coisa só: este usuário recebe ESTE tipo de aviso?
+// `chave` é a caixa do aviso em Gerenciar permissões. `quemRecebe` responde
+// uma coisa só: este usuário PODE ser o dono deste aviso? Sem `quemRecebe`, o
+// aviso não tem dono: é de quem está num setor com a caixa marcada.
+// `soDonos`: sem os ids de quem responde pela OS, não vai para ninguém.
 const NOTIFICACOES = {
     os_solicitada: {
+        chave: 'aviso_almox_aprovar',
         assunto: 'Nova OS aguardando sua aprovação',
         quemRecebe: u => ehAprovador(u.cargo)
     },
     remanejamento: {
+        chave: 'aviso_almox_remanejamento',
         assunto: 'Remanejamento aguardando aprovação',
         quemRecebe: u => ehAprovador(u.cargo)
     },
     remanejamento_aprovado: {
+        chave: 'aviso_almox_remanejamento',
         assunto: 'Ferramenta a caminho — confirme o recebimento',
         quemRecebe: u => recebeFerramenta(u.cargo)
     },
     retirada: {
+        chave: 'aviso_almox_retirada',
         assunto: 'Ferramentas liberadas para retirada',
-        quemRecebe: () => false
+        quemRecebe: () => true,
+        soDonos: true
     },
     devolutiva: {
+        chave: 'aviso_almox_devolucao',
         assunto: 'Último dia da obra — devolutiva ou prorrogação',
-        quemRecebe: () => false
+        quemRecebe: () => true,
+        soDonos: true
     },
     avaria: {
-        assunto: 'Ferramenta devolvida com avaria',
-        quemRecebe: () => false
+        chave: 'aviso_almox_avaria',
+        assunto: 'Ferramenta devolvida com avaria'
     },
     status_obra: {
-        assunto: 'Mudança de status da obra',
-        quemRecebe: () => false
+        chave: 'aviso_almox_status',
+        assunto: 'Mudança de status da obra'
     },
     certificado: {
-        assunto: 'Mudança de status de certificado',
-        quemRecebe: () => false
+        chave: 'aviso_almox_certificado',
+        assunto: 'Mudança de status de certificado'
     }
 };
 
@@ -166,16 +181,18 @@ async function destinatarios(pool, tipo, opcoes) {
         return [];
     }
 
-    // O CARGO decide, não a permissão. A permissão marcável saiu da tela de
-    // Cargos e a regra virou código (ver o cabeçalho deste arquivo).
-    //
     // Quem recebe tudo é tratado à parte, e por um motivo: os filtros abaixo
     // estreitam o aviso para uma pessoa específica (o responsável indicado na
     // OS, o destinatário do remanejamento). Se ele passasse por esses filtros
     // junto com os outros, cairia fora em todo aviso dirigido a terceiros — e
     // "recebe tudo" deixaria de ser verdade.
-    const recebemTudo = usuarios.filter(u => recebeTudo(u.email));
-    let lista = usuarios.filter(u => !recebeTudo(u.email) && conf.quemRecebe(u));
+    const tiradas = new Set(await idsComPermissaoNegada(conf.chave));
+    const recebemTudo = usuarios.filter(u => recebeTudo(u.email) && !tiradas.has(String(u.id)));
+    let lista = conf.quemRecebe
+        ? usuarios.filter(u => !recebeTudo(u.email) && conf.quemRecebe(u))
+        : usuarios.filter(u => !recebeTudo(u.email));
+    const semDono = conf.soDonos && !(Array.isArray(o.somenteIds) && o.somenteIds.length);
+    if (semDono) lista = [];
 
     // Alguns avisos têm dono certo — a solicitação de OS vai só para o
     // responsável escolhido, não para todo supervisor da empresa. Quando
@@ -189,6 +206,11 @@ async function destinatarios(pool, tipo, opcoes) {
         const nomes = new Set(o.somenteNomes.map(n => String(n || '').trim().toLowerCase()));
         lista = lista.filter(u => nomes.has(String(u.nome || '').trim().toLowerCase()));
     }
+
+    // Dos que sobraram, só quem tem a caixa do e-mail marcada no setor.
+    const { email: marcados } = await quemRecebe(conf.chave, lista.map(u => u.id));
+    const comACaixa = new Set(marcados.map(p => p.id));
+    lista = lista.filter(u => comACaixa.has(String(u.id)));
 
     // Só agora entram os que recebem tudo, livres dos filtros acima.
     recebemTudo.forEach(u => {
@@ -333,9 +355,26 @@ function dataHora(v) {
    A PORTA DE ENTRADA
    notificar(pool, tipo, dados) — resolve destinatários, monta o e-mail e
    envia. Nunca lança.
+
+   O aviso sem dono (avaria, certificado, status da OS) não tem notificação de
+   celular em push.js: os outros canais dele saem daqui também.
    ============================================================ */
+async function avisarNosOutrosCanais(conf, tipo, dados) {
+    if (conf.quemRecebe) return;
+    const { titulo, chamada, aba, rotuloBotao } = MONTADORES[tipo](dados || {});
+    const frase = chamada
+        .replace(/<\/?strong>/g, '**').replace(/<[^>]+>/g, '')
+        .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    await avisarSetores(
+        conf.chave,
+        { titulo, linhas: [frase], link: linkDoSite(`/core/app/almoxarife/${aba}`), rotuloLink: rotuloBotao },
+        { canais: ['site', 'teams', 'whatsapp'] }
+    );
+}
+
 async function notificar(pool, tipo, dados) {
     try {
+        if (NOTIFICACOES[tipo]) await avisarNosOutrosCanais(NOTIFICACOES[tipo], tipo, dados);
         if (!configurado()) return { enviados: 0, motivo: 'Outlook não configurado' };
 
         const conf = NOTIFICACOES[tipo];

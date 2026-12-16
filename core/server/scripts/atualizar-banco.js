@@ -158,6 +158,9 @@ const ARQUIVOS = [
   'db/atualizacao-77.sql.txt',
   /* as tarefas da Qualidade e quem cuida de cada cliente */
   'db/atualizacao-78.sql.txt',
+  /* o canal "Site e celular" das notificacoes, as notificacoes que faltavam
+     marcadas de fabrica e as Obras abertas a todos os setores */
+  'db/atualizacao-79.sql.txt',
 ]
 
 /**
@@ -293,7 +296,6 @@ const CONFERENCIA = [
   ['cargo.regras_check', col('cargo', 'regras_check')],
   ['negocio.proposta', col('negocio', 'proposta')],
   ['negocio.compartilhado_em', col('negocio', 'compartilhado_em')],
-  ['check_todas_obras no acesso total', permissaoNoAcessoTotal('check_todas_obras')],
   ['criar_obras no acesso total', permissaoNoAcessoTotal('criar_obras')],
   ['schema almox', "SELECT to_regnamespace('almox') IS NOT NULL AS ok"],
   ['almox.solicitacoes', "SELECT to_regclass('almox.solicitacoes') IS NOT NULL AS ok"],
@@ -400,6 +402,7 @@ const CONFERENCIA = [
   ['etapa_check.tipo aceita hospedagem', "SELECT coalesce((SELECT pg_get_constraintdef(oid) LIKE '%hospedagem%' FROM pg_constraint WHERE conname = 'etapa_check_tipo_valido'), false) AS ok"],
   ['tabela obra_hospedagem (os periodos da hospedagem)', "SELECT to_regclass('public.obra_hospedagem') IS NOT NULL AS ok"],
   ['treinamento.miniatura (a thumbnail do treinamento)', col('treinamento', 'miniatura')],
+  ['cargo.avisos_site (notificacoes no site e no celular)', col('cargo', 'avisos_site')],
   ['cargo.avisos_email (notificacoes por e-mail)', col('cargo', 'avisos_email')],
   ['cargo.avisos_whatsapp (notificacoes pelo WhatsApp)', col('cargo', 'avisos_whatsapp')],
   ['usuario.permissoes_negadas (permissao tirada da pessoa)', col('usuario', 'permissoes_negadas')],

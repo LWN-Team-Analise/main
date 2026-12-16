@@ -4,7 +4,7 @@ import Button from '@/components/Button/Button'
 import { CampoTexto } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
 import { useAuth } from '@/context/AuthContext'
-import { LINK_MAXIMO, NOME_MAXIMO, ehLink, linkValido, nomeDoLink, servicoDoLink } from '@/domain/anexos'
+import { LINK_MAXIMO, NOME_MAXIMO, PREFIXO_PROPOSTA, ehLink, linkValido, nomeDoLink, servicoDoLink } from '@/domain/anexos'
 import { chaveDoCargo } from '@/domain/obras'
 import { dataHora } from '@/utils/formato'
 import { BYTES_MAXIMOS, lerArquivo, salvarArquivo, tamanhoLegivel } from './arquivos'
@@ -27,6 +27,9 @@ import './ModalAnexos.css'
  * continuam BAIXAVEIS — e para isso que se guarda documento de obra —,
  * so somem o "Anexar" e o excluir. Baixar nao muda nada; os outros dois
  * mudariam o registro de uma obra ja fechada.
+ *
+ * Abrir a proposta tecnica daqui vale como abrir pelo check: inclui a
+ * pessoa na obra (`aoAbrirProposta`).
  */
 
 const Icone = {
@@ -64,7 +67,7 @@ const Icone = {
   ),
 }
 
-export default function ModalAnexos({ aberto, obra, somenteLeitura = false, aoFechar }) {
+export default function ModalAnexos({ aberto, obra, somenteLeitura = false, aoAbrirProposta, aoFechar }) {
   const { user } = useAuth()
   const {
     adicionarAnexo,
@@ -193,8 +196,13 @@ export default function ModalAnexos({ aberto, obra, somenteLeitura = false, aoFe
     }
   }
 
+  const contarProposta = (anexo) => {
+    if (String(anexo.nome ?? '').startsWith(PREFIXO_PROPOSTA)) aoAbrirProposta?.()
+  }
+
   const abrir = async (anexo) => {
     setErro('')
+    contarProposta(anexo)
     try {
       const { conteudo, nome } = await baixarAnexo(anexo.id)
       salvarArquivo(conteudo, nome)
@@ -363,6 +371,7 @@ export default function ModalAnexos({ aberto, obra, somenteLeitura = false, aoFe
                           href={linkValido(a.link)}
                           target="_blank"
                           rel="noopener noreferrer"
+                          onClick={() => contarProposta(a)}
                           title="Abrir"
                           aria-label={`Abrir ${a.nome}`}
                         >

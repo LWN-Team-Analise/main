@@ -1,9 +1,10 @@
 /**
- * Os avisos da obra no Teams (server/teams.js).
+ * Os avisos da obra.
  *
  * Quem recebe e quem ESTA na obra: quem marcou check nela e os incluidos
  * em Membros que aceitaram. A excecao e a propria inclusao, que vai para
- * a pessoa incluida (ainda pendente).
+ * a pessoa incluida (ainda pendente). Por onde cada um recebe e o setor
+ * dele que diz, em Gerenciar permissoes > Notificações (avisosSetor.js).
  *
  *   inclusao         "Fulano (cargo) incluiu voce na obra X; aceite
  *                    para fazer parte";
@@ -12,9 +13,8 @@
  *                    sao...", e os parabens a quem terminou todas as
  *                    etapas do setor dele;
  *   obra concluida   os parabens a todos;
- *   chat             "chegou uma mensagem no chat da obra" (sem o texto;
- *                    com a imagem, se a mensagem trouxe uma) e o
- *                    "Responder aqui" (server/respostasTeams.js);
+ *   chat             "chegou uma mensagem no chat da obra", no Teams com a
+ *                    previa e o "Responder aqui" (server/respostasTeams.js);
  *   avaliacao        a nota geral da obra e a nova nota de cada um.
  *
  * Nada aqui derruba quem chamou: o aviso que falhar fica no log.
@@ -29,10 +29,11 @@ import {
   linkDoSite,
   linkResponderNoTeams,
   mandarAvisoDoChat,
-  mandarNoTeams,
 } from './teams.js'
+import { temEmail } from './email.js'
+import { whatsappLigado } from './whatsapp.js'
 import { garantirEscuta, marcaDaObra } from './respostasTeams.js'
-import { avisarSetores, nomeDe } from './avisosSetor.js'
+import { avisarPessoas, avisarSetores, nomeDe, quemRecebe } from './avisosSetor.js'
 
 /* a etapa fechada ha mais tempo que isto nao e anunciada: e o que impede
    o primeiro check depois da implantacao de anunciar etapas antigas */
@@ -78,17 +79,52 @@ export async function avisarInclusao({ obraId, usuarioId, quemId }) {
     )
     const quem = rows[0] ? `${rows[0].name}${rows[0].cargo ? ` (${rows[0].cargo})` : ''}` : 'Alguém da equipe'
     const obra = await nomeDaObra(obraId)
-    await mandarNoTeams([usuarioId], {
-      titulo: 'Você foi incluído em uma obra',
-      linhas: [
-        `${quem} incluiu você na obra **${obra}**.`,
-        'A inclusão está pendente: aceite para fazer parte da obra e marcar os checks do seu setor.',
-      ],
-      link: linkDaObra(obraId),
-      rotuloLink: 'Abrir a obra',
+    await avisarPessoas('aviso_inclusao_obra', [usuarioId], {
+      /* no sino do site a solicitacao ja aparece sozinha, com o Aceitar */
+      celular: {
+        titulo: 'Inclusão em obra',
+        corpo: `${rows[0]?.name ?? 'Alguém'} incluiu você como membro da obra ${obra}. Aceite ou recuse.`,
+        url: `/core/app/obras/${obraId}`,
+        tag: `parcial-${obraId}`,
+      },
+      mensagem: {
+        titulo: 'Você foi incluído em uma obra',
+        linhas: [
+          `${quem} incluiu você na obra **${obra}**.`,
+          'A inclusão está pendente: aceite para fazer parte da obra.',
+        ],
+        link: linkDaObra(obraId),
+        rotuloLink: 'Abrir a obra',
+      },
     })
   } catch (erro) {
     logger.error('avisos/inclusao', erro.message)
+  }
+}
+
+/** Quem incluiu fica sabendo se a pessoa aceitou ou recusou (com o motivo). */
+export async function avisarRespostaDaInclusao({ obraId, usuarioId, quemIncluiuId, aceitou, motivo = null }) {
+  try {
+    const [obra, nome] = await Promise.all([nomeDaObra(obraId), nomeDe(usuarioId)])
+    const titulo = aceitou ? 'Inclusão aceita' : 'Inclusão recusada'
+    const frase = (quem, qual) =>
+      aceitou ? `${quem} aceitou ser membro da obra ${qual}.` : `${quem} recusou ser membro da obra ${qual}: ${motivo}`
+    await avisarPessoas('aviso_inclusao_resposta', [quemIncluiuId], {
+      celular: {
+        titulo,
+        corpo: frase(nome || 'A pessoa', obra),
+        url: `/core/app/obras/${obraId}`,
+        tag: `parcial-resposta-${obraId}-${usuarioId}`,
+      },
+      mensagem: {
+        titulo,
+        linhas: [frase(`**${nome || 'A pessoa'}**`, `**${obra}**`)],
+        link: linkDaObra(obraId),
+        rotuloLink: 'Abrir a obra',
+      },
+    })
+  } catch (erro) {
+    logger.error('avisos/inclusao-resposta', erro.message)
   }
 }
 
@@ -245,7 +281,7 @@ export async function avisarEtapasConcluidas(obraId) {
       const depois = etapas.filter((e) => e.ordem > etapa.ordem && e.contados.length > 0)
       const proxima = depois.find((e) => !e.completa) ?? null
 
-      await mandarNoTeams(membros, (pessoa) => {
+      const mensagem = (pessoa) => {
         const linhas = [`A **${etapa.nome}** da obra **${obra}** foi concluída agora pela equipe ${equipe}.`]
         if (proxima) {
           linhas.push(`Entramos na **${proxima.nome}**.`)
@@ -273,7 +309,8 @@ export async function avisarEtapasConcluidas(obraId) {
           link: linkDaObra(obraId),
           rotuloLink: 'Abrir a obra',
         }
-      })
+      }
+      await avisarPessoas('aviso_etapa_obra', membros, { mensagem })
 
       /* a etapa de EXECUCAO (a do check "Execução de ensaios") fechou antes
          do ultimo dia previsto: o Administrativo ajusta a hospedagem */
@@ -370,19 +407,37 @@ async function avisarExecucaoAntesDoPrazo(obraId, obra) {
    Protocolos aprovados
    ------------------------------------------------------------ */
 
-/** A Qualidade aprovou os protocolos: o Comercial fica sabendo da tarefa no Teams. */
-export async function avisarAnaliseDeFaturamento(obraId, pessoas) {
+/**
+ * A Qualidade aprovou os protocolos: o setor marcado (o Comercial, de
+ * fabrica) fica sabendo da tarefa. O e-mail tem modelo proprio e sai de
+ * routes/dados.js.
+ */
+export async function avisarAnaliseDeFaturamento(obraId, { avisoId, quemId }) {
   try {
     const obra = await nomeDaObra(obraId)
-    await mandarNoTeams(pessoas, {
-      titulo: 'Protocolos aprovados',
-      linhas: [
-        `A Qualidade aprovou os protocolos da obra **${obra}**.`,
-        'Sua tarefa: **Análise para liberar para faturamento**.',
-      ],
-      link: linkDaObra(obraId),
-      rotuloLink: 'Abrir a obra',
-    })
+    await avisarSetores(
+      'aviso_protocolos_aprovados',
+      {
+        titulo: 'Protocolos aprovados',
+        linhas: [
+          `A Qualidade aprovou os protocolos da obra **${obra}**.`,
+          'Sua tarefa: **Análise para liberar para faturamento**.',
+        ],
+        link: linkDaObra(obraId),
+        rotuloLink: 'Abrir a obra',
+      },
+      {
+        /* no sino o aviso ja aparece, com os da obra: aqui, so o celular */
+        celular: {
+          titulo: `Protocolos aprovados — ${obra}`,
+          corpo: 'Faça a análise para liberar para faturamento.',
+          url: `/core/app/obras/${obraId}`,
+          tag: `aviso-${avisoId}`,
+        },
+        canais: ['site', 'teams', 'whatsapp'],
+        exceto: quemId,
+      },
+    )
   } catch (erro) {
     logger.error('avisos/faturamento', erro.message)
   }
@@ -394,17 +449,19 @@ export async function avisarAnaliseDeFaturamento(obraId, pessoas) {
 
 /**
  * A obra concluida: os parabens a quem fez parte dela e, a quem esta num
- * setor com `aviso_obra_concluida` (e nao foi membro — esse ja recebeu os
- * parabens), o aviso de que ela fechou.
+ * setor com `aviso_obra_concluida` (e nao recebeu os parabens naquele
+ * canal), o aviso de que ela fechou.
  */
 export async function avisarObraConcluida(obraId, { quemId = null } = {}) {
   try {
     const [obra, membros, quem] = await Promise.all([nomeDaObra(obraId), membrosDaObra(obraId), nomeDe(quemId)])
-    await mandarNoTeams(membros, {
-      titulo: 'Obra concluída',
-      linhas: [`**Parabéns!** A obra **${obra}** foi concluída. Obrigado pela participação.`],
-      link: linkDoSite(`/core/app/concluidas/${obraId}`),
-      rotuloLink: 'Ver a obra',
+    const parabens = await avisarPessoas('aviso_obra_participou', membros, {
+      mensagem: {
+        titulo: 'Obra concluída',
+        linhas: [`**Parabéns!** A obra **${obra}** foi concluída. Obrigado pela participação.`],
+        link: linkDoSite(`/core/app/concluidas/${obraId}`),
+        rotuloLink: 'Ver a obra',
+      },
     })
     await avisarSetores(
       'aviso_obra_concluida',
@@ -414,7 +471,7 @@ export async function avisarObraConcluida(obraId, { quemId = null } = {}) {
         link: linkDoSite(`/core/app/concluidas/${obraId}`),
         rotuloLink: 'Ver a obra',
       },
-      { exceto: quemId, tambemFora: membros },
+      { exceto: quemId, tambemFora: parabens },
     )
   } catch (erro) {
     logger.error('avisos/conclusao', erro.message)
@@ -483,9 +540,8 @@ export async function avisarAvaliacaoPendente(obraId) {
     const ids = await comAsEspecificas(rows.map((l) => l.id), 'editar_avaliacoes')
     if (!ids.length) return
     const obra = await nomeDaObra(obraId)
-    await mandarNoTeams(
-      ids,
-      {
+    await avisarPessoas('aviso_avaliacao_pendente', ids, {
+      mensagem: {
         titulo: 'Obra concluída: avalie',
         linhas: [
           `A obra **${obra}** foi concluída.`,
@@ -494,14 +550,15 @@ export async function avisarAvaliacaoPendente(obraId) {
         link: linkDoSite(`/core/app/avaliacoes?obra=${obraId}`),
         rotuloLink: 'Avaliar a obra',
       },
-    )
+    })
   } catch (erro) {
     logger.error('avisos/avaliacao-pendente', erro.message)
   }
 }
 
 /* ------------------------------------------------------------
-   O AVISO DO CHAT DA OBRA NO TEAMS (atualizacao 70)
+   O AVISO DO CHAT DA OBRA NO TEAMS (atualizacao 70), no e-mail e no
+   WhatsApp (o celular toca na hora: server/chatObra.js)
 
    A mensagem nova no chat da obra nao avisa na hora: o aviso espera 5
    minutos pelas proximas mensagens (chat_aviso_pendente: uma linha por
@@ -514,7 +571,9 @@ export async function avisarAvaliacaoPendente(obraId) {
    Mais mensagens depois do aviso: se ele ainda e o ULTIMO aviso que a
    conta mandou para a pessoa, ele e EDITADO — o cartao antigo sai e entra
    um com as mensagens dele mais as novas. Se outro aviso saiu depois, vai
-   um aviso novo, so com as novas (server/teams.js, mandarAvisoDoChat).
+   um aviso novo, so com as novas (server/teams.js, mandarAvisoDoChat). No
+   e-mail e no WhatsApp nao ha o que editar: cada leva e um aviso, com o
+   texto das mensagens.
 
    QUEM DISPARA: na Vercel nao ha processo esperando 5 minutos, entao o
    aviso vencido sai no primeiro pedido que confere a fila
@@ -540,7 +599,7 @@ const LEITURA_MAXIMA = 300
  * na hora, como antes.
  */
 export async function agendarAvisoDoChat(obraId, mensagemId) {
-  if (!appConfigurado()) return
+  if (!appConfigurado() && !temEmail() && !whatsappLigado()) return
   try {
     await query(
       `INSERT INTO chat_aviso_pendente (obra_id, primeira_id) VALUES ($1, $2)
@@ -732,9 +791,25 @@ async function avisarLoteDoChat(obraId, primeiraId) {
         : {}),
     }
     const agora = new Date()
-    await mandarAvisoDoChat(membros, obraId, (pessoa, anterior) =>
-      avisoDaLeva({ pessoa, anterior, mensagens, primeiraId, obra, obraId, linkDaImagem: linkDaImagemDoChat, extras, agora }),
+    const leva = { mensagens, primeiraId, obra, obraId, linkDaImagem: linkDaImagemDoChat, extras, agora }
+    const { teams } = await quemRecebe('aviso_chat_obra', membros)
+    await mandarAvisoDoChat(
+      teams.map((p) => p.id),
+      obraId,
+      (pessoa, anterior) => avisoDaLeva({ ...leva, pessoa, anterior }),
     )
+    await avisarPessoas('aviso_chat_obra', membros, {
+      mensagem: (pessoa) => {
+        const dela = avisoDaLeva({ ...leva, pessoa, anterior: null })?.mensagem
+        if (!dela) return null
+        const falas = mensagens
+          .filter((m) => Number(m.id) >= Number(primeiraId) && String(m.usuario_id ?? '') !== String(pessoa.id))
+          .slice(-PREVIA_MAXIMA)
+          .map((m) => `${m.autor_nome || 'Alguém'}: ${cortar(m.texto) || m.arquivo_nome || 'enviou um arquivo'}`)
+        return { titulo: dela.titulo, linhas: [...dela.linhas, ...falas], link: extras.link, rotuloLink: extras.rotuloLink }
+      },
+      canais: ['email', 'whatsapp'],
+    })
   } catch (erro) {
     logger.error('avisos/chat', erro.message)
   }
@@ -753,7 +828,7 @@ export async function avisarAvaliacao(obraId) {
       membros,
     ])
     const media = Object.fromEntries(rows.map((l) => [String(l.usuario_id), l.media]))
-    await mandarNoTeams(membros, (pessoa) => ({
+    const mensagem = (pessoa) => ({
       titulo: 'Obra avaliada',
       linhas: [
         `A obra **${obra}** foi avaliada.`,
@@ -762,7 +837,8 @@ export async function avisarAvaliacao(obraId) {
       ],
       link: linkDaObra(obraId),
       rotuloLink: 'Abrir a obra',
-    }))
+    })
+    await avisarPessoas('aviso_obra_avaliada', membros, { mensagem })
   } catch (erro) {
     logger.error('avisos/avaliacao', erro.message)
   }

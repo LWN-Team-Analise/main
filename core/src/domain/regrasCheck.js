@@ -69,7 +69,6 @@ export const RECADO_LIBERACAO_FATURADA =
 
 /** O que dizer quando o check nao abre — a chave vem de `travaDoCheck`. */
 export const MOTIVO_DA_TRAVA = {
-  membro: 'Você não participa desta obra. Para marcar os checks dela, é preciso ser incluído em Membros e aceitar.',
   cargo: 'O seu cargo não marca este check.',
   setor: 'Este check é de outro setor.',
   /* o "Enviar OS" (atualizacao 38): so o Almoxarife marca */

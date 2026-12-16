@@ -18,9 +18,13 @@ import { notificar } from './push.js'
    e, se ela tinha sido concluida, a chave pode nascer de novo (o
    pedido reaberto, o encontro remarcado).
 
-   Quem integra com o site chama `avisar(...)`; quem quer ver chama
-   as rotas de routes/notificacoes.js. Mandar notificacao nunca
-   derruba quem chamou: o erro vai para o log.
+   O INFORME (`detalhes.informe`) so conta o que aconteceu, e nao ha
+   o que resolver: sai do sino quando a pessoa o ve.
+
+   Quem grava e `avisar(...)`, que nao olha as permissoes de
+   notificacao: quem manda um aviso chama `avisarPessoas` ou
+   `avisarSetores` (avisosSetor.js), e elas chamam daqui. Mandar
+   notificacao nunca derruba quem chamou: o erro vai para o log.
    ============================================================ */
 
 /** Os ids das pessoas ativas cujo setor tem a permissao (ou acesso total). */
@@ -50,9 +54,9 @@ export async function pessoasComPermissao(chave) {
  *                  a resposta do pedido, por exemplo)
  *   }, { exceto })
  *
- * Devolve quantas foram criadas/atualizadas.
+ * `celular` false = so no sino. Devolve quantas foram criadas/atualizadas.
  */
-export async function avisar(usuarioIds, campos, { exceto = null } = {}) {
+export async function avisar(usuarioIds, campos, { exceto = null, celular = true } = {}) {
   const ids = [...new Set((usuarioIds ?? []).map(String))].filter((id) => id && id !== String(exceto ?? ''))
   if (ids.length === 0) return 0
   try {
@@ -75,7 +79,7 @@ export async function avisar(usuarioIds, campos, { exceto = null } = {}) {
       ],
     )
     /* o mesmo recado no celular de quem ligou as notificacoes */
-    if (!campos.concluida) {
+    if (!campos.concluida && celular) {
       notificar(ids, { titulo: campos.titulo, corpo: campos.corpo, url: campos.url ?? '/core/app', tag: campos.chave ?? campos.tipo })
         .catch((erro) => logger.warn('notificacoes', `push: ${erro.message}`))
     }

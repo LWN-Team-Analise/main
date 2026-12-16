@@ -165,15 +165,15 @@ export default function CardSetor({
   const feitas = exigidos.filter((c) => obra.checks[c.id]).length
   const pronto = exigidos.length > 0 && feitas === exigidos.length
   /* "de outro" e quando NENHUM check do card abre para a pessoa: o card
-     e de outro setor, ela nao esta na obra, ou o cargo dela nao marca
-     estes (atualizacao 37). O cadeado diz qual dos tres */
+     e de outro setor, ou o cargo dela nao marca estes (atualizacao 37).
+     O cadeado diz qual dos dois */
   /* os da O.S. ficam de fora: eles nao abrem para ninguem (so o LWN Control marca) */
   const travas = card.checks.filter((c) => !ehCheckDaOS(c)).map((c) => travaDoCheck(usuario, c, card, obra))
   /* a Gestao dos instrumentos (separacao), a Retirada e a Devolucao das
      ferramentas: em que pe esta cada uma */
   const ferramentasDaOS = modelo ? null : estadoDasFerramentasDaOS(obra)
   const semPermissao = travas.length > 0 && travas.every(Boolean)
-  const motivoDoCard = travas.includes('membro') ? 'membro' : travas.includes('setor') ? 'setor' : 'cargo'
+  const motivoDoCard = travas.includes('setor') ? 'setor' : 'cargo'
   const cor = corDoSetorDoCard(card, corSuaveDoCargo)
   const titulo = nomeDoCard(card, nomeDoCargo)
 
@@ -239,11 +239,7 @@ export default function CardSetor({
           <span
             className="setorcard__cadeado"
             title={
-              motivoDoCard === 'membro'
-                ? 'Você não participa desta obra: só marca quem foi incluído em Membros e aceitou'
-                : motivoDoCard === 'cargo'
-                  ? 'O seu cargo não marca estes checks'
-                  : `Só ${donos} marca estes checks`
+              motivoDoCard === 'cargo' ? 'O seu cargo não marca estes checks' : `Só ${donos} marca estes checks`
             }
           >
             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -512,11 +508,9 @@ export default function CardSetor({
                           ? check.simNao
                             ? 'Responder Sim ou Não'
                             : undefined
-                          : trava === 'membro'
-                            ? 'Você não participa desta obra: só marca quem foi incluído em Membros e aceitou'
-                            : trava === 'cargo'
-                              ? 'O seu cargo não marca este check'
-                              : `Somente ${donosDoCheck} marca este check`
+                          : trava === 'cargo'
+                            ? 'O seu cargo não marca este check'
+                            : `Somente ${donosDoCheck} marca este check`
                 }
                 aria-pressed={feito}
               >

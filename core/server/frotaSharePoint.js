@@ -116,7 +116,7 @@ export async function guardarRegistroNoSharePoint(registro) {
           registro.enviadoEm ?? null,
         ],
       )
-      /* quem esta na obra ve a pasta dela (e a Frotas de dentro, que herda) */
+      /* a equipe ve a pasta da obra (e a Frotas de dentro, que herda) */
       const pasta = await itemNoCaminho(pastaDaObra)
       if (pasta?.id) await registrarAnexoNoSharePoint(registro.obra.id, { pastaId: pasta.id })
       await acertarAcessoDaObra(registro.obra.id)

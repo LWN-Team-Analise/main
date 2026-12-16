@@ -63,6 +63,13 @@
   color: var(--text-muted);
 }
 
+.proposta__entrou {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--etapa-ok);
+}
+
 .proposta__nota {
   margin: 0;
   font-size: 0.74rem;

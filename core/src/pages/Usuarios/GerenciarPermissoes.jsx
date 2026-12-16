@@ -12,9 +12,11 @@ import {
   CANAIS_AVISO,
   CHAVES,
   CHAVES_AVISO,
+  CHAVES_PRINCIPAIS,
   TODAS,
   aplicarCamada,
   areasDoQuadro,
+  canalValendo,
   dependentes,
   exigidas,
   faltando,
@@ -45,8 +47,13 @@ import './GerenciarPermissoes.css'
  * estava marcado dentro fica guardado (atualizacao 45) e volta do jeito que
  * estava quando a de cima e marcada de novo.
  *
- * Por SETOR, a aba Notificações escolhe o canal (Teams, E-mail, WhatsApp) e
- * copia as configuracoes de um canal para o outro.
+ * Por SETOR, a aba Notificações escolhe o canal (Site e celular, Teams,
+ * E-mail, WhatsApp) e copia as configuracoes de um canal para o outro.
+ *
+ * Por cargo e por pessoa a notificacao tem uma caixa so: dada, vale no site
+ * e no Teams; tirada, cala todos os canais. O acesso total nao conta aqui:
+ * ele abre as telas, mas so recebe o que o setor tem marcado. A tela da TV
+ * nao recebe nada, e por isso nao aparece nesta aba.
  *
  * Por CARGO e por PESSOA (o que era "Permissões específicas"), cada caixa
  * tem quatro jeitos:
@@ -122,7 +129,7 @@ function rotuloComAba(chave) {
   const p = PERMISSAO[chave]
   if (!p) return chave
   if (CHAVES_AREA.has(chave)) return nomeDeCima(chave).slice(2)
-  if (!p.dependeDe) return `Aba ${p.rotulo}`
+  if (!p.dependeDe) return p.aviso ? p.rotulo : `Aba ${p.rotulo}`
   return `${PERMISSAO[p.dependeDe]?.rotulo ?? 'Aba'} › ${p.rotulo}`
 }
 
@@ -231,7 +238,7 @@ export default function GerenciarPermissoes() {
   const [, setVersaoHistoria] = useState(0)
 
   const [abaId, setAbaId] = useState('principais')
-  const [canalId, setCanalId] = useState('teams')
+  const [canalId, setCanalId] = useState(CANAIS_AVISO[0].id)
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState('')
   const [conferindo, setConferindo] = useState(false)
@@ -307,8 +314,9 @@ export default function GerenciarPermissoes() {
   )
 
   const termoDaColuna = simples(filtro.trim())
+  const nosAvisos = abaId === 'avisos'
   const colunas = colunasDe[modo.id].filter(
-    (c) => !termoDaColuna || simples([c.nome, c.setor?.nome, c.titulo?.nome].filter(Boolean).join(' ')).includes(termoDaColuna),
+    (c) => !(nosAvisos && c.setor?.painelTv) && (!termoDaColuna || simples([c.nome, c.setor?.nome, c.titulo?.nome].filter(Boolean).join(' ')).includes(termoDaColuna)),
   )
   const especifico = modo.id !== 'setor'
 
@@ -345,6 +353,18 @@ export default function GerenciarPermissoes() {
           return separar((col ? atual(col) : baseDo(setor)).marcadas).permissoes
         })
       : []
+  /** A pessoa de um setor com acesso total: passa por qualquer permissao, mas nao recebe qualquer aviso. */
+  const passaPorTudo = (col) => col.tipo !== 'setor' && col.total && !nosAvisos
+  /** O que vale no setor contando a notificacao de qualquer canal: e o cinza de cargo e de pessoa. */
+  const temNoSetor = (setor) =>
+    setor
+      ? lembrar(`canais:${setor.id}`, () => {
+          const estado = atual(colunaPorChave[`setor:${setor.id}`] ?? { tipo: 'setor', chave: '', setor })
+          const permissoes = setor.acessoTotal ? [...CHAVES_PRINCIPAIS, ...avisosDoCanal(estado, {})] : valemNoSetor(setor)
+          const dosCanais = CANAIS_EXTRAS.flatMap((c) => canalValendo(estado[c.campo], permissoes))
+          return [...new Set([...permissoes, ...dosCanais])]
+        })
+      : []
   /** O que o cargo ou a pessoa ja tem sem a camada dela (o cinza). */
   const herdadasDe = (col) =>
     lembrar(`herdadas:${col.chave}`, () => {
@@ -353,12 +373,12 @@ export default function GerenciarPermissoes() {
         const listas = col.pessoas
           .map((p) => setorPorChave[p.cargo])
           .filter((s) => !s?.acessoTotal)
-          .map((s) => new Set(valemNoSetor(s)))
+          .map((s) => new Set(temNoSetor(s)))
         if (listas.length === 0) return new Set()
         return new Set([...listas[0]].filter((c) => listas.every((l) => l.has(c))))
       }
       if (col.tipo === 'usuario') {
-        const doSetor = valemNoSetor(col.setor)
+        const doSetor = temNoSetor(col.setor)
         const idCargo = col.pessoa.cargoTituloId
         const colCargo = idCargo ? colunaPorChave[`cargo:${idCargo}`] : null
         if (!colCargo) return new Set(doSetor)
@@ -384,7 +404,7 @@ export default function GerenciarPermissoes() {
    * em outra (o "Solicitar instrumento" da Técnica) tambem fecha com ela.
    */
   const faltaEm = (col, chave, area) => {
-    if (col.tipo !== 'setor' && col.total) return []
+    if (col.total && (nosAvisos || col.tipo !== 'setor')) return []
     const abertas = abertasEm(col)
     const falta = faltando(chave, abertas)
     return area?.chave && area.chave !== chave && !abertas.has(area.chave) && !falta.includes(area.chave)
@@ -395,7 +415,7 @@ export default function GerenciarPermissoes() {
   /* os canais que o banco ja tem (atualizacao 73): so por setor */
   const canais = CANAIS_AVISO.filter((c) => !c.campo || cargos.some((s) => Array.isArray(s[c.campo])))
   const canal = canais.find((c) => c.id === canalId) ?? canais[0]
-  const campoDoCanal = !especifico && abaId === 'avisos' && canal?.campo ? canal.campo : null
+  const campoDoCanal = !especifico && nosAvisos && canal?.campo ? canal.campo : null
 
   /* ---------------- mexer ---------------- */
 
@@ -446,7 +466,7 @@ export default function GerenciarPermissoes() {
   }
 
   const listaDe = (estado) => (campoDoCanal ? estado[campoDoCanal] ?? [] : estado.marcadas)
-  const livre = (col) => !col.travado && !(col.tipo !== 'setor' && col.total) && !(col.tipo !== 'setor' && !esp?.disponivel)
+  const livre = (col) => !col.travado && !passaPorTudo(col) && !(col.tipo !== 'setor' && !esp?.disponivel)
 
   const alternar = (col, chave, area) => {
     if (!livre(col) || faltaEm(col, chave, area).length > 0) return
@@ -696,7 +716,7 @@ export default function GerenciarPermissoes() {
 
   /* "Cinza em Comercial: marque antes a Área da excelência" */
   const tituloFechada = (col, falta, marcada) =>
-    `Cinza em ${col.nome}: marque antes ${juntarNomes(falta.map(nomeDeCima))}${abaId === 'avisos' ? ', em Permissões' : ''}.${
+    `Cinza em ${col.nome}: marque antes ${juntarNomes(falta.map(nomeDeCima))}${nosAvisos ? ', em Permissões' : ''}.${
       marcada ? ' O que está marcado aqui fica guardado e volta junto.' : ''
     }`
 
@@ -736,18 +756,18 @@ export default function GerenciarPermissoes() {
     const estado = atual(col)
     const o = original(col)
     const herdadas = herdadasDe(col)
-    const cara = col.total ? 'herdada' : caraDaCaixa(new Set(estado.extras), new Set(estado.negadas), herdadas, chave)
-    const caraAntes = col.total ? 'herdada' : caraDaCaixa(new Set(o.extras), new Set(o.negadas), herdadas, chave)
+    const cara = passaPorTudo(col) ? 'herdada' : caraDaCaixa(new Set(estado.extras), new Set(estado.negadas), herdadas, chave)
+    const caraAntes = passaPorTudo(col) ? 'herdada' : caraDaCaixa(new Set(o.extras), new Set(o.negadas), herdadas, chave)
     const falta = faltaEm(col, chave, area)
     const fechada = falta.length > 0
     const de = col.tipo === 'usuario' ? col.nome : `quem é ${col.nome}`
     const origem =
       col.tipo === 'cargo'
         ? 'pelo setor de todos deste cargo'
-        : valemNoSetor(col.setor).includes(chave)
+        : temNoSetor(col.setor).includes(chave)
           ? `pelo setor ${col.setor?.nome ?? ''}`.trim()
           : `pelo cargo ${col.titulo?.nome ?? ''}`.trim()
-    const titulo = col.total
+    const titulo = passaPorTudo(col)
       ? `${col.nome} tem acesso total pelo setor: passa por qualquer permissão`
       : col.travado
         ? col.tipo === 'usuario'
@@ -953,7 +973,7 @@ export default function GerenciarPermissoes() {
               ))}
             </div>
 
-            {abaId === 'avisos' && !especifico && canais.length > 1 && (
+            {nosAvisos && !especifico && canais.length > 1 && (
               <div className="setorpag__canais" role="radiogroup" aria-label="Canal da notificação">
                 <span className="setorpag__canaisrotulo">Receber por</span>
                 {canais.map((c) => (
@@ -970,7 +990,7 @@ export default function GerenciarPermissoes() {
                 ))}
               </div>
             )}
-            {abaId === 'avisos' && !especifico && canais.length > 1 && (
+            {nosAvisos && !especifico && canais.length > 1 && (
               <div className="setorpag__canais" role="group" aria-label="Copiar configurações de notificação de">
                 <span className="setorpag__canaisrotulo">Copiar configurações de notificação de</span>
                 {canais
@@ -992,8 +1012,8 @@ export default function GerenciarPermissoes() {
                   ))}
               </div>
             )}
-            {abaId === 'avisos' && especifico && (
-              <span className="psetores__nota">Por cargo e por pessoa, a notificação vale no Teams. E-mail e WhatsApp são por setor.</span>
+            {nosAvisos && especifico && (
+              <span className="psetores__nota">Dada aqui, a notificação vale no site, no celular e no Teams. Tirada, não chega por nenhum canal.</span>
             )}
 
             {especifico && (

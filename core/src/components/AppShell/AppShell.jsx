@@ -989,6 +989,13 @@ function Notificacoes() {
     const proximo = !aberto
     setAberto(proximo)
     if (proximo && naoLidas > 0) marcarNotificacoesLidas()
+    /* o informe nao tem o que resolver: visto no painel, sai do selo (e da
+       lista na proxima leitura) */
+    const informes = avisos.filter((a) => a.detalhes?.informe).length
+    if (proximo && informes > 0) {
+      notifApi.verInformes().catch(() => {})
+      setNovidades((atual) => ({ ...atual, total: Math.max(0, atual.total - informes) }))
+    }
   }
 
   const lista = minhasNotificacoes.slice(0, 20)
@@ -1062,8 +1069,9 @@ function Notificacoes() {
             </ul>
           )}
 
-          {/* os avisos do site (insumo esperando decisao, ponto de
-              encontro): ficam ate a situacao se resolver */}
+          {/* os avisos do site: o que pede algo (insumo esperando decisao,
+              ponto de encontro) fica ate a situacao se resolver; o informe
+              (obra criada, carro devolvido) sai depois de visto */}
           {avisos.length > 0 && (
             <ul className="sininho__lista sininho__avisos" aria-label="Avisos">
               {avisos.map((aviso) => (

@@ -137,6 +137,7 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
     concluirCheck,
     adicionarAnexo,
     baixarAnexo,
+    entrarNaObra,
     definirPrazo,
     execucaoDaObra,
     removerObra,
@@ -186,6 +187,8 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
   const [semInfo, setSemInfo] = useState(null)
   /* a "Proposta tecnica" da 1a etapa, que pede o documento: {card, check} */
   const [propondo, setPropondo] = useState(null)
+  /* abriu a proposta e acabou de entrar na obra por causa disso */
+  const [entrouAgora, setEntrouAgora] = useState(false)
   /* o prazo sendo definido: {tipo: 'check', id, nome, prazo} —
      ou, pelo "Prazos dos checks" da etapa, {nome, checks: [...]} para a
      pessoa escolher o check */
@@ -450,6 +453,7 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
     }
     if (ehPropostaTecnica(etapa, check)) {
       setPropondo({ card, check })
+      entrarPelaProposta()
       return
     }
     /* o check com horario: as datas, os horarios e quem vai — e e la que
@@ -537,6 +541,18 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
     else if (obra.checks[check.id].semInformacao) concluirCheck(obra.id, check.id)
   }
 
+  /* Quem abre a proposta tecnica (o check, ou o documento nos Anexos) entra
+     na obra, ja aceito (16/12). Marcar um check tambem inclui, mas isso e
+     do servidor (server/membrosObra.js). Falhar aqui nao impede de ver a
+     proposta: o aviso de erro da tela ja conta */
+  const entrarPelaProposta = () => {
+    if (soLeitura || user?.painelTv || ehMembroDaObra(user, obra) || !anexoDaProposta(obra)) return
+    entrarNaObra(obra.id).then(
+      () => setEntrouAgora(true),
+      () => {},
+    )
+  }
+
   const baixarProposta = async (anexo) => {
     const { conteudo, nome } = await baixarAnexo(anexo.id)
     salvarArquivo(conteudo, nome)
@@ -581,16 +597,9 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
     (p) => p.usuarioId === String(user?.id) && p.status === 'pendente',
   )
   const marcas = etiquetasDaObra(obra)
-  /* o check e de quem esta NA OBRA (atualizacao 37): sem estar nela (e sem
-     a permissao de marcar em qualquer obra), os checks do setor ficam
-     travados — e o bloco de Membros diz por que. Incluido e ainda sem
-     aceitar tambem trava: o aviso pede para aceitar */
-  const foraDaObra =
-    !soLeitura &&
-    user?.checkSoNaObra !== false &&
-    !user?.acessoTotal &&
-    !pode('check_todas_obras') &&
-    !ehMembroDaObra(user, obra)
+  /* quem ainda nao esta na obra entra sozinho ao abrir a proposta tecnica ou
+     marcar um check: o botao Membros conta isso */
+  const foraDaObra = !soLeitura && !user?.painelTv && !ehMembroDaObra(user, obra)
   const mensagensNoChat = obra.chatQtd ?? 0
 
 
@@ -993,8 +1002,9 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
           {/* Membros a esquerda, "Abrir chat" logo a direita deles — os
               dois no mesmo bloco para nunca se separarem na quebra */}
           <div className="infos__fim">
-            {/* Membro da obra é quem MARCOU algum check nela, ou quem
-                foi incluído à mão e ACEITOU (o membro parcial). Antes,
+            {/* Membro da obra é quem MARCOU algum check nela, quem abriu
+                a proposta técnica, ou quem foi incluído à mão e ACEITOU
+                (o membro parcial). Antes,
                 obra sem nenhum check marcado mostrava aqui os quatro
                 primeiros da equipe como se fossem os participantes:
                 gente que nunca tinha encostado naquela obra aparecia
@@ -1006,10 +1016,8 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
               onClick={() => setVerMembros(true)}
               title={
                 foraDaObra
-                  ? meuPedido
-                    ? 'Aceite a inclusão nesta obra para marcar os checks do seu setor'
-                    : 'Você não participa desta obra: só marca os checks quem foi incluído e aceitou'
-                  : 'Ver os membros e incluir quem marca os checks da obra'
+                  ? 'Ver os membros. Você entra na obra ao abrir a proposta técnica ou marcar um check'
+                  : 'Ver os membros da obra'
               }
             >
               <span className="info__nome">Membros</span>
@@ -1024,9 +1032,6 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
                   </span>
                 )}
                 {aguardando > 0 && <span className="info__aguardando">{aguardando} aguardando</span>}
-                {foraDaObra && (
-                  <span className="info__fora">{meuPedido ? 'aceite a inclusão para marcar' : 'você não está na obra'}</span>
-                )}
               </span>
             </button>
 
@@ -1774,7 +1779,11 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
         aoMarcar={() => marcarCheck(propondo.check.id)}
         aoBaixar={baixarProposta}
         aoDesmarcar={() => alternarCheck(obra.id, propondo.check.id)}
-        aoFechar={() => setPropondo(null)}
+        entrou={entrouAgora}
+        aoFechar={() => {
+          setPropondo(null)
+          setEntrouAgora(false)
+        }}
       />
 
       <ModalReserva
@@ -1882,6 +1891,7 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
         aberto={anexos}
         obra={obra}
         somenteLeitura={soLeitura}
+        aoAbrirProposta={entrarPelaProposta}
         aoFechar={() => setAnexos(false)}
       />
 

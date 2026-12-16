@@ -8333,3 +8333,117 @@ COMMIT;
 -- ============================================================
 
 SELECT 'qualidade_responsavel' AS item, to_regclass('public.qualidade_responsavel') IS NOT NULL AS ok;
+
+-- @@@ db/atualizacao-79.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 79 — AS NOTIFICACOES, TODAS NA TELA, E AS OBRAS PARA TODOS
+--
+--  1. cargo.avisos_site: o canal "Site e celular" (o sino e o celular) das
+--     notificacoes, ao lado do Teams (permissoes), do e-mail e do WhatsApp
+--     (atualizacao 73).
+--
+--  2. As notificacoes que o site ja mandava sem caixa nenhuma (chat da
+--     obra, inclusao, pendencia, ponto de encontro, Almoxarife...) ganham
+--     caixa. Todo setor comeca com elas marcadas nos canais por onde ja
+--     saiam: nada muda ate alguem desmarcar. A lista e o `padrao` de cada
+--     notificacao em src/domain/permissoes.js.
+--
+--  3. Todo setor abre as Obras (a obra, a proposta tecnica e os anexos).
+--
+--  As telas de TV ficam de fora.
+--
+--  Roda de novo sem estragar nada: as caixas so sao marcadas na primeira
+--  vez, junto com a coluna. Depois disso vale o que esta na tela.
+-- ============================================================
+
+BEGIN;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'cargo' AND column_name = 'avisos_site') THEN
+        RETURN;
+    END IF;
+
+    ALTER TABLE public.cargo ADD COLUMN avisos_site text[] NOT NULL DEFAULT '{}'::text[];
+
+    -- as Obras. A lista de antes das areas (tem aba e nenhuma area) ganha so
+    -- a aba: a area dela o site deduz, como deduz a das outras. Com uma area
+    -- marcada ele pararia de deduzir, e as outras abas cairiam.
+    UPDATE public.cargo c
+       SET permissoes = c.permissoes || ARRAY(
+               SELECT nova FROM unnest(
+                   CASE WHEN EXISTS (SELECT 1 FROM unnest(c.permissoes) p WHERE p LIKE 'area\_%')
+                          OR NOT EXISTS (SELECT 1 FROM unnest(c.permissoes) p
+                                          WHERE p <> 'ver_almoxarife' AND p NOT LIKE 'almox\_%')
+                        THEN ARRAY['area_atmosfera', 'ver_obras']
+                        ELSE ARRAY['ver_obras'] END) AS nova
+                WHERE nova <> ALL (c.permissoes)),
+           permissoes_guardadas = array_remove(array_remove(c.permissoes_guardadas, 'ver_obras'), 'area_atmosfera')
+     WHERE NOT coalesce(c.painel_tv, false);
+
+    -- as notificacoes no site e no e-mail
+    UPDATE public.cargo c
+       SET avisos_site = ARRAY[
+               'aviso_chat_equipe', 'aviso_mencao', 'aviso_tarefa_qualidade',
+               'aviso_tarefa_concluida', 'aviso_cliente_respondeu',
+               'aviso_formulario_respondido', 'aviso_treinamento_novo',
+               'aviso_chat_obra', 'aviso_inclusao_obra', 'aviso_inclusao_resposta',
+               'aviso_pendencia_obra', 'aviso_ponto_encontro',
+               'aviso_envio_cliente', 'aviso_insumo_decidir',
+               'aviso_insumo_resposta', 'aviso_almox_aprovar',
+               'aviso_almox_retirada', 'aviso_almox_devolucao', 'aviso_almox_os',
+               'aviso_almox_prorrogacao', 'aviso_almox_remanejamento'
+           ],
+           avisos_email = c.avisos_email || ARRAY(
+               SELECT nova FROM unnest(ARRAY[
+                   'aviso_pendencia_obra', 'aviso_almox_aprovar',
+                   'aviso_almox_remanejamento'
+               ]) AS nova WHERE nova <> ALL (c.avisos_email))
+     WHERE NOT coalesce(c.painel_tv, false);
+
+    -- e no Teams: com a aba marcada, entre as que valem; sem ela, guardada
+    -- (volta a valer quando a aba for marcada)
+    WITH teams (chave, aba) AS (
+        VALUES
+            ('aviso_tarefa_qualidade', NULL),
+            ('aviso_avaliacao_pendente', 'ver_avaliacoes'),
+            ('aviso_treinamento_novo', 'ver_treinamentos'),
+            ('aviso_chat_obra', 'ver_obras'),
+            ('aviso_inclusao_obra', 'ver_obras'),
+            ('aviso_etapa_obra', 'ver_obras'),
+            ('aviso_obra_participou', 'ver_obras'),
+            ('aviso_obra_avaliada', 'ver_obras'),
+            ('aviso_ponto_encontro', 'ver_obras'),
+            ('aviso_envio_cliente', 'ver_obras')
+    )
+    UPDATE public.cargo c
+       SET permissoes = c.permissoes || ARRAY(
+               SELECT n.chave FROM teams n
+                WHERE (n.aba IS NULL OR n.aba = ANY (c.permissoes)) AND n.chave <> ALL (c.permissoes)),
+           permissoes_guardadas = c.permissoes_guardadas || ARRAY(
+               SELECT n.chave FROM teams n
+                WHERE n.aba <> ALL (c.permissoes) AND n.chave <> ALL (c.permissoes_guardadas))
+     WHERE NOT coalesce(c.painel_tv, false);
+
+    -- os protocolos aprovados: a tarefa e do Comercial
+    UPDATE public.cargo c
+       SET avisos_site = c.avisos_site || ARRAY['aviso_protocolos_aprovados'],
+           avisos_email = array_remove(c.avisos_email, 'aviso_protocolos_aprovados') || ARRAY['aviso_protocolos_aprovados'],
+           permissoes = array_remove(c.permissoes, 'aviso_protocolos_aprovados') || ARRAY['aviso_protocolos_aprovados']
+     WHERE c.chave = 'comercial' AND NOT coalesce(c.painel_tv, false);
+END $$;
+
+COMMENT ON COLUMN public.cargo.avisos_site IS
+    'As notificacoes que o setor recebe no site e no celular (o sino e o web push).';
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'cargo.avisos_site' AS item,
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'cargo' AND column_name = 'avisos_site') AS ok;

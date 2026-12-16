@@ -10,9 +10,9 @@
 import { query } from './db.js'
 import { cargoPode, meuCargo } from './sessao.js'
 import { descreverObra } from './atividade.js'
-import { notificar } from './push.js'
+import { avisarPessoas } from './avisosSetor.js'
 import { agendarAvisoDoChat } from './avisosObra.js'
-import { imagemAssinada, imagemDoDataUrl } from './teams.js'
+import { imagemAssinada, imagemDoDataUrl, linkDoSite } from './teams.js'
 import { logger } from './logger.js'
 
 /** A pessoa esta na obra: marcou check nela, ou foi incluida e ACEITOU (a pendente nao vale). */
@@ -51,22 +51,36 @@ export async function membrosDaObraIds(obraId) {
 }
 
 /**
- * A mensagem nova no celular de quem deve saber dela (server/push.js):
- * `destinos` recebem "Fulano: texto"; quem foi citado com @ recebe
- * "Fulano mencionou voce". Quem escreveu nao recebe nada.
+ * A mensagem nova do chat, na hora: quem foi citado com @ recebe "Fulano
+ * mencionou voce" (`aviso_mencao`) e os `destinos`, "Fulano: texto" (a
+ * `chave` do chat). Quem escreveu nao recebe nada. `canais`: os do chat
+ * que saem agora — no da obra so o celular, porque os outros esperam 5
+ * minutos e vao de uma vez (avisosObra.js).
  */
-export async function avisarNoCelular({ destinos, mencoes, linha, onde, url, tag }) {
+export async function avisarMensagem({ chave, destinos, mencoes, linha, onde, url, tag, canais }) {
   const fala = linha.texto || (linha.arquivo_nome ? `enviou ${linha.arquivo_nome}` : 'enviou um arquivo')
-  const citados = (mencoes ?? []).map(String)
-  const autor = linha.usuario_id
-  await Promise.all([
-    notificar(
-      (destinos ?? []).map(String).filter((id) => !citados.includes(id)),
-      { titulo: onde, corpo: `${linha.autor_nome}: ${fala}`, url, tag },
-      { exceto: autor },
-    ),
-    notificar(citados, { titulo: `${linha.autor_nome} mencionou você`, corpo: `${onde}: ${fala}`, url, tag }, { exceto: autor }),
-  ])
+  const exceto = linha.usuario_id
+  const link = { link: linkDoSite(url), rotuloLink: 'Abrir o chat' }
+  const citados = await avisarPessoas(
+    'aviso_mencao',
+    (mencoes ?? []).map(String),
+    {
+      celular: { titulo: `${linha.autor_nome} mencionou você`, corpo: `${onde}: ${fala}`, url, tag },
+      mensagem: { titulo: `${linha.autor_nome} mencionou você`, linhas: [`**${onde}**: ${fala}`], ...link },
+    },
+    { exceto },
+  )
+  /* o citado que nao recebeu a mencao num canal recebe a mensagem comum */
+  await avisarPessoas(
+    chave,
+    destinos ?? [],
+    {
+      celular: { titulo: onde, corpo: `${linha.autor_nome}: ${fala}`, url, tag },
+      mensagem: { titulo: onde, linhas: [`**${linha.autor_nome}**: ${fala}`], ...link },
+      ...(canais ? { canais } : {}),
+    },
+    { exceto, tambemFora: citados },
+  )
 }
 
 /**
@@ -127,7 +141,9 @@ export async function publicarNoChatDaObra({
   /* quem participa da obra recebe; quem foi citado recebe com o @ */
   const membros = await membrosDaObraIds(obraId)
   const { obra: proposta, cliente } = await descreverObra(obraId)
-  await avisarNoCelular({
+  await avisarMensagem({
+    chave: 'aviso_chat_obra',
+    canais: ['site'],
     /* os do check e os parciais que aceitaram (membrosDaObraIds ja devolve os ids) */
     destinos: membros,
     mencoes: citados,

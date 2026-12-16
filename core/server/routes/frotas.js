@@ -1,12 +1,11 @@
 import { Router } from 'express'
 import { emTransacao, query } from '../db.js'
-import { comAsEspecificas, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
+import { exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { depoisDeMarcar } from '../membrosObra.js'
 import { informacaoChegou } from '../semInformacao.js'
 import { logger } from '../logger.js'
-import { linkDoSite, mandarNoTeams } from '../teams.js'
-import { avisarSetores, dataBr, nomeDe } from '../avisosSetor.js'
+import { avisarSetores, dataBr, linkDoSite, nomeDe } from '../avisosSetor.js'
 import { nomeDaPastaDaObra, sharepointConfigurado, baixarDoLink } from '../sharepoint.js'
 import { apagarRegistroDoSharePoint, guardarRegistroNoSharePoint } from '../frotaSharePoint.js'
 /* as perguntas, as posicoes das fotos e os limites sao os MESMOS da
@@ -637,22 +636,14 @@ async function bancoTemCombustivel(db) {
 }
 
 /**
- * O carro voltou com MENOS da metade do tanque: o aviso no Teams para quem
- * esta num setor com `alerta_combustivel_frota` (so a chave marcada conta —
- * o acesso total nao entra sozinho). Nunca derruba a devolucao.
+ * O carro voltou com MENOS da metade do tanque: o aviso para quem esta num
+ * setor com `alerta_combustivel_frota`. Nunca derruba a devolucao.
  */
 async function avisarCombustivel({ condutor, veiculo, nivel, quemRegistrou }) {
   try {
-    const { rows } = await query(
-      `SELECT u.id FROM usuario u JOIN cargo c ON c.id = u.cargo_id
-        WHERE coalesce(u.ativo, true) AND 'alerta_combustivel_frota' = ANY (c.permissoes)`,
-    )
-    /* o setor com a chave, mais as especificas, menos as tiradas (atualizacoes 63 e 74) */
-    const ids = await comAsEspecificas(rows.map((r) => r.id), 'alerta_combustivel_frota')
-    if (!ids.length) return
     const tanque = nivel === 0 ? 'na reserva' : `${rotuloDoCombustivel(nivel)} do tanque`
-    await mandarNoTeams(
-      ids,
+    await avisarSetores(
+      'alerta_combustivel_frota',
       {
         titulo: 'Devolução com menos de 50% de combustível',
         linhas: [

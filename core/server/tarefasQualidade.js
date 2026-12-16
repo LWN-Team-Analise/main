@@ -2,8 +2,7 @@ import { query } from './db.js'
 import { logger } from './logger.js'
 import { cargoPode, meuCargo } from './sessao.js'
 import { avisar, concluir } from './notificacoes.js'
-import { dataBr, linkDoSite, nomeDe } from './avisosSetor.js'
-import { mandarNoTeams } from './teams.js'
+import { avisarPessoas, celularDoSino, dataBr, linkDoSite, nomeDe } from './avisosSetor.js'
 
 /* ============================================================
    AS TAREFAS DA QUALIDADE (atualizacao 78): o focal point, quem cuida de
@@ -98,9 +97,11 @@ const resumo = (t) => [t.clienteNome, t.prazo ? `prazo ${dataBr(t.prazo)}` : '']
 const NA_MENSAGEM = 15
 
 /**
- * Avisa quem recebeu cada tarefa: uma notificacao no site por tarefa (fica
- * pendente ate ela ser concluida) e uma mensagem so no Teams. Quem deu a
- * tarefa para si mesmo nao recebe a do Teams. Nunca derruba quem chamou.
+ * Avisa quem recebeu cada tarefa. A pendencia no sino e de todos, uma por
+ * tarefa, porque e ela que acende o numero em Minhas tarefas; o celular
+ * (tambem um por tarefa) e a mensagem do Teams e dos outros (uma so, com
+ * todas) seguem `aviso_tarefa_qualidade`. Quem deu a tarefa para si mesmo
+ * nao recebe a mensagem. Nunca derruba quem chamou.
  */
 export async function avisarResponsaveis(tarefas, autorId) {
   try {
@@ -108,33 +109,37 @@ export async function avisarResponsaveis(tarefas, autorId) {
     for (const t of tarefas) {
       if (!t.responsavelId) continue
       porPessoa.set(t.responsavelId, [...(porPessoa.get(t.responsavelId) ?? []), t])
-      await avisar([t.responsavelId], {
+      const pendencia = {
         tipo: TIPO_DO_AVISO,
         chave: chaveDaTarefa(t.id),
         titulo: `Tarefa da Qualidade: ${t.titulo}`.slice(0, 200),
         corpo: resumo(t),
         url: '/core/app/tarefas',
-      })
+      }
+      await avisar([t.responsavelId], pendencia, { celular: false })
+      await avisarPessoas('aviso_tarefa_qualidade', [t.responsavelId], { celular: celularDoSino(pendencia) })
     }
     if (porPessoa.size === 0) return
     const autor = await nomeDe(autorId)
-    await mandarNoTeams(
+    const mensagem = ({ id }) => {
+      const minhas = porPessoa.get(id) ?? []
+      if (minhas.length === 0) return null
+      const resto = minhas.length - NA_MENSAGEM
+      return {
+        titulo: minhas.length === 1 ? 'Nova tarefa da Qualidade para você' : `${minhas.length} tarefas novas da Qualidade para você`,
+        linhas: [
+          ...minhas.slice(0, NA_MENSAGEM).map((t) => `**${t.titulo}**${resumo(t) ? ` (${resumo(t)})` : ''}`),
+          resto > 0 ? `E mais ${resto}.` : '',
+          autor ? `Enviada por ${autor}. Está em Seu espaço > Minhas tarefas.` : 'Está em Seu espaço > Minhas tarefas.',
+        ].filter(Boolean),
+        link: linkDoSite('/core/app/tarefas'),
+        rotuloLink: 'Abrir minhas tarefas',
+      }
+    }
+    await avisarPessoas(
+      'aviso_tarefa_qualidade',
       [...porPessoa.keys()],
-      ({ id }) => {
-        const minhas = porPessoa.get(id) ?? []
-        if (minhas.length === 0) return null
-        const resto = minhas.length - NA_MENSAGEM
-        return {
-          titulo: minhas.length === 1 ? 'Nova tarefa da Qualidade para você' : `${minhas.length} tarefas novas da Qualidade para você`,
-          linhas: [
-            ...minhas.slice(0, NA_MENSAGEM).map((t) => `**${t.titulo}**${resumo(t) ? ` (${resumo(t)})` : ''}`),
-            resto > 0 ? `E mais ${resto}.` : '',
-            autor ? `Enviada por ${autor}. Está em Seu espaço > Minhas tarefas.` : 'Está em Seu espaço > Minhas tarefas.',
-          ].filter(Boolean),
-          link: linkDoSite('/core/app/tarefas'),
-          rotuloLink: 'Abrir minhas tarefas',
-        }
-      },
+      { mensagem, canais: ['teams', 'email', 'whatsapp'] },
       { exceto: autorId },
     )
   } catch (erro) {
@@ -151,15 +156,15 @@ export async function avisarConclusao(tarefa, autorId) {
     const focal = await focalPoint()
     if (!focal) return
     const autor = await nomeDe(autorId)
-    await avisar(
+    const titulo = `Tarefa concluída: ${tarefa.titulo}`.slice(0, 200)
+    const corpo = [tarefa.clienteNome, autor ? `por ${autor}` : ''].filter(Boolean).join(' · ')
+    const url = '/core/app/qualidade/documentos?funil=tarefas&visao=arquivo'
+    await avisarPessoas(
+      'aviso_tarefa_concluida',
       [focal.id],
       {
-        tipo: 'tarefa_concluida',
-        chave: `qualidade_tarefa_feita:${tarefa.id}`,
-        titulo: `Tarefa concluída: ${tarefa.titulo}`.slice(0, 200),
-        corpo: [tarefa.clienteNome, autor ? `por ${autor}` : ''].filter(Boolean).join(' · '),
-        url: '/core/app/qualidade/documentos?funil=tarefas&visao=arquivo',
-        concluida: true,
+        sino: { tipo: 'tarefa_concluida', chave: `qualidade_tarefa_feita:${tarefa.id}`, titulo, corpo, url, detalhes: { informe: true } },
+        mensagem: { titulo, linhas: [corpo], link: linkDoSite(url), rotuloLink: 'Abrir as tarefas' },
       },
       { exceto: autorId },
     )

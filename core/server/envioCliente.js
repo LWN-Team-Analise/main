@@ -39,8 +39,8 @@
 import crypto from 'node:crypto'
 import { query } from './db.js'
 import { logger } from './logger.js'
-import { avisar, concluir } from './notificacoes.js'
-import { linkDoSite, mandarNoTeams } from './teams.js'
+import { concluir } from './notificacoes.js'
+import { avisarPessoas, linkDoSite } from './avisosSetor.js'
 import { CAIXA_EXCELENCIA, enviarAoCliente, temEmail } from './email.js'
 import { mandarWhatsApp, whatsappLigado } from './whatsapp.js'
 import { avisarEtapasConcluidas, roteiroDaObra } from './avisosObra.js'
@@ -412,8 +412,9 @@ async function sobreOEnvio(envio) {
 
 /**
  * O recado da pendencia, para quem resolve: a Excelencia (cadastro) ou o
- * setor do check (o contato por telefone). No sino, no celular e no
- * Teams. A chave e do envio: resolvido, ele sai do sino.
+ * setor do check (o contato por telefone), pelos canais que o setor deles
+ * tem em `aviso_envio_cliente`. A chave e do envio: resolvido, ele sai do
+ * sino.
  */
 async function avisarPendencia(envio, pendencia, contato) {
   try {
@@ -457,8 +458,10 @@ async function avisarPendencia(envio, pendencia, contato) {
       }
     }
     if (!titulo || ids.length === 0) return
-    await avisar(ids, { tipo: 'envio_cliente', chave: `envio:${envio.id}`, titulo, corpo, url, detalhes: { envioId: envio.id } })
-    await mandarNoTeams(ids, { titulo, linhas: [corpo], link: linkDoSite(url), rotuloLink: 'Abrir' })
+    await avisarPessoas('aviso_envio_cliente', ids, {
+      sino: { tipo: 'envio_cliente', chave: `envio:${envio.id}`, titulo, corpo, url, detalhes: { envioId: envio.id } },
+      mensagem: { titulo, linhas: [corpo], link: linkDoSite(url), rotuloLink: 'Abrir' },
+    })
   } catch (erro) {
     logger.error('envio/aviso', erro.message)
   }
