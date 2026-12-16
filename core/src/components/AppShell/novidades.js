@@ -47,6 +47,21 @@ export function useNovidades() {
 /* qual tipo de notificacao pendente acende o numero de cada aba do menu */
 const TIPO_DA_ABA = {
   treinamentos: 'treinamento',
+  'minhas-tarefas': 'tarefa_qualidade',
+}
+
+/** Ha notificacao pendente deste tipo? Muda (e redesenha) so quando a resposta muda. */
+export function useTemPendencia(tipo) {
+  const [tem, setTem] = useState(() => Number(atual.porTipo?.[tipo] ?? 0) > 0)
+  useEffect(() => {
+    const ouvir = (leitura) => setTem(Number(leitura.porTipo?.[tipo] ?? 0) > 0)
+    ouvintes.add(ouvir)
+    ouvir(atual)
+    return () => {
+      ouvintes.delete(ouvir)
+    }
+  }, [tipo])
+  return tem
 }
 
 /** Quantas pendencias a aba `itemId` mostra no numero vermelho (0 = nenhum). */

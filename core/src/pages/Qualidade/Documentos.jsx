@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
 import Avatar from '@/components/Avatar/Avatar'
 import Seletor from '@/components/Seletor/Seletor'
@@ -6,24 +7,32 @@ import { useAuth } from '@/context/AuthContext'
 import { useDados } from '@/context/DadosContext'
 import {
   FUNIL_DOC_PADRAO,
+  FUNIL_TAREFAS,
   FUNIS_DOCUMENTOS,
-  ROTULO_STATUS_DOC,
+  FUNIS_SO_DOCUMENTOS,
   diasDesde,
+  ehTarefa,
   funilDoc,
   prioridadeDoc,
   rotuloEtapaDoc,
   rotuloRevisao,
+  rotuloStatusDoc,
   situacaoDoPrazo,
   tipoDoc,
 } from '@/domain/qualidade'
+import { responsavelDoCliente } from '@/domain/tarefasQualidade'
 import * as qualidade from '@/services/qualidadeService'
 import { hojeISO } from '@/utils/formato'
 import { IconeArquivo, IconeFunil, IconeInfo, IconeLista, IconeMais, IconePessoa } from '@/pages/Comercial/icones'
 import QuadroEtapas, { arrastoDoCartao } from './QuadroEtapas'
 import ModalDocumento from './ModalDocumento'
+import ModalFocalPoint from './ModalFocalPoint'
+import PlanilhaTarefas from './PlanilhaTarefas'
+import ResponsaveisPorCliente from './ResponsaveisPorCliente'
 import SeloPrazo from './SeloPrazo'
 import '@/pages/Comercial/Comercial.css'
 import './Qualidade.css'
+import './Tarefas.css'
 
 /* ---------------- o que a tela lembra (so neste navegador) ---------------- */
 
@@ -72,10 +81,15 @@ const semAcento = (t) =>
  * Visoes: o Funil, a Lista (todos os do funil numa tabela) e os
  * Arquivados (concluidos e cancelados). Quem tem `editar_documentos`
  * cria, edita, move, conclui e exclui; quem so ve, comenta.
+ *
+ * O quarto funil e o das TAREFAS (atualizacao 78): o focal point as cadastra
+ * na planilha ("Cadastrar tarefas") e cada uma vai para quem cuida do
+ * cliente, que tambem a ve em Seu espaco > Minhas tarefas. O focal point se
+ * define no botao ao lado do titulo. Antes da 78 nada disso aparece.
  */
 export default function Documentos() {
   const { user } = useAuth()
-  const { pode, pessoaPorId, equipe } = useDados()
+  const { pode, pessoaPorId, clientePorId, equipe } = useDados()
   const podeEditar = pode('editar_documentos')
   const hoje = hojeISO()
 
@@ -85,14 +99,36 @@ export default function Documentos() {
   const [responsavel, setResponsavel] = useState(guardado.responsavel ?? '')
   const [busca, setBusca] = useState('')
 
+  /* o aviso do sino diz onde abrir: ?funil=tarefas&visao=arquivo */
+  const [parametros, setParametros] = useSearchParams()
+  useEffect(() => {
+    const [funilPedido, visaoPedida] = [parametros.get('funil'), parametros.get('visao')]
+    if (!funilPedido && !visaoPedida) return
+    if (funilDoc(funilPedido)) setFunilId(funilPedido)
+    if (VISOES.some((v) => v.id === visaoPedida)) setVisao(visaoPedida)
+    setResponsavel('')
+    setParametros({}, { replace: true })
+  }, [parametros, setParametros])
+
   const [documentos, setDocumentos] = useState(null)
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
   /* o pop-up: { documento } ou { inicial } (novo) */
   const [aberto, setAberto] = useState(null)
 
+  /* as tarefas: quem e o focal point e quem cuida de cada cliente */
+  const [painel, setPainel] = useState(null)
+  const [cadastrando, setCadastrando] = useState(false)
+  /* 'focal' | 'responsaveis' | null */
+  const [ajuste, setAjuste] = useState(null)
+  const comTarefas = Boolean(painel?.pronto)
+  const distribui = comTarefas && painel.podeDistribuir
+
   const arquivo = visao === 'arquivo'
   const funil = funilDoc(funilId)
+  const nasTarefas = !arquivo && funilId === FUNIL_TAREFAS
+  const contar = (n) => (nasTarefas ? plural(n, 'tarefa', 'tarefas') : plural(n, 'documento', 'documentos'))
+  const podeNoDocumento = (d) => podeEditar || (ehTarefa(d) && Boolean(painel?.souFocalPoint))
 
   useEffect(() => {
     guardar({ funil: funilId, visao, responsavel })
@@ -112,6 +148,17 @@ export default function Documentos() {
   useEffect(() => {
     ler()
   }, [ler])
+
+  useEffect(() => {
+    qualidade
+      .carregarPainelDasTarefas()
+      .then((lido) => {
+        setPainel(lido)
+        if (!lido.pronto) setFunilId((atual) => (atual === FUNIL_TAREFAS ? FUNIL_DOC_PADRAO : atual))
+      })
+      /* sem ele, os documentos seguem como sempre */
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     if (!aviso) return undefined
@@ -159,6 +206,18 @@ export default function Documentos() {
     .filter((p) => p.ativo !== false)
     .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'))
 
+  const distribuiu = ({ documentos: novas, painel: lido }, porPessoa) => {
+    setPainel(lido)
+    setCadastrando(false)
+    setVisao('funil')
+    setFunilId(FUNIL_TAREFAS)
+    setResponsavel('')
+    setBusca('')
+    setDocumentos((lista) => [...(lista ?? []), ...novas])
+    const para = porPessoa.map(([nome, n]) => `${nome} (${n})`).join(', ')
+    setAviso(`${plural(novas.length, 'tarefa distribuída', 'tarefas distribuídas')}: ${para}.`)
+  }
+
   const atrasados = visiveis.filter((d) => d.status === 'aberto' && situacaoDoPrazo(d.prazo, hoje) === 'atrasado').length
 
   return (
@@ -166,156 +225,192 @@ export default function Documentos() {
       <section className="comercial qualidade">
         <header className="comercial__topo">
           <h1 className="comercial__titulo">
-            Acompanhamento dos documentos
-            <span
-              className="comercial__info"
-              title={arquivo ? 'Os documentos concluídos e cancelados.' : funil.descricao}
-              aria-label={arquivo ? 'Os documentos concluídos e cancelados.' : funil.descricao}
-            >
-              <IconeInfo tamanho={17} />
-            </span>
+            {cadastrando ? 'Cadastro de tarefas — Qualidade' : 'Acompanhamento dos documentos'}
+            {!cadastrando && (
+              <span
+                className="comercial__info"
+                title={arquivo ? 'Os documentos concluídos e cancelados.' : funil.descricao}
+                aria-label={arquivo ? 'Os documentos concluídos e cancelados.' : funil.descricao}
+              >
+                <IconeInfo tamanho={17} />
+              </span>
+            )}
           </h1>
+          {comTarefas && !cadastrando && (distribui || painel.focalPoint) && (
+            <FocalPoint painel={painel} pessoa={pessoaPorId(painel.focalPoint?.id)} aoAbrir={distribui ? () => setAjuste('focal') : null} />
+          )}
         </header>
 
-        <div className="comercial__barra">
-          <div className="comercial__visoes" role="tablist" aria-label="Visão">
-            {VISOES.map(({ id, rotulo, Icone }) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={visao === id}
-                className={visao === id ? 'is-atual' : ''}
-                title={rotulo}
-                aria-label={rotulo}
-                onClick={() => setVisao(id)}
-              >
-                <Icone />
-              </button>
-            ))}
-          </div>
-
-          {podeEditar && !arquivo && (
-            <button type="button" className="comercial__verde" onClick={() => setAberto({ inicial: { funil: funilId } })}>
-              <IconeMais />
-              Documento
-            </button>
-          )}
-
-          <span className="comercial__espaco" />
-
-          <p className="comercial__conta">
-            {documentos === null ? 'Carregando...' : plural(visiveis.length, 'documento', 'documentos')}
-            {atrasados > 0 && <span className="qualidade__alerta">{plural(atrasados, 'atrasado', 'atrasados')}</span>}
-          </p>
-
-          <label className="qualidade__busca">
-            <span className="sr-only">Buscar documento</span>
-            <input
-              type="search"
-              placeholder="Buscar título, código, cliente..."
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-            />
-          </label>
-
-          {!arquivo && (
-            <div className="comercial__funil">
-              <span className="comercial__funil-icone" aria-hidden="true">
-                <IconeFunil />
-              </span>
-              <Seletor
-                valor={funilId}
-                aoMudar={setFunilId}
-                opcoes={FUNIS_DOCUMENTOS.map((f) => ({ valor: f.id, rotulo: f.rotulo }))}
-                aria-label="Funil"
-              />
-            </div>
-          )}
-
-          <div className="comercial__funil">
-            <span className="comercial__funil-icone" aria-hidden="true">
-              <IconePessoa tamanho={16} />
-            </span>
-            <Seletor
-              valor={responsavel}
-              aoMudar={setResponsavel}
-              opcoes={[
-                { valor: '', rotulo: 'Todos' },
-                { valor: 'meus', rotulo: 'Meus documentos' },
-                ...pessoas.map((p) => ({ valor: String(p.id), rotulo: p.nome })),
-              ]}
-              aria-label="Responsável"
-            />
-          </div>
-        </div>
-
-        {aviso && (
-          <p className="recado" role="status">
-            {aviso}
-            <button type="button" onClick={() => setAviso('')} aria-label="Fechar aviso">
-              ×
-            </button>
-          </p>
-        )}
-        {erro && (
-          <p className="qualidade__erro" role="alert">
-            {erro}
-          </p>
-        )}
-
-        {documentos === null ? (
-          <p className="qualidade__vazio">Carregando os documentos...</p>
-        ) : visao === 'funil' ? (
+        {cadastrando && distribui ? (
+          <PlanilhaTarefas
+            painel={painel}
+            aoDistribuir={distribuiu}
+            aoResponsaveis={() => setAjuste('responsaveis')}
+            aoFechar={() => setCadastrando(false)}
+          />
+        ) : (
           <>
-            <QuadroEtapas
-              etapas={funil.etapas}
-              itens={visiveis}
-              etapaDe={(d) => d.etapa}
-              resumo={(lista) => {
-                const atrasadosNaEtapa = lista.filter((d) => situacaoDoPrazo(d.prazo, hoje) === 'atrasado').length
-                return `${plural(lista.length, 'documento', 'documentos')}${atrasadosNaEtapa ? ` · ${atrasadosNaEtapa} atrasado${atrasadosNaEtapa > 1 ? 's' : ''}` : ''}`
-              }}
-              podeArrastar={() => podeEditar}
-              aoMover={mover}
-              aoNovo={podeEditar ? (etapa) => setAberto({ inicial: { funil: funilId, etapa } }) : undefined}
-              rotuloNovo="Novo documento em"
-              cartao={(d, arrasto) => (
-                <CartaoDocumento
-                  key={d.id}
-                  documento={d}
-                  hoje={hoje}
-                  dono={pessoaPorId(d.responsavelId)}
-                  arrasto={arrasto}
-                  aoAbrir={() => setAberto({ documento: d })}
-                />
-              )}
-            />
-            {(documentos ?? []).filter((d) => d.funil === funilId).length === 0 && (
-              <div className="qualidade__vazio qualidade__vazio--quadro">
-                <strong>Nenhum documento em {funil.rotulo.toLowerCase()} ainda</strong>
-                <span>
-                  {podeEditar
-                    ? 'Use "+ Documento" (ou o "+" no topo de uma coluna) para começar o acompanhamento.'
-                    : 'Quando a Qualidade cadastrar um documento, ele aparece aqui.'}
-                </span>
+            <div className="comercial__barra">
+              <div className="comercial__visoes" role="tablist" aria-label="Visão">
+                {VISOES.map(({ id, rotulo, Icone }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={visao === id}
+                    className={visao === id ? 'is-atual' : ''}
+                    title={rotulo}
+                    aria-label={rotulo}
+                    onClick={() => setVisao(id)}
+                  >
+                    <Icone />
+                  </button>
+                ))}
               </div>
+
+              {podeEditar && !arquivo && !nasTarefas && (
+                <button type="button" className="comercial__verde" onClick={() => setAberto({ inicial: { funil: funilId } })}>
+                  <IconeMais />
+                  Documento
+                </button>
+              )}
+              {distribui && !arquivo && (
+                <button type="button" className={nasTarefas ? 'comercial__verde' : 'comercial__botao'} onClick={() => setCadastrando(true)}>
+                  <IconeMais />
+                  Cadastrar tarefas
+                </button>
+              )}
+
+              <span className="comercial__espaco" />
+
+              <p className="comercial__conta">
+                {documentos === null ? 'Carregando...' : contar(visiveis.length)}
+                {atrasados > 0 && (
+                  <span className="qualidade__alerta">{nasTarefas ? plural(atrasados, 'atrasada', 'atrasadas') : plural(atrasados, 'atrasado', 'atrasados')}</span>
+                )}
+              </p>
+
+              <label className="qualidade__busca">
+                <span className="sr-only">Buscar documento</span>
+                <input
+                  type="search"
+                  placeholder="Buscar título, código, cliente..."
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                />
+              </label>
+
+              {!arquivo && (
+                <div className="comercial__funil">
+                  <span className="comercial__funil-icone" aria-hidden="true">
+                    <IconeFunil />
+                  </span>
+                  <Seletor
+                    valor={funilId}
+                    aoMudar={setFunilId}
+                    opcoes={(comTarefas ? FUNIS_DOCUMENTOS : FUNIS_SO_DOCUMENTOS).map((f) => ({ valor: f.id, rotulo: f.rotulo }))}
+                    aria-label="Funil"
+                  />
+                </div>
+              )}
+
+              <div className="comercial__funil">
+                <span className="comercial__funil-icone" aria-hidden="true">
+                  <IconePessoa tamanho={16} />
+                </span>
+                <Seletor
+                  valor={responsavel}
+                  aoMudar={setResponsavel}
+                  opcoes={[
+                    { valor: '', rotulo: 'Todos' },
+                    { valor: 'meus', rotulo: nasTarefas ? 'Minhas tarefas' : 'Meus documentos' },
+                    ...pessoas.map((p) => ({ valor: String(p.id), rotulo: p.nome })),
+                  ]}
+                  aria-label="Responsável"
+                />
+              </div>
+            </div>
+
+            {aviso && (
+              <p className="recado" role="status">
+                {aviso}
+                <button type="button" onClick={() => setAviso('')} aria-label="Fechar aviso">
+                  ×
+                </button>
+              </p>
+            )}
+            {erro && (
+              <p className="qualidade__erro" role="alert">
+                {erro}
+              </p>
+            )}
+
+            {documentos === null ? (
+              <p className="qualidade__vazio">Carregando os documentos...</p>
+            ) : visao === 'funil' ? (
+              <>
+                <QuadroEtapas
+                  etapas={funil.etapas}
+                  itens={visiveis}
+                  etapaDe={(d) => d.etapa}
+                  resumo={(lista) => {
+                    const atrasadosNaEtapa = lista.filter((d) => situacaoDoPrazo(d.prazo, hoje) === 'atrasado').length
+                    return `${contar(lista.length)}${atrasadosNaEtapa ? ` · ${atrasadosNaEtapa} atrasad${nasTarefas ? 'a' : 'o'}${atrasadosNaEtapa > 1 ? 's' : ''}` : ''}`
+                  }}
+                  podeArrastar={(d) => podeNoDocumento(d) || (ehTarefa(d) && d.responsavelId === String(user?.id ?? ''))}
+                  aoMover={mover}
+                  aoNovo={(nasTarefas ? distribui : podeEditar) ? (etapa) => setAberto({ inicial: { funil: funilId, etapa } }) : undefined}
+                  rotuloNovo={nasTarefas ? 'Nova tarefa em' : 'Novo documento em'}
+                  cartao={(d, arrasto) => (
+                    <CartaoDocumento
+                      key={d.id}
+                      documento={d}
+                      hoje={hoje}
+                      dono={pessoaPorId(d.responsavelId)}
+                      arrasto={arrasto}
+                      aoAbrir={() => setAberto({ documento: d })}
+                    />
+                  )}
+                />
+                {(documentos ?? []).filter((d) => d.funil === funilId).length === 0 && (
+                  <div className="qualidade__vazio qualidade__vazio--quadro">
+                    <strong>{nasTarefas ? 'Nenhuma tarefa aberta' : `Nenhum documento em ${funil.rotulo.toLowerCase()} ainda`}</strong>
+                    <span>
+                      {nasTarefas
+                        ? distribui
+                          ? 'Use "Cadastrar tarefas": cada uma vai para quem cuida do cliente.'
+                          : 'Quando o focal point cadastrar uma tarefa, ela aparece aqui.'
+                        : podeEditar
+                          ? 'Use "+ Documento" (ou o "+" no topo de uma coluna) para começar o acompanhamento.'
+                          : 'Quando a Qualidade cadastrar um documento, ele aparece aqui.'}
+                    </span>
+                  </div>
+                )}
+              </>
+            ) : (
+              <ListaDocumentos
+                documentos={visiveis}
+                hoje={hoje}
+                arquivo={arquivo}
+                pessoaPorId={pessoaPorId}
+                aoAbrir={(d) => setAberto({ documento: d })}
+              />
             )}
           </>
-        ) : (
-          <ListaDocumentos
-            documentos={visiveis}
-            hoje={hoje}
-            arquivo={arquivo}
-            pessoaPorId={pessoaPorId}
-            aoAbrir={(d) => setAberto({ documento: d })}
-          />
         )}
       </section>
 
+      {comTarefas && (
+        <>
+          <ModalFocalPoint aberto={ajuste === 'focal'} painel={painel} aoMudar={setPainel} aoFechar={() => setAjuste(null)} />
+          <ResponsaveisPorCliente aberto={ajuste === 'responsaveis'} painel={painel} aoMudar={setPainel} aoFechar={() => setAjuste(null)} />
+        </>
+      )}
+
       <ModalDocumento
         alvo={aberto}
-        podeEditar={podeEditar}
+        podeEditar={aberto?.documento ? podeNoDocumento(aberto.documento) : podeEditar || distribui}
+        responsavelDe={(clienteId) => responsavelDoCliente(clientePorId(clienteId), painel?.regras)}
         aoFechar={() => setAberto(null)}
         aoSalvar={(doc, recado) => {
           trocar(doc)
@@ -325,10 +420,32 @@ export default function Documentos() {
         }}
         aoExcluir={(doc) => {
           tirar(doc.id)
-          setAviso(`"${doc.titulo}" foi excluído.`)
+          setAviso(`"${doc.titulo}" foi ${ehTarefa(doc) ? 'excluída' : 'excluído'}.`)
         }}
       />
     </AppShell>
+  )
+}
+
+/** Quem e o focal point, ao lado do titulo; para quem pode trocar, um botao. */
+function FocalPoint({ painel, pessoa, aoAbrir }) {
+  const { focalPoint } = painel
+  const conteudo = focalPoint ? (
+    <>
+      <Avatar nome={focalPoint.nome} foto={pessoa?.foto} tamanho={20} />
+      <span>
+        Focal point: <strong>{focalPoint.nome}</strong>
+      </span>
+    </>
+  ) : (
+    'Definir focal point'
+  )
+  return aoAbrir ? (
+    <button type="button" className="comercial__botao qfocal" onClick={aoAbrir} title={focalPoint ? 'Trocar o focal point' : undefined}>
+      {conteudo}
+    </button>
+  ) : (
+    <p className="qfocal">{conteudo}</p>
   )
 }
 
@@ -359,13 +476,15 @@ function CartaoDocumento({ documento: d, hoje, dono, arrasto, aoAbrir }) {
         title={`Prioridade ${prioridade.rotulo.toLowerCase()}`}
         aria-hidden="true"
       />
-      <p className="qcartao__selos">
-        <span className="qcartao__tipo" title={tipo.rotulo}>
-          {tipo.curto}
-        </span>
-        {d.codigo && <span className="qcartao__codigo">{d.codigo}</span>}
-        <span className="qcartao__rev">{rotuloRevisao(d.revisao)}</span>
-      </p>
+      {!ehTarefa(d) && (
+        <p className="qcartao__selos">
+          <span className="qcartao__tipo" title={tipo.rotulo}>
+            {tipo.curto}
+          </span>
+          {d.codigo && <span className="qcartao__codigo">{d.codigo}</span>}
+          <span className="qcartao__rev">{rotuloRevisao(d.revisao)}</span>
+        </p>
+      )}
       <h4 className="cartaoneg__titulo">{d.titulo}</h4>
       {vinculo && <p className="cartaoneg__linha">{vinculo}</p>}
 
@@ -379,6 +498,8 @@ function CartaoDocumento({ documento: d, hoje, dono, arrasto, aoAbrir }) {
             </span>
           )}
         </span>
+        {/* na tarefa, com quem ela esta e o que mais importa */}
+        {ehTarefa(d) && <span className="qcartao__quem">{d.responsavelNome || 'Sem responsável'}</span>}
         <span className="qcartao__sinais">
           {d.comentarios > 0 && (
             <span className="qcartao__comentarios" title={plural(d.comentarios, 'comentário', 'comentários')}>
@@ -405,8 +526,8 @@ function ListaDocumentos({ documentos, hoje, arquivo, pessoaPorId, aoAbrir }) {
   if (documentos.length === 0) {
     return (
       <div className="qualidade__vazio">
-        <strong>{arquivo ? 'Nenhum documento arquivado' : 'Nenhum documento aqui'}</strong>
-        <span>{arquivo ? 'Os documentos concluídos e cancelados aparecem nesta lista.' : 'Mude o filtro ou o funil, ou cadastre um documento.'}</span>
+        <strong>{arquivo ? 'Nada arquivado' : 'Nada aqui'}</strong>
+        <span>{arquivo ? 'O que foi concluído ou cancelado aparece nesta lista.' : 'Mude o filtro ou o funil.'}</span>
       </div>
     )
   }
@@ -429,18 +550,16 @@ function ListaDocumentos({ documentos, hoje, arquivo, pessoaPorId, aoAbrir }) {
               <tr key={d.id} onClick={() => aoAbrir(d)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && aoAbrir(d)}>
                 <td>
                   <span className="qlista__titulo">
-                    <span className="qcartao__tipo">{tipoDoc(d.tipo).curto}</span>
+                    {!ehTarefa(d) && <span className="qcartao__tipo">{tipoDoc(d.tipo).curto}</span>}
                     <strong>{d.titulo}</strong>
                   </span>
-                  <span className="qlista__sub">
-                    {[d.codigo, rotuloRevisao(d.revisao)].filter(Boolean).join(' · ')}
-                  </span>
+                  {!ehTarefa(d) && <span className="qlista__sub">{[d.codigo, rotuloRevisao(d.revisao)].filter(Boolean).join(' · ')}</span>}
                 </td>
                 <td>{[d.clienteNome, d.obraProposta].filter(Boolean).join(' · ') || '—'}</td>
                 <td>
                   {arquivo ? (
                     <span className="qlista__status" data-status={d.status}>
-                      {ROTULO_STATUS_DOC[d.status]}
+                      {rotuloStatusDoc(d)}
                     </span>
                   ) : (
                     rotuloEtapaDoc(d.funil, d.etapa)

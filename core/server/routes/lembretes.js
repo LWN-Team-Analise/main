@@ -3,6 +3,7 @@ import { query } from '../db.js'
 import { cargoPode, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import { logger } from '../logger.js'
 import { treinamentosDe } from './treinamentos.js'
+import { FUNIL_TAREFAS } from '../../src/domain/qualidade.js'
 
 /* ============================================================
    /api/lembretes — o LEMBRETE INDIVIDUAL da pagina inicial (14/12)
@@ -17,6 +18,9 @@ import { treinamentosDe } from './treinamentos.js'
      documento     os documentos da Qualidade em que ela e a responsavel,
                    abertos, com o prazo vencido ou nos proximos 7 dias
                    (`ver_documentos`);
+     qualidade     as tarefas da Qualidade que foram dadas a ela
+                   (atualizacao 78), no mesmo prazo. Sem permissao: a tarefa
+                   pode ir para alguem de outro setor;
      ponto         a folha dos tres ultimos meses fechados que tem
                    marcacao e ainda nao foi assinada (`ver_ponto`).
 
@@ -97,23 +101,25 @@ async function deTreinamentos(usuarioId, hoje) {
     }))
 }
 
-async function deDocumentos(usuarioId, hoje) {
+async function deDocumentos(usuarioId, hoje, tarefas) {
   const { rows } = await query(
-    `SELECT d.id, d.titulo, to_char(d.prazo, 'YYYY-MM-DD') AS prazo
+    `SELECT d.id, d.titulo, to_char(d.prazo, 'YYYY-MM-DD') AS prazo, cl.nome AS cliente
        FROM qualidade_documento d
+       LEFT JOIN cliente cl ON cl.id = d.cliente_id
       WHERE d.responsavel_id = $1 AND d.status = 'aberto' AND d.prazo IS NOT NULL AND d.prazo <= $2::date
+        AND (d.funil = '${FUNIL_TAREFAS}') = $3
       ORDER BY d.prazo, d.id
       LIMIT 20`,
-    [usuarioId, somarDias(hoje, DIAS_DOCUMENTO)],
+    [usuarioId, somarDias(hoje, DIAS_DOCUMENTO), tarefas],
   )
   return rows.map((l) => ({
     id: `documento-${l.id}`,
-    tipo: 'documento',
+    tipo: tarefas ? 'qualidade' : 'documento',
     titulo: l.titulo,
-    texto: `Documento da Qualidade sob sua responsabilidade: ${quandoVence(l.prazo, hoje)}.`,
+    texto: `${tarefas ? `Tarefa da Qualidade${l.cliente ? ` (${l.cliente})` : ''}` : 'Documento da Qualidade sob sua responsabilidade'}: ${quandoVence(l.prazo, hoje)}.`,
     prazo: l.prazo,
     atrasado: l.prazo < hoje,
-    link: '/app/qualidade/documentos',
+    link: tarefas ? '/app/tarefas' : '/app/qualidade/documentos',
   }))
 }
 
@@ -159,7 +165,8 @@ router.get('/', exigeSessao, async (req, res) => {
     const hoje = hojeNoBrasil()
     const partes = await Promise.all([
       cargoPode(cargo, 'ver_treinamentos') ? fonte('treinamentos', () => deTreinamentos(eu, hoje)) : [],
-      cargoPode(cargo, 'ver_documentos') ? fonte('documentos', () => deDocumentos(eu, hoje)) : [],
+      cargoPode(cargo, 'ver_documentos') ? fonte('documentos', () => deDocumentos(eu, hoje, false)) : [],
+      fonte('tarefas da qualidade', () => deDocumentos(eu, hoje, true)),
       cargoPode(cargo, 'ver_ponto') ? fonte('ponto', () => dePonto(eu, hoje)) : [],
     ])
     return res.json({ itens: partes.flat(), hoje })

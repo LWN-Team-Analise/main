@@ -29,9 +29,10 @@ import { hojeISO } from '@/utils/formato'
  *   treinamento   os que ela ainda nao concluiu;
  *   documento     os da Qualidade em que ela e a responsavel, perto do
  *                 prazo;
+ *   qualidade     as tarefas da Qualidade dadas a ela, perto do prazo;
  *   ponto         a folha dos ultimos meses ainda sem assinatura.
  *
- * Os tres ultimos vem da API (/api/lembretes), cada um com a permissao da
+ * Os quatro ultimos vem da API (/api/lembretes), cada um com a permissao da
  * tela dele. Relê ao voltar para a aba do navegador (no maximo a cada 5
  * minutos), para o lembrete sumir depois de resolvido.
  */
@@ -45,6 +46,7 @@ const ROTULO_DO_TIPO = {
   tarefa: 'Tarefa',
   treinamento: 'Treinamento',
   documento: 'Documento',
+  qualidade: 'Qualidade',
   hospedagem: 'Hospedagem',
   ponto: 'Ponto',
 }

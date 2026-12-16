@@ -8287,3 +8287,49 @@ COMMIT;
 SELECT 'formulario_envio.obra_id' AS item,
        EXISTS (SELECT 1 FROM information_schema.columns
                 WHERE table_schema = 'public' AND table_name = 'formulario_envio' AND column_name = 'obra_id') AS ok;
+
+-- @@@ db/atualizacao-78.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 78 — AS TAREFAS DA QUALIDADE, DISTRIBUIDAS SOZINHAS
+--
+--  1. O funil "tarefas" no acompanhamento dos documentos: a tarefa e uma
+--     linha de qualidade_documento (cliente, tarefa, prazo e responsavel),
+--     com as etapas, o historico e os comentarios que os documentos ja tem.
+--
+--  2. qualidade_responsavel: quem cuida de cada cliente. A tarefa nova do
+--     cliente vai sozinha para essa pessoa. A unidade sem linha propria
+--     segue a do cliente de cima (src/domain/tarefasQualidade.js).
+--
+--  O focal point (quem cadastra as tarefas) mora em configuracao, na chave
+--  'qualidade_focal_point'; a linha nasce quando alguem o define na tela.
+--
+--  Roda de novo sem estragar nada.
+-- ============================================================
+
+BEGIN;
+
+ALTER TABLE public.qualidade_documento DROP CONSTRAINT IF EXISTS qualidade_documento_funil_ok;
+ALTER TABLE public.qualidade_documento ADD CONSTRAINT qualidade_documento_funil_ok
+    CHECK (funil IN ('protocolos', 'relatorios', 'gerais', 'tarefas'));
+
+-- as tarefas de cada um (Seu espaco > Minhas tarefas)
+CREATE INDEX IF NOT EXISTS qualidade_documento_tarefas
+    ON public.qualidade_documento (responsavel_id) WHERE funil = 'tarefas';
+
+CREATE TABLE IF NOT EXISTS public.qualidade_responsavel (
+    cliente_id      bigint      PRIMARY KEY REFERENCES public.cliente (id) ON DELETE CASCADE,
+    responsavel_id  bigint      NOT NULL REFERENCES public.usuario (id) ON DELETE CASCADE,
+    definido_por    bigint      REFERENCES public.usuario (id) ON DELETE SET NULL,
+    definido_em     timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE public.qualidade_responsavel IS
+    'Quem cuida de cada cliente na Qualidade: a tarefa nova do cliente vai para essa pessoa.';
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'qualidade_responsavel' AS item, to_regclass('public.qualidade_responsavel') IS NOT NULL AS ok;

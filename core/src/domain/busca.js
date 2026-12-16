@@ -163,10 +163,21 @@ const ATALHOS = [
     id: 'tela-documentos',
     grupo: 'Telas',
     titulo: 'Acompanhamento dos documentos',
-    detalhe: 'Protocolos, relatórios e documentos gerais pelas etapas (Área da qualidade)',
+    detalhe: 'Protocolos, relatórios, documentos gerais e tarefas pelas etapas (Área da qualidade)',
     rota: '/app/qualidade/documentos',
     permissao: 'ver_documentos',
-    termos: 'qualidade documentos documento protocolo relatorio certificado laudo procedimento pop revisao funil etapas',
+    termos:
+      'qualidade documentos documento protocolo relatorio certificado laudo procedimento pop revisao funil etapas ' +
+      'tarefas cadastrar distribuir focal point responsavel cliente',
+  },
+  {
+    id: 'tela-minhas-tarefas',
+    grupo: 'Telas',
+    titulo: 'Minhas tarefas',
+    detalhe: 'As tarefas da Qualidade que estão com você (Seu espaço)',
+    rota: '/app/tarefas',
+    permissao: 'ver_documentos',
+    termos: 'minhas tarefas tarefa qualidade prazo pendente concluir andamento',
   },
   {
     id: 'tela-correio',
