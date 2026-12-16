@@ -24,7 +24,9 @@ import {
   localDoEndereco,
   locaisDasUnidades,
   ordemDasUnidades,
+  pessoasDaUnidade,
   raizDoCliente,
+  rotuloDaUnidade,
 } from '@/domain/clientes'
 import { ehBrasil, nomeDoPais } from '@/domain/paises'
 import Estrelas from '@/components/Estrelas/Estrelas'
@@ -322,13 +324,18 @@ export default function Clientes() {
           tabela: 'Pessoas',
           colunas: [
             { titulo: 'Empresa', tipo: 'texto', largura: 34 },
+            { titulo: 'Unidade', tipo: 'texto', largura: 24 },
             { titulo: 'Nome', tipo: 'texto', largura: 28 },
             { titulo: 'Cargo', tipo: 'texto', largura: 22 },
             { titulo: 'E-mail', tipo: 'texto', largura: 32 },
             { titulo: 'Telefone', tipo: 'texto', largura: 18 },
           ],
           linhas: ordenados.flatMap((c) =>
-            (c.pessoas ?? []).map((p) => [c.nome, p.nome, p.cargo, p.email, p.telefone]),
+            (c.pessoas ?? []).map((p) => {
+              /* a linha da unidade, ou a unidade a que a pessoa do cliente esta ligada */
+              const unidade = c.matrizId ? c : clientes.find((x) => String(x.id) === String(p.unidadeId))
+              return [c.nome, unidade ? rotuloDaUnidade(unidade) : '', p.nome, p.cargo, p.email, p.telefone]
+            }),
           ),
         },
       ],
@@ -803,6 +810,7 @@ function CardCliente({
                     key={u.id}
                     ordem={i + 1}
                     unidade={u}
+                    pessoas={pessoasDaUnidade(cliente, u)}
                     aberta={String(unidadeAberta) === String(u.id)}
                     obras={obrasDaUnidade[u.id] ?? { total: 0, abertas: 0 }}
                     podeMexer={podeMexer}
@@ -938,7 +946,7 @@ function CardCliente({
  * resto — o endereco, as obras e as pessoas de contato dela — e, para
  * quem pode mexer, o "Editar unidade". Abre e fecha como o card do cliente.
  */
-function CardUnidade({ ordem, unidade: u, aberta, obras, podeMexer, aoAlternar, aoEditar }) {
+function CardUnidade({ ordem, unidade: u, pessoas, aberta, obras, podeMexer, aoAlternar, aoEditar }) {
   const id = `unidade-${u.id}`
   const lugar = u.unidade || localDoEndereco(u)
   const linhas = [
@@ -947,7 +955,6 @@ function CardUnidade({ ordem, unidade: u, aberta, obras, podeMexer, aoAlternar, 
     ['Cidade', localDoEndereco(u)],
     [ehBrasil(u.pais) ? 'CEP' : 'Cód. postal', codigoPostal(u.cep, u.pais)],
   ].filter(([, valor]) => valor)
-  const pessoas = u.pessoas ?? []
 
   return (
     <li className="cliente__unidade" data-aberta={aberta}>

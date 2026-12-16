@@ -1,12 +1,14 @@
 /* ============================================================
    OS FORMULARIOS AO CLIENTE E O CONTATO DO CLIENTE (atualizacao 67)
 
-   Sem import nenhum, de proposito: a pagina publica do formulario
-   (src/pesquisa), a tela de Avaliacoes e o servidor (server/routes/
-   pesquisa.js confere a resposta com `lerResposta`) usam o MESMO
-   arquivo — a pergunta que a tela mostra e a que a API aceita nao tem
-   como sair diferentes.
+   So importa o formularioEquipe.js, que nao importa nada, de proposito: a
+   pagina publica do formulario (src/pesquisa), a tela de Avaliacoes e o
+   servidor (server/routes/pesquisa.js confere a resposta com
+   `lerResposta`) usam o MESMO arquivo — a pergunta que a tela mostra e a
+   que a API aceita nao tem como sair diferentes.
    ============================================================ */
+
+import { respostaEmTexto } from './formularioEquipe.js'
 
 /** O meio do contato do cliente (cliente_contato.meio). Ligacao nunca e automatica. */
 export const MEIOS_DE_CONTATO = [
@@ -99,6 +101,9 @@ export const NOME_DO_ENVIO = {
   satisfacao: 'Avalie sua experiência (obra)',
 }
 
+/** O nome de um envio: o do montado no site (tipo 'formulario') e o titulo dele. */
+export const nomeDoEnvio = (envio) => envio.formularioTitulo ?? NOME_DO_ENVIO[envio.tipo]
+
 /** De 0 a 10 (a recomendacao) e de 1 a 10 (as notas da obra). */
 export const escala = (de, ate) => Array.from({ length: ate - de + 1 }, (_, i) => de + i)
 
@@ -177,6 +182,8 @@ const simOuNao = (v) => (v === true ? 'Sim' : v === false ? 'Não' : '—')
 /** A resposta gravada como pergunta/resposta, na ordem do formulario (a leitura em Avaliacoes). */
 export function perguntasERespostas(tipo, r) {
   if (!r) return []
+  /* a de um formulario montado no site ja traz o texto de cada pergunta */
+  if (tipo === 'formulario') return r.map((x) => [x.titulo, respostaEmTexto(x)])
   if (tipo === 'experiencia') {
     return [
       ['1. Nome', r.nome || 'Preferiu não dizer'],

@@ -147,6 +147,24 @@ export function locaisDasUnidades(unidades = []) {
   return [...new Set(locais)]
 }
 
+/**
+ * As pessoas de contato de uma unidade: as do cadastro dela e as do cliente
+ * ligadas a ela (atualizacao 80), sem repetir a mesma pessoa — a unidade
+ * cadastrada pelo "Unidade de" ja nasceu com copias das do cliente.
+ */
+export function pessoasDaUnidade(cliente, unidade) {
+  const vistas = new Set()
+  return [
+    ...(unidade?.pessoas ?? []),
+    ...(cliente?.pessoas ?? []).filter((p) => p.unidadeId && String(p.unidadeId) === String(unidade?.id)),
+  ].filter((p) => {
+    const quem = `${campo(p.nome)}|${campo(p.email)}`
+    if (vistas.has(quem)) return false
+    vistas.add(quem)
+    return true
+  })
+}
+
 /** true para a linha que e unidade de outro cliente. */
 export const ehUnidade = (cliente) => Boolean(cliente?.matrizId)
 

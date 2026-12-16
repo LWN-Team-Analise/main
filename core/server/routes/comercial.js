@@ -915,15 +915,18 @@ const paraContato = (l) => ({
   email: l.email ?? '',
   telefone: l.telefone ?? '',
   clienteId: l.cliente_id === null ? null : String(l.cliente_id),
-  clienteNome: l.cliente_nome ?? '',
+  /* com a unidade (atualizacao 80), o nome e o dela: "Albert Einstein Anapolis" */
+  clienteNome: l.unidade_nome ?? l.cliente_nome ?? '',
+  unidadeId: l.unidade_nome ? String(l.unidade_id) : null,
 })
 
 router.get('/contatos', exigeSessao, exige(VER), async (_req, res) => {
   try {
     const { rows } = await query(
-      `SELECT p.*, c.nome AS cliente_nome
+      `SELECT p.*, c.nome AS cliente_nome, u.nome AS unidade_nome
          FROM cliente_pessoa p
          LEFT JOIN cliente c ON c.id = p.cliente_id
+         LEFT JOIN cliente u ON u.id = (to_jsonb(p) ->> 'unidade_id')::bigint
         ORDER BY p.nome`,
     )
     return res.json({ contatos: rows.map(paraContato) })

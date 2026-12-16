@@ -22,6 +22,21 @@
   overflow-y: auto;
 }
 
+/* o formulario na lista: escolher, e ao lado o "Ver" */
+.ee-formulario {
+  display: flex;
+  gap: 6px;
+}
+
+.ee-formulario .fc__escolha {
+  flex: 1;
+  min-width: 0;
+}
+
+.ee-formulario .fc__link-botao {
+  flex: none;
+}
+
 .fc__modo.is-escolhido {
   border-color: var(--text-strong);
   box-shadow: inset 0 0 0 1px var(--text-strong);

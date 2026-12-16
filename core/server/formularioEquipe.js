@@ -55,6 +55,8 @@ const paraFormulario = (l) => ({
   cor: l.cor,
   agradecimento: l.agradecimento,
   anonimo: l.anonimo,
+  /* 'equipe' ou 'cliente' (antes da atualizacao 80 todos sao da equipe) */
+  publico: l.publico ?? 'equipe',
   /* o guardado passa pela mesma peneira: um formulario antigo ganha os
      campos que uma versao nova do site inventar */
   perguntas: lerPerguntas(l.perguntas),
@@ -78,7 +80,13 @@ export async function formularioPorId(id, { db = { query }, travar = false } = {
       WHERE f.id = $1 ${travar ? 'FOR UPDATE OF f' : ''}`,
     [id],
   )
-  return rows[0] ? paraFormulario(rows[0]) : null
+  if (!rows[0]) return null
+  /* os envios do formulario do cliente moram em envio_cliente */
+  if (rows[0].publico === 'cliente') {
+    const { rows: n } = await db.query('SELECT count(*)::int AS n FROM envio_cliente WHERE formulario_id = $1', [id])
+    rows[0].enviados = n[0].n
+  }
+  return paraFormulario(rows[0])
 }
 
 /* ---------------- para quem pode ir ---------------- */
@@ -338,29 +346,39 @@ export async function envioPorToken(token) {
   }
 }
 
-/** O que a pagina publica recebe: o formulario, sem nada de quem montou. */
-export async function abrirFormulario(envio) {
-  const { formulario: f } = envio
+/**
+ * O que a pagina publica recebe: o formulario, sem nada de quem montou.
+ * `deQuem`: o que ela diz de quem responde ({ nome, obra } ou { empresa }).
+ */
+export function paginaDoFormulario(f, { respondido, deQuem }) {
   const base = { tipo: 'equipe', titulo: f.titulo, cor: f.cor }
-  if (envio.respondido_em) return { ...base, agradecimento: f.agradecimento, respondido: true }
+  if (respondido) return { ...base, agradecimento: f.agradecimento, respondido: true }
   if (f.encerradoEm) return { ...base, encerrado: true }
-  if (!envio.aberto_em) {
-    await query(
-      `UPDATE formulario_envio SET aberto_em = ${f.anonimo ? SO_O_DIA : 'now()'} WHERE id = $1 AND aberto_em IS NULL`,
-      [envio.id],
-    )
-  }
   return {
     ...base,
     descricao: f.descricao,
     imagem: f.imagem,
     agradecimento: f.agradecimento,
     anonimo: f.anonimo,
+    publico: f.publico,
     perguntas: f.perguntas,
-    nome: f.anonimo ? null : primeiroNome(envio.nome),
-    obra: envio.obra,
+    ...deQuem,
     respondido: false,
   }
+}
+
+export async function abrirFormulario(envio) {
+  const { formulario: f } = envio
+  if (!envio.respondido_em && !f.encerradoEm && !envio.aberto_em) {
+    await query(
+      `UPDATE formulario_envio SET aberto_em = ${f.anonimo ? SO_O_DIA : 'now()'} WHERE id = $1 AND aberto_em IS NULL`,
+      [envio.id],
+    )
+  }
+  return paginaDoFormulario(f, {
+    respondido: Boolean(envio.respondido_em),
+    deQuem: { nome: f.anonimo ? null : primeiroNome(envio.nome), obra: envio.obra },
+  })
 }
 
 const erroDe = (status, mensagem, campo) => Object.assign(new Error(mensagem), { status, campo })

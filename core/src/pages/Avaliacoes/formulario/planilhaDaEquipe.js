@@ -88,3 +88,31 @@ export function abasDoFormulario(formulario, registros) {
     },
   ]
 }
+
+/**
+ * Uma aba para cada formulario montado no site que algum cliente respondeu,
+ * dos `envios` ao cliente (Avaliacoes > Formularios). As perguntas saem das
+ * proprias respostas; em Nome vai a empresa.
+ */
+export function abasDosMontados(envios) {
+  const respondidos = envios
+    .filter((e) => e.tipo === 'formulario' && e.respondidoEm && e.respostas)
+    .sort((a, b) => String(a.respondidoEm).localeCompare(String(b.respondidoEm)))
+  const porFormulario = new Map()
+  for (const e of respondidos) porFormulario.set(e.formularioId, [...(porFormulario.get(e.formularioId) ?? []), e])
+  return [...porFormulario].map(([id, lista]) => ({
+    ...abasDoFormulario(
+      { perguntas: [], anonimo: false },
+      lista.map((e) => ({
+        nome: e.clienteNome,
+        email: e.meio === 'email' ? e.destino : null,
+        obra: e.obraId ? [e.clienteNome, e.obraProposta].filter(Boolean).join(' - ') : null,
+        iniciadoEm: e.abertoEm,
+        respondidoEm: e.respondidoEm,
+        respostas: e.respostas,
+      })),
+    )[0],
+    nome: lista[0].formularioTitulo,
+    tabela: `Formulario${id}`,
+  }))
+}

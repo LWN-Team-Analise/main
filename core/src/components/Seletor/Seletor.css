@@ -121,7 +121,7 @@
 
 /* A lista mora no <body> (portal) com position: fixed — dentro de um
    pop-up o corpo rola e um filho absoluto seria cortado na borda dele.
-   Quem posiciona e o JS: left/width/top ou bottom vem de la. */
+   Quem posiciona e o JS: o lado, as larguras e top ou bottom vem de la. */
 .sel__lista {
   position: fixed;
   z-index: 120;

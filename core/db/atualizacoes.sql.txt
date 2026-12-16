@@ -8447,3 +8447,73 @@ COMMIT;
 SELECT 'cargo.avisos_site' AS item,
        EXISTS (SELECT 1 FROM information_schema.columns
                 WHERE table_schema = 'public' AND table_name = 'cargo' AND column_name = 'avisos_site') AS ok;
+
+-- @@@ db/atualizacao-80.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 80 — A PESSOA DE CONTATO NA UNIDADE, E OS FORMULARIOS
+--  NOVOS PARA O CLIENTE
+--
+--  1. cliente_pessoa.unidade_id: a unidade do cliente em que a pessoa de
+--     contato esta. Vazio = ninguem disse. Se a unidade sair, a pessoa
+--     continua no cliente, sem unidade.
+--
+--  2. formulario.publico: para quem o formulario montado no site e — a
+--     'equipe' (os de ate agora) ou o 'cliente'.
+--
+--  3. envio_cliente: o tipo 'formulario', de um formulario montado no site
+--     (formulario_id), ao lado do "Compartilhe sua experiencia" e do
+--     "Avalie sua experiencia". Sem indice unico: o mesmo formulario pode
+--     ir mais de uma vez para a mesma empresa.
+--
+--  Roda de novo sem estragar nada.
+-- ============================================================
+
+BEGIN;
+
+-- ---- 1. a pessoa de contato na unidade ----
+ALTER TABLE public.cliente_pessoa
+    ADD COLUMN IF NOT EXISTS unidade_id bigint REFERENCES public.cliente (id) ON DELETE SET NULL;
+
+CREATE INDEX IF NOT EXISTS cliente_pessoa_da_unidade ON public.cliente_pessoa (unidade_id) WHERE unidade_id IS NOT NULL;
+
+COMMENT ON COLUMN public.cliente_pessoa.unidade_id IS
+    'A unidade do cliente em que a pessoa esta (um cliente com matriz_id = cliente_id).';
+
+-- ---- 2. para quem e o formulario ----
+ALTER TABLE public.formulario ADD COLUMN IF NOT EXISTS publico text NOT NULL DEFAULT 'equipe';
+ALTER TABLE public.formulario DROP CONSTRAINT IF EXISTS formulario_publico_ok;
+ALTER TABLE public.formulario ADD CONSTRAINT formulario_publico_ok CHECK (publico IN ('equipe', 'cliente'));
+
+COMMENT ON COLUMN public.formulario.publico IS 'Para quem o formulario e: a equipe ou o cliente.';
+
+-- ---- 3. o formulario montado no site, enviado ao cliente ----
+ALTER TABLE public.envio_cliente
+    ADD COLUMN IF NOT EXISTS formulario_id bigint REFERENCES public.formulario (id) ON DELETE CASCADE;
+
+ALTER TABLE public.envio_cliente DROP CONSTRAINT IF EXISTS envio_cliente_tipo_ok;
+ALTER TABLE public.envio_cliente
+    ADD CONSTRAINT envio_cliente_tipo_ok CHECK (tipo IN ('apresentacao', 'experiencia', 'satisfacao', 'formulario'));
+ALTER TABLE public.envio_cliente DROP CONSTRAINT IF EXISTS envio_cliente_formulario_ok;
+ALTER TABLE public.envio_cliente
+    ADD CONSTRAINT envio_cliente_formulario_ok CHECK ((tipo = 'formulario') = (formulario_id IS NOT NULL));
+
+CREATE INDEX IF NOT EXISTS envio_cliente_do_formulario ON public.envio_cliente (formulario_id) WHERE formulario_id IS NOT NULL;
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'cliente_pessoa.unidade_id' AS item,
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'cliente_pessoa' AND column_name = 'unidade_id') AS ok
+UNION ALL
+SELECT 'formulario.publico',
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'formulario' AND column_name = 'publico')
+UNION ALL
+SELECT 'envio_cliente.formulario_id',
+       EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'envio_cliente' AND column_name = 'formulario_id');

@@ -4,14 +4,14 @@ import { semAcento } from '@/domain/busca'
 import './FormularioCliente.css'
 
 /* ============================================================
-   A obra de um formulario (do cliente ou do colaborador): opcional, com
-   busca. Fechada ela ocupa uma linha; aberta, a lista.
+   A obra de um formulario (do cliente ou do colaborador), com busca:
+   opcional, ou `obrigatoria`. Fechada ela ocupa uma linha; aberta, a lista.
 
    `obras`: [{ id, titulo, detalhe }], na ordem da lista. `porqueNao`: o
    motivo de nao dar para escolher (o campo fica travado com ele).
    ============================================================ */
 
-export default function EscolhaDaObra({ obras, escolhida, aoEscolher, porqueNao = '', nota = '' }) {
+export default function EscolhaDaObra({ obras, escolhida, aoEscolher, porqueNao = '', nota = '', obrigatoria = false }) {
   const [aberta, setAberta] = useState(false)
   const [busca, setBusca] = useState('')
   const atual = escolhida ? obras.find((o) => o.id === escolhida) : null
@@ -25,7 +25,7 @@ export default function EscolhaDaObra({ obras, escolhida, aoEscolher, porqueNao 
 
   return (
     <div className="fc__obra">
-      <span className="fc__obra-rotulo">Obra (opcional)</span>
+      <span className="fc__obra-rotulo">{obrigatoria ? 'Obra' : 'Obra (opcional)'}</span>
       <div className="fc__obra-linha">
         <button
           type="button"
@@ -34,8 +34,8 @@ export default function EscolhaDaObra({ obras, escolhida, aoEscolher, porqueNao 
           disabled={Boolean(porqueNao)}
           aria-expanded={aberta}
         >
-          <strong>{atual?.titulo ?? 'Nenhuma obra'}</strong>
-          <em>{porqueNao || atual?.detalhe || 'Clique para ligar o formulário a uma obra'}</em>
+          <strong>{atual?.titulo ?? (obrigatoria ? 'Escolha a obra' : 'Nenhuma obra')}</strong>
+          <em>{porqueNao || atual?.detalhe || (obrigatoria ? 'Este formulário é sempre de uma obra' : 'Clique para ligar o formulário a uma obra')}</em>
         </button>
         {atual && (
           <button type="button" className="fc__obra-tirar" onClick={() => escolher('')} title="Tirar a obra" aria-label="Tirar a obra">

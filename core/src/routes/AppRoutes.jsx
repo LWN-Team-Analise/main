@@ -34,6 +34,7 @@ import Organograma from '@/pages/Usuarios/Organograma'
 import Documentos from '@/pages/Qualidade/Documentos'
 import MinhasTarefas from '@/pages/Qualidade/MinhasTarefas'
 import Correio from '@/pages/Qualidade/Correio'
+import TelaEmBranco from '@/pages/Excelencia/TelaEmBranco'
 import AlmoxarifeNaArea from '@/pages/Almoxarife/AlmoxarifeNaArea'
 import ProtectedRoute from './ProtectedRoute'
 
@@ -265,6 +266,15 @@ export default function AppRoutes() {
           </Interna>
         }
       />
+      {/* as telas da Area da excelencia que ainda estao em branco */}
+      <Route
+        path="/app/excelencia/:tela"
+        element={
+          <Interna permissao="area_excelencia">
+            <TelaEmBranco />
+          </Interna>
+        }
+      />
       {/* as obras canceladas (atualizacao 59), na area do Almoxarife */}
       <Route
         path="/app/obras-canceladas"
@@ -331,11 +341,12 @@ export default function AppRoutes() {
           </Interna>
         }
       />
-      {/* o questionario para a equipe: montar, enviar e ver as respostas */}
+      {/* o questionario montado no site, para a equipe ou para o cliente:
+          montar, enviar e ver as respostas. A API confere a chave de cada um */}
       <Route
         path="/app/avaliacoes/formularios/:id"
         element={
-          <Interna permissao="formularios_equipe">
+          <Interna permissoes={['formularios_equipe', 'editar_avaliacoes']}>
             <EditorFormulario />
           </Interna>
         }

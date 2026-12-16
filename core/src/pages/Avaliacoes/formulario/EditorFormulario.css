@@ -156,8 +156,7 @@ select.ef-campo option {
   color: var(--text-faint);
 }
 
-.ef :is(button, input, select, textarea, article):focus-visible,
-.ef-aparelhos button:focus-visible {
+.ef :is(button, input, select, textarea, article):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -989,41 +988,6 @@ select.ef-campo option {
   margin-right: 8px;
   font-size: 0.86rem;
   color: var(--text-strong);
-}
-
-/* ---------------- A previa ---------------- */
-
-.ef-aparelhos {
-  display: flex;
-  gap: 4px;
-}
-
-.ef-aparelhos button {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 32px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  background: none;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.ef-aparelhos button[aria-checked='true'] {
-  border-color: var(--control-border);
-  background: var(--control-bg-hover);
-  color: var(--text-strong);
-}
-
-.ef-previa {
-  width: 100%;
-  margin: 0 auto;
-}
-
-.ef-previa--celular {
-  max-width: 390px;
 }
 
 /* ---------------- No celular ---------------- */

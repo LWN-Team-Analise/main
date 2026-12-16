@@ -21,6 +21,7 @@ import * as notifApi from '@/services/notificacoesService'
 import { primeiroNome, saudacao } from '@/utils/pessoa'
 import { dataHora } from '@/utils/formato'
 import { painelPorChave } from '@/domain/permissoes'
+import { TELAS_EXCELENCIA } from '@/domain/excelencia'
 /* O nome do arquivo diz para QUAL FUNDO a logo foi feita:
    ...White = para fundo branco (modo claro)
    ...Black = para fundo preto  (modo escuro) */
@@ -74,6 +75,51 @@ const Icone = {
   chevron: () => (
     <svg viewBox="0 0 24 24" width="15" height="15" {...traco} strokeWidth="2">
       <path d="m6 9 6 6 6-6" />
+    </svg>
+  ),
+  /* a tela dentro de um grupo: so um ponto, que o desenho e do grupo */
+  bolinha: () => (
+    <svg viewBox="0 0 24 24" width="21" height="21" {...traco}>
+      <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />
+    </svg>
+  ),
+  /* os grupos da Area da excelencia (domain/excelencia.js) */
+  processos: () => (
+    <svg viewBox="0 0 24 24" width="21" height="21" {...traco}>
+      <rect x="3" y="4" width="7" height="6" rx="1.5" />
+      <rect x="14" y="14" width="7" height="6" rx="1.5" />
+      <path d="M10 7h4.5a3 3 0 0 1 3 3v4M14 17H9.5a3 3 0 0 1-3-3v-4" />
+    </svg>
+  ),
+  auditorias: () => (
+    <svg viewBox="0 0 24 24" width="21" height="21" {...traco}>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m20 20-4.9-4.9M8 10.8l1.8 1.8 3.2-3.5" />
+    </svg>
+  ),
+  tecnologia: () => (
+    <svg viewBox="0 0 24 24" width="21" height="21" {...traco}>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M9 20h6M12 16v4" />
+    </svg>
+  ),
+  inventario: () => (
+    <svg viewBox="0 0 24 24" width="21" height="21" {...traco}>
+      <path d="m12 3 8 4v10l-8 4-8-4V7z" />
+      <path d="m4 7 8 4 8-4M12 11v10" />
+    </svg>
+  ),
+  indicadores: () => (
+    <svg viewBox="0 0 24 24" width="21" height="21" {...traco}>
+      <path d="M4 4v16h16" />
+      <path d="m7.5 14.5 3.5-4 3 2.5 5-6.5" />
+    </svg>
+  ),
+  gestao: () => (
+    <svg viewBox="0 0 24 24" width="21" height="21" {...traco}>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="4.2" />
+      <path d="M12 12h.01" />
     </svg>
   ),
   /* Meu painel (o inicio do painel do setor): os cards */
@@ -466,7 +512,9 @@ const ICONE_ALMOX = {
    `curto` e o nome no menu de sempre, onde o rotulo tem duas linhas
    curtas embaixo do icone. Item com `href` e pagina inteira (as abas do
    Almoxarife moram fora do React); com `acao`, um botao (o Solicitar
-   abre o pop-up do pedido, sem sair da tela).
+   abre o pop-up do pedido, sem sair da tela). Itens com `grupo` ({ id,
+   rotulo, icone }) ficam juntos embaixo do nome do grupo, que abre e fecha
+   (a Excelencia, domain/excelencia.js).
    ------------------------------------------------------------ */
 const AREAS = [
   {
@@ -592,20 +640,7 @@ const AREAS = [
     rotulo: 'Área da excelência',
     curto: 'Excelência',
     permissao: 'area_excelencia',
-    itens: [
-      { id: 'avaliacoes', rotulo: 'Avaliações', rota: '/app/avaliacoes', permissao: 'ver_avaliacoes' },
-      { id: 'usuarios', rotulo: 'Usuários', rota: '/app/usuarios', permissao: 'ver_usuarios' },
-      /* os notebooks e PCs da empresa (atualizacao 59) */
-      { id: 'equipamentos', icone: 'painel', rotulo: 'Inventário', rota: '/app/equipamentos', permissao: 'ver_equipamentos' },
-      /* quem nao iniciou, quem esta assistindo e quem terminou (atualizacao 67) */
-      {
-        id: 'acompanhar-treinamentos',
-        icone: 'treinamentos',
-        rotulo: 'Treinamentos',
-        rota: '/app/treinamentos/acompanhamento',
-        permissao: 'gerenciar_treinamentos',
-      },
-    ],
+    itens: TELAS_EXCELENCIA,
   },
   {
     id: 'diretoria',
@@ -637,7 +672,7 @@ let menuLargo = (() => {
   }
 })()
 
-/* as areas abertas no menu largo. Variavel de MODULO, como `ultimaMarca`:
+/* as areas (e os grupos, "area:grupo") abertas no menu largo. Variavel de MODULO, como `ultimaMarca`:
    cada tela monta o proprio AppShell, e a lista sobrevive a troca. null =
    ninguem mexeu ainda (abre so a area da tela atual) */
 const CHAVE_AREAS_ABERTAS = 'customers.menu-areas'
@@ -690,21 +725,34 @@ function casaComRota(item, caminho) {
 }
 
 /**
- * Onde o endereco esta no menu: `{ area, item }` (area null para as telas
- * soltas do alto; os dois null fora do menu, como em Configuracoes).
+ * Onde o endereco esta no menu: `{ area, grupo, item }` (area null para as
+ * telas soltas do alto, grupo null na tela sem grupo; tudo null fora do
+ * menu, como em Configuracoes).
  */
 function ondeEstou(soltos, areas, caminho) {
   const solto = soltos.find((item) => casaComRota(item, caminho))
-  if (solto) return { area: null, item: solto.id }
+  if (solto) return { area: null, grupo: null, item: solto.id }
   for (const area of areas) {
     const item = area.itens.find((i) => casaComRota(i, caminho))
-    if (item) return { area: area.id, item: item.id }
+    if (item) return { area: area.id, grupo: item.grupo?.id ?? null, item: item.id }
   }
-  return { area: null, item: null }
+  return { area: null, grupo: null, item: null }
+}
+
+/** As telas de uma area com as de cada grupo juntas: `{ item }` ou `{ grupo, itens }`. */
+function comGrupos(itens) {
+  const linhas = []
+  for (const item of itens) {
+    const ultima = linhas.at(-1)
+    if (!item.grupo) linhas.push({ id: item.id, item })
+    else if (ultima?.grupo?.id === item.grupo.id) ultima.itens.push(item)
+    else linhas.push({ id: item.grupo.id, grupo: item.grupo, itens: [item] })
+  }
+  return linhas
 }
 
 /** O desenho do item: o glifo dele (abas do Almoxarife) ou o do Icone. */
-const glifoDo = (item) => item.Glifo ?? Icone[item.icone ?? item.id] ?? Icone.painel
+const glifoDo = (item) => item.Glifo ?? (item.grupo ? Icone.bolinha : Icone[item.icone ?? item.id]) ?? Icone.painel
 
 /**
  * O numero vermelho no canto de cima, a direita, do icone da aba — hoje,
@@ -1147,15 +1195,66 @@ function Notificacoes() {
   )
 }
 
+/** Uma tela no painel da area. */
+function ItemDoSubmenu({ item, aoFechar, aoSolicitar }) {
+  const Glifo = glifoDo(item)
+  const miolo = (
+    <>
+      <span className="submenu__glifo">
+        <Glifo />
+        <SeloDaAba item={item} />
+      </span>
+      {item.rotulo}
+    </>
+  )
+  if (item.acao === ACAO_SOLICITAR) {
+    return (
+      <button
+        type="button"
+        className="submenu__item"
+        role="menuitem"
+        onClick={() => {
+          aoFechar()
+          aoSolicitar()
+        }}
+      >
+        {miolo}
+      </button>
+    )
+  }
+  if (item.href) {
+    return (
+      <a href={item.href} className="submenu__item" role="menuitem">
+        {miolo}
+      </a>
+    )
+  }
+  return (
+    <NavLink
+      to={item.rota}
+      end={item.exato}
+      className={({ isActive }) => `submenu__item ${isActive ? 'is-atual' : ''}`.trim()}
+      role="menuitem"
+      onClick={aoFechar}
+    >
+      {miolo}
+    </NavLink>
+  )
+}
+
 /**
  * O PAINEL de uma area no menu de sempre: o cartao que abre ao lado da
  * barra, na altura do item clicado, com as telas da area — so as que a
  * permissao da pessoa abre (`area` ja chega filtrada, de areasVisiveis).
  * Fecha no clique fora, no Esc, na setinha e ao trocar de tela. As abas do
  * Almoxarife sao links de pagina inteira; o Solicitar abre o pop-up.
+ *
+ * A area com grupos (a Excelencia) mostra um aberto por vez, a comecar pelo
+ * da tela atual (`grupoAtual`).
  */
-function SubmenuArea({ area, ancora, aoFechar, aoSolicitar }) {
+function SubmenuArea({ area, ancora, grupoAtual, aoFechar, aoSolicitar }) {
   const caixa = useRef(null)
+  const [grupoAberto, setGrupoAberto] = useState(grupoAtual)
 
   useEffect(() => {
     const fora = (e) => {
@@ -1174,16 +1273,22 @@ function SubmenuArea({ area, ancora, aoFechar, aoSolicitar }) {
     }
   }, [aoFechar])
 
-  const itens = area.itens
+  const linhas = comGrupos(area.itens)
   const Titulo = Icone[area.id] ?? Icone.painel
 
-  /* na altura do item; perto do pe da tela, sobe ate caber */
-  const alto = 64 + itens.length * 38
+  /* na altura do item; perto do pe da tela, sobe ate caber. Com grupos, ja
+     conta o maior deles aberto: o painel nao anda debaixo do mouse */
+  const maiorGrupo = Math.max(0, ...linhas.map((l) => l.itens?.length ?? 0))
+  const alto = 64 + (linhas.length + maiorGrupo) * 38
   const top = Math.max(12, Math.min(ancora.top - 6, window.innerHeight - alto - 12))
-  const classe = ({ isActive }) => `submenu__item ${isActive ? 'is-atual' : ''}`.trim()
 
   return (
-    <div className="submenu" role="menu" ref={caixa} style={{ top, left: ancora.right + 12 }}>
+    <div
+      className={`submenu ${maiorGrupo > 0 ? 'submenu--grupos' : ''}`.trim()}
+      role="menu"
+      ref={caixa}
+      style={{ top, left: ancora.right + 12 }}
+    >
       <header className="submenu__topo">
         <span className="submenu__icone" aria-hidden="true">
           <Titulo />
@@ -1199,43 +1304,46 @@ function SubmenuArea({ area, ancora, aoFechar, aoSolicitar }) {
           <Icone.chevron />
         </button>
       </header>
-      {itens.length === 0 ? (
+      {linhas.length === 0 ? (
         <p className="submenu__vazio">Nenhuma tela liberada para você aqui.</p>
       ) : (
         <ul className="submenu__lista">
-          {itens.map((item) => {
-            const Glifo = glifoDo(item)
-            const miolo = (
-              <>
-                <span className="submenu__glifo">
-                  <Glifo />
-                  <SeloDaAba item={item} />
-                </span>
-                {item.rotulo}
-              </>
-            )
+          {linhas.map(({ id, item, grupo, itens }) => {
+            if (item) {
+              return (
+                <li key={id}>
+                  <ItemDoSubmenu item={item} aoFechar={aoFechar} aoSolicitar={aoSolicitar} />
+                </li>
+              )
+            }
+            const aberto = grupoAberto === id
+            const Glifo = Icone[grupo.icone] ?? Icone.painel
             return (
-              <li key={item.id}>
-                {item.acao === ACAO_SOLICITAR ? (
-                  <button
-                    type="button"
-                    className="submenu__item"
-                    role="menuitem"
-                    onClick={() => {
-                      aoFechar()
-                      aoSolicitar()
-                    }}
-                  >
-                    {miolo}
-                  </button>
-                ) : item.href ? (
-                  <a href={item.href} className="submenu__item" role="menuitem">
-                    {miolo}
-                  </a>
-                ) : (
-                  <NavLink to={item.rota} end={item.exato} className={classe} role="menuitem" onClick={aoFechar}>
-                    {miolo}
-                  </NavLink>
+              <li key={id}>
+                <button
+                  type="button"
+                  className={`submenu__item submenu__grupo ${aberto ? 'is-aberto' : ''}`.trim()}
+                  role="menuitem"
+                  aria-expanded={aberto}
+                  onClick={() => setGrupoAberto(aberto ? null : id)}
+                >
+                  <span className="submenu__glifo">
+                    <Glifo />
+                    {!aberto && <PontoDaArea area={{ itens }} />}
+                  </span>
+                  <span className="submenu__nome">{grupo.rotulo}</span>
+                  <span className="submenu__chevron" aria-hidden="true">
+                    <Icone.chevron />
+                  </span>
+                </button>
+                {aberto && (
+                  <ul className="submenu__dentro">
+                    {itens.map((tela) => (
+                      <li key={tela.id}>
+                        <ItemDoSubmenu item={tela} aoFechar={aoFechar} aoSolicitar={aoSolicitar} />
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </li>
             )
@@ -1264,7 +1372,9 @@ function SubmenuArea({ area, ancora, aoFechar, aoSolicitar }) {
  * Fica MONTADO mesmo fechado (escondido por visibility): desmontando, o
  * fechar seria instantaneo, sem o painel deslizar de volta.
  */
-function MenuCompleto({ aberto, aoFechar, aoSolicitar }) {
+function MenuCompleto({ aberto, grupoAtual, aoFechar, aoSolicitar }) {
+  /* os grupos de telas abertos (a Excelencia): comeca com o da tela atual */
+  const [gruposAbertos, setGruposAbertos] = useState(() => (grupoAtual ? [grupoAtual] : []))
   const { user } = useAuth()
   const { mediaDoUsuario, pode } = useDados()
   const { media, obrasAvaliadas } = mediaDoUsuario(user?.id)
@@ -1291,6 +1401,33 @@ function MenuCompleto({ aberto, aoFechar, aoSolicitar }) {
 
   const fora = aberto ? undefined : -1
   const classe = ({ isActive }) => `menutudo__item ${isActive ? 'is-atual' : ''}`.trim()
+
+  const linhaDaTela = (item) => {
+    const miolo = (
+      <>
+        <span className="menutudo__rotulo">{item.rotulo}</span>
+        <SeloDaAba item={item} emLinha />
+        <SetaDaLinha />
+      </>
+    )
+    return (
+      <li key={item.id}>
+        {item.acao === ACAO_SOLICITAR ? (
+          <button type="button" className="menutudo__item" onClick={aoSolicitar} tabIndex={fora}>
+            {miolo}
+          </button>
+        ) : item.href ? (
+          <a href={item.href} className="menutudo__item" tabIndex={fora}>
+            {miolo}
+          </a>
+        ) : (
+          <NavLink to={item.rota} end={item.exato} className={classe} onClick={aoFechar} tabIndex={fora}>
+            {miolo}
+          </NavLink>
+        )}
+      </li>
+    )
+  }
 
   return (
     <div className={`menutudo ${aberto ? 'is-aberto' : ''}`.trim()} aria-hidden={!aberto}>
@@ -1338,29 +1475,24 @@ function MenuCompleto({ aberto, aoFechar, aoSolicitar }) {
                   {secao.titulo}
                 </h2>
                 <ul className="menutudo__lista">
-                  {secao.itens.map((item) => {
-                    const miolo = (
-                      <>
-                        <span className="menutudo__rotulo">{item.rotulo}</span>
-                        <SeloDaAba item={item} emLinha />
-                        <SetaDaLinha />
-                      </>
-                    )
+                  {comGrupos(secao.itens).map(({ id, item, grupo, itens }) => {
+                    if (item) return linhaDaTela(item)
+                    const expandido = gruposAbertos.includes(id)
                     return (
-                      <li key={item.id}>
-                        {item.acao === ACAO_SOLICITAR ? (
-                          <button type="button" className="menutudo__item" onClick={aoSolicitar} tabIndex={fora}>
-                            {miolo}
-                          </button>
-                        ) : item.href ? (
-                          <a href={item.href} className="menutudo__item" tabIndex={fora}>
-                            {miolo}
-                          </a>
-                        ) : (
-                          <NavLink to={item.rota} end={item.exato} className={classe} onClick={aoFechar} tabIndex={fora}>
-                            {miolo}
-                          </NavLink>
-                        )}
+                      <li key={id}>
+                        <button
+                          type="button"
+                          className={`menutudo__item menutudo__grupo ${expandido ? 'is-aberto' : ''}`.trim()}
+                          aria-expanded={expandido}
+                          onClick={() =>
+                            setGruposAbertos((atual) => (expandido ? atual.filter((g) => g !== id) : [...atual, id]))
+                          }
+                          tabIndex={fora}
+                        >
+                          <span className="menutudo__rotulo">{grupo.rotulo}</span>
+                          <SetaDaLinha />
+                        </button>
+                        {expandido && <ul className="menutudo__lista menutudo__dentro">{itens.map(linhaDaTela)}</ul>}
                       </li>
                     )
                   })}
@@ -1723,7 +1855,9 @@ export default function AppShell({
     })
 
   /* as areas abertas no menu largo (ver `areasAbertas`) */
-  const [abertas, setAbertas] = useState(() => areasAbertas ?? (onde.area ? [onde.area] : []))
+  const [abertas, setAbertas] = useState(
+    () => areasAbertas ?? [onde.area, onde.grupo && `${onde.area}:${onde.grupo}`].filter(Boolean),
+  )
   const alternarArea = (id) =>
     setAbertas((atual) => {
       const nova = atual.includes(id) ? atual.filter((a) => a !== id) : [...atual, id]
@@ -1737,14 +1871,23 @@ export default function AppShell({
     })
 
   /* As linhas da barra, na ordem: as telas soltas, cada area e — no menu
-     largo, com a area aberta — as telas dela embaixo; no fim, o atalho do
-     celular. `id` e o que a marca procura (data-id). */
+     largo, com a area aberta — as telas dela embaixo (as de um grupo, com
+     ele aberto tambem); no fim, o atalho do celular. `id` e o que a marca procura (data-id). */
   const linhas = useMemo(() => {
     const lista = abas.map((item) => ({ tipo: 'tela', id: item.id, item }))
     areas.forEach((area) => {
       lista.push({ tipo: 'area', id: area.id, area })
       if (largo && abertas.includes(area.id)) {
-        area.itens.forEach((item) => lista.push({ tipo: 'sub', id: `${area.id}:${item.id}`, area, item }))
+        const sub = (item) => lista.push({ tipo: 'sub', id: `${area.id}:${item.id}`, area, item })
+        comGrupos(area.itens).forEach(({ id, item, grupo, itens }) => {
+          if (item) {
+            sub(item)
+            return
+          }
+          const chave = `${area.id}:${id}`
+          lista.push({ tipo: 'grupo', id: chave, grupo, itens })
+          if (abertas.includes(chave)) itens.forEach(sub)
+        })
       }
     })
     if (atalho) lista.push({ tipo: 'atalho', id: atalho.id, item: atalho })
@@ -1787,11 +1930,9 @@ export default function AppShell({
      depois de desenhada passa ao dela — e essa troca, com a barra ja na
      tela, que as transicoes do CSS conseguem animar. */
   /* O aceso e a tela solta, ou a AREA da tela — no menu largo, com a area
-     aberta, a propria tela embaixo dela. */
+     aberta, a propria tela embaixo dela (ou o grupo dela, se fechado). */
   const ativo = onde.area
-    ? largo && abertas.includes(onde.area)
-      ? `${onde.area}:${onde.item}`
-      : onde.area
+    ? [`${onde.area}:${onde.item}`, `${onde.area}:${onde.grupo}`].find((id) => linhas.some((l) => l.id === id)) ?? onde.area
     : onde.item
   const [mostrado, setMostrado] = useState(() =>
     ultimoMostrado && linhas.some((l) => l.id === ultimoMostrado) ? ultimoMostrado : ativo,
@@ -2066,6 +2207,35 @@ export default function AppShell({
               )
             }
 
+            /* ---- o grupo de telas de uma area aberta, no menu largo ---- */
+            if (linha.tipo === 'grupo') {
+              const { grupo, itens } = linha
+              const Glifo = Icone[grupo.icone] ?? Icone.painel
+              const aberto = abertas.includes(linha.id)
+              return (
+                <li key={linha.id} data-id={linha.id} data-principal="nao">
+                  <button
+                    type="button"
+                    className={`rail__btn rail__sub rail__area ${aberto ? 'is-aberta' : ''} ${linha.id === mostrado ? 'is-atual' : ''}`
+                      .replace(/\s+/g, ' ')
+                      .trim()}
+                    aria-expanded={aberto}
+                    title={grupo.rotulo}
+                    onClick={() => alternarArea(linha.id)}
+                  >
+                    <span className="rail__glifo">
+                      <Glifo />
+                      {!aberto && <PontoDaArea area={{ itens }} />}
+                    </span>
+                    <span className="rail__rotulo">{grupo.rotulo}</span>
+                    <span className="rail__chevron" aria-hidden="true">
+                      <Icone.chevron />
+                    </span>
+                  </button>
+                </li>
+              )
+            }
+
             const { item } = linha
             const Glifo = glifoDo(item)
             const miolo = (
@@ -2167,6 +2337,7 @@ export default function AppShell({
 
       <MenuCompleto
         aberto={gaveta}
+        grupoAtual={onde.grupo}
         aoFechar={fecharGaveta}
         aoSolicitar={() => {
           fecharGaveta()
@@ -2177,6 +2348,8 @@ export default function AppShell({
 
       {areaDoPainel && (
         <SubmenuArea
+          key={areaDoPainel.id}
+          grupoAtual={onde.area === areaDoPainel.id ? onde.grupo : null}
           area={areaDoPainel}
           ancora={submenu.ancora}
           aoFechar={fecharSubmenu}

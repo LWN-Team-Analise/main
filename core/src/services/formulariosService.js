@@ -1,7 +1,8 @@
 /**
- * Os questionarios que a equipe monta no site para os colaboradores
- * (server/routes/formularios.js, atualizacao 75). Tudo pede a permissao
- * `formularios_equipe` — a API confere.
+ * Os questionarios que a equipe monta no site (server/routes/formularios.js),
+ * para os colaboradores (atualizacao 75, com a permissao
+ * `formularios_equipe`) ou para os clientes (atualizacao 80, com
+ * `editar_avaliacoes`; o envio deles e do enviosService.js). A API confere.
  *
  * Quem responde nao passa por aqui: abre o link (src/pesquisa).
  */
@@ -10,9 +11,14 @@ import { del, get, patch, post } from './api'
 
 const de = (id) => `/formularios/${encodeURIComponent(id)}`
 
-/** A lista, sem as perguntas: [{ id, titulo, cor, perguntas (quantas), enviados, respondidos... }]. */
-export const carregarFormularios = async () => (await get('/formularios')).formularios ?? []
+/**
+ * A lista, sem as perguntas: [{ id, titulo, cor, perguntas (quantas),
+ * enviados, respondidos... }]. `publico`: 'equipe' ou 'cliente'.
+ */
+export const carregarFormularios = async (publico = 'equipe') =>
+  (await get(`/formularios?publico=${publico}`)).formularios ?? []
 
+/** `campos.publico`: 'cliente' para o que vai ao cliente; sem ele, da equipe. */
 export const criarFormulario = async (campos = {}) => (await post('/formularios', campos)).formulario
 
 export const carregarFormulario = async (id) => (await get(de(id))).formulario

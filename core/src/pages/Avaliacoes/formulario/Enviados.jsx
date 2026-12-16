@@ -15,11 +15,15 @@ import { dataHora } from '@/utils/formato'
 
    No anonimo a lista so diz para quem foi: quem abriu e quem respondeu nem
    chega a esta tela (server/formularioEquipe.js).
+
+   No do cliente (atualizacao 80) cada linha e uma empresa, e nao ha
+   lembrete: o link de quem falta se copia daqui.
    ============================================================ */
 
 const estadoDo = (e) => {
   if (e.respondidoEm) return { cor: 'verde', rotulo: 'Respondeu', quando: e.respondidoEm }
   if (e.abertoEm) return { cor: 'amarelo', rotulo: 'Abriu e não respondeu', quando: e.abertoEm }
+  if (e.falhou) return { cor: 'vermelho', rotulo: 'Não saiu', quando: e.criadoEm }
   if (e.enviadoEm) return { cor: 'amarelo', rotulo: 'Enviado', quando: e.enviadoEm }
   return { cor: 'amarelo', rotulo: 'Link gerado', quando: e.criadoEm }
 }
@@ -123,7 +127,7 @@ function ModalLembrar({ aberto, aoFechar, id, faltam, anonimo, aoMudar }) {
   )
 }
 
-export default function Enviados({ id, formulario, lidas, encerrado, aoMudar, aoEnviar }) {
+export default function Enviados({ id, formulario, doCliente = false, lidas, encerrado, aoMudar, aoEnviar }) {
   const { pessoaPorId } = useDados()
   const [filtro, setFiltro] = useState('todos')
   const [lembrando, setLembrando] = useState(false)
@@ -161,7 +165,7 @@ export default function Enviados({ id, formulario, lidas, encerrado, aoMudar, ao
           </div>
         )}
         <span className="ef-espaco" />
-        {faltam > 0 && !encerrado && (
+        {faltam > 0 && !encerrado && !doCliente && (
           <button type="button" className="ef-botao" onClick={() => setLembrando(true)}>
             <BellRing size={16} aria-hidden="true" />
             <span>Lembrar quem falta</span>
@@ -169,7 +173,7 @@ export default function Enviados({ id, formulario, lidas, encerrado, aoMudar, ao
         )}
         <button type="button" className="ef-botao" onClick={aoEnviar}>
           <Send size={16} aria-hidden="true" />
-          <span>Enviar para mais pessoas</span>
+          <span>{doCliente ? 'Enviar para outro cliente' : 'Enviar para mais pessoas'}</span>
         </button>
       </div>
 
@@ -182,7 +186,7 @@ export default function Enviados({ id, formulario, lidas, encerrado, aoMudar, ao
               <span className="rf-envios__quem">
                 <strong>{e.nome}</strong>
                 <span className="rf-fraco">
-                  {[e.obra && `Obra ${e.obra}`, e.setor, e.meios.length > 0 ? `pelo ${e.meios.map((m) => NOME_DO_MEIO[m]).join(', ')}` : null].filter(Boolean).join(' · ')}
+                  {[e.obra && `Obra ${e.obra}`, e.setor, e.para, e.meios.length > 0 ? `pelo ${e.meios.map((m) => NOME_DO_MEIO[m]).join(', ')}` : null].filter(Boolean).join(' · ')}
                 </span>
               </span>
               {estado && (
@@ -209,7 +213,7 @@ export default function Enviados({ id, formulario, lidas, encerrado, aoMudar, ao
       <Confirma
         aberto={Boolean(cancelando)}
         titulo="Cancelar este link?"
-        mensagem={`O link de ${cancelando?.nome ?? ''} deixa de abrir, e o aviso sai do sino. Dá para enviar de novo depois.`}
+        mensagem={`O link de ${cancelando?.nome ?? ''} deixa de abrir${doCliente ? '' : ', e o aviso sai do sino'}. Dá para enviar de novo depois.`}
         rotuloConfirmar="Cancelar o link"
         aoConfirmar={async () => {
           await cancelarEnvio(id, cancelando.id)

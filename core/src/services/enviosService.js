@@ -24,13 +24,14 @@ export async function carregarEnvios({ obraId, clienteId } = {}) {
 }
 
 /**
- * Gera o link do formulario: { tipo: 'experiencia' | 'satisfacao',
- * clienteId, obraId } -> { envio, contatos, canais }. A pesquisa de uma
+ * Gera o link do formulario: { tipo: 'experiencia' | 'satisfacao' |
+ * 'formulario', clienteId, obraId, formularioId (o montado no site) }
+ * -> { envio, contatos, canais }. A pesquisa de uma
  * obra e uma so: pedir de novo devolve a que ja existe. A 'experiencia' e
  * sempre um link novo, e pode ser de uma obra que esta na 5a etapa.
  */
-export async function gerarFormulario({ tipo, clienteId, obraId }) {
-  const { envio, contatos, canais } = await post('/envios', { tipo, clienteId, obraId })
+export async function gerarFormulario({ tipo, clienteId, obraId, formularioId }) {
+  const { envio, contatos, canais } = await post('/envios', { tipo, clienteId, obraId, formularioId })
   return { envio, contatos: contatos ?? [], canais: canais ?? { email: false, whatsapp: false } }
 }
 

@@ -223,8 +223,14 @@ async function registrarEvento(db, documentoId, usuarioId, { tipo, de = null, pa
   )
 }
 
-/** Os campos do documento, conferidos — ou { erro, campo }. */
-async function lerDocumento(corpo, { novo }) {
+/**
+ * Os campos do documento, conferidos — ou { erro, campo }.
+ *
+ * O documento e sempre de uma obra, e o cliente e o dela (o que vier no
+ * pedido nao conta). `atual`: a linha do banco, na edicao — o antigo, criado
+ * sem obra, continua salvando sem ela. Na tarefa, a obra e opcional.
+ */
+async function lerDocumento(corpo, { novo, atual = null }) {
   const funil = texto(corpo?.funil)
   if (!funilDoc(funil)) return { erro: 'Escolha o funil do documento.', campo: 'funil' }
   let etapa = texto(corpo?.etapa)
@@ -262,7 +268,9 @@ async function lerDocumento(corpo, { novo }) {
     if (!rows[0]) return { erro: 'Essa pessoa não está mais na equipe.', campo: 'responsavelId' }
   }
 
-  const vinculo = await lerObraECliente(corpo)
+  const obraId = texto(corpo?.obraId) || null
+  if (!ehTarefa(corpo) && !obraId && (novo || atual?.obra_id)) return { erro: 'Escolha a obra.', campo: 'obraId' }
+  const vinculo = await lerObraECliente(ehTarefa(corpo) ? corpo : { obraId, clienteId: obraId ? null : atual?.cliente_id })
   if (vinculo.erro) return vinculo
 
   return {
@@ -345,12 +353,12 @@ router.post('/documentos', exigeSessao, exige(EDITAR_DOC), async (req, res) => {
 router.put('/documentos/:id', exigeSessao, exigeNoDocumento(EDITAR_DOC), async (req, res) => {
   if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Documento não encontrado.' })
   try {
-    const { rows: atual } = await query('SELECT funil, etapa, responsavel_id FROM qualidade_documento WHERE id = $1', [req.params.id])
+    const { rows: atual } = await query('SELECT funil, etapa, responsavel_id, obra_id, cliente_id FROM qualidade_documento WHERE id = $1', [req.params.id])
     if (!atual[0]) return res.status(404).json({ erro: 'Documento não encontrado.' })
     if (ehTarefa(atual[0]) !== ehTarefa(req.body)) {
       return res.status(400).json({ erro: 'Uma tarefa não vira documento, nem um documento vira tarefa.', campo: 'funil' })
     }
-    const lido = await lerDocumento(req.body, { novo: false })
+    const lido = await lerDocumento(req.body, { novo: false, atual: atual[0] })
     if (lido.erro) return res.status(400).json(lido)
     const c = { ...lido.campos }
     /* trocar de funil leva o documento para a primeira etapa do novo, se a

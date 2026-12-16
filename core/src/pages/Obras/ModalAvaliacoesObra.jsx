@@ -5,7 +5,7 @@ import Modal from '@/components/Modal/Modal'
 import { useDados } from '@/context/DadosContext'
 import { resumoDasAvaliacoes } from '@/domain/avaliacoesObra'
 import { notaEmTexto, respostaEmTexto } from '@/domain/formularioEquipe'
-import { FORMULARIOS, perguntasERespostas } from '@/domain/formularios'
+import { perguntasERespostas } from '@/domain/formularios'
 import { dataHora } from '@/utils/formato'
 import './ModalAvaliacoesObra.css'
 
@@ -31,7 +31,7 @@ function Avaliacao({ avaliacao, foto }) {
       <span className="avob__quem">
         <strong>{avaliacao.nome}</strong>
         <em>
-          {avaliacao.formulario ?? FORMULARIOS[avaliacao.tipo]?.nome} · {dataHora(avaliacao.respondidoEm)}
+          {avaliacao.formulario} · {dataHora(avaliacao.respondidoEm)}
         </em>
       </span>
       <span className="avob__nota">{avaliacao.nota ? notaEmTexto(avaliacao.nota) : 'respondida'}</span>

@@ -36,7 +36,7 @@ const FORMATO = 'application/x-atmosfera-perguntas'
 export const escrevendo = (alvo) =>
   Boolean(alvo?.closest?.('textarea, select, input:not([type=checkbox]):not([type=radio]), [contenteditable=true]'))
 
-function MenuDePerguntas({ aoEscolher, aoFechar = null, rotulo }) {
+function MenuDePerguntas({ aoEscolher, aoFechar = null, rotulo, semTipos = [] }) {
   const caixa = useRef(null)
   useEffect(() => {
     if (aoFechar) caixa.current?.querySelector('button')?.focus()
@@ -54,7 +54,7 @@ function MenuDePerguntas({ aoEscolher, aoFechar = null, rotulo }) {
         }
       }}
     >
-      {MENU.map((m) => {
+      {MENU.filter((m) => !semTipos.includes(m.tipo)).map((m) => {
         const Icone = ICONE_DO_TIPO[m.id]
         return (
           <button key={m.id} type="button" onClick={() => aoEscolher(m.id)}>
@@ -79,8 +79,9 @@ function MenuDePerguntas({ aoEscolher, aoFechar = null, rotulo }) {
  * `mudar(fn, marca)`: muda o formulario inteiro (useHistorico).
  * `faltas`: [{ id, texto }] do que impede o envio. `focar`: { id, vez } — a
  * pagina pede para abrir uma pergunta. `ativo`: false com um pop-up na frente.
+ * `semTipos`: os tipos de pergunta que este formulario nao aceita.
  */
-export default function QuadroPerguntas({ formulario: f, mudar, faltas, focar, ativo, avisar }) {
+export default function QuadroPerguntas({ formulario: f, mudar, faltas, focar, ativo, avisar, semTipos = [] }) {
   const { perguntas } = f
   const [sel, setSel] = useState({ ids: [], editando: null, ancora: null })
   /* onde o menu de tipos esta aberto: o indice da pergunta nova */
@@ -331,7 +332,9 @@ export default function QuadroPerguntas({ formulario: f, mudar, faltas, focar, a
     if (escrevendo(e.target)) return
     let coladas = []
     try {
-      coladas = lerPerguntas(JSON.parse(e.clipboardData.getData(FORMATO) || '[]')).map(copiarPergunta)
+      const lidas = lerPerguntas(JSON.parse(e.clipboardData.getData(FORMATO) || '[]'))
+      coladas = lidas.filter((p) => !semTipos.includes(p.tipo)).map(copiarPergunta)
+      if (coladas.length < lidas.length) avisar('A pergunta de carregar arquivo não foi colada: no formulário do cliente ela não entra.')
     } catch {
       /* nao e nosso: nada a colar */
     }
@@ -430,7 +433,7 @@ export default function QuadroPerguntas({ formulario: f, mudar, faltas, focar, a
           onDrop={(e) => soltar(e, p.id)}
         >
           {menuEm === i ? (
-            <MenuDePerguntas rotulo="Adicionar aqui" aoEscolher={(t) => adicionar(t, i)} aoFechar={() => setMenuEm(null)} />
+            <MenuDePerguntas rotulo="Adicionar aqui" semTipos={semTipos} aoEscolher={(t) => adicionar(t, i)} aoFechar={() => setMenuEm(null)} />
           ) : (
             <button
               type="button"
@@ -473,6 +476,7 @@ export default function QuadroPerguntas({ formulario: f, mudar, faltas, focar, a
           <p>{perguntas.length === 0 ? 'Comece pela primeira pergunta' : 'Adicionar pergunta'}</p>
           <MenuDePerguntas
             rotulo="Tipos de pergunta"
+            semTipos={semTipos}
             aoEscolher={(t) => adicionar(t, perguntas.length)}
             aoFechar={perguntas.length === 0 ? null : () => setMenuEm(null)}
           />
