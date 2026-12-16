@@ -19,7 +19,7 @@ import {
 import { apagarNegocioDaObra } from '../negocioDaObra.js'
 import { depoisDeMarcar, incluirNaObra } from '../membrosObra.js'
 import { bytesDoDataUrl, guardarAnexoDaObra, nomeDaPastaDaObra, sharepointConfigurado } from '../sharepoint.js'
-import { acertarAcessoDaObra, registrarAnexoNoSharePoint } from '../acessoSharePoint.js'
+import { acertarAcessoDaObra, liberarParaPessoa, registrarAnexoNoSharePoint } from '../acessoSharePoint.js'
 import { pessoasDosSetores, todosAtivos } from '../push.js'
 import { avisarPessoas, linkDoSite, quemRecebe } from '../avisosSetor.js'
 import { avisarMensagem, podeVerObra, publicarNoChatDaObra } from '../chatObra.js'
@@ -5846,6 +5846,13 @@ router.post('/obras/:id/anexos', exigeSessao, exige('editar_obras'), obraAberta,
     return tratar(e, res, 'dados/anexo-criar')
   }
 })
+
+/* Quem abre a proposta tecnica ou os Anexos: os arquivos da obra no
+   SharePoint liberados na hora para a pessoa, de qualquer setor e sem
+   estar na obra. Vale na obra concluida tambem: ver nao muda nada. */
+router.post('/obras/:id/arquivos/liberar', exigeSessao, verObra, async (req, res) =>
+  res.json(await liberarParaPessoa(req.params.id, req.dono.sub)),
+)
 
 router.get('/anexos/:id', exigeSessao, async (req, res) => {
   try {

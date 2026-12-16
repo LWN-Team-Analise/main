@@ -209,6 +209,17 @@ export async function arquivosDaPasta(pastaId) {
   return lista
 }
 
+/**
+ * O endereco de baixar de cada arquivo da pasta: Map webUrl -> endereco.
+ * Vale por cerca de uma hora e nao pede a conta Microsoft — so vai para
+ * quem ja pode ver a obra no site.
+ */
+export async function downloadsDaPasta(pastaId) {
+  const drive = await idDaBiblioteca()
+  const { value = [] } = await graph(`/drives/${drive}/items/${pastaId}/children?$top=200`)
+  return new Map(value.filter((i) => i.file).map((i) => [i.webUrl, i['@microsoft.graph.downloadUrl']]))
+}
+
 /* as pessoas que o convite cria (um por e-mail) */
 const corpoDoConvite = (emails) =>
   JSON.stringify({

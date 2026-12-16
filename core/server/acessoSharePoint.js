@@ -15,6 +15,8 @@
  *
  * Quando roda:
  *   - no anexo que sobe (a pasta e a proposta ficam registradas ali);
+ *   - quando alguem abre a proposta ou os Anexos no site: so para essa
+ *     pessoa, na hora (liberarParaPessoa);
  *   - todo dia, no cron (vercel.json), para o resto: quem entrou e quem
  *     saiu da equipe e as pastas de antes desta atualizacao. O npm run
  *     sharepoint:acessos faz o mesmo de uma vez.
@@ -29,6 +31,7 @@ import {
   arquivosDaPasta,
   caminhoDaPastaDaObra,
   darLeitura,
+  downloadsDaPasta,
   itemNoCaminho,
   nomeDaPastaDaObra,
   sharepointConfigurado,
@@ -190,6 +193,81 @@ export async function acertarAcessoDaObra(obraId, { equipe = null } = {}) {
     }
     logger.error('sharepoint/acesso', `obra ${obraId}: ${erro.message}`)
     return null
+  }
+}
+
+/**
+ * Quem abriu a proposta tecnica ou os Anexos da obra ve os arquivos NA
+ * HORA, sem esperar o cron e sem precisar estar na obra nem ser do setor.
+ * Ja liberado antes, so le o banco. Se o SharePoint recusar a pessoa (sem
+ * conta Microsoft da empresa, por exemplo), devolve o endereco de baixar de
+ * cada arquivo da pasta. Quem chama ja conferiu que ela pode ver a obra.
+ * Devolve { liberado, enderecos: { [anexoId]: url } }.
+ */
+export async function liberarParaPessoa(obraId, usuarioId) {
+  const nada = { liberado: false, enderecos: {} }
+  if (!sharepointConfigurado()) return nada
+  try {
+    const { rows: anexos } = await query(
+      `SELECT id, conteudo FROM obra_anexo WHERE obra_id = $1 AND tipo = $2 AND conteudo ILIKE '%sharepoint.com%'`,
+      [obraId, TIPO_LINK],
+    )
+    if (!anexos.length) return { liberado: true, enderecos: {} }
+
+    const lerItens = async () =>
+      (await query(`SELECT item_id, tipo FROM sharepoint_item WHERE obra_id = $1 ORDER BY (tipo = 'pasta') DESC`, [obraId])).rows
+    let itens = await lerItens()
+    if (!itens.some((i) => i.tipo === 'pasta') && (await procurarItens(obraId))) itens = await lerItens()
+    const pastas = itens.filter((i) => i.tipo === 'pasta')
+    if (!pastas.length) return nada
+
+    const { rows: quem } = await query(
+      `SELECT lower(coalesce(nullif(btrim(u.outlook_email), ''), btrim(u.email))) AS email
+         FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id
+        WHERE u.id = $1 AND coalesce(u.ativo, true)
+          AND NOT coalesce((to_jsonb(c) ->> 'painel_tv')::boolean, false)`,
+      [usuarioId],
+    )
+    const email = quem[0]?.email
+    let liberado = Boolean(email)
+    if (email) {
+      const { rows: tem } = await query(
+        'SELECT item_id FROM sharepoint_acesso WHERE email = $1 AND item_id = ANY ($2)',
+        [email, itens.map((i) => i.item_id)],
+      )
+      const prontos = new Set(tem.map((l) => l.item_id))
+      /* a pasta primeiro: o arquivo que ganha acesso proprio copia o dela */
+      for (const item of itens.filter((i) => !prontos.has(i.item_id))) {
+        try {
+          const feito = await darLeitura(item.item_id, [email])
+          if (feito.dados.length) {
+            await query('INSERT INTO sharepoint_acesso (item_id, email) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
+              item.item_id,
+              email,
+            ])
+          } else {
+            liberado = false
+            feito.falhas.forEach((f) => logger.warn('sharepoint/acesso', `item ${item.item_id}, ${f.email}: ${f.erro}`))
+          }
+        } catch (erro) {
+          /* o arquivo que sumiu nao impede de abrir os outros; a pasta, sim */
+          if (erro.status !== 404) throw erro
+          if (item.tipo === 'pasta') liberado = false
+        }
+      }
+    }
+    if (liberado) return { liberado: true, enderecos: {} }
+
+    const enderecos = {}
+    for (const pasta of pastas) {
+      const downloads = await downloadsDaPasta(pasta.item_id)
+      for (const a of anexos) if (downloads.get(a.conteudo)) enderecos[a.id] = downloads.get(a.conteudo)
+    }
+    return { liberado: false, enderecos }
+  } catch (erro) {
+    if (semTabela(erro)) avisarSemTabela()
+    else logger.error('sharepoint/acesso', `obra ${obraId}, pessoa ${usuarioId}: ${erro.message}`)
+    return nada
   }
 }
 
