@@ -35,7 +35,7 @@ const MODELO = process.env.WHATSAPP_MODELO
    enviado...). Sem ele, vale o WHATSAPP_MODELO */
 export const MODELO_AVISO = process.env.WHATSAPP_MODELO_AVISO || MODELO
 const IDIOMA = process.env.WHATSAPP_IDIOMA || 'pt_BR'
-const VERSAO = process.env.WHATSAPP_VERSAO || 'v21.0'
+const VERSAO = process.env.WHATSAPP_VERSAO || 'v26.0'
 
 /** true quando o envio pelo WhatsApp esta configurado no servidor. */
 export const whatsappLigado = () => Boolean(TOKEN && NUMERO_ID)

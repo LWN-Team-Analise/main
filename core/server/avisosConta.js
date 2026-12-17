@@ -1,7 +1,10 @@
 /**
  * Avisos da CONTA no Teams (server/teams.js).
  *
- * Hoje e um so: quem entra pelo Outlook e ainda esta com a senha padrao
+ * mandarSenhaDoCadastro: a senha sorteada no cadastro vai para a propria
+ * pessoa (POST /api/equipe/usuarios).
+ *
+ * avisarSenhaPadrao: quem entra pelo Outlook e ainda esta com a senha padrao
  * do site (123456, a SENHA_PADRAO do cadastro) recebe no Teams o pedido
  * para trocar. Sai sozinho no login com o Outlook (no maximo uma vez por
  * dia por pessoa). (A rota POST /api/push/teams/senha-padrao, que avisa
@@ -17,6 +20,29 @@ import { logger } from './logger.js'
 import { registrarAtividade } from './atividade.js'
 import { linkDoSite, mandarNoTeams } from './teams.js'
 import { SENHA_PADRAO } from './routes/equipe.js'
+
+/**
+ * Manda a senha provisoria a quem acabou de ser cadastrado. Nunca derruba o
+ * cadastro: devolve { enviada } e, quando nao saiu, o `motivo` — a tela
+ * mostra, e quem cadastrou passa a senha por fora. A senha nao vai para
+ * log nem para a atividade.
+ */
+export async function mandarSenhaDoCadastro({ id, email, senha }) {
+  if (!email) return { enviada: false, motivo: 'a pessoa foi cadastrada sem e-mail' }
+  const { entregues, motivo, motivos } = await mandarNoTeams([id], {
+    titulo: 'Seu acesso ao Atmosfera LWN',
+    linhas: [
+      'Sua conta no site foi criada.',
+      `E-mail: **${email}**`,
+      `Senha provisória: **${senha}**`,
+      'No primeiro acesso, o site pede para você criar a sua própria senha. Não passe esta senha a ninguém.',
+    ],
+    link: linkDoSite('/core/login'),
+    rotuloLink: 'Entrar no site',
+  })
+  if (entregues.includes(String(id))) return { enviada: true }
+  return { enviada: false, motivo: motivo ?? motivos?.[String(id)] ?? 'não chegou no Teams' }
+}
 
 const UM_DIA = "now() - interval '1 day'"
 
