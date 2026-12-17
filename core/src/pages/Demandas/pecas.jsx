@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { CalendarClock, Download, FileText, Image as Imagem, Lock, Paperclip, Trash2, UploadCloud } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { CalendarClock, Lock, Paperclip, SendHorizontal, UploadCloud } from 'lucide-react'
 import Button from '@/components/Button/Button'
 import Modal from '@/components/Modal/Modal'
 import { CampoArea } from '@/components/Campo/Campo'
@@ -46,12 +46,9 @@ export function SeloPrazo({ d }) {
 
 export const categoriaDe = (d) => [d.categoria, d.subcategoria].filter(Boolean).join(' › ') || 'Sem categoria'
 
-export const tamanhoLegivel = (bytes) =>
-  !bytes ? '' : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+/* ---------------- subir arquivos (a lista e a previa: Arquivos.jsx) ---------------- */
 
-/* ---------------- os arquivos ---------------- */
-
-const emDataUrl = (arquivo) =>
+export const emDataUrl = (arquivo) =>
   new Promise((certo, falhou) => {
     const leitor = new FileReader()
     leitor.onload = () => certo(leitor.result)
@@ -132,47 +129,22 @@ export function AreaDeArquivos({ aoEscolher, ocupado = false, compacta = false }
   )
 }
 
-/** Um arquivo na lista: o nome (que baixa, quando ja esta no servidor) e o tirar. */
-export function LinhaDeArquivo({ nome, tipo, tamanho, detalhe, aoBaixar, aoTirar }) {
-  const Desenho = tipo?.startsWith('image/') ? Imagem : FileText
-  return (
-    <li className="darquivo">
-      <Desenho size={17} aria-hidden="true" />
-      <span className="darquivo__nome">
-        <strong>{nome}</strong>
-        <small>{[tamanhoLegivel(tamanho), detalhe].filter(Boolean).join(' · ')}</small>
-      </span>
-      {aoBaixar && (
-        <button type="button" className="dicone" onClick={aoBaixar} title="Baixar" aria-label={`Baixar ${nome}`}>
-          <Download size={16} aria-hidden="true" />
-        </button>
-      )}
-      {aoTirar && (
-        <button type="button" className="dicone dicone--perigo" onClick={aoTirar} title="Tirar" aria-label={`Tirar ${nome}`}>
-          <Trash2 size={15} aria-hidden="true" />
-        </button>
-      )}
-    </li>
-  )
-}
-
-/** Baixa o arquivo lido do servidor, sem nunca abrir ele dentro do site. */
-export async function baixarArquivo({ nome, conteudo }) {
-  const bytes = Uint8Array.from(atob(conteudo.slice(conteudo.indexOf(',') + 1)), (c) => c.charCodeAt(0))
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = nome
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 10000)
-}
-
 /* ---------------- a conversa e o historico ---------------- */
 
+/**
+ * A conversa, como um chat: o que eu mandei a direita, o do outro lado a
+ * esquerda (`minha`, que a API resolve), com a ultima mensagem a vista.
+ */
 export function Conversa({ mensagens, vazio }) {
+  const caixa = useRef(null)
+  const ultima = mensagens.at(-1)?.id
+  /* so a caixa rola, e nao a pagina */
+  useLayoutEffect(() => {
+    if (caixa.current) caixa.current.scrollTop = caixa.current.scrollHeight
+  }, [ultima])
   if (mensagens.length === 0) return <p className="dvazio">{vazio}</p>
   return (
-    <ol className="dconversa">
+    <ol ref={caixa} className="dconversa" tabIndex={0} aria-label="Mensagens">
       {mensagens.map((m) => (
         <li key={m.id} className={`dfala ${m.minha ? 'is-minha' : ''} ${m.interna ? 'is-interna' : ''}`.replace(/\s+/g, ' ').trim()}>
           <p className="dfala__quem">
@@ -188,6 +160,36 @@ export function Conversa({ mensagens, vazio }) {
         </li>
       ))}
     </ol>
+  )
+}
+
+/**
+ * Onde se escreve. Enter envia e Shift+Enter pula linha, como em qualquer
+ * chat. `aoEnviar(texto)` responde se deu certo: o texto so sai da caixa ai.
+ */
+export function EscreverMensagem({ rotulo, botao = 'Enviar', ocupado, aoEnviar }) {
+  const [texto, setTexto] = useState('')
+  const enviar = async (e) => {
+    e.preventDefault()
+    if (!ocupado && texto.trim() && (await aoEnviar(texto.trim()))) setTexto('')
+  }
+  return (
+    <form className="descrever" onSubmit={enviar}>
+      <CampoArea
+        aria-label={rotulo}
+        placeholder={rotulo}
+        linhas={1}
+        maxLength={LIMITES_DEMANDA.texto}
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) enviar(e)
+        }}
+      />
+      <button type="submit" className="descrever__enviar" disabled={ocupado || !texto.trim()} title={botao} aria-label={botao}>
+        <SendHorizontal size={19} aria-hidden="true" />
+      </button>
+    </form>
   )
 }
 
@@ -208,8 +210,8 @@ export function Historico({ linhas }) {
 }
 
 /* ---------------- o pop-up de um texto so ----------------
-   Rejeitar, pedir informacoes, aguardar terceiros, concluir, cancelar e
-   reabrir: muda o titulo e o que se pede. `pedido` null = fechado. */
+   Rejeitar, pedir informacoes, concluir, cancelar e reabrir: muda o titulo
+   e o que se pede. `pedido` null = fechado. */
 export function ModalTexto({ pedido, aoFechar, aoEnviar }) {
   const [texto, setTexto] = useState('')
   const [erro, setErro] = useState('')

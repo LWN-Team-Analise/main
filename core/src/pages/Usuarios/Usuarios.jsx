@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import { useTheme } from '@/context/ThemeContext'
 import { corAdaptada, textoSobre } from '@/utils/cor'
 import Avatar from '@/components/Avatar/Avatar'
@@ -235,6 +236,8 @@ export default function Usuarios() {
       setFotosOutlook(null)
     }
   }
+
+  useAcoesDoMais([podeUsuarios && { id: 'colaborador', rotulo: 'Adicionar colaborador', aoClicar: abrirNovo }])
 
   return (
     <AppShell>

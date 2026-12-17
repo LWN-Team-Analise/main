@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pencil, Plus, Trash2, X } from 'lucide-react'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import Button from '@/components/Button/Button'
 import { CampoSelecao, CampoTexto } from '@/components/Campo/Campo'
 import Confirma from '@/components/Confirma/Confirma'
@@ -112,6 +113,8 @@ const Icones = ({ nome, aoEditar, aoApagar }) => (
 
 function Categorias({ config, gravar, tentar, pedirApagar }) {
   const [editando, setEditando] = useState(null) // { titulo, nome, fazer }
+  const novaCategoria = () => setEditando({ titulo: 'Nova categoria', nome: '', fazer: (nome) => criarCategoria(nome) })
+  useAcoesDoMais([{ id: 'categoria', rotulo: 'Nova categoria', aoClicar: novaCategoria }])
   const linha = (c, sub) => (
     <div className={`dlinha ${sub ? 'dlinha--sub' : ''} ${c.ativa ? '' : 'is-inativa'}`.replace(/\s+/g, ' ').trim()}>
       <label className="dlinha__nome">
@@ -136,7 +139,7 @@ function Categorias({ config, gravar, tentar, pedirApagar }) {
     <section className="dcaixa">
       <header className="dcaixa__topo">
         <h2>Categorias e subcategorias</h2>
-        <button type="button" className="dlink" onClick={() => setEditando({ titulo: 'Nova categoria', nome: '', fazer: (nome) => criarCategoria(nome) })}>
+        <button type="button" className="dlink" onClick={novaCategoria}>
           <Plus size={15} aria-hidden="true" /> Nova categoria
         </button>
       </header>
@@ -208,6 +211,7 @@ function ModalNome({ titulo, subtitulo, nome: inicial, aoFechar, aoEnviar }) {
 
 function Regras({ config, gravar, tentar, pedirApagar }) {
   const [editando, setEditando] = useState(null) // {} = nova
+  useAcoesDoMais([{ id: 'regra', rotulo: 'Nova regra', aoClicar: () => setEditando({}) }])
   const categoria = (r) => {
     const c = config.categorias.find((x) => x.id === r.categoriaId)
     return [c?.nome, c?.subcategorias.find((s) => s.id === r.subcategoriaId)?.nome].filter(Boolean).join(' › ')

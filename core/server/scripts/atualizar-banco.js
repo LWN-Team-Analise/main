@@ -167,6 +167,8 @@ const ARQUIVOS = [
   'db/atualizacao-81.sql.txt',
   /* a Central de Demandas e a permissao de cada aba principal da Excelencia */
   'db/atualizacao-82.sql.txt',
+  /* de que lado veio cada mensagem da demanda (o chat) */
+  'db/atualizacao-83.sql.txt',
 ]
 
 /**
@@ -429,6 +431,7 @@ const CONFERENCIA = [
   ['cliente_pessoa.unidade_id (a pessoa de contato na unidade)', col('cliente_pessoa', 'unidade_id')],
   ['formulario.publico (equipe ou cliente)', col('formulario', 'publico')],
   ['envio_cliente.formulario_id (o formulário novo do cliente)', col('envio_cliente', 'formulario_id')],
+  ['demanda_mensagem.de_quem_pediu (o lado de cada mensagem)', col('demanda_mensagem', 'de_quem_pediu')],
   ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
 ]
 

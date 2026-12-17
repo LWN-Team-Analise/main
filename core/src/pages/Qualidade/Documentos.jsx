@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import Avatar from '@/components/Avatar/Avatar'
 import Seletor from '@/components/Seletor/Seletor'
 import { useAuth } from '@/context/AuthContext'
@@ -219,6 +220,15 @@ export default function Documentos() {
   }
 
   const atrasados = visiveis.filter((d) => d.status === 'aberto' && situacaoDoPrazo(d.prazo, hoje) === 'atrasado').length
+
+  useAcoesDoMais([
+    podeEditar && !arquivo && !nasTarefas && !cadastrando && {
+      id: 'documento',
+      rotulo: 'Novo documento',
+      aoClicar: () => setAberto({ inicial: { funil: funilId } }),
+    },
+    distribui && !arquivo && !cadastrando && { id: 'tarefas', rotulo: 'Cadastrar tarefas', aoClicar: () => setCadastrando(true) },
+  ])
 
   return (
     <AppShell>

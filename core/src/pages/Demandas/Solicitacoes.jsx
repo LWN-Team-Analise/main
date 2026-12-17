@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Mic, MicOff } from 'lucide-react'
 import AppShell from '@/components/AppShell/AppShell'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import { pedirNovidades } from '@/components/AppShell/novidades'
 import Button from '@/components/Button/Button'
 import { CampoArea, CampoSelecao, CampoTexto } from '@/components/Campo/Campo'
@@ -10,7 +11,8 @@ import { LIMITES_DEMANDA } from '@/domain/demandas'
 import useDitado from '@/hooks/useDitado'
 import { abrirSolicitacao, agir, carregarMinhas, carregarOpcoes } from '@/services/demandasService'
 import { dataHora } from '@/utils/formato'
-import { AreaDeArquivos, LinhaDeArquivo, SeloPrazo, SeloStatus, categoriaDe, prepararArquivo } from './pecas'
+import { ListaDeArquivos } from './Arquivos'
+import { AreaDeArquivos, SeloPrazo, SeloStatus, categoriaDe, emDataUrl, prepararArquivo } from './pecas'
 import './Demandas.css'
 
 /** As duas abas de quem pede: as minhas e a nova. */
@@ -33,6 +35,8 @@ function Abas({ atual }) {
  * Solicitacao.jsx.
  */
 export default function Solicitacoes() {
+  const navegar = useNavigate()
+  useAcoesDoMais([{ id: 'solicitacao', rotulo: 'Nova solicitação', aoClicar: () => navegar('/app/solicitacoes/nova') }])
   const [lista, setLista] = useState(null)
   const [erro, setErro] = useState('')
 
@@ -112,7 +116,8 @@ export function NovaSolicitacao() {
   const navegar = useNavigate()
   const [opcoes, setOpcoes] = useState(null)
   const [campos, setCampos] = useState({ categoriaId: '', subcategoriaId: '', assunto: '', descricao: '' })
-  const [arquivos, setArquivos] = useState([])
+  const [arquivos, setArquivos] = useState([]) // { id, arquivo }
+  const contador = useRef(0)
   const [erro, setErro] = useState({})
   const [enviando, setEnviando] = useState(false)
 
@@ -152,7 +157,13 @@ export function NovaSolicitacao() {
           ? `São até ${LIMITES_DEMANDA.anexos} arquivos por solicitação.`
           : undefined,
     }))
-    setArquivos((a) => [...a, ...novos.filter((n) => n !== grande).slice(0, cabem)])
+    setArquivos((a) => [
+      ...a,
+      ...novos
+        .filter((n) => n !== grande)
+        .slice(0, cabem)
+        .map((arquivo) => ({ id: (contador.current += 1), arquivo })),
+    ])
   }
 
   const enviar = async (e) => {
@@ -176,7 +187,7 @@ export function NovaSolicitacao() {
     }
     /* a solicitacao ja existe: o arquivo que falhar se manda de novo la dentro */
     const falharam = []
-    for (const arquivo of arquivos) {
+    for (const { arquivo } of arquivos) {
       try {
         await agir(demanda.id, 'anexos', await prepararArquivo(arquivo), 'solicitante')
       } catch (falha) {
@@ -276,17 +287,17 @@ export function NovaSolicitacao() {
             </p>
           )}
           {arquivos.length > 0 && (
-            <ul className="darquivos">
-              {arquivos.map((a, i) => (
-                <LinhaDeArquivo
-                  key={`${a.name}-${a.lastModified}-${i}`}
-                  nome={a.name}
-                  tipo={a.type}
-                  tamanho={a.size}
-                  aoTirar={enviando ? undefined : () => setArquivos((l) => l.filter((_, j) => j !== i))}
-                />
-              ))}
-            </ul>
+            <ListaDeArquivos
+              arquivos={arquivos.map(({ id, arquivo }) => ({
+                id,
+                nome: arquivo.name,
+                tipo: arquivo.type,
+                tamanho: arquivo.size,
+                podeTirar: !enviando,
+              }))}
+              aoLer={(id) => emDataUrl(arquivos.find((a) => a.id === id).arquivo)}
+              aoTirar={({ id }) => setArquivos((l) => l.filter((a) => a.id !== id))}
+            />
           )}
 
           {erro.geral && (

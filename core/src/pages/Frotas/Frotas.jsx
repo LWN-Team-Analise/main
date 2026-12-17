@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import { useDados } from '@/context/DadosContext'
 import { TIPOS, kmLegivel, situacaoDaTroca, textoDaTroca } from '@/domain/frotas'
 import * as frotasApi from '@/services/frotasService'
@@ -270,6 +271,8 @@ export default function Frotas() {
   /* na garagem, mas no horario do rodizio: nao conta como disponivel */
   const noRodizio = ativos.filter((v) => !v.emUso && rodizioAgora(v, rodizio, agora)).length
   const disponiveis = ativos.length - emUso - noRodizio
+
+  useAcoesDoMais([edita && { id: 'veiculo', rotulo: 'Cadastrar veículo', aoClicar: () => setEditando({ novo: true }) }])
 
   return (
     <AppShell>

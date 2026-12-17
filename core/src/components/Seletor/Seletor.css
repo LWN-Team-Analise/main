@@ -185,6 +185,16 @@
   font-size: 0.8rem;
 }
 
+/* a procura no alto da lista comprida: fica parada enquanto os nomes rolam */
+.sel__busca {
+  position: sticky;
+  z-index: 1;
+  top: -6px;
+  margin: -6px -6px 4px;
+  padding: 8px 8px 6px;
+  background: var(--vidro-janela);
+}
+
 /* quadradinho de marcar, do seletor multiplo */
 .sel__caixa {
   flex-shrink: 0;

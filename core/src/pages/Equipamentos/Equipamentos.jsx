@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { MapPin, Pencil, Trash2 } from 'lucide-react'
 import AppShell from '@/components/AppShell/AppShell'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import Avatar from '@/components/Avatar/Avatar'
 import Button from '@/components/Button/Button'
 import Confirma from '@/components/Confirma/Confirma'
@@ -178,6 +179,8 @@ export default function Equipamentos() {
   const setorVisto = vendo
     ? (usoVisto?.setor ? cargoPorChave(usoVisto.setor)?.nome : '') || (usoVisto && !vendo.responsavelId ? String(vendo.quemUsaSetor ?? '').trim() : '')
     : ''
+
+  useAcoesDoMais([edita && !naPlanta && { id: 'equipamento', rotulo: 'Novo equipamento', aoClicar: () => setEditando({}) }])
 
   return (
     <AppShell>

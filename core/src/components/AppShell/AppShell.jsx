@@ -27,6 +27,8 @@ import { TELAS_EXCELENCIA } from '@/domain/excelencia'
    ...Black = para fundo preto  (modo escuro) */
 import logoModoClaro from '@/assets/firstLogoWhite.png'
 import logoModoEscuro from '@/assets/firstLogoBlack.webp'
+import { useAcoesDaTela } from './acoesDoMais'
+import { ICONE_EXCELENCIA } from './iconesExcelencia'
 import { definirRecarga, publicarNovidades, useSeloDaAba, useSeloDaArea, useTemPendencia } from './novidades'
 import './AppShell.css'
 
@@ -77,13 +79,8 @@ const Icone = {
       <path d="m6 9 6 6 6-6" />
     </svg>
   ),
-  /* a tela dentro de um grupo: so um ponto, que o desenho e do grupo */
-  bolinha: () => (
-    <svg viewBox="0 0 24 24" width="21" height="21" {...traco}>
-      <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />
-    </svg>
-  ),
-  /* os grupos da Area da excelencia (domain/excelencia.js) */
+  /* os grupos da Area da excelencia (domain/excelencia.js); as telas de
+     dentro deles estao em iconesExcelencia.jsx */
   processos: () => (
     <svg viewBox="0 0 24 24" width="21" height="21" {...traco}>
       <rect x="3" y="4" width="7" height="6" rx="1.5" />
@@ -320,6 +317,13 @@ const Icone = {
   mais: () => (
     <svg viewBox="0 0 24 24" width="22" height="22" {...traco} strokeWidth="2.2">
       <path d="M12 5v14M5 12h14" />
+    </svg>
+  ),
+  /* a acao da tela no menu do "+" (acoesDoMais.js) */
+  acrescentar: () => (
+    <svg viewBox="0 0 24 24" width="17" height="17" {...traco}>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="4.5" />
+      <path d="M12 8.3v7.4M8.3 12h7.4" />
     </svg>
   ),
   /* Tres barras, e nao um desenho: separadas, cada uma gira por conta
@@ -753,8 +757,9 @@ function comGrupos(itens) {
   return linhas
 }
 
-/** O desenho do item: o glifo dele (abas do Almoxarife) ou o do Icone. */
-const glifoDo = (item) => item.Glifo ?? (item.grupo ? Icone.bolinha : Icone[item.icone ?? item.id]) ?? Icone.painel
+/** O desenho do item: o glifo dele (abas do Almoxarife), o da tela da Excelencia ou o do Icone. */
+const glifoDo = (item) =>
+  item.Glifo ?? (item.grupo && ICONE_EXCELENCIA[item.id]) ?? Icone[item.icone ?? item.id] ?? Icone.painel
 
 /**
  * O numero vermelho no canto de cima, a direita, do icone da aba — hoje,
@@ -1538,10 +1543,10 @@ function SetaDaLinha() {
    botao pode parar no meio da tela: nao ha borda a que se referir. */
 const CANTO = 'customers.bolhachat-posicao'
 const BORDA = 12
-/* o menu tem ~200px de altura e 210px de largura, contra 54px de botao:
-   ele sobra uns 160px para o lado de fora */
-const MENU_ALTO = 220
-const MENU_SOBRA = 170
+/* o menu tem ate ~270px de altura (seis opcoes, em Obras) e ~230px de
+   largura, contra 54px de botao: ele sobra uns 180px para o lado de fora */
+const MENU_ALTO = 290
+const MENU_SOBRA = 190
 
 function lerCanto() {
   try {
@@ -1566,9 +1571,9 @@ function dentroDaTela({ x, y }, larg, alt) {
  * O botao redondo do canto inferior direito.
  *
  * E SEMPRE o "+" com menu, em todas as abas: o chat da equipe e uma das
- * opcoes, e as outras dependem da tela e de quem esta nela — a
- * observacao do quadro em Obras, o "Enviar aviso" para quem tem
- * `publicar_avisos`. Antes, sem opcao extra, ele era o atalho direto do
+ * opcoes, e as outras dependem da tela e de quem esta nela — o "Nova
+ * alguma coisa" da tela aberta (acoesDoMais.js), no alto, e o "Enviar
+ * aviso" para quem tem `publicar_avisos`. Antes, sem opcao extra, ele era o atalho direto do
  * chat (o balao), e o mesmo botao mudava de cara de uma aba para outra.
  *
  * O Chat LWN (o bot) saiu do menu: o componente e a rota /api/bot
@@ -1578,6 +1583,7 @@ function dentroDaTela({ x, y }, larg, alt) {
  * dois botoes de chat na mesma tela so confundiriam.
  */
 function BotaoChat({ acoes = [], aoAbrirChat, naoLidas = 0 }) {
+  const daTela = useAcoesDaTela()
   const [aberto, setAberto] = useState(false)
   const caixa = useRef(null)
   const [canto, setCanto] = useState(lerCanto)
@@ -1698,6 +1704,7 @@ function BotaoChat({ acoes = [], aoAbrirChat, naoLidas = 0 }) {
     : ''
 
   const itens = [
+    ...daTela,
     ...acoes,
     {
       id: 'chat',
@@ -1715,7 +1722,7 @@ function BotaoChat({ acoes = [], aoAbrirChat, naoLidas = 0 }) {
     >
       {aberto && (
         <div className="bolhachat__menu" role="menu">
-          {itens.map(({ id, rotulo, Glifo, aoClicar }) => (
+          {itens.map(({ id, rotulo, Glifo = Icone.acrescentar, aoClicar }) => (
             <button
               key={id}
               type="button"
@@ -1769,10 +1776,7 @@ function BotaoChat({ acoes = [], aoAbrirChat, naoLidas = 0 }) {
  * porque la o chat que vale e o da obra, e a propria tela do chat da
  * equipe. Fora delas, o botao e o "+" com menu: o chat da equipe
  * (/app/chat), o "Enviar aviso" (`publicar_avisos`), o "Marcar evento"
- * (`publicar_agenda`) e o que a tela acrescentar.
- *
- * `acoesFlutuantes` acrescenta opcoes da propria tela ao menu do botao
- * (a observacao do quadro, em Obras).
+ * (`publicar_agenda`) e o que a tela acrescentar com o useAcoesDoMais.
  */
 export default function AppShell({
   children,
@@ -1780,7 +1784,6 @@ export default function AppShell({
   aoBuscar,
   placeholderBusca,
   semChat = false,
-  acoesFlutuantes = [],
 }) {
   const { user } = useAuth()
   const { isDark } = useTheme()
@@ -2252,7 +2255,9 @@ export default function AppShell({
 
             /* ---- a tela de uma area aberta, no menu largo ---- */
             if (linha.tipo === 'sub') {
-              const classe = `rail__btn rail__sub ${linha.id === mostrado ? 'is-atual' : ''}`.trim()
+              const classe = `rail__btn rail__sub ${item.grupo ? 'rail__sub--dentro' : ''} ${linha.id === mostrado ? 'is-atual' : ''}`
+                .replace(/\s+/g, ' ')
+                .trim()
               return (
                 <li key={linha.id} data-id={linha.id} data-principal="nao">
                   {item.acao === ACAO_SOLICITAR ? (
@@ -2400,7 +2405,6 @@ export default function AppShell({
       {!semChat && (
         <BotaoChat
           acoes={[
-            ...acoesFlutuantes,
             /* o aviso para a empresa inteira, que cai no Panorama, e o evento
                da agenda: cada um de quem a PESSOA pode publicar */
             ...(podeAvisar

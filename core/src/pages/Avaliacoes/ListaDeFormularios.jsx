@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plus } from 'lucide-react'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import PreviaDoFormulario from '@/components/FormularioEquipe/PreviaDoFormulario'
 import { FORMULARIOS, perguntasERespostas } from '@/domain/formularios'
 import { carregarFormularios, criarFormulario } from '@/services/formulariosService'
@@ -88,6 +89,8 @@ export default function ListaDeFormularios({ publico = 'equipe', envios = null, 
       setCriando(false)
     }
   }
+
+  useAcoesDoMais([lista !== null && !criando && { id: 'formulario', rotulo: 'Novo formulário', aoClicar: criar }])
 
   return (
     <>

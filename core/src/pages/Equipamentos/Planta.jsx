@@ -22,6 +22,7 @@ import {
   Type,
   Undo2,
 } from 'lucide-react'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import Button from '@/components/Button/Button'
 import Confirma from '@/components/Confirma/Confirma'
 import Modal from '@/components/Modal/Modal'
@@ -703,6 +704,9 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
   const retirarItem = async (itemId) => aplicar(await porNoPosto(itemId, { salaId: null, postoId: null }))
 
   /* ---------------- tela ---------------- */
+  const abrirNovaSala = () => setNovaSala({ nome: '', largura: '8', altura: '5' })
+  useAcoesDoMais([podeEditar && !editando && salas !== null && { id: 'sala', rotulo: 'Nova sala', aoClicar: abrirNovaSala }])
+
   if (salas === null) return <p className="equip__vazio">Carregando a planta...</p>
 
   const el = editando ? rascunho.elementos.find((e) => e.id === selecionado) ?? null : null
@@ -780,7 +784,7 @@ export default function Planta({ equipamentos, aoMudarEquipamentos }) {
 
         {podeEditar && !editando && (
           <div className="planta__acoes">
-            <button type="button" className="planta__botao" onClick={() => setNovaSala({ nome: '', largura: '8', altura: '5' })}>
+            <button type="button" className="planta__botao" onClick={abrirNovaSala}>
               <Plus size={16} /> Nova sala
             </button>
             {salaAtual && (

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import AppShell from '@/components/AppShell/AppShell'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import Modal from '@/components/Modal/Modal'
 import Button from '@/components/Button/Button'
 import Confirma from '@/components/Confirma/Confirma'
@@ -435,6 +436,8 @@ export default function Comercial() {
   const pessoasDoFiltro = equipe
     .filter((p) => p.ativo !== false)
     .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'))
+
+  useAcoesDoMais([podeEditar && { id: 'negocio', rotulo: 'Novo negócio', aoClicar: () => setEditando({ inicial: { funil: funil.id } }) }])
 
   return (
     <AppShell>

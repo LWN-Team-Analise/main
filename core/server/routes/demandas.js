@@ -21,7 +21,7 @@ import {
 } from '../../src/domain/demandas.js'
 
 /* ============================================================
-   /api/demandas — a Central de Demandas (db/atualizacao-82.sql.txt)
+   /api/demandas — a Central de Demandas (db/atualizacao-82.sql.txt e 83)
 
    Quem pede (`ver_solicitacoes`):
      GET    /opcoes              as categorias e o proprio nome e setor
@@ -84,7 +84,7 @@ function falhou(erro, res, onde) {
   if (erro instanceof Recusa) return res.status(erro.status).json({ erro: erro.message, campo: erro.campo })
   if (erro.code === '42P01' || erro.code === '42703') {
     return res.status(503).json({
-      erro: 'O banco ainda não tem a Central de Demandas (atualização 82 em core/db). Rode npm run db:atualizar e suba a API de novo.',
+      erro: 'O banco ainda não tem a Central de Demandas (atualizações 82 e 83 em core/db). Rode npm run db:atualizar e suba a API de novo.',
     })
   }
   return tratar(erro, res, onde)
@@ -135,7 +135,10 @@ async function feriados() {
 const CAMPOS = `d.*, to_char(d.prazo, 'YYYY-MM-DD') AS prazo_dia, to_char(d.prazo_retorno, 'YYYY-MM-DD') AS retorno_dia,
                 to_char(d.encerrada_em AT TIME ZONE '${FUSO}', 'YYYY-MM-DD') AS encerrada_dia,
                 cat.nome AS categoria, sub.nome AS subcategoria, resp.name AS responsavel, pj.nome AS projeto,
-                coalesce((SELECT sum(h.minutos) FROM demanda_hora h WHERE h.demanda_id = d.id), 0)::int AS minutos`
+                coalesce((SELECT sum(h.minutos) FROM demanda_hora h WHERE h.demanda_id = d.id), 0)::int AS minutos,
+                CASE WHEN d.status = 'aguardando_terceiros'
+                     THEN (SELECT h.justificativa FROM demanda_historico h
+                            WHERE h.demanda_id = d.id AND h.tipo = 'terceiros' ORDER BY h.id DESC LIMIT 1) END AS aguardando`
 const DE = `FROM demanda d
             LEFT JOIN demanda_categoria cat ON cat.id = d.categoria_id
             LEFT JOIN demanda_categoria sub ON sub.id = d.subcategoria_id
@@ -183,6 +186,8 @@ function paraDemanda(l, { hoje, dias, equipe }) {
     d.projeto = l.projeto ?? ''
     d.minutos = l.minutos
     d.automatica = Boolean(l.regra_id)
+    /* de quem ou do que ela depende, quando aguarda terceiros */
+    d.aguardando = l.aguardando ?? ''
     d.noPrazo = l.status === 'concluida' && d.prazo ? l.encerrada_dia <= d.prazo : null
   }
   return d
@@ -246,6 +251,15 @@ async function lerResponsaveis() {
     [ids],
   )
   return rows.map((l) => ({ id: String(l.id), nome: l.name }))
+}
+
+/** A equipe toda, para dizer de quem a demanda depende (as telas de TV ficam de fora). */
+async function lerColaboradores() {
+  const { rows } = await query(
+    `SELECT u.id, u.name, c.nome AS setor FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id
+      WHERE coalesce(u.ativo, true) AND NOT coalesce(c.painel_tv, false) ORDER BY lower(u.name)`,
+  )
+  return rows.map((l) => ({ id: String(l.id), nome: l.name, setor: l.setor ?? '' }))
 }
 
 async function conferirResponsavel(id) {
@@ -349,6 +363,7 @@ router.get('/opcoes', com(PEDIR, CENTRAL), rota('opcoes', async (req, res) => {
     ...(daCentral
       ? {
           responsaveis: await lerResponsaveis(),
+          colaboradores: await lerColaboradores(),
           projetos: (await query('SELECT id, nome FROM demanda_projeto ORDER BY lower(nome)')).rows.map((l) => ({
             id: String(l.id),
             nome: l.nome,
@@ -686,7 +701,7 @@ async function detalhar(req, como) {
   const equipe = como !== 'solicitante'
   const [mensagens, historico, anexos] = await Promise.all([
     query(
-      `SELECT m.id, m.usuario_id, u.name AS nome, m.texto, m.interna, m.criado_em
+      `SELECT m.id, m.usuario_id, u.name AS nome, m.texto, m.interna, m.de_quem_pediu, m.criado_em
          FROM demanda_mensagem m LEFT JOIN usuario u ON u.id = m.usuario_id
         WHERE m.demanda_id = $1 ${equipe ? '' : 'AND NOT m.interna'} ORDER BY m.id`,
       [d.id],
@@ -703,13 +718,17 @@ async function detalhar(req, como) {
       [d.id],
     ),
   ])
+  /* minha = escrita por mim e DESTE lado da conversa: quem e da Excelencia e
+     pede algo a ela mesma ve cada mensagem do lado de onde ela saiu. A antiga
+     nao tem o lado: vale quem escreveu */
+  const doPedido = (l) => l.de_quem_pediu ?? (!l.interna && String(l.usuario_id) === d.solicitanteId)
   const corpo = {
     demanda: equipe ? d : await lerUma(d.id, false),
     pode,
     mensagens: mensagens.rows.map((l) => ({
       id: String(l.id),
       nome: l.nome ?? 'Quem saiu da equipe',
-      minha: String(l.usuario_id) === String(req.dono.sub),
+      minha: String(l.usuario_id) === String(req.dono.sub) && doPedido(l) === !equipe,
       texto: l.texto,
       interna: l.interna,
       criadoEm: l.criado_em,
@@ -933,7 +952,9 @@ acao('informacoes', async ({ req, d, pode, eu }) => {
         WHERE id = $1`,
       [d.id, antes.status],
     )
-    await db.query('INSERT INTO demanda_mensagem (demanda_id, usuario_id, texto) VALUES ($1, $2, $3)', [d.id, eu, pergunta])
+    await db.query('INSERT INTO demanda_mensagem (demanda_id, usuario_id, texto, de_quem_pediu) VALUES ($1, $2, $3, false)', [
+      d.id, eu, pergunta,
+    ])
     await historiar(db, d.id, eu, 'informacoes', 'Informações pedidas a quem solicitou', { publico: true })
   })
   await atividade(req, d, 'informacoes', 'Informações pedidas a quem solicitou')
@@ -964,7 +985,15 @@ acao('iniciar', async ({ req, d, pode, eu }) => {
 
 acao('terceiros', async ({ req, d, pode, eu }) => {
   exigirPoder(pode.atender)
-  const motivo = textoObrigatorio(req.body?.texto, 'Diga de quem ou do que a demanda depende.')
+  /* um colaborador, um texto (o fornecedor, uma peca) ou os dois */
+  const pessoa = req.body?.usuarioId
+    ? (await lerColaboradores()).find((p) => p.id === String(req.body.usuarioId))
+    : null
+  if (req.body?.usuarioId && !pessoa) throw new Recusa(400, 'Escolha alguém da equipe.', 'usuarioId')
+  const detalhe = pessoa && !texto(req.body?.texto)
+    ? ''
+    : textoObrigatorio(req.body?.texto, 'Escolha o colaborador ou escreva de quem ou do que a demanda depende.')
+  const motivo = [pessoa?.nome, detalhe].filter(Boolean).join(': ')
   await emTransacao(async (db) => {
     await prender(db, d.id, (x) => emAtendimento(x) && x.status !== 'aguardando_terceiros', JA_MUDOU)
     await pararCronometros(db, { demandaId: d.id })
@@ -974,7 +1003,7 @@ acao('terceiros', async ({ req, d, pode, eu }) => {
     )
     await historiar(db, d.id, eu, 'terceiros', 'Aguardando terceiros', { justificativa: motivo, publico: true })
   })
-  await atividade(req, d, 'terceiros', 'Demanda aguardando terceiros')
+  await atividade(req, d, 'terceiros', 'Demanda aguardando terceiros', { aguardando: motivo.slice(0, 200) })
 })
 
 acao('concluir', async ({ req, d, pode, eu }) => {
@@ -1165,9 +1194,10 @@ acao('mensagens', async ({ req, d, pode, eu }) => {
   if (!interna && !aberta(d)) throw new Recusa(409, 'A solicitação está encerrada. Para continuar, abra uma nova.')
   const respondeu = doPedido && d.status === 'aguardando_informacoes'
   await emTransacao(async (db) => {
-    await db.query('INSERT INTO demanda_mensagem (demanda_id, usuario_id, texto, interna) VALUES ($1, $2, $3, $4)', [
-      d.id, eu, recado, interna,
-    ])
+    await db.query(
+      'INSERT INTO demanda_mensagem (demanda_id, usuario_id, texto, interna, de_quem_pediu) VALUES ($1, $2, $3, $4, $5)',
+      [d.id, eu, recado, interna, doPedido],
+    )
     if (interna) return
     /* a resposta devolve a demanda para onde ela estava */
     await db.query(

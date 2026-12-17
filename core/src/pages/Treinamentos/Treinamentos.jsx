@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import Modal from '@/components/Modal/Modal'
 import Button from '@/components/Button/Button'
 import Avatar from '@/components/Avatar/Avatar'
@@ -336,6 +337,8 @@ function Acompanhamento() {
     setVendo(id)
     ler()
   }
+
+  useAcoesDoMais([lista !== null && { id: 'treinamento', rotulo: 'Novo treinamento', aoClicar: () => setEditando({}) }])
 
   if (lista === null) return <p className="tr__vazio">Carregando...</p>
   const estatisticas = vendo ? lista.find((t) => t.id === vendo) ?? null : null

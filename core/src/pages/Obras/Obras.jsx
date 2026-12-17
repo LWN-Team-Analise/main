@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import Avatar from '@/components/Avatar/Avatar'
 import Seletor from '@/components/Seletor/Seletor'
 import { useDados } from '@/context/DadosContext'
@@ -403,20 +404,14 @@ export default function Obras() {
     return [...ids].map(pessoaPorId).filter(Boolean)
   }, [visiveis, pessoaPorId])
 
+  useAcoesDoMais([
+    podeCriarObra && { id: 'obra-padrao', rotulo: 'Nova obra padrão', aoClicar: () => setModalObra('padrao') },
+    podeCriarObra && { id: 'obra-emergencia', rotulo: 'Nova obra emergência', aoClicar: () => setModalObra('emergencia') },
+    { id: 'obs-quadro', rotulo: 'Adicionar observação', Glifo: NotaGlifo, aoClicar: () => setModalObs('atuais') },
+  ])
+
   return (
-    /* Aqui o botao flutuante ganha uma segunda opcao: alem do chat da
-       equipe, a observacao do quadro — que so existe nesta tela. Com duas
-       coisas a acrescentar, ele vira um "+" e pergunta qual. */
-    <AppShell
-      acoesFlutuantes={[
-        {
-          id: 'obs-quadro',
-          rotulo: 'Adicionar observação',
-          Glifo: NotaGlifo,
-          aoClicar: () => setModalObs('atuais'),
-        },
-      ]}
-    >
+    <AppShell>
       <section className="obras">
         {/* ---------------- cabecalho de filtros ----------------
 

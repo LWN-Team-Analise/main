@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import AppShell from '@/components/AppShell/AppShell'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import Modal from '@/components/Modal/Modal'
 import Button from '@/components/Button/Button'
 import { CampoArea } from '@/components/Campo/Campo'
@@ -101,6 +102,8 @@ export default function Insumos({ equipe = false }) {
       setAviso(falha.message)
     }
   }
+
+  useAcoesDoMais([!equipe && { id: 'insumo', rotulo: 'Novo pedido de insumos', aoClicar: () => setNovo(true) }])
 
   return (
     <AppShell>
