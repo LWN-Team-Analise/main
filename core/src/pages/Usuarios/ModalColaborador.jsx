@@ -589,7 +589,7 @@ export default function ModalColaborador({
         mensagem={
           editando
             ? 'Os dados abaixo passam a valer para esta pessoa.'
-            : 'A pessoa entra com uma senha temporária gerada automaticamente, que ela recebe no Teams, e troca no primeiro acesso. O que ficar em branco ela completa na conta dela.'
+            : 'A pessoa entra com a senha padrão do site, que ela recebe no Teams, e troca no primeiro acesso. O que ficar em branco ela completa na conta dela.'
         }
         detalhes={<ResumoDoCargo campos={conferindo} cargos={cargos} titulos={titulos} empresas={empresas} />}
         rotuloConfirmar={editando ? 'Salvar' : 'Cadastrar'}

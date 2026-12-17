@@ -289,7 +289,11 @@ const TERMOS_PADRAO = { termo_etapa: 'Etapa', termo_etapas: 'Etapas' }
 
 async function lerTermos() {
   try {
-    const { rows } = await query('SELECT chave, valor FROM configuracao')
+    /* so os termos: a tabela guarda tambem o que nao e de todo mundo ver (a
+       senha padrao do cadastro, as marcas das atualizacoes) */
+    const { rows } = await query('SELECT chave, valor FROM configuracao WHERE chave = ANY($1)', [
+      Object.keys(TERMOS_PADRAO),
+    ])
     const lidos = Object.fromEntries(rows.map((l) => [l.chave, l.valor]))
     return { ...TERMOS_PADRAO, ...lidos }
   } catch (erro) {

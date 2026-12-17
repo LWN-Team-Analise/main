@@ -19,6 +19,7 @@ import {
 import { lerRegrasCheck } from '../../src/domain/regrasCheck.js'
 import { IMAGEM_INVALIDA, imagemValida } from '../utils/imagem.js'
 import { gerarSenhaProvisoria } from '../utils/senha.js'
+import { estaNaSenhaPadrao, senhaPadraoDoCadastro } from '../utils/senhaPadrao.js'
 import { registrarAtividade } from '../atividade.js'
 import { avisarSetores, linkDoSite, nomeDe } from '../avisosSetor.js'
 import { mandarSenhaDoCadastro } from '../avisosConta.js'
@@ -78,12 +79,6 @@ const ROTULO_CAMPO_USUARIO = {
 
 const FALTA_A_75 = 'O banco ainda não tem o RG, a empresa e o regime (atualização 75 em core/db). Rode npm run db:atualizar.'
 const semA75 = (erro) => erro.code === '42703' || erro.code === '42P01'
-
-/** A senha com que todo colaborador novo entrava, e que esta escrita no
-    repositorio publico. Nao abre mais conta nenhuma (ver /auth/login): fica
-    aqui para achar quem ainda esta com ela (server/avisosConta.js e o "!"
-    dos cards de Usuarios, em GET /usuarios/senha-padrao). */
-export const SENHA_PADRAO = '123456'
 
 const soDigitos = (valor) => String(valor ?? '').replace(/\D/g, '')
 const texto = (valor) => String(valor ?? '').trim()
@@ -1432,24 +1427,23 @@ router.get('/usuarios', exigeSessao, async (req, res) => {
    a tela pede de lote em lote, e nenhuma chamada fica pendurada */
 const LOTE_SENHA_PADRAO = 10
 
-/* o resultado so muda quando o hash muda, entao o hash e a chave: reabrir
-   a aba nao refaz a conta. Numa funcao nova da Vercel ela e refeita. */
+/* o resultado so muda quando o hash, a marca ou a senha padrao mudam, entao
+   os tres sao a chave: reabrir a aba nao refaz a conta */
 const senhaPadraoPorHash = new Map()
 
-async function usaSenhaPadrao(hash) {
-  if (!senhaPadraoPorHash.has(hash)) {
-    senhaPadraoPorHash.set(hash, await bcrypt.compare(SENHA_PADRAO, hash))
+async function usaSenhaPadrao(pessoa, deHoje) {
+  const chave = `${pessoa.senha_hash}|${pessoa.senha_temporaria}|${deHoje}`
+  if (!senhaPadraoPorHash.has(chave)) {
+    senhaPadraoPorHash.set(chave, await estaNaSenhaPadrao(pessoa, deHoje))
   }
-  return senhaPadraoPorHash.get(hash)
+  return senhaPadraoPorHash.get(chave)
 }
 
 /**
  * GET /api/equipe/usuarios/senha-padrao?desde=0 — quem ainda nao trocou a
  * senha padrao: o "!" dos cards de Usuarios.
  *
- * Confere no hash, como server/avisosConta.js: a marca senha_temporaria
- * nao serve (o vinculo com o Outlook a liga de proposito, e conta antiga
- * nasceu com ela desligada).
+ * Confere no hash, como server/avisosConta.js (utils/senhaPadrao.js).
  *
  * Devolve { ids, proximo }: `proximo` e o `desde` da chamada seguinte, ou
  * null quando acabou. So os ids saem daqui, nunca o hash.
@@ -1458,7 +1452,7 @@ router.get('/usuarios/senha-padrao', exigeSessao, exige('ver_senha_padrao'), asy
   const desde = Math.max(0, Number.parseInt(req.query.desde, 10) || 0)
   try {
     const { rows } = await query(
-      `SELECT u.id, u.senha_hash
+      `SELECT u.id, u.senha_hash, u.senha_temporaria
          FROM usuario u
          LEFT JOIN cargo c ON c.id = u.cargo_id
         WHERE coalesce(u.ativo, true) AND u.senha_hash IS NOT NULL
@@ -1467,9 +1461,10 @@ router.get('/usuarios/senha-padrao', exigeSessao, exige('ver_senha_padrao'), asy
        OFFSET $1 LIMIT $2`,
       [desde, LOTE_SENHA_PADRAO + 1],
     )
+    const deHoje = await senhaPadraoDoCadastro()
     const ids = []
     for (const pessoa of rows.slice(0, LOTE_SENHA_PADRAO)) {
-      if (await usaSenhaPadrao(pessoa.senha_hash)) ids.push(String(pessoa.id))
+      if (await usaSenhaPadrao(pessoa, deHoje)) ids.push(String(pessoa.id))
     }
     return res.json({ ids, proximo: rows.length > LOTE_SENHA_PADRAO ? desde + LOTE_SENHA_PADRAO : null })
   } catch (erro) {
@@ -1620,9 +1615,9 @@ async function lerContrato(corpo) {
 /**
  * POST /api/equipe/usuarios — cadastra o colaborador.
  *
- * Entra com uma senha provisoria sorteada so para ela, e
- * senha_temporaria = true: no primeiro acesso a tela cobra a troca. Quem
- * cadastra precisa da permissao `editar_usuario`.
+ * Entra com a senha padrao do site (utils/senhaPadrao.js; sem ela no banco,
+ * uma sorteada) e senha_temporaria = true: no primeiro acesso a tela cobra a
+ * troca. Quem cadastra precisa da permissao `editar_usuario`.
  *
  * Dois jeitos de cadastrar, e o SETOR e obrigatorio nos dois (e ele
  * que decide o que a pessoa pode fazer):
@@ -1689,7 +1684,7 @@ router.post('/usuarios', exigeSessao, async (req, res) => {
     if (contrato.erro) return res.status(400).json({ erro: contrato.erro })
     const extras = Object.entries(contrato.colunas)
 
-    const senhaProvisoria = gerarSenhaProvisoria()
+    const senhaProvisoria = (await senhaPadraoDoCadastro()) ?? gerarSenhaProvisoria()
     const hash = await bcrypt.hash(senhaProvisoria, 12)
 
     const { rows } = await query(
@@ -1728,7 +1723,7 @@ router.post('/usuarios', exigeSessao, async (req, res) => {
       descricao: 'Colaborador cadastrado',
       detalhes: { pessoa: nome, setor: cargo.rows[0].nome },
     })
-    /* a senha sorteada vai para a propria pessoa, no Teams dela */
+    /* a senha vai para a propria pessoa, no Teams dela */
     const senhaNoTeams = await mandarSenhaDoCadastro({ id: rows[0].id, email, senha: senhaProvisoria })
     /* a notificacao no Teams de quem tem aviso_usuario_novo (o proprio
        recem-chegado nao: ele ainda nem entrou) */

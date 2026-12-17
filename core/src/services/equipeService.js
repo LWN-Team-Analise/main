@@ -1,8 +1,8 @@
 /**
  * Cargos e usuarios (server/routes/equipe.js).
  *
- * Colaborador novo entra com uma senha provisória sorteada para ele e
- * com senha_temporaria ligado: o sistema cobra a troca no primeiro acesso.
+ * Colaborador novo entra com a senha padrão do site e com
+ * senha_temporaria ligado: o sistema cobra a troca no primeiro acesso.
  *
  * A senha volta na resposta do cadastro para ser mostrada ao
  * administrador.
