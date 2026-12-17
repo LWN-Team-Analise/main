@@ -205,7 +205,7 @@ const ATALHOS = [
     titulo: 'Minhas tarefas',
     detalhe: 'As tarefas da Qualidade que estão com você (Seu espaço)',
     rota: '/app/tarefas',
-    permissao: 'ver_documentos',
+    permissao: 'ver_tarefas',
     termos: 'minhas tarefas tarefa qualidade prazo pendente concluir andamento',
   },
   {

@@ -13,6 +13,7 @@ import {
   guardarRegra,
   lerRegras,
   papelNasTarefas,
+  semAAbaDasTarefas,
 } from '../tarefasQualidade.js'
 import {
   CORREIO_CANCELADA,
@@ -264,8 +265,12 @@ async function lerDocumento(corpo, { novo, atual = null }) {
   const responsavelId = texto(corpo?.responsavelId) || null
   if (responsavelId) {
     if (!idValido(responsavelId)) return { erro: 'Responsável inválido.', campo: 'responsavelId' }
-    const { rows } = await query('SELECT 1 FROM usuario WHERE id = $1 AND ativo', [responsavelId])
+    const { rows } = await query('SELECT name FROM usuario WHERE id = $1 AND ativo', [responsavelId])
     if (!rows[0]) return { erro: 'Essa pessoa não está mais na equipe.', campo: 'responsavelId' }
+    if (ehTarefa(corpo) && responsavelId !== id(atual?.responsavel_id)) {
+      const erro = await semAAbaDasTarefas(responsavelId, rows[0].name)
+      if (erro) return { erro, campo: 'responsavelId' }
+    }
   }
 
   const obraId = texto(corpo?.obraId) || null
@@ -673,6 +678,8 @@ router.put('/tarefas/regras', exigeSessao, exigeDistribuir, async (req, res) => 
       const { rows } = await query('SELECT name FROM usuario WHERE id = $1 AND coalesce(ativo, true)', [responsavelId])
       if (!rows[0]) return res.status(400).json({ erro: 'Essa pessoa não está mais na equipe.' })
       nome = rows[0].name
+      const erro = await semAAbaDasTarefas(responsavelId, nome)
+      if (erro) return res.status(400).json({ erro })
     }
     await guardarRegra({ query }, clientes, responsavelId, req.dono.sub)
     const { rows: nomes } = await query('SELECT nome FROM cliente WHERE id = ANY ($1::bigint[]) ORDER BY nome LIMIT 10', [clientes])
@@ -767,7 +774,7 @@ router.post('/tarefas', exigeSessao, exigeDistribuir, async (req, res) => {
   }
 })
 
-router.get('/tarefas/minhas', exigeSessao, async (req, res) => {
+router.get('/tarefas/minhas', exigeSessao, exige('ver_tarefas'), async (req, res) => {
   try {
     const { rows } = await query(
       `SELECT ${CAMPOS_DOC} ${DE_DOC}

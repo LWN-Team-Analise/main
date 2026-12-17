@@ -326,7 +326,7 @@ export default function AppRoutes() {
       <Route
         path="/app/obras-canceladas"
         element={
-          <Interna permissao="ver_almoxarife">
+          <Interna permissao="ver_obras_canceladas">
             <ObrasCanceladas />
           </Interna>
         }
@@ -351,12 +351,12 @@ export default function AppRoutes() {
         }
       />
       <Route path="/app/qualidade" element={<Mudou para="/app/qualidade/documentos" />} />
-      {/* as tarefas da Qualidade de cada um (atualizacao 78), em Seu espaco. Sem
-          permissao: a tarefa pode ir para alguem de outro setor */}
+      {/* as tarefas da Qualidade de cada um (atualizacao 78), em Seu espaco: a
+          tarefa pode ir para alguem de outro setor */}
       <Route
         path="/app/tarefas"
         element={
-          <Interna>
+          <Interna permissao="ver_tarefas">
             <MinhasTarefas />
           </Interna>
         }

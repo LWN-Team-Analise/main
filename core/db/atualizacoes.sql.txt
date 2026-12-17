@@ -8958,3 +8958,79 @@ COMMENT ON COLUMN public.demanda_mensagem.de_quem_pediu IS
 -- ============================================================
 
 SELECT count(*) AS mensagens, count(de_quem_pediu) AS com_o_lado FROM public.demanda_mensagem;
+
+-- @@@ db/atualizacao-84.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 84 — A CAIXA DE CADA ABA QUE AINDA NAO TINHA
+--
+--  Duas abas do menu nao tinham caixa propria em Gerenciar permissoes:
+--
+--    ver_tarefas            Seu espaço > Minhas tarefas. Aparecia para quem
+--                           ve os documentos da Qualidade ou tem uma tarefa;
+--    ver_obras_canceladas   Almoxarife > Obras canceladas. Vinha junto com a
+--                           area do Almoxarife.
+--
+--  Ninguem perde nada: a primeira entra marcada em todo setor, e a segunda em
+--  quem tem o Almoxarife. Com a area desmarcada, a caixa fica guardada e volta
+--  com ela. A tela da TV nao recebe nenhuma.
+--
+--  Roda de novo sem estragar nada: so marca se nenhum setor tiver as duas.
+-- ============================================================
+
+BEGIN;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.cargo c
+                WHERE (c.permissoes || c.permissoes_guardadas) && ARRAY['ver_tarefas', 'ver_obras_canceladas'])
+    THEN
+        RETURN;
+    END IF;
+
+    -- vale quando a area esta marcada; a lista de antes das areas nao tem
+    -- nenhuma, e nela o site deduz a area sozinho
+    WITH destino AS (
+        SELECT c.id,
+               'area_espaco' = ANY (c.permissoes)
+                   OR NOT EXISTS (SELECT 1 FROM unnest(c.permissoes) p WHERE p LIKE 'area\_%') AS espaco,
+               'ver_almoxarife' = ANY (c.permissoes) AS almoxarife
+          FROM public.cargo c
+         WHERE NOT coalesce(c.painel_tv, false)
+    )
+    UPDATE public.cargo c
+       SET permissoes = c.permissoes
+               || CASE WHEN d.espaco THEN ARRAY['ver_tarefas'] ELSE ARRAY[]::text[] END
+               || CASE WHEN d.almoxarife THEN ARRAY['ver_obras_canceladas'] ELSE ARRAY[]::text[] END,
+           permissoes_guardadas = c.permissoes_guardadas
+               || CASE WHEN d.espaco THEN ARRAY[]::text[] ELSE ARRAY['ver_tarefas'] END
+               || CASE WHEN d.almoxarife THEN ARRAY[]::text[] ELSE ARRAY['ver_obras_canceladas'] END
+      FROM destino d
+     WHERE d.id = c.id;
+
+    -- e quem tem a area dada so a ele (a pessoa ou o cargo)
+    UPDATE public.cargo_titulo t
+       SET permissoes_extras = t.permissoes_extras
+               || CASE WHEN 'area_espaco' = ANY (t.permissoes_extras) THEN ARRAY['ver_tarefas'] ELSE ARRAY[]::text[] END
+               || CASE WHEN 'ver_almoxarife' = ANY (t.permissoes_extras) THEN ARRAY['ver_obras_canceladas'] ELSE ARRAY[]::text[] END
+     WHERE t.permissoes_extras && ARRAY['area_espaco', 'ver_almoxarife'];
+
+    UPDATE public.usuario u
+       SET permissoes_extras = u.permissoes_extras
+               || CASE WHEN 'area_espaco' = ANY (u.permissoes_extras) THEN ARRAY['ver_tarefas'] ELSE ARRAY[]::text[] END
+               || CASE WHEN 'ver_almoxarife' = ANY (u.permissoes_extras) THEN ARRAY['ver_obras_canceladas'] ELSE ARRAY[]::text[] END
+     WHERE u.permissoes_extras && ARRAY['area_espaco', 'ver_almoxarife'];
+END $$;
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT c.nome AS setor,
+       'ver_tarefas' = ANY (c.permissoes) AS minhas_tarefas,
+       'ver_almoxarife' = ANY (c.permissoes) AS almoxarife,
+       'ver_obras_canceladas' = ANY (c.permissoes) AS obras_canceladas
+  FROM public.cargo c
+ ORDER BY c.nome;

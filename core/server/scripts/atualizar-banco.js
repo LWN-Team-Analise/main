@@ -169,6 +169,8 @@ const ARQUIVOS = [
   'db/atualizacao-82.sql.txt',
   /* de que lado veio cada mensagem da demanda (o chat) */
   'db/atualizacao-83.sql.txt',
+  /* as caixas das abas Minhas tarefas e Obras canceladas */
+  'db/atualizacao-84.sql.txt',
 ]
 
 /**
@@ -432,6 +434,8 @@ const CONFERENCIA = [
   ['formulario.publico (equipe ou cliente)', col('formulario', 'publico')],
   ['envio_cliente.formulario_id (o formulário novo do cliente)', col('envio_cliente', 'formulario_id')],
   ['demanda_mensagem.de_quem_pediu (o lado de cada mensagem)', col('demanda_mensagem', 'de_quem_pediu')],
+  ['ver_tarefas no acesso total', permissaoNoAcessoTotal('ver_tarefas')],
+  ['ver_obras_canceladas no acesso total', permissaoNoAcessoTotal('ver_obras_canceladas')],
   ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
 ]
 

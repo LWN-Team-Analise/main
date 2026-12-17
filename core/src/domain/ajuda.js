@@ -163,7 +163,8 @@ export const ASSUNTOS = [
       'Em Seu espaço > Solicitações à Excelência, use "Nova solicitação": escolha a categoria, diga o assunto e ' +
       'descreva, escrevendo ou ditando pelo microfone (no Chrome ou no Edge). Dá para anexar fotos, prints e ' +
       'documentos. Em "Minhas solicitações" ficam o número, o status, o prazo e a resposta de cada uma. Se a ' +
-      'Excelência pedir uma informação, responda dentro da solicitação; quando ela for concluída, dê a sua nota.',
+      'Excelência pedir uma informação, responda dentro da solicitação; quando ela for concluída, dê a sua nota. O ' +
+      'número vermelho no menu mostra quantas estão em aberto.',
   },
   {
     id: 'central-demandas',

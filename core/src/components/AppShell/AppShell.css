@@ -2396,7 +2396,7 @@ button.submenu__item {
   pointer-events: none;
 }
 
-/* a area fechada so com um pontinho: o numero aparece na aba, ao abrir */
+/* a area so com um pontinho: o numero aparece na aba dela, ao abrir */
 .menu-selo--ponto {
   top: -3px;
   right: -4px;

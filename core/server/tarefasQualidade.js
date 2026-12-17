@@ -55,6 +55,12 @@ export async function definirFocalPoint(usuarioId, autorId) {
 /** A pessoa abre o Acompanhamento dos documentos? (o focal point trabalha la) */
 export const abreOsDocumentos = async (usuarioId) => cargoPode(await meuCargo(usuarioId), 'ver_documentos')
 
+/** A frase de recusa quando a pessoa nao tem a aba Minhas tarefas (nao veria o que recebeu), ou null. */
+export const semAAbaDasTarefas = async (usuarioId, nome) =>
+  cargoPode(await meuCargo(usuarioId), 'ver_tarefas')
+    ? null
+    : `${nome} não tem a aba Minhas tarefas. Libere em Gerenciar permissões (Seu espaço) ou escolha outra pessoa.`
+
 /**
  * { clienteId: responsavelId }, so com quem esta na equipe. null no banco sem
  * a atualizacao 78: a tela nem mostra as tarefas.

@@ -1,16 +1,19 @@
 import { Router } from 'express'
 import { query } from '../db.js'
 import { exigeSessao, tratar } from '../sessao.js'
+import { demandasNoMenu } from '../demandasNoMenu.js'
 
 /* ============================================================
    /api/notificacoes — o sino do menu lateral e o pop-up do
    primeiro login do dia (atualizacao 60)
 
-     GET    /          { total, notificacoes } — as pendentes
-                        (concluida_em NULL), da mais nova a mais
-                        velha; `total` e o numero do selo. Os pontos
-                        de encontro cuja data ja passou sao
-                        concluidos aqui, na leitura.
+     GET    /          { total, porTipo, abas, notificacoes } — as
+                        pendentes (concluida_em NULL), da mais nova a
+                        mais velha; `total` e o numero do selo, e
+                        `abas`, os numeros do menu que nao saem das
+                        notificacoes (demandasNoMenu.js). Os pontos de
+                        encontro cuja data ja passou sao concluidos
+                        aqui, na leitura.
      GET    /novas     { itens, vistoEm } — o que chegou desde o
                         ultimo pop-up (usuario.notificacoes_vistas_em)
      POST   /visto     marca a hora do pop-up (agora)
@@ -79,13 +82,16 @@ router.get('/', exigeSessao, async (req, res) => {
     )
     /* quantas pendentes de cada tipo: o total vai no sino, e a dos
        treinamentos acende o numero vermelho na aba Treinamentos do menu */
-    const { rows: conta } = await query(
-      'SELECT tipo, count(*)::int AS n FROM notificacao WHERE usuario_id = $1 AND concluida_em IS NULL GROUP BY tipo',
-      [req.dono.sub],
-    )
+    const [{ rows: conta }, abas] = await Promise.all([
+      query(
+        'SELECT tipo, count(*)::int AS n FROM notificacao WHERE usuario_id = $1 AND concluida_em IS NULL GROUP BY tipo',
+        [req.dono.sub],
+      ),
+      demandasNoMenu(req.dono.sub),
+    ])
     const porTipo = Object.fromEntries(conta.map((l) => [l.tipo ?? 'outro', l.n]))
     const total = conta.reduce((soma, l) => soma + l.n, 0)
-    return res.json({ total, porTipo, notificacoes: rows.map(paraNotificacao) })
+    return res.json({ total, porTipo, abas, notificacoes: rows.map(paraNotificacao) })
   } catch (erro) {
     if (erro.code === '42P01' || erro.code === '42703') return res.json({ total: 0, notificacoes: [] })
     return tratar(erro, res, 'notificacoes/listar')
