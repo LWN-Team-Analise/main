@@ -38,11 +38,13 @@ import {
      GET    /:id                 o detalhe, com horas, tarefas e historico
      POST   /:id/aprovar|rejeitar|informacoes|iniciar|terceiros|concluir|
                 cancelar|reabrir|projeto
-     PATCH  /:id                 categoria, prioridade, responsavel e prazo
+     PATCH  /:id                 categoria, prioridade e prazo; { assumir: true }
+                                 passa a demanda para quem esta na conta
      e as horas, o cronometro, as tarefas e os vinculos, embaixo
 
-   A supervisao e `demandas_gerenciar`. Quem recebeu a demanda executa,
-   registra as horas e conclui; falar com quem pediu precisa de
+   A supervisao e `demandas_gerenciar`. O responsavel e sempre quem aprovou
+   (ou assumiu depois): ninguem escolhe outra pessoa. Ele executa, registra
+   as horas e conclui; falar com quem pediu precisa de
    `demandas_conversar` (a supervisao ja fala). Observacao interna, horas,
    tarefas e justificativas nunca saem para quem pediu.
    ============================================================ */
@@ -722,6 +724,7 @@ async function abrir(req, { como = null } = {}) {
       gerenciar,
       /* executar, registrar a conclusao e mexer nas tarefas */
       atender: gerenciar || d.responsavelId === eu,
+      assumir: gerenciar && d.aprovada && aberta(d) && d.responsavelId !== eu,
       conversar: gerenciar || cargoPode(req.cargo, CONVERSAR),
     },
   }
@@ -927,16 +930,17 @@ acao('aprovar', async ({ req, d, pode, eu }) => {
   const mudou = d.prioridade && d.prioridade !== prioridade
   const justificativa = texto(req.body?.justificativa).slice(0, LIMITES.texto)
   if (mudou && !justificativa) throw new Recusa(400, 'Diga por que a prioridade mudou.', 'justificativa')
-  const pessoa = await conferirResponsavel(req.body?.responsavelId)
   if (!diaValido(prazo)) throw new Recusa(400, 'Escolha o prazo do atendimento.', 'prazo')
   if (prazo < hojeNoBrasil()) throw new Recusa(400, 'O prazo não pode ser um dia que já passou.', 'prazo')
+  /* o responsavel e quem esta respondendo: a conta que aprovou */
+  const responsavel = await nomeDe(eu)
 
   await emTransacao(async (db) => {
     await prender(db, d.id, (x) => aberta(x) && !x.aprovada, JA_MUDOU)
     await db.query(
       `UPDATE demanda SET status = 'aprovada', status_anterior = NULL, prioridade = $2, responsavel_id = $3, prazo = $4,
               aprovada_em = now(), ${MARCA_RETORNO}, atualizado_em = now() WHERE id = $1`,
-      [d.id, prioridade, pessoa.id, prazo],
+      [d.id, prioridade, eu, prazo],
     )
     await historiar(db, d.id, eu, 'aprovada', 'Solicitação aprovada', { publico: true })
     if (d.prioridade !== prioridade) {
@@ -946,19 +950,14 @@ acao('aprovar', async ({ req, d, pode, eu }) => {
         { justificativa },
       )
     }
-    await historiar(db, d.id, eu, 'responsavel', `Responsável: ${pessoa.nome}. Prazo: ${dataBr(prazo)}`)
+    await historiar(db, d.id, eu, 'responsavel', `Responsável: ${responsavel}. Prazo: ${dataBr(prazo)}`)
   })
   await concluir(CHAVE_NOVA(d.id))
   await concluir(CHAVE_INFO(d.id))
-  await atividade(req, d, 'aprovada', 'Solicitação aprovada', { responsavel: pessoa.nome, prazo: dataBr(prazo) })
+  await atividade(req, d, 'aprovada', 'Solicitação aprovada', { responsavel, prazo: dataBr(prazo) })
   await avisarQuemPediu(d, eu, {
     titulo: `Sua solicitação ${d.numero} foi aprovada`,
-    linhas: [assuntoEm(d), `Atendimento com ${pessoa.nome}, previsto até ${dataBr(prazo)}.`],
-  })
-  await avisarQuemAtende(d, eu, {
-    para: pessoa.id,
-    titulo: `Demanda ${d.numero} é sua`,
-    linhas: [`**${d.assunto}**, de ${d.solicitante}.`, `Prioridade ${prioridade}, prazo ${dataBr(prazo)}.`],
+    linhas: [assuntoEm(d), `Atendimento com ${responsavel}, previsto até ${dataBr(prazo)}.`],
   })
 })
 
@@ -1155,7 +1154,7 @@ acao('projeto', async ({ req, d, pode, eu }) => {
   })
 })
 
-/* categoria, prioridade, responsavel e prazo de uma demanda aberta */
+/* categoria, prioridade e prazo de uma demanda aberta, e assumir a de outra pessoa */
 router.patch('/:id', com(CENTRAL), rota('editar', async (req, res) => {
   const { d, pode } = await abrir(req)
   exigirPoder(pode.gerenciar)
@@ -1170,7 +1169,7 @@ router.patch('/:id', com(CENTRAL), rota('editar', async (req, res) => {
     campos.push(`${coluna} = $${valores.length}`)
   }
   const frases = []
-  let novo = null
+  const quem = b.assumir === true ? await nomeDe(eu) : ''
 
   if (b.categoriaId !== undefined && (String(b.categoriaId) !== d.categoriaId || (b.subcategoriaId || null) !== d.subcategoriaId)) {
     const c = conferirCategoria(await lerCategorias(), b.categoriaId, b.subcategoriaId)
@@ -1188,10 +1187,10 @@ router.patch('/:id', com(CENTRAL), rota('editar', async (req, res) => {
       true,
     ])
   }
-  if (b.responsavelId !== undefined && String(b.responsavelId) !== d.responsavelId) {
-    novo = await conferirResponsavel(b.responsavelId)
-    por('responsavel_id', novo.id)
-    frases.push(['responsavel', `Responsável: ${d.responsavel ? `${d.responsavel} → ` : ''}${novo.nome}`])
+  if (b.assumir === true) {
+    if (!pode.assumir) throw new Recusa(409, JA_MUDOU)
+    por('responsavel_id', eu)
+    frases.push(['responsavel', `Responsável: ${d.responsavel ? `${d.responsavel} → ` : ''}${quem}`])
   }
   if (b.prazo !== undefined && b.prazo !== d.prazo) {
     if (!d.aprovada) throw new Recusa(409, 'O prazo do atendimento é dado na aprovação.', 'prazo')
@@ -1213,11 +1212,10 @@ router.patch('/:id', com(CENTRAL), rota('editar', async (req, res) => {
       }
     })
     await atividade(req, d, 'editada', 'Demanda alterada', { mudou: frases.map((f) => f[1]).join('; ') })
-    if (novo) {
+    if (b.assumir === true && d.responsavelId) {
       await avisarQuemAtende(d, eu, {
-        para: novo.id,
-        titulo: `Demanda ${d.numero} é sua`,
-        linhas: [`**${d.assunto}**, de ${d.solicitante}.`, b.prazo || d.prazo ? `Prazo ${dataBr(b.prazo || d.prazo)}.` : null],
+        titulo: `${quem} assumiu a demanda ${d.numero}`,
+        linhas: [`**${d.assunto}**, de ${d.solicitante}.`],
       })
     }
     if (frases.some((f) => f[0] === 'prazo')) {

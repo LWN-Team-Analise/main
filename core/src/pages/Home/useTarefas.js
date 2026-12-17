@@ -1,7 +1,16 @@
 import { useMemo } from 'react'
 import { useDados } from '@/context/DadosContext'
 import { useAuth } from '@/context/AuthContext'
-import { cargosDoCheck, chaveDoCargo, checksExigidos, estadoDaEtapa, podeEditarCheck } from '@/domain/obras'
+import {
+  analiseEmEspera,
+  cardsAdiantados,
+  cargosDoCheck,
+  CHECK_APROVACAO_PROTOCOLOS,
+  chaveDoCargo,
+  checksExigidos,
+  estadoDaEtapa,
+  podeEditarCheck,
+} from '@/domain/obras'
 
 /**
  * O que ainda falta em cada etapa e a proxima etapa de cada setor.
@@ -9,6 +18,9 @@ import { cargosDoCheck, chaveDoCargo, checksExigidos, estadoDaEtapa, podeEditarC
  *   faltaNa    numero da etapa -> setores com check por marcar nela
  *   proximaDo  setor -> a primeira etapa (da atual em diante) em que ele
  *              ainda tem check por marcar
+ *
+ * O check que entrou depois da obra (tardio) nao entra na fila: ele pode
+ * esperar ate a conclusao.
  */
 function filaDaObra(roteiro, obra) {
   const marcados = obra.checks ?? {}
@@ -20,7 +32,7 @@ function filaDaObra(roteiro, obra) {
     const setores = new Set()
     etapa.cards.forEach((card) => {
       checksExigidos(card).forEach((check) => {
-        if (!marcados[check.id]) cargosDoCheck(check, card).forEach((s) => setores.add(s))
+        if (!marcados[check.id] && !check.tardio) cargosDoCheck(check, card).forEach((s) => setores.add(s))
       })
     })
     faltaNa.set(etapa.numero, setores)
@@ -53,7 +65,7 @@ function filaDaObra(roteiro, obra) {
  * O STATUS sai destas perguntas, nesta ordem:
  *
  *   marcado?                         -> 'concluida'
- *   a etapa dele e a ATUAL da obra?  -> 'andamento'  (da para fazer agora)
+ *   o card dele ja esta ABERTO?      -> 'andamento'  (da para fazer agora)
  *   e a PROXIMA etapa do setor dele? -> 'espera'     (Não iniciado)
  *   etapa mais adiante que essa      -> fica de fora, por enquanto
  *
@@ -75,7 +87,11 @@ function filaDaObra(roteiro, obra) {
  * check nela.
  *
  * Obra de EMERGENCIA (Urgente) nao tem 'espera': ali todas as etapas
- * abrem de uma vez, e tudo o que falta fica em "Em andamento".
+ * abrem de uma vez, e tudo o que falta fica em "Em andamento". E o card que
+ * a analise de faturamento ja liberou (cardsAdiantados) nao espera a etapa
+ * anterior: o Comercial e o Administrativo veem a 5ª "Em andamento" com a 4ª
+ * ainda aberta. A propria analise faz o contrario: mesmo com a 4ª aberta (ou
+ * em obra de emergencia) ela espera a Qualidade aprovar os protocolos.
  *
  * Obra ENCERRADA fica de fora inteira. Ela e registro, e um quadro que
  * mistura o que ja acabou com o que falta fazer para de responder a
@@ -103,7 +119,12 @@ export default function useTarefas() {
         const { faltaNa, proximaDo, ordem } = filaDaObra(roteiro, obra)
 
         roteiro.forEach((etapa) => {
-          const estado = estadoDaEtapa(roteiro, obra, etapa.numero)
+          const aberta = urgente || estadoDaEtapa(roteiro, obra, etapa.numero) !== 'bloqueada'
+          const adiantados = cardsAdiantados(roteiro, obra, etapa.numero)
+          /* quem aprova os protocolos: e por eles que a analise espera */
+          const dosProtocolos = etapa.cards.flatMap((c) =>
+            c.checks.filter((k) => k.tipo === CHECK_APROVACAO_PROTOCOLOS).flatMap((k) => cargosDoCheck(k, c)),
+          )
 
           etapa.cards.forEach((card) => {
             ;(card.checks ?? []).forEach((check) => {
@@ -121,19 +142,23 @@ export default function useTarefas() {
                 cargos.length === 0 || cargos.some((s) => proximaDo[s] === etapa.numero)
 
               let status
+              const naVez = aberta || adiantados.includes(card)
               if (marca) status = 'concluida'
-              else if (urgente || estado !== 'bloqueada') status = 'andamento'
-              else if (vezDoSetor) status = 'espera'
+              else if (naVez && !analiseEmEspera(roteiro, obra, check)) status = 'andamento'
+              else if (naVez || vezDoSetor) status = 'espera'
               else return
 
               /* quem segura a fila: as etapas antes desta que ainda nao
-                 fecharam, com os setores que ainda devem check nelas */
+                 fecharam, com os setores que ainda devem check nelas — ou,
+                 na propria etapa, quem ainda vai aprovar os protocolos */
               const aguardando =
-                status === 'espera'
-                  ? ordem
-                      .filter((e) => e.numero < etapa.numero && (faltaNa.get(e.numero)?.size ?? 0) > 0)
-                      .map((e) => ({ numero: e.numero, nome: e.nome, setores: [...faltaNa.get(e.numero)] }))
-                  : []
+                status !== 'espera'
+                  ? []
+                  : naVez
+                    ? [{ numero: etapa.numero, nome: etapa.nome, setores: dosProtocolos, naPropriaEtapa: true }]
+                    : ordem
+                        .filter((e) => e.numero < etapa.numero && (faltaNa.get(e.numero)?.size ?? 0) > 0)
+                        .map((e) => ({ numero: e.numero, nome: e.nome, setores: [...faltaNa.get(e.numero)] }))
 
               lista.push({
                 id: `${obra.id}:${check.id}`,

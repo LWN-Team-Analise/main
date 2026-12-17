@@ -16,11 +16,14 @@ import {
   CHECK_SEPARAR_OS,
   CHECK_RETIRADA_OS,
   CHECK_DEVOLUCAO_OS,
+  CHECK_ANALISE_FATURAMENTO,
   CHECK_FATURAR,
   CHECK_HOSPEDAGEM,
   hospedagensDoCheck,
   textoDoPeriodo,
   RECADO_FATURAR_TRAVADO,
+  DICA_ANALISE_FATURAMENTO,
+  DICA_TARDIO,
   DICA_ENVIAR_OS,
   DICA_SEPARAR_OS,
   DICA_RETIRADA_OS,
@@ -99,8 +102,11 @@ function pesquisaDaObra(envios) {
  * setor, fundo transparente, e a lista de checks. O card e de um setor
  * so — o gradiente de varios setores saiu.
  *
- * Duas travas diferentes, e o cadeado diz qual e:
+ * Tres travas diferentes, e o cadeado diz qual e:
  *  - `travado`: a etapa ainda nao abriu (so em obra padrao);
+ *  - `espera`: a etapa abriu so para alguns cards (a analise de faturamento
+ *    libera o Comercial e o Administrativo antes), e este ainda espera. E o
+ *    texto do cadeado: "Libera quando a 4ª Etapa fechar";
  *  - `semPermissao`: a etapa abriu, mas o card e de outro setor.
  *
  * Tudo o que diz como cada check se comporta e DO CHECK:
@@ -129,6 +135,7 @@ export default function CardSetor({
   modelo = false,
   arraste = null,
   travado,
+  espera = '',
   usuario,
   podeCards,
   podeChecks,
@@ -144,8 +151,9 @@ export default function CardSetor({
   aoMarcarHospedagem = null,
   /* o "Solicitar OS" aberto na propria obra (sem ela, vai ao Almoxarife) */
   aoSolicitarOS,
-  /* { liberado, faturado } da obra (estadoDoFaturamento): o "Faturar"
-     espera o "Liberado para faturamento" do Administrativo */
+  /* { aprovado, liberado, faturado } da obra (estadoDoFaturamento): a analise
+     do Comercial espera os protocolos aprovados, e o "Faturar" espera o
+     "Liberado para faturamento" */
   faturamento = null,
   /* tudo o que o site mandou ao cliente desta obra, o mais novo primeiro
      (atualizacao 67) */
@@ -220,7 +228,7 @@ export default function CardSetor({
       texto={card.informacoes}
       titulo={titulo}
       className={`setorcard ${pronto ? 'is-pronto' : ''} ${
-        semPermissao && !travado ? 'is-deoutro' : ''
+        espera ? 'is-espera' : semPermissao && !travado ? 'is-deoutro' : ''
       }`.trim()}
       style={{ '--setor-cor': cor }}
     >
@@ -235,11 +243,12 @@ export default function CardSetor({
             <Icone.info />
           </span>
         )}
-        {semPermissao && !travado && !modelo && (
+        {(espera || (semPermissao && !travado && !modelo)) && (
           <span
             className="setorcard__cadeado"
             title={
-              motivoDoCard === 'cargo' ? 'O seu cargo não marca estes checks' : `Só ${donos} marca estes checks`
+              espera ||
+              (motivoDoCard === 'cargo' ? 'O seu cargo não marca estes checks' : `Só ${donos} marca estes checks`)
             }
           >
             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -399,9 +408,17 @@ export default function CardSetor({
           const retiradaBloqueada = retiradaOS && !feito && ferramentasDaOS?.retirada === 'bloqueada'
           const devolucaoBloqueada = devolucaoOS && !feito && ferramentasDaOS?.devolucao === 'bloqueada'
           /* o "Faturar" (atualizacao 58): travado para todos ate o
-             Administrativo marcar "Liberado para faturamento" */
+             "Liberado para faturamento" ser marcado. E a analise do Comercial
+             (atualizacao 50), ate a Qualidade aprovar os protocolos */
           const faturarBloqueado =
             !modelo && !feito && check.tipo === CHECK_FATURAR && faturamento?.liberado === false
+          const analiseBloqueada =
+            !modelo && !feito && check.tipo === CHECK_ANALISE_FATURAMENTO && faturamento?.aprovado === false
+          const esperaOutro = faturarBloqueado
+            ? 'após a liberação'
+            : analiseBloqueada
+              ? 'após os protocolos'
+              : ''
           const destinoNoControl =
             modelo || feito || travado ? null : destinoDoCheckNoControl(usuario, check, obra)
           /* Quem conclui check sem a informacao (`meu`, nestes checks) nao vai
@@ -410,6 +427,8 @@ export default function CardSetor({
           const vaiAoControl = Boolean(destinoNoControl) && !(ehCheckDaOS(check) && meu)
           const dicaDoCheck = [
             faturarBloqueado ? RECADO_FATURAR_TRAVADO : '',
+            check.tipo === CHECK_ANALISE_FATURAMENTO ? DICA_ANALISE_FATURAMENTO : '',
+            check.tardio && !feito ? DICA_TARDIO : '',
             porqueGases,
             enviarOS
               ? DICA_ENVIAR_OS
@@ -432,7 +451,7 @@ export default function CardSetor({
             (modelo || travado || (!meu && !abreSemPermissao) || (ehCheckDaOS(check) && feito && !semInformacao)) &&
             !vaiSolicitar &&
             !destinoNoControl
-          const travadoDeVez = travadoAqui || faturarBloqueado
+          const travadoDeVez = travadoAqui || Boolean(esperaOutro)
           /* o Hospedagem (atualizacao 71): os periodos escolhidos no
              calendario viram checks logo abaixo dele. Nao contam no placar
              do card nem na etapa — so na conclusao da obra. Quem marca e
@@ -469,7 +488,7 @@ export default function CardSetor({
                 } ${doSistema || proposta || doCarro || pesquisa || ehCheckDaOS(check) ? 'is-sistema' : ''} ${
                   corPesquisa ? `is-pesquisa-${corPesquisa}` : ''
                 } ${
-                  ((retiradaBloqueada || devolucaoBloqueada) && !meu) || faturarBloqueado ? 'is-bloqueada' : ''
+                  ((retiradaBloqueada || devolucaoBloqueada) && !meu) || esperaOutro ? 'is-bloqueada' : ''
                 } ${modelo ? 'is-modelo' : ''}`.trim()}
                 onClick={() => {
                   if (travadoDeVez) return
@@ -662,14 +681,14 @@ export default function CardSetor({
                           : 'aguardando devolução'}
                   </span>
                 )}
-                {/* o Faturar: o cadeado ate o Administrativo liberar */}
-                {faturarBloqueado && (
+                {/* o Faturar e a analise do Comercial: o cadeado ate a vez deles */}
+                {esperaOutro && (
                   <span className="tarefa__ensaios" data-os="bloqueada">
                     <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
                       <rect x="5" y="10.5" width="14" height="9.5" rx="2" />
                       <path d="M8.4 10.5V7.8a3.6 3.6 0 0 1 7.2 0v2.7" />
                     </svg>
-                    após a liberação
+                    {esperaOutro}
                   </span>
                 )}
                 {execucaoDosEnsaios && !modelo && !semInformacao && (

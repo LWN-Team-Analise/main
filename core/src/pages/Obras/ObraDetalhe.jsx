@@ -13,7 +13,9 @@ import {
   anexoDaProposta,
   avisoDeEtapa,
   cardConcluido,
+  cardsAdiantados,
   cardsQueValem,
+  checksQueFaltamNoFim,
   chaveDoCargo,
   CHECK_EXECUCAO,
   CHECK_PLANEJAMENTO,
@@ -332,7 +334,7 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
   const cardDasAvaliacoes =
     roteiro.flatMap((e) => e.cards).find((c) => c.checks.some((k) => k.tipo === CHECK_PESQUISA))?.id ??
     roteiro.filter((e) => e.numero <= ETAPA_DA_AVALIACAO && e.cards.length > 0).at(-1)?.cards.at(-1)?.id
-  /* o "Faturar" do Comercial espera o "Liberado para faturamento" do Administrativo */
+  /* o "Faturar" do Administrativo espera o "Liberado para faturamento" do Comercial */
   const faturamento = estadoDoFaturamento(roteiro, obra)
 
   /**
@@ -345,7 +347,7 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
    */
   const marcarCheck = (checkId) => {
     if (!obra.checks?.[checkId]) {
-      const novo = avisoDeEtapa(roteiro, obra.checks, checkId, chaveDoCargo(user))
+      const novo = avisoDeEtapa(roteiro, obra, checkId, chaveDoCargo(user))
       if (novo) setAvisoEtapa(novo)
     }
     alternarCheck(obra.id, checkId)
@@ -514,7 +516,7 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
      anuncio e o mesmo da marcacao comum */
   const concluirSemInformacao = (checkId) => {
     if (!obra.checks?.[checkId]) {
-      const novo = avisoDeEtapa(roteiro, obra.checks, checkId, chaveDoCargo(user))
+      const novo = avisoDeEtapa(roteiro, obra, checkId, chaveDoCargo(user))
       if (novo) setAvisoEtapa(novo)
     }
     concluirCheck(obra.id, checkId, { semInformacao: true })
@@ -575,7 +577,7 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
      mesmo da marcacao comum, so na primeira vez */
   const responder = (checkId, resposta) => {
     if (!obra.checks?.[checkId]) {
-      const novo = avisoDeEtapa(roteiro, obra.checks, checkId, chaveDoCargo(user))
+      const novo = avisoDeEtapa(roteiro, obra, checkId, chaveDoCargo(user))
       if (novo) setAvisoEtapa(novo)
     }
     responderCheck(obra.id, checkId, resposta)
@@ -1106,6 +1108,13 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
             {roteiro.map((etapa) => {
               /* quem tem "Check em todas as etapas" nao espera a anterior fechar */
               const estado = estadoDaEtapaPara(user, estadoEtapa(obra, etapa.numero))
+              /* com a analise de faturamento marcada, o card do Comercial e o do
+                 Administrativo ja abrem na etapa seguinte; os outros esperam */
+              const adiantados = estado === 'bloqueada' ? cardsAdiantados(roteiro, obra, etapa.numero) : []
+              const emParte = adiantados.length > 0
+              const esperam = emParte ? etapa.cards.filter((c) => !adiantados.includes(c)) : []
+              /* a etapa fechou, mas ganhou check depois: ele so segura a conclusao */
+              const faltamNoFim = estado === 'concluida' ? checksQueFaltamNoFim(etapa, obra.checks) : []
               /* o placar conta so os cards que ja tem check: card recem-criado,
                  ainda vazio, nao entra na conta nem trava a etapa */
               const valem = cardsQueValem(etapa)
@@ -1128,7 +1137,7 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
                 <section
                   key={etapa.id}
                   className="etapa vidro"
-                  data-estado={estado}
+                  data-estado={emParte ? 'atual' : estado}
                   /* a etapa em que a obra esta: a tela abre rolada ate ela */
                   data-atual={etapa.numero === numeroAtual ? '' : undefined}
                 >
@@ -1139,8 +1148,8 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
                       {nomeEtapa}
                     </h2>
                     {estado === 'concluida' && <Icone.ok />}
-                    {estado === 'atual' && <Icone.atual />}
-                    {estado === 'bloqueada' && <Icone.travada />}
+                    {(estado === 'atual' || emParte) && <Icone.atual />}
+                    {estado === 'bloqueada' && !emParte && <Icone.travada />}
                     <span className="etapa__contagem">
                       {prontos}/{valem.length}
                     </span>
@@ -1217,7 +1226,10 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
                         obra={obra}
                         /* na obra fechada todo check e so leitura, mesmo
                            os da etapa que estava aberta */
-                        travado={soLeitura || estado === 'bloqueada'}
+                        travado={soLeitura || (estado === 'bloqueada' && !adiantados.includes(card))}
+                        espera={
+                          esperam.includes(card) ? `Libera quando a ${rotuloEtapa(etapa.numero - 1)} fechar` : ''
+                        }
                         /* a permissao e olhada check a check: um deles
                            pode ter dono proprio, diferente do card */
                         usuario={user}
@@ -1252,9 +1264,20 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
                     ))}
                   </div>
 
-                  {estado === 'bloqueada' && (
+                  {estado === 'bloqueada' && !emParte && (
                     <p className="etapa__aviso">
                       Liberada quando a {rotuloEtapa(etapa.numero - 1)} fechar.
+                    </p>
+                  )}
+                  {faltamNoFim.length > 0 && (
+                    <p className="etapa__aviso">
+                      Para concluir a obra, falta marcar: {faltamNoFim.map((k) => k.titulo).join(', ')}.
+                    </p>
+                  )}
+                  {esperam.length > 0 && (
+                    <p className="etapa__aviso">
+                      {esperam.map((c) => nomeDoCard(c, nomeDoCargo)).join(', ')}:{' '}
+                      {esperam.length > 1 ? 'liberam' : 'libera'} quando a {rotuloEtapa(etapa.numero - 1)} fechar.
                     </p>
                   )}
                 </section>

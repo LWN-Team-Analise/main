@@ -34,6 +34,7 @@ import { informacaoChegou, temSemInformacao } from '../semInformacao.js'
 import { logger } from '../logger.js'
 import { descreverObra, registrarAtividade } from '../atividade.js'
 import { cargoPode, meuCargo } from '../sessao.js'
+import { enxergaCheck } from '../checksDaObra.js'
 
 // Lista de colunas de "certificados" SEM a coluna "arquivo" (base64).
 // Descoberta uma única vez no catálogo do Postgres, então funciona
@@ -8235,13 +8236,7 @@ async function checkDaObra(obraId, tipo) {
     const { rows } = await pool.query(
         `SELECT ck.id
            FROM obra o
-           JOIN etapa_check ck ON ck.tipo = $2
-                              AND CASE WHEN o.checks_proprios
-                                       THEN ck.obra_id = o.id AND ck.vigente_ate IS NULL
-                                       ELSE ck.obra_id IS NULL
-                                            AND ck.vigente_de <= o.criado_em
-                                            AND (ck.vigente_ate IS NULL OR o.criado_em < ck.vigente_ate)
-                                  END
+           JOIN etapa_check ck ON ck.tipo = $2 AND ${enxergaCheck('o', 'ck')}
           WHERE o.id = $1
           ORDER BY ck.id DESC
           LIMIT 1`,

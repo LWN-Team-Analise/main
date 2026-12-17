@@ -22,7 +22,7 @@ export function SeloStatus({ status }) {
 export function SeloPrioridade({ prioridade, comCodigo = false }) {
   const p = PRIORIDADE_POR_ID[prioridade]
   return (
-    <span className="dselo" data-prioridade={prioridade ?? 'nenhuma'} title={p?.criterio ?? 'A supervisão define na aprovação'}>
+    <span className="dselo" data-prioridade={prioridade ?? 'nenhuma'} title={p ? undefined : 'A supervisão define na aprovação'}>
       {p ? `${comCodigo ? `${p.id} ` : ''}${p.rotulo}` : 'Sem classificação'}
     </span>
   )

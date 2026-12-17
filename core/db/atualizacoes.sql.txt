@@ -9034,3 +9034,105 @@ SELECT c.nome AS setor,
        'ver_obras_canceladas' = ANY (c.permissoes) AS obras_canceladas
   FROM public.cargo c
  ORDER BY c.nome;
+
+-- @@@ db/atualizacao-85.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 85 — AS OBRAS ANTIGAS COM OS CHECKS DO MODELO DE HOJE
+--
+--  O check criado no modelo valia so para as obras novas, e as de antes
+--  ficavam diferentes. A coluna etapa_check.nas_antigas leva o check tambem
+--  para elas: ele aparece VAZIO, nao segura nenhuma etapa (a obra segue de
+--  onde esta) e precisa ser marcado para a obra poder ser concluida.
+--
+--  Entram assim os que faltavam:
+--
+--    Tipo de ensaio                          1a etapa, Comercial;
+--    Determinar Focal Point, Solicitar OS    2a etapa, Time Tecnico;
+--    Retirada e Devolucao das ferramentas    3a etapa, Time Tecnico.
+--
+--  Na obra com checks proprios, os dela vao para o card e a ordem do modelo.
+--  E sai a dica antiga da "Analise para liberar para faturamento": o card do
+--  Comercial agora aparece sempre na 4a etapa.
+--
+--  Nenhum check e marcado nem desmarcado aqui.
+--
+--  Roda de novo sem estragar nada: a escolha dos checks acontece uma vez so.
+-- ============================================================
+
+BEGIN;
+
+ALTER TABLE public.etapa_check
+    ADD COLUMN IF NOT EXISTS nas_antigas boolean NOT NULL DEFAULT false;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.etapa_check WHERE nas_antigas) THEN
+        RETURN;
+    END IF;
+
+    UPDATE public.etapa_check k
+       SET nas_antigas = true
+     WHERE k.obra_id IS NULL
+       AND k.vigente_ate IS NULL
+       AND (k.tipo IN ('tipo_ensaio', 'enviar_os', 'retirada_os', 'devolucao_os')
+            OR (k.tipo = 'focal_point'
+                AND EXISTS (SELECT 1 FROM public.etapa_card_cargo cc
+                              JOIN public.cargo c ON c.id = cc.cargo_id
+                             WHERE cc.card_id = k.card_id AND c.chave = 'tecnico')));
+
+    -- a copia cujo card nao tem mais o check no modelo vai para o outro card
+    -- do mesmo setor que tem. A marca dela vai junto: o check e o mesmo
+    UPDATE public.etapa_check k
+       SET card_id = m.card_id
+      FROM public.etapa_check m
+     WHERE k.obra_id IS NOT NULL AND k.vigente_ate IS NULL
+       AND m.obra_id IS NULL AND m.vigente_ate IS NULL
+       AND m.titulo = k.titulo
+       AND NOT EXISTS (SELECT 1 FROM public.etapa_check s
+                        WHERE s.obra_id IS NULL AND s.vigente_ate IS NULL
+                          AND s.card_id = k.card_id AND s.titulo = k.titulo)
+       AND NOT EXISTS (SELECT 1 FROM public.etapa_check s
+                        WHERE s.obra_id = k.obra_id AND s.vigente_ate IS NULL
+                          AND s.card_id = m.card_id AND s.titulo = k.titulo)
+       AND (SELECT array_agg(cc.cargo_id ORDER BY cc.cargo_id)
+              FROM public.etapa_card_cargo cc WHERE cc.card_id = k.card_id)
+         = (SELECT array_agg(cc.cargo_id ORDER BY cc.cargo_id)
+              FROM public.etapa_card_cargo cc WHERE cc.card_id = m.card_id);
+
+    UPDATE public.etapa_check k
+       SET ordem = m.ordem
+      FROM public.etapa_check m
+     WHERE k.obra_id IS NOT NULL AND k.vigente_ate IS NULL
+       AND m.obra_id IS NULL AND m.vigente_ate IS NULL
+       AND m.card_id = k.card_id
+       AND m.titulo = k.titulo
+       AND m.ordem <> k.ordem;
+END $$;
+
+UPDATE public.etapa_check
+   SET informacoes = NULL
+ WHERE tipo = 'analise_faturamento'
+   AND informacoes = 'Aparece quando a Qualidade marca "Aprovação dos protocolos".';
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT e.ordem AS etapa,
+       k.titulo AS check_do_modelo,
+       count(o.id) AS obras_que_ganharam,
+       count(m.check_id) AS ja_marcado
+  FROM public.etapa_check k
+  JOIN public.etapa_card c ON c.id = k.card_id
+  JOIN public.etapa e ON e.id = c.etapa_id
+  LEFT JOIN public.obra o
+    ON o.criado_em < k.vigente_de
+   AND NOT EXISTS (SELECT 1 FROM public.etapa_check copia
+                    WHERE copia.obra_id = o.id AND copia.origem_id = k.id)
+  LEFT JOIN public.obra_check m ON m.obra_id = o.id AND m.check_id = k.id
+ WHERE k.nas_antigas
+ GROUP BY e.ordem, c.ordem, k.ordem, k.titulo
+ ORDER BY e.ordem, c.ordem, k.ordem;

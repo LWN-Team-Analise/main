@@ -60,12 +60,26 @@ export function regraLibera(regra, etapaOrdem, check) {
   return !ids.some((id) => (regra.exceto ?? []).includes(id))
 }
 
-/* O "Faturar" do Comercial espera o "Liberado para faturamento" do
-   Administrativo (atualizacao 58; estadoDoFaturamento, em obras.js) */
+/* A "Análise para liberar para faturamento" do Comercial (4a etapa), marcada,
+   ja libera na etapa seguinte os cards destes setores, o Comercial e o
+   Administrativo: eles nao esperam o resto da 4a fechar. A tela
+   (cardsAdiantados, em obras.js) e o aviso do servidor (avisosObra.js) leem
+   daqui */
+export const CHECK_ANALISE_FATURAMENTO = 'analise_faturamento'
+export const SETORES_DO_FATURAMENTO = ['comercial', 'adm']
+
+/* Ela mesma espera a Qualidade aprovar os protocolos (atualizacao 50) */
+export const RECADO_ANALISE_TRAVADA =
+  'Esta análise só libera depois que a Qualidade marcar "Aprovação dos protocolos".'
+
+/* O "Faturar" espera o "Liberado para faturamento" (atualizacao 58;
+   estadoDoFaturamento, em obras.js). O recado nao diz o setor: os dois checks
+   ja trocaram de card no modelo (02/12: quem libera e o Comercial, quem
+   fatura e o Administrativo) */
 export const RECADO_FATURAR_TRAVADO =
-  'O "Faturar" só libera depois que o Administrativo marcar "Liberado para faturamento".'
+  'O "Faturar" só libera depois que o "Liberado para faturamento" for marcado.'
 export const RECADO_LIBERACAO_FATURADA =
-  'O Comercial já marcou "Faturar". Para desmarcar a liberação, o "Faturar" precisa ser desmarcado antes.'
+  'O "Faturar" já está marcado. Para desmarcar a liberação, desmarque antes o "Faturar".'
 
 /** O que dizer quando o check nao abre — a chave vem de `travaDoCheck`. */
 export const MOTIVO_DA_TRAVA = {

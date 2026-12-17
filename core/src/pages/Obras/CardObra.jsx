@@ -51,7 +51,7 @@ function textoDoMotivo(m, nomeDoCargo, comSelo = false) {
  * O card e so o essencial — o resto mora dentro da obra:
  *
  *   foto da empresa · empresa - proposta        fotos de quem mexeu
- *   [téc] [gq]   os setores que faltam para a etapa avancar
+ *   [téc] [gq]   os setores com check para marcar agora
  *
  * A etapa nao aparece: o card ja esta na coluna dela. A descricao, a
  * prioridade, as datas, a execucao e as etiquetas sairam do card. O
@@ -64,14 +64,13 @@ function textoDoMotivo(m, nomeDoCargo, comSelo = false) {
  * mostra so o nome do cliente.
  */
 export default function CardObra({ obra, cliente, pessoas = [], situacao, aoAbrir }) {
-  const { corSuaveDoCargo, cargoPorChave, roteiroDaObra, etapaDaObra, pendentesDaObra, nomeDoCargo } = useDados()
+  const { corSuaveDoCargo, cargoPorChave, roteiroDaObra, pendentesDaObra, nomeDoCargo } = useDados()
 
-  const numeroEtapa = etapaDaObra(obra)
   /* "Concluído em": quando o ULTIMO check da obra e marcado, o trabalho
      acabou — mesmo que ninguem tenha clicado em "Concluir obra" ainda.
      Fica na dica do card: e o que faz alguem lembrar de fechar */
   const prontaEm = momentoPronta(roteiroDaObra(obra), obra)
-  const pendentes = pendentesDaObra(obra, numeroEtapa)
+  const pendentes = pendentesDaObra(obra)
   const tom = situacao?.tom ?? (obra.tipo === 'emergencia' ? 'emergencia' : 'ok')
   const motivos = situacao?.motivos ?? []
   const dica = [
@@ -102,7 +101,7 @@ export default function CardObra({ obra, cliente, pessoas = [], situacao, aoAbri
         )}
 
         {pendentes.length > 0 && (
-          <span className="obracard__setores" title="Setores que faltam para a etapa avançar">
+          <span className="obracard__setores" title="Setores com check para marcar agora">
             {pendentes.map((s) => (
               <span
                 key={s}

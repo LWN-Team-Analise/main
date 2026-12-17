@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { emTransacao, query } from '../db.js'
 import { exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
+import { enxergaCheck } from '../checksDaObra.js'
 import { depoisDeMarcar } from '../membrosObra.js'
 import { informacaoChegou } from '../semInformacao.js'
 import { logger } from '../logger.js'
@@ -1048,13 +1049,7 @@ async function checkDaObra(db, obraId, tipo) {
   const { rows } = await db.query(
     `SELECT ck.id
        FROM obra o
-       JOIN etapa_check ck ON ck.tipo = $2
-                          AND CASE WHEN o.checks_proprios
-                                   THEN ck.obra_id = o.id AND ck.vigente_ate IS NULL
-                                   ELSE ck.obra_id IS NULL
-                                        AND ck.vigente_de <= o.criado_em
-                                        AND (ck.vigente_ate IS NULL OR o.criado_em < ck.vigente_ate)
-                              END
+       JOIN etapa_check ck ON ck.tipo = $2 AND ${enxergaCheck('o', 'ck')}
       WHERE o.id = $1
       ORDER BY ck.id DESC
       LIMIT 1`,

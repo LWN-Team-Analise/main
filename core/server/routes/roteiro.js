@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { query } from '../db.js'
 import { exige, exigeSessao, tratar } from '../sessao.js'
 import { descreverObra, registrarAtividade } from '../atividade.js'
+import { enxergaCheck } from '../checksDaObra.js'
 
 const router = Router()
 
@@ -116,8 +117,8 @@ export async function lerRoteiro() {
        sempre foi */
     query(
       `SELECT id, card_id, ordem, titulo, sim_nao, horario, informacoes, tipo, obra_id, origem_id,
-              vigente_de, vigente_ate
-         FROM etapa_check ORDER BY ordem, id`,
+              vigente_de, vigente_ate, to_jsonb(k) ->> 'nas_antigas' AS nas_antigas
+         FROM etapa_check k ORDER BY ordem, id`,
     ).catch((erro) => {
       if (erro.code !== '42703') throw erro
       return query(
@@ -194,6 +195,8 @@ export async function lerRoteiro() {
          null = check do roteiro */
       obraId: l.obra_id ? String(l.obra_id) : null,
       origemId: l.origem_id ? String(l.origem_id) : null,
+      /* vale tambem nas obras criadas antes dele (atualizacao 85) */
+      nasAntigas: l.nas_antigas === 'true',
       vigenteDe: l.vigente_de,
       vigenteAte: l.vigente_ate,
     })
@@ -600,7 +603,9 @@ async function gravarCargosDoCheck(checkId, chaves) {
  * Na primeira mudanca de check dentro da obra, ela ganha a copia dos
  * checks que enxerga — com os donos de cada um — e as marcas e os prazos
  * dela passam para as copias. Uma instrucao so: ou tudo, ou nada.
- * Obra que ja tem os checks proprios passa direto.
+ * Obra que ja tem os checks proprios so copia o que foi levado as antigas
+ * depois (nas_antigas, atualizacao 85). O check que entrou depois da obra
+ * guarda a data dele: e ela que diz que ele nao segura a etapa.
  */
 async function garantirChecksProprios(obraId) {
   /* com a atualizacao 31 a copia leva o horario do check; sem ela, a
@@ -608,14 +613,12 @@ async function garantirChecksProprios(obraId) {
   const copia = (comHorario) =>
     query(
       `WITH o AS (
-       SELECT id, criado_em FROM obra WHERE id = $1 AND NOT checks_proprios FOR UPDATE
+       SELECT id, criado_em, checks_proprios FROM obra WHERE id = $1 FOR UPDATE
      ),
      base AS (
        SELECT ck.*
          FROM o
-         JOIN etapa_check ck ON ck.obra_id IS NULL
-                            AND ck.vigente_de <= o.criado_em
-                            AND (ck.vigente_ate IS NULL OR o.criado_em < ck.vigente_ate)
+         JOIN etapa_check ck ON ck.obra_id IS NULL AND ${enxergaCheck('o', 'ck')}
          JOIN etapa_card kd  ON kd.id = ck.card_id
                             AND kd.vigente_de <= o.criado_em
                             AND (kd.vigente_ate IS NULL OR o.criado_em < kd.vigente_ate)
@@ -627,7 +630,7 @@ async function garantirChecksProprios(obraId) {
        INSERT INTO etapa_check (card_id, ordem, titulo, sim_nao, informacoes, tipo,
                                 vigente_de, obra_id, origem_id${comHorario ? ', horario' : ''})
        SELECT b.card_id, b.ordem, b.titulo, b.sim_nao, b.informacoes, b.tipo,
-              o.criado_em, o.id, b.id${comHorario ? ', b.horario' : ''}
+              greatest(b.vigente_de, o.criado_em), o.id, b.id${comHorario ? ', b.horario' : ''}
          FROM base b CROSS JOIN o
        RETURNING id, origem_id
      ),
@@ -722,10 +725,7 @@ async function checkDaObra(obraId, checkId) {
 async function vistoPorObras(checkId) {
   const { rows } = await query(
     `SELECT EXISTS (
-       SELECT 1 FROM etapa_check ck JOIN obra o
-           ON o.criado_em >= ck.vigente_de
-          AND (ck.vigente_ate IS NULL OR o.criado_em < ck.vigente_ate)
-          AND NOT o.checks_proprios
+       SELECT 1 FROM etapa_check ck JOIN obra o ON ${enxergaCheck('o', 'ck')}
         WHERE ck.id = $1
      ) AS visto`,
     [checkId],

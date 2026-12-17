@@ -4,11 +4,13 @@ import { cargoPode, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import { enviarAviso, temEmail } from '../email.js'
 import { logger } from '../logger.js'
 import { descreverObra, registrarAtividade } from '../atividade.js'
+import { entrouDepois, enxergaCheck } from '../checksDaObra.js'
 import { concluidoSemInformacao, informacaoChegou, temSemInformacao } from '../semInformacao.js'
 import {
   avisarAnaliseDeFaturamento,
   avisarAvaliacao,
   avisarAvaliacaoPendente,
+  avisarCardsLiberados,
   avisarInclusao,
   avisarObraCancelada,
   avisarObraConcluida,
@@ -54,7 +56,9 @@ import {
   tipoDoItem,
 } from '../../src/domain/itensEnsaio.js'
 import {
+  CHECK_ANALISE_FATURAMENTO,
   MOTIVO_DA_TRAVA,
+  RECADO_ANALISE_TRAVADA,
   RECADO_FATURAR_TRAVADO,
   RECADO_LIBERACAO_FATURADA,
   regraDoUsuario,
@@ -2744,7 +2748,9 @@ router.post('/obras/:id/concluir', exigeSessao, exige('editar_obras'), async (re
        50) so conta depois de a Qualidade aprovar os protocolos.
 
        Obra com checks PROPRIOS (atualizacao 18) conta os dela, e nao os
-       do roteiro. Os tres degraus: 18, 14/17, e a conta de sempre. */
+       do roteiro. O check que entrou no modelo depois da obra (atualizacao
+       85) nao segura etapa, mas conta aqui. Os tres degraus: 18, 14/17, e a
+       conta de sempre. */
     const contar = (nivel) =>
       query(
         `SELECT count(*)                                  AS total,
@@ -2752,12 +2758,7 @@ router.post('/obras/:id/concluir', exigeSessao, exige('editar_obras'), async (re
            FROM obra o
            JOIN etapa_check ec ON ${
              nivel >= 2
-               ? `CASE WHEN o.checks_proprios
-                       THEN ec.obra_id = o.id AND ec.vigente_ate IS NULL
-                       ELSE ec.obra_id IS NULL
-                            AND ec.vigente_de <= o.criado_em
-                            AND (ec.vigente_ate IS NULL OR o.criado_em < ec.vigente_ate)
-                  END`
+               ? enxergaCheck('o', 'ec')
                : `ec.vigente_de <= o.criado_em
                   AND (ec.vigente_ate IS NULL OR o.criado_em < ec.vigente_ate)`
            }
@@ -3175,13 +3176,7 @@ async function checkDoSistema(obraId, tipo) {
   const { rows } = await query(
     `SELECT ck.id
        FROM obra o
-       JOIN etapa_check ck ON ck.tipo = $2
-                          AND CASE WHEN o.checks_proprios
-                                   THEN ck.obra_id = o.id AND ck.vigente_ate IS NULL
-                                   ELSE ck.obra_id IS NULL
-                                        AND ck.vigente_de <= o.criado_em
-                                        AND (ck.vigente_ate IS NULL OR o.criado_em < ck.vigente_ate)
-                              END
+       JOIN etapa_check ck ON ck.tipo = $2 AND ${enxergaCheck('o', 'ck')}
       WHERE o.id = $1
       ORDER BY ck.id DESC
       LIMIT 1`,
@@ -3205,13 +3200,20 @@ async function checkDoSistemaMarcado(obraId, tipo) {
 }
 
 /**
- * O "Faturar" pode ser marcado: o Administrativo ja marcou "Liberado para
- * faturamento" — ou a obra nem tem esse check, e nao ha o que esperar. A
- * mesma conta da tela (estadoDoFaturamento, em src/domain/obras.js).
+ * O check que espera outro: a analise do Comercial, a "Aprovação dos
+ * protocolos" da Qualidade (atualizacao 50); o "Faturar", o "Liberado para
+ * faturamento" (atualizacao 58). Devolve o recado enquanto o outro nao esta
+ * marcado, ou null — tambem quando a obra nem tem o outro, e nao ha o que
+ * esperar. A mesma conta da tela (estadoDoFaturamento, em src/domain/obras.js).
  */
-async function faturamentoLiberado(obraId) {
-  if (!(await checkDoSistema(obraId, 'liberado_faturamento'))) return true
-  return checkDoSistemaMarcado(obraId, 'liberado_faturamento')
+const ESPERA_OUTRO = {
+  [CHECK_ANALISE_FATURAMENTO]: { outro: 'aprovacao_protocolos', recado: RECADO_ANALISE_TRAVADA },
+  faturar: { outro: 'liberado_faturamento', recado: RECADO_FATURAR_TRAVADO },
+}
+async function esperaOutroCheck(obraId, tipo) {
+  const espera = ESPERA_OUTRO[tipo]
+  if (!espera || !(await checkDoSistema(obraId, espera.outro))) return null
+  return (await checkDoSistemaMarcado(obraId, espera.outro)) ? null : espera.recado
 }
 
 /**
@@ -3296,19 +3298,6 @@ async function faltaNoCheck(obraId, checkId, regra, resposta) {
      concluindo sem a informacao */
   if (CHECKS_DA_OS[regra.tipo]) {
     return { status: 409, erro: CHECKS_DA_OS[regra.tipo].marcar, falta: CHECKS_DA_OS[regra.tipo].falta }
-  }
-
-  /* a analise de faturamento so existe depois da aprovacao dos protocolos */
-  if (regra.tipo === 'analise_faturamento') {
-    const aprovacao = await checkDoSistema(obraId, 'aprovacao_protocolos')
-    const { rows } = await query('SELECT 1 FROM obra_check WHERE obra_id = $1 AND check_id = $2', [obraId, aprovacao])
-    if (!rows[0]) {
-      return {
-        status: 409,
-        erro: 'Esta análise só libera depois que a Qualidade aprovar os protocolos.',
-        falta: 'a aprovação dos protocolos',
-      }
-    }
   }
 
   /* o check com horario (atualizacao 31) marca no pop-up dele, com as
@@ -3454,11 +3443,10 @@ router.put('/obras/:id/checks/:checkId', exigeSessao, obraAberta, async (req, re
     const resposta = req.body?.resposta
     const semInformacao = req.body?.semInformacao === true
 
-    /* o "Faturar" espera o "Liberado para faturamento" do Administrativo
-       (atualizacao 58) — para todo mundo, e tambem sem a informacao */
-    if (regra.tipo === 'faturar' && !(await faturamentoLiberado(req.params.id))) {
-      return res.status(409).json({ erro: RECADO_FATURAR_TRAVADO })
-    }
+    /* a analise de faturamento e o "Faturar" esperam outro check — para todo
+       mundo, e tambem sem a informacao */
+    const espera = await esperaOutroCheck(req.params.id, regra.tipo)
+    if (espera) return res.status(409).json({ erro: espera })
 
     /* Os checks da O.S. ("Solicitar OS" da 2a etapa; "Gestao dos
        instrumentos", "Retirada" e "Devolucao das ferramentas" da 3a;
@@ -3557,6 +3545,10 @@ router.put('/obras/:id/checks/:checkId', exigeSessao, obraAberta, async (req, re
       /* quem marca entra na obra; a etapa que fechou vai para os membros no Teams */
       if (novo) await depoisDeMarcar(req.dono.sub, req.params.id)
       if (novo && regra.tipo === 'aprovacao_protocolos') await avisarComercialDoFaturamento(req, req.params.id)
+      /* a analise ja abre os cards do Comercial e do Administrativo na etapa seguinte */
+      if (novo && regra.tipo === CHECK_ANALISE_FATURAMENTO) {
+        await avisarCardsLiberados(req.params.id, { quemId: req.dono.sub })
+      }
     }
     return res.json({ ok: true })
   } catch (e) {
@@ -4532,9 +4524,11 @@ router.put('/obras/:id/planejamento-itens', exigeSessao, obraAberta, async (req,
     /* O TIPO DO ITEM e do Comercial (atualizacao 54): na obra com o check
        "Tipo de ensaio", o item novo (ou que mudou de tipo) so entra com um
        dos tipos que o Comercial escolheu. O item que ja existia fica com o
-       tipo dele. Obra sem o check segue livre, como antes. */
-    if (await checkDoSistema(obraId, 'tipo_ensaio').catch(() => null)) {
-      const recusado = await tipoForaDoComercial(obraId, itens)
+       tipo dele. Obra sem o check segue livre, como antes — e tambem a que
+       ganhou o check depois (atualizacao 85), ate o Comercial escolher. */
+    const checkDoTipo = await checkDoSistema(obraId, 'tipo_ensaio').catch(() => null)
+    if (checkDoTipo) {
+      const recusado = await tipoForaDoComercial(obraId, itens, checkDoTipo)
       if (recusado) return res.status(409).json({ erro: recusado })
     }
 
@@ -4717,14 +4711,19 @@ router.put('/obras/:id/planejamento-itens', exigeSessao, obraAberta, async (req,
  * O recado de recusa quando algum item usa um tipo que o Comercial nao
  * escolheu no "Tipo de ensaio" (ou null quando todos passam).
  */
-async function tipoForaDoComercial(obraId, itens) {
-  const [{ rows: obra }, { rows: atuais }] = await Promise.all([
+async function tipoForaDoComercial(obraId, itens, checkDoTipo) {
+  const [{ rows: obra }, { rows: atuais }, { rows: tardio }] = await Promise.all([
     query('SELECT tipos_ensaio FROM obra WHERE id = $1', [obraId]).catch((e) =>
       e.code === '42703' ? { rows: [{ tipos_ensaio: null }] } : Promise.reject(e),
     ),
     query('SELECT id, tipo FROM obra_item WHERE obra_id = $1', [obraId]),
+    query(`SELECT 1 FROM obra o JOIN etapa_check ck ON ck.id = $2 WHERE o.id = $1 AND ${entrouDepois('o', 'ck')}`, [
+      obraId,
+      checkDoTipo,
+    ]),
   ])
   const permitidos = obra[0]?.tipos_ensaio ?? []
+  if (permitidos.length === 0 && tardio.length > 0) return null
   const tipoAntes = new Map(atuais.map((l) => [String(l.id), l.tipo]))
   const fora = itens.find((i) => !(i.id && tipoAntes.get(i.id) === i.tipo) && !permitidos.includes(i.tipo))
   if (!fora) return null
@@ -5444,7 +5443,7 @@ router.post('/obras/:id/avisos', exigeSessao, exige('enviar_avisos'), obraAberta
    Protocolos aprovados: a tarefa e o aviso do Comercial
 
    A tarefa e o check "Análise para liberar para faturamento" (atualizacao
-   50), que so aparece depois da aprovacao. O aviso entra no sininho dele
+   50), que so libera depois da aprovacao. O aviso entra no sininho dele
    como um aviso manual ao setor; no celular, no Teams, no e-mail e no
    WhatsApp, vai a quem tem a notificacao `aviso_protocolos_aprovados` (o
    Comercial, de fabrica).
