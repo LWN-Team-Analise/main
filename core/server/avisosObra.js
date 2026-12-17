@@ -12,6 +12,8 @@
  *                    Comercial; entramos na 2a Etapa e as suas tarefas
  *                    sao...", e os parabens a quem terminou todas as
  *                    etapas do setor dele;
+ *   cards liberados  a analise do Comercial ja abriu os cards dele e do
+ *                    Administrativo na etapa seguinte;
  *   obra concluida   os parabens a todos;
  *   chat             "chegou uma mensagem no chat da obra", no Teams com a
  *                    previa e o "Responder aqui" (server/respostasTeams.js);
@@ -22,6 +24,7 @@
 import { query } from './db.js'
 import { comAsEspecificas } from './sessao.js'
 import { descreverObra, registrarAtividade } from './atividade.js'
+import { entrouDepois } from './checksDaObra.js'
 import { logger } from './logger.js'
 import {
   appConfigurado,
@@ -34,6 +37,7 @@ import { temEmail } from './email.js'
 import { whatsappLigado } from './whatsapp.js'
 import { garantirEscuta, marcaDaObra } from './respostasTeams.js'
 import { avisarPessoas, avisarSetores, nomeDe, quemRecebe } from './avisosSetor.js'
+import { CHECK_ANALISE_FATURAMENTO, SETORES_DO_FATURAMENTO } from '../src/domain/regrasCheck.js'
 
 /* a etapa fechada ha mais tempo que isto nao e anunciada: e o que impede
    o primeiro check depois da implantacao de anunciar etapas antigas */
@@ -136,7 +140,8 @@ export async function avisarRespostaDaInclusao({ obraId, usuarioId, quemIncluiuI
  * O roteiro DESTA obra, com o que ja foi feito: as mesmas regras da
  * conclusao da obra (routes/dados.js) — a janela de vigencia, os checks
  * proprios, o "Material de gases" que so conta com ensaio de gases e a
- * "Retirada do carro" que so conta com carro reservado.
+ * "Retirada do carro" que so conta com carro reservado. O check que entrou
+ * depois da obra (atualizacao 85) nao conta: ele nao segura a etapa.
  */
 export async function roteiroDaObra(obraId) {
   const { rows } = await query(
@@ -159,7 +164,8 @@ export async function roteiroDaObra(obraId) {
              AND (ec.tipo <> 'analise_faturamento'
                OR EXISTS (SELECT 1 FROM obra_check ap
                             JOIN etapa_check eap ON eap.id = ap.check_id
-                           WHERE ap.obra_id = o.id AND eap.tipo = 'aprovacao_protocolos'))) AS conta
+                           WHERE ap.obra_id = o.id AND eap.tipo = 'aprovacao_protocolos'))
+             AND NOT (${entrouDepois('o', 'ec')})) AS conta
        FROM obra o
        JOIN etapa_check ec ON CASE WHEN o.checks_proprios
                                    THEN ec.obra_id = o.id AND ec.vigente_ate IS NULL
@@ -227,11 +233,21 @@ async function jaAnunciada(obraId, etapa) {
   return rows.length > 0
 }
 
-/** "Comercial", "Qualidade + Excelencia": os nomes dos setores. */
+/** "Comercial", "Qualidade + Excelencia": como se escreve um setor (pela chave) e um card. */
 async function nomesDosSetores() {
   const { rows } = await query('SELECT chave, nome FROM cargo')
-  return Object.fromEntries(rows.map((l) => [l.chave, l.nome]))
+  const setores = Object.fromEntries(rows.map((l) => [l.chave, l.nome]))
+  const nomeDoSetor = (chave) => setores[chave] ?? chave
+  return { nomeDoSetor, nomeDoCard: (card) => card.titulo || card.setores.map(nomeDoSetor).join(' + ') || 'Card' }
 }
+
+/** O que um setor ainda tem para marcar nestes cards, uma linha por card ('' = nada). */
+const tarefasDoSetor = (cards, setor, nomeDoCard) =>
+  cards
+    .map((card) => ({ card, checks: card.checks.filter((k) => k.conta && !k.feitoEm && k.setores.includes(setor)) }))
+    .filter((t) => t.checks.length > 0)
+    .map((t) => `- ${nomeDoCard(t.card)}: ${t.checks.map((k) => k.titulo).join(', ')}`)
+    .join('\n')
 
 /**
  * Depois de marcar check: a etapa que FECHOU agora (todos os checks que
@@ -258,14 +274,12 @@ export async function avisarEtapasConcluidas(obraId) {
     }
     if (fechadas.length === 0) return
 
-    const [obra, sobre, membros, setores] = await Promise.all([
+    const [obra, sobre, membros, { nomeDoSetor, nomeDoCard }] = await Promise.all([
       nomeDaObra(obraId),
       descreverObra(obraId),
       membrosDaObra(obraId),
       nomesDosSetores(),
     ])
-    const nomeDoSetor = (chave) => setores[chave] ?? chave
-    const nomeDoCard = (card) => card.titulo || card.setores.map(nomeDoSetor).join(' + ') || 'Card'
 
     for (const { etapa, ultimo } of fechadas) {
       const equipe = ultimo.setores.map(nomeDoSetor).join(' + ') || 'equipe'
@@ -286,14 +300,8 @@ export async function avisarEtapasConcluidas(obraId) {
         if (proxima) {
           linhas.push(`Entramos na **${proxima.nome}**.`)
           /* as tarefas DELA na proxima: os checks do setor dela, card a card */
-          const tarefas = proxima.cards
-            .map((card) => ({
-              card,
-              checks: card.checks.filter((k) => k.conta && !k.feitoEm && k.setores.includes(pessoa.setor)),
-            }))
-            .filter((t) => t.checks.length > 0)
-            .map((t) => `- ${nomeDoCard(t.card)}: ${t.checks.map((k) => k.titulo).join(', ')}`)
-          if (tarefas.length > 0) linhas.push(`Suas tarefas:\n${tarefas.join('\n')}`)
+          const tarefas = tarefasDoSetor(proxima.cards, pessoa.setor, nomeDoCard)
+          if (tarefas) linhas.push(`Suas tarefas:\n${tarefas}`)
         } else if (depois.every((e) => e.completa)) {
           linhas.push('Todas as etapas da obra foram concluídas.')
         }
@@ -319,6 +327,80 @@ export async function avisarEtapasConcluidas(obraId) {
     }
   } catch (erro) {
     logger.error('avisos/etapa', erro.message)
+  }
+}
+
+/**
+ * O Comercial marcou a "Análise para liberar para faturamento": o card dele e
+ * o do Administrativo na etapa seguinte ja abriram, sem esperar o resto desta
+ * (cardsAdiantados, em src/domain/obras.js). Os membros da obra desses dois
+ * setores ficam sabendo das tarefas deles.
+ *
+ * Nao sai quando a etapa fechou junto (avisarEtapasConcluidas ja contou as
+ * tarefas) nem na obra de emergencia, onde tudo nasce aberto. O historico
+ * guarda que saiu: e uma vez por obra.
+ */
+export async function avisarCardsLiberados(obraId, { quemId = null } = {}) {
+  try {
+    const { rows } = await query(
+      `SELECT o.tipo, EXISTS (SELECT 1 FROM atividade a
+                                WHERE a.acao = 'obra.cards_liberados' AND a.entidade_tipo = 'obra'
+                                  AND a.entidade_id = o.id::text) AS saiu
+         FROM obra o WHERE o.id = $1`,
+      [obraId],
+    )
+    if (!rows[0] || rows[0].saiu || rows[0].tipo === 'emergencia') return
+
+    const etapas = await roteiroDaObra(obraId)
+    const daAnalise = etapas.findIndex((e) =>
+      e.cards.some((c) => c.checks.some((k) => k.tipo === CHECK_ANALISE_FATURAMENTO && k.feitoEm)),
+    )
+    const proxima = daAnalise < 0 ? null : etapas[daAnalise + 1]
+    if (!proxima || etapas.slice(0, daAnalise + 1).every((e) => e.completa)) return
+    const liberados = proxima.cards.filter((c) => c.setores.some((s) => SETORES_DO_FATURAMENTO.includes(s)))
+    if (liberados.length === 0) return
+
+    const [obra, sobre, membros, { nomeDoCard }] = await Promise.all([
+      nomeDaObra(obraId),
+      descreverObra(obraId),
+      membrosDaObra(obraId),
+      nomesDosSetores(),
+    ])
+    const cards = liberados.map(nomeDoCard).join(' e ')
+    await registrarAtividade(quemId, {
+      acao: 'obra.cards_liberados',
+      categoria: 'obra',
+      entidade: ['obra', obraId],
+      descricao: `${proxima.nome}: cards liberados pela análise de faturamento`,
+      detalhes: { ...sobre, etapa: proxima.nome, setores: cards },
+    })
+
+    const { rows: pessoas } = await query('SELECT id, cargo FROM usuario WHERE id = ANY ($1::bigint[])', [membros])
+    const comTarefa = pessoas.filter((p) => tarefasDoSetor(liberados, p.cargo, nomeDoCard)).map((p) => String(p.id))
+    /* o "Faturar" ainda espera o "Liberado para faturamento" */
+    const aberto = (tipo) => liberados.some((c) => c.checks.some((k) => k.tipo === tipo && !k.feitoEm))
+    const faturarEspera = aberto('faturar') && aberto('liberado_faturamento')
+    await avisarPessoas(
+      'aviso_etapa_obra',
+      comTarefa,
+      {
+        mensagem: (pessoa) => ({
+          titulo: `${proxima.nome} liberada para você`,
+          linhas: [
+            `A análise para o faturamento da obra **${obra}** foi feita. A sua parte da **${proxima.nome}** já está liberada, sem esperar o resto da ${etapas[daAnalise].nome}.`,
+            `Suas tarefas:\n${tarefasDoSetor(liberados, pessoa.setor, nomeDoCard)}`,
+            faturarEspera && liberados.some((c) => c.checks.some((k) => k.tipo === 'faturar' && k.setores.includes(pessoa.setor)))
+              ? 'O "Faturar" abre assim que o "Liberado para faturamento" for marcado.'
+              : null,
+          ],
+          link: linkDaObra(obraId),
+          rotuloLink: 'Abrir a obra',
+        }),
+      },
+      { exceto: quemId },
+    )
+  } catch (erro) {
+    logger.error('avisos/cards-liberados', erro.message)
   }
 }
 

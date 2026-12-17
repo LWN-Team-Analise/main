@@ -3,7 +3,7 @@ import Button from '@/components/Button/Button'
 import { CampoArea, CampoSelecao, CampoTexto } from '@/components/Campo/Campo'
 import { CampoData } from '@/components/CampoData/CampoData'
 import Modal from '@/components/Modal/Modal'
-import { LIMITES_DEMANDA, PRIORIDADES, PRIORIDADE_POR_ID } from '@/domain/demandas'
+import { LIMITES_DEMANDA, PRIORIDADES } from '@/domain/demandas'
 import { hojeISO } from '@/utils/formato'
 
 /* Os pop-ups da demanda na Central. Cada um so existe enquanto esta aberto:
@@ -54,10 +54,10 @@ function Rodape({ f, rotulo }) {
   )
 }
 
-/** Aprovar: a prioridade (a automatica ja marcada), quem atende e ate quando. */
+/** Aprovar: a prioridade (a automatica ja marcada) e ate quando. O responsavel e quem aprova. */
 export function ModalAprovar({ d, opcoes: o, sugestao, aoFechar, aoEnviar }) {
   const f = useFormulario(
-    { prioridade: d.prioridade ?? '', responsavelId: d.responsavelId ?? '', prazo: sugestao?.[d.prioridade] ?? '', justificativa: '' },
+    { prioridade: d.prioridade ?? '', prazo: sugestao?.[d.prioridade] ?? '', justificativa: '' },
     aoEnviar,
     aoFechar,
   )
@@ -77,7 +77,6 @@ export function ModalAprovar({ d, opcoes: o, sugestao, aoFechar, aoEnviar }) {
           value={f.campos.prioridade}
           onChange={(e) => trocarPrioridade(e.target.value)}
           erro={f.erro.prioridade}
-          dica={PRIORIDADE_POR_ID[f.campos.prioridade]?.criterio}
         />
         {mudou && (
           <CampoArea
@@ -87,7 +86,7 @@ export function ModalAprovar({ d, opcoes: o, sugestao, aoFechar, aoEnviar }) {
             {...f.ligar('justificativa')}
           />
         )}
-        <CampoSelecao rotulo="Responsável *" vazio="Quem vai atender" opcoes={opcoes(o?.responsaveis)} {...f.ligar('responsavelId')} />
+        <CampoTexto rotulo="Responsável" value={o?.eu?.nome ?? ''} readOnly tabIndex={-1} />
         <CampoData
           rotulo="Prazo *"
           valor={f.campos.prazo}
@@ -128,14 +127,13 @@ export function ModalTerceiros({ opcoes: o, aoFechar, aoEnviar }) {
   )
 }
 
-/** Categoria, prioridade, responsavel e prazo de uma demanda aberta. */
+/** Categoria, prioridade e prazo de uma demanda aberta. */
 export function ModalEditar({ d, opcoes: o, aoFechar, aoEnviar }) {
   const f = useFormulario(
     {
       categoriaId: d.categoriaId ?? '',
       subcategoriaId: d.subcategoriaId ?? '',
       prioridade: d.prioridade ?? '',
-      responsavelId: d.responsavelId ?? '',
       prazo: d.prazo ?? '',
       justificativa: '',
     },
@@ -151,7 +149,6 @@ export function ModalEditar({ d, opcoes: o, aoFechar, aoEnviar }) {
       ? { categoriaId: c.categoriaId, subcategoriaId: c.subcategoriaId }
       : {}),
     ...(c.prioridade && c.prioridade !== d.prioridade ? { prioridade: c.prioridade } : {}),
-    ...(c.responsavelId && c.responsavelId !== d.responsavelId ? { responsavelId: c.responsavelId } : {}),
     ...(c.prazo && c.prazo !== d.prazo ? { prazo: c.prazo } : {}),
     justificativa: c.justificativa,
   })
@@ -172,11 +169,10 @@ export function ModalEditar({ d, opcoes: o, aoFechar, aoEnviar }) {
             {...f.ligar('subcategoriaId')}
           />
         </div>
-        <div className="dform__dupla">
+        <div className={d.aprovada ? 'dform__dupla' : undefined}>
           <CampoSelecao rotulo="Prioridade" vazio="Sem classificação" opcoes={OPCOES_PRIORIDADE} {...f.ligar('prioridade')} />
-          <CampoSelecao rotulo="Responsável" vazio="A definir" opcoes={opcoes(o?.responsaveis)} {...f.ligar('responsavelId')} />
+          {d.aprovada && <CampoData rotulo="Prazo" valor={c.prazo} aoMudar={(v) => f.mudar('prazo', v)} erro={f.erro.prazo} />}
         </div>
-        {d.aprovada && <CampoData rotulo="Prazo" valor={c.prazo} aoMudar={(v) => f.mudar('prazo', v)} erro={f.erro.prazo} />}
         {pedeMotivo && (
           <CampoArea rotulo="Justificativa *" linhas={2} maxLength={LIMITES_DEMANDA.texto} {...f.ligar('justificativa')} />
         )}

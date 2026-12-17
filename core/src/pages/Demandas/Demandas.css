@@ -885,6 +885,11 @@
   overflow-wrap: anywhere;
 }
 
+.ddados .dlink {
+  align-self: flex-end;
+  padding: 0;
+}
+
 .ddados small {
   color: var(--text-muted);
   font-size: 0.74rem;

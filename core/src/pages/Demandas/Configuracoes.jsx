@@ -394,7 +394,6 @@ function ModalRegra({ regra, config, aoFechar, aoEnviar }) {
             value={c.prioridade}
             onChange={(e) => mudar({ prioridade: e.target.value })}
             erro={erro.prioridade}
-            dica={PRIORIDADE_POR_ID[c.prioridade]?.criterio}
           />
           <CampoTexto
             rotulo="Prazo em dias úteis"

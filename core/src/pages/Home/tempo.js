@@ -124,7 +124,8 @@ export function linhaDoTempo(obra, roteiro) {
   let anterior = inicio
 
   return (roteiro ?? []).map((etapa) => {
-    const checks = (etapa.cards ?? []).flatMap((c) => c.checks ?? [])
+    /* o check que entrou depois da obra (tardio) nao diz quando a etapa fechou */
+    const checks = (etapa.cards ?? []).flatMap((c) => c.checks ?? []).filter((c) => !c.tardio)
     const abriu = emergencia ? inicio : anterior
 
     if (checks.length === 0) {

@@ -60,7 +60,10 @@ export const ASSUNTOS = [
     resposta:
       'A obra anda por ETAPAS. Cada etapa tem CARDS (um por setor, mais ou menos), e cada card tem os ' +
       'CHECKS — as tarefas de verdade, que alguém marca. A etapa seguinte só abre quando a anterior fecha; ' +
-      'é por isso que a sua vez às vezes depende de outro setor terminar o que é dele.',
+      'é por isso que a sua vez às vezes depende de outro setor terminar o que é dele. A exceção é a 5ª etapa: ' +
+      'com a "Análise para liberar para faturamento" marcada na 4ª, os cards do Comercial e do Administrativo ' +
+      'já abrem, e só o da Excelência espera a 4ª fechar. Check que entrou no modelo depois que a obra começou ' +
+      'aparece vazio nela: não segura nenhuma etapa, mas precisa ser marcado para a obra ser concluída.',
   },
   {
     id: 'nao-marco',
@@ -172,8 +175,9 @@ export const ASSUNTOS = [
     gatilhos: ['central', 'demanda', 'demandas', 'aprovar', 'rejeitar', 'prioridade', 'horas', 'cronometro', 'indicadores', 'excelencia'],
     resposta:
       'Em Área da excelência > Gestão da Excelência > Central de Demandas fica tudo o que pedem à Excelência. A ' +
-      'supervisão abre a demanda e usa Aprovar (com prioridade, responsável e prazo), Rejeitar ou Solicitar ' +
-      'informações. Quem recebeu usa "Iniciar atendimento", que já liga o cronômetro, e "Concluir", com a resposta ' +
+      'supervisão abre a demanda e usa Aprovar (com a prioridade e o prazo), Rejeitar ou Solicitar informações. ' +
+      'Quem aprova fica como responsável; se outra pessoa for continuar, ela abre a demanda e clica em "Assumir". ' +
+      'O responsável usa "Iniciar atendimento", que já liga o cronômetro, e "Concluir", com a resposta ' +
       'para quem pediu. As horas também entram à mão. Em Configurações ficam as categorias, as regras de ' +
       'prioridade e os prazos. Cada parte tem a sua permissão.',
   },
@@ -213,11 +217,13 @@ export const ASSUNTOS = [
   {
     id: 'faturar',
     titulo: 'O Faturar e o Liberado para faturamento',
-    gatilhos: ['faturar', 'faturamento', 'liberado', 'fatura', 'nota fiscal'],
+    gatilhos: ['faturar', 'faturamento', 'liberado', 'fatura', 'nota fiscal', 'analise'],
     resposta:
-      'Na 5ª etapa, o "Faturar" do Comercial fica com o cadeado ("após a liberação") até o Administrativo ' +
-      'marcar "Liberado para faturamento". Depois que o Faturar foi marcado, a liberação só se desmarca com o ' +
-      'Faturar desmarcado antes.',
+      'Na 4ª etapa, a Qualidade marca "Aprovação dos protocolos" e libera a "Análise para liberar para ' +
+      'faturamento" do Comercial. Marcada a análise, os cards do Comercial e do Administrativo na 5ª etapa já ' +
+      'abrem, sem esperar o resto da 4ª; o da Excelência abre quando a 4ª fechar. Na 5ª, o "Faturar" do ' +
+      'Administrativo fica com o cadeado ("após a liberação") até o Comercial marcar "Liberado para faturamento". ' +
+      'Depois que o Faturar foi marcado, a liberação só se desmarca com o Faturar desmarcado antes.',
   },
   {
     id: 'turnos-ausencias',

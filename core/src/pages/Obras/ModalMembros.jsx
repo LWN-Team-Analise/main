@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Modal from '@/components/Modal/Modal'
 import Avatar from '@/components/Avatar/Avatar'
 import { useDados } from '@/context/DadosContext'
-import { cardConcluido, nomeProprioDaEtapa, PRIORIDADE_PESO, tituloDaObra } from '@/domain/obras'
+import { cardConcluido, cardsAbertos, nomeProprioDaEtapa, PRIORIDADE_PESO, tituloDaObra } from '@/domain/obras'
 import './ModalMembros.css'
 
 /* quantas obras cada pessoa mostra de cara: as primeiras sao as mais
@@ -69,12 +69,13 @@ export default function ModalMembros({ aberto, aoFechar, pessoas = [] }) {
                   {visiveis.map(({ obra, cliente }) => {
                     const numero = etapaDaObra(obra)
                     /* cada obra le o roteiro que ela mesma tem */
-                    const modelo = roteiroDaObra(obra).find((e) => e.numero === numero)
-                    /* os cards desta etapa que sao do cargo dele; sem
-                       nenhum, a etapa nao cobra nada desta pessoa */
-                    const meusCards = (modelo?.cards ?? []).filter((c) =>
-                      c.cargos.includes(pessoa.cargo),
-                    )
+                    const roteiro = roteiroDaObra(obra)
+                    const modelo = roteiro.find((e) => e.numero === numero)
+                    /* os cards abertos agora que sao do cargo dele; sem
+                       nenhum, a obra nao cobra nada desta pessoa */
+                    const meusCards = cardsAbertos(roteiro, obra)
+                      .map((a) => a.card)
+                      .filter((c) => c.cargos.includes(pessoa.cargo))
                     const fechou =
                       meusCards.length === 0
                         ? null

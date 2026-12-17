@@ -550,10 +550,16 @@
   color: var(--text-faint);
 }
 
-/* etapa travada: da para ler, mas nao para mexer */
-.etapa[data-estado='bloqueada'] .etapa__cards {
+/* etapa travada (ou o card que ainda espera, na etapa que abriu so para
+   alguns): da para ler, mas nao para mexer */
+.etapa[data-estado='bloqueada'] .etapa__cards,
+.setorcard.is-espera {
   opacity: 0.42;
   filter: saturate(0.6);
+}
+
+.setorcard.is-espera {
+  border-style: dashed;
 }
 
 /* ---------------- Card de setor ---------------- */

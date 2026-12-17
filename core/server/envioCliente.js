@@ -49,6 +49,7 @@ import { CAIXA_EXCELENCIA, enviarAoCliente, temEmail } from './email.js'
 import { mandarWhatsApp, whatsappLigado } from './whatsapp.js'
 import { avisarEtapasConcluidas, roteiroDaObra } from './avisosObra.js'
 import { descreverObra, registrarAtividade } from './atividade.js'
+import { enxergaCheck } from './checksDaObra.js'
 import { ETAPA_DA_AVALIACAO } from '../src/domain/formularios.js'
 
 /* quem assina a apresentacao e os contatos que ela da */
@@ -347,13 +348,7 @@ async function checkDaObra(obraId, tipoCheck) {
   const { rows } = await query(
     `SELECT ck.id
        FROM obra o
-       JOIN etapa_check ck ON ck.tipo = $2
-                          AND CASE WHEN o.checks_proprios
-                                   THEN ck.obra_id = o.id AND ck.vigente_ate IS NULL
-                                   ELSE ck.obra_id IS NULL
-                                        AND ck.vigente_de <= o.criado_em
-                                        AND (ck.vigente_ate IS NULL OR o.criado_em < ck.vigente_ate)
-                              END
+       JOIN etapa_check ck ON ck.tipo = $2 AND ${enxergaCheck('o', 'ck')}
       WHERE o.id = $1
       ORDER BY ck.id DESC
       LIMIT 1`,

@@ -21,7 +21,9 @@ import './ModalFechaEtapa.css'
  *   So a SUA parte fechou — a obra NAO anda ainda, e a caixa diz de
  *   quem ela esta esperando. Sem esse aviso, quem marcou o ultimo
  *   check do seu setor sai da tela achando que entregou a etapa, e a
- *   obra fica parada sem ninguem saber em quem cobrar.
+ *   obra fica parada sem ninguem saber em quem cobrar. Quando o card do
+ *   setor na etapa seguinte ja abriu (a analise de faturamento libera o
+ *   Comercial e o Administrativo), a caixa diz isso tambem.
  *
  * Nao ha "cancelar": nada aqui e uma decisao. O check ja foi gravado
  * quando a caixa abriu — ela conta o que aconteceu, nao pergunta.
@@ -64,8 +66,15 @@ export default function ModalFechaEtapa({ aviso, aoFechar }) {
           <>
             <p className="metapa__texto">
               Você concluiu a <strong>sua parte</strong> desta {termoEtapa.toLowerCase()} — foi o
-              último check do seu setor. A {termoEtapa.toLowerCase()} ainda não fechou: para a obra
-              avançar para a {rotuloEtapa(aviso.numero + 1).toLowerCase()}, ainda é preciso esperar:
+              último check do seu setor.{' '}
+              {aviso.ultima ? (
+                'Para a obra poder ser concluída, ainda falta a parte de:'
+              ) : (
+                <>
+                  A {termoEtapa.toLowerCase()} ainda não fechou: para a obra avançar para a{' '}
+                  {rotuloEtapa(aviso.numero + 1).toLowerCase()}, ainda é preciso esperar:
+                </>
+              )}
             </p>
 
             <ul className="metapa__setores">
@@ -75,6 +84,14 @@ export default function ModalFechaEtapa({ aviso, aoFechar }) {
                 </li>
               ))}
             </ul>
+
+            {aviso.liberados.length > 0 && (
+              <p className="metapa__texto">
+                Na {rotuloEtapa(aviso.numero + 1).toLowerCase()}, você não precisa esperar: já{' '}
+                {aviso.liberados.length > 1 ? 'estão liberados os cards de' : 'está liberado o card de'}{' '}
+                <strong>{aviso.liberados.map(nomeDoCargo).join(' e ')}</strong>.
+              </p>
+            )}
           </>
         )}
 

@@ -21,9 +21,11 @@ import { PREFIXO_PROPOSTA } from './anexos'
 import { hospedagensPendentes } from './hospedagem'
 import { ETAPA_DA_AVALIACAO } from './formularios'
 import {
+  CHECK_ANALISE_FATURAMENTO,
   MOTIVO_DA_TRAVA,
   RECADO_FATURAR_TRAVADO,
   RECADO_LIBERACAO_FATURADA,
+  SETORES_DO_FATURAMENTO,
   lerRegrasCheck,
   regraDoUsuario,
   regraLibera,
@@ -141,6 +143,11 @@ export function tituloDaObra(obra, cliente) {
 
        vigenteDe <= nascimento < vigenteAte
 
+   A excecao e o check que entrou no modelo DEPOIS da obra e foi levado as
+   antigas (check.nasAntigas, atualizacao 85). Ele aparece vazio e vem com
+   `tardio`: nao segura card, etapa nem a fila dos outros setores, mas
+   precisa ser marcado para a obra poder ser concluida.
+
    Depois de filtrar, as etapas sao renumeradas (1ª, 2ª, 3ª...)
    dentro da propria obra: se a 2ª etapa saiu do roteiro em
    maio, a obra de junho ve a antiga 3ª como a sua 2ª.
@@ -165,10 +172,21 @@ export function roteiroVigente(roteiro, nascimento, obra = null) {
      aquela obra. As outras leem so os checks do roteiro — o check de uma
      obra nao aparece em nenhuma outra. */
   const proprios = Boolean(obra?.checksProprios)
-  const doCheck = (check) =>
+  const daObra = (check) => String(check.obraId) === String(obra?.id)
+  const nasceu = new Date(quando).getTime()
+  const entrouDepois = (check) => Boolean(check.vigenteDe) && new Date(check.vigenteDe).getTime() > nasceu
+  /* o check do modelo que ja virou copia nesta obra nao entra de novo */
+  const copiados = new Set(
     proprios
-      ? String(check.obraId) === String(obra.id) && !check.vigenteAte
-      : !check.obraId && dentroDaJanela(check, quando)
+      ? (roteiro ?? [])
+          .flatMap((e) => (e.cards ?? []).flatMap((c) => c.checks ?? []))
+          .filter((k) => daObra(k) && k.origemId)
+          .map((k) => String(k.origemId))
+      : [],
+  )
+  const doCheck = (check) =>
+    (proprios ? daObra(check) && !check.vigenteAte : !check.obraId && dentroDaJanela(check, quando)) ||
+    (!check.obraId && check.nasAntigas && entrouDepois(check) && !copiados.has(String(check.id)))
 
   return (roteiro ?? [])
     .filter((etapa) => dentroDaJanela(etapa, quando))
@@ -180,7 +198,7 @@ export function roteiroVigente(roteiro, nascimento, obra = null) {
         .filter((card) => dentroDaJanela(card, quando))
         .map((card) => ({
           ...card,
-          checks: (card.checks ?? []).filter(doCheck),
+          checks: (card.checks ?? []).filter(doCheck).map((k) => (entrouDepois(k) ? { ...k, tardio: true } : k)),
         })),
     }))
 }
@@ -214,21 +232,51 @@ export function cardConcluido(card, marcados) {
   return checksExigidos(card).every((c) => feito(marcados, c.id))
 }
 
-/** Etapa fecha quando todos os cards que valem fecharam. */
+/* os checks que seguram a etapa: o que entrou depois da obra (tardio) so
+   segura a conclusao */
+const checksDaFila = (card) => checksExigidos(card).filter((c) => !c.tardio)
+
+/** Etapa fecha quando todos os cards que valem fecharam (fora os checks tardios). */
 export function etapaConcluida(etapa, marcados) {
   const valem = (etapa?.cards ?? []).filter(cardVale)
   if (valem.length === 0) return false
-  return valem.every((card) => cardConcluido(card, marcados))
+  return valem.every((card) => checksDaFila(card).every((c) => feito(marcados, c.id)))
 }
 
-/** Cargos que ainda devem informacao na etapa — vira [téc] [gq] no card. */
-export function setoresPendentes(roteiro, marcados, numeroEtapa) {
-  const etapa = roteiro?.find((e) => e.numero === numeroEtapa)
-  if (!etapa) return []
-  const pendentes = etapa.cards
-    .filter((card) => cardVale(card) && !cardConcluido(card, marcados))
-    .flatMap((card) => card.cargos)
-  return [...new Set(pendentes)]
+/**
+ * Os cards abertos AGORA: os da etapa em que a obra esta, os que a analise de
+ * faturamento ja liberou na seguinte (cardsAdiantados) e, nas etapas ja
+ * fechadas, os que ganharam um check depois (tardio) e ainda devem ele. A
+ * propria analise fica de fora enquanto espera os protocolos: ninguem pode
+ * marcar ela ainda. [{ numero, card }]
+ */
+export function cardsAbertos(roteiro, obra) {
+  const visto = semAnaliseEmEspera(roteiro, obra)
+  const marcados = obra?.checks
+  const atual = etapaAtual(visto, marcados)
+  const abertos = (e) => {
+    if (e.numero === atual) return e.cards ?? []
+    if (!etapaConcluida(e, marcados)) return cardsAdiantados(visto, obra, e.numero)
+    return (e.cards ?? []).filter((card) => cardVale(card) && !cardConcluido(card, marcados))
+  }
+  return (visto ?? []).flatMap((e) => abertos(e).map((card) => ({ numero: e.numero, card })))
+}
+
+/**
+ * Os setores com check para marcar agora, cada um uma vez, com a etapa em
+ * que ele deve: [{ setor, numero }] — vira [téc] [gq] no card do Quadro.
+ * Quem segura uma etapa vem antes de quem so deve um check tardio.
+ */
+export function pendenciasAbertas(roteiro, obra) {
+  const etapaDoSetor = new Map()
+  const devem = cardsAbertos(roteiro, obra).filter(({ card }) => cardVale(card) && !cardConcluido(card, obra?.checks))
+  const segura = ({ card }) => checksDaFila(card).some((c) => !feito(obra?.checks, c.id))
+  ;[...devem.filter(segura), ...devem.filter((d) => !segura(d))].forEach(({ numero, card }) => {
+    card.cargos.forEach((setor) => {
+      if (!etapaDoSetor.has(setor)) etapaDoSetor.set(setor, numero)
+    })
+  })
+  return [...etapaDoSetor].map(([setor, numero]) => ({ setor, numero }))
 }
 
 /** Quantos cards da etapa contam para o placar "2/3". */
@@ -272,10 +320,14 @@ export function etapaAtual(roteiro, marcados) {
  * nunca mais, em obra nenhuma que tivesse esse roteiro.
  */
 export function obraConcluida(roteiro, marcados) {
-  const comTrabalho = (roteiro ?? []).filter((e) => (e?.cards ?? []).some(cardVale))
+  const comTrabalho = (roteiro ?? []).flatMap((e) => (e?.cards ?? []).filter(cardVale))
   if (comTrabalho.length === 0) return false
-  return comTrabalho.every((e) => etapaConcluida(e, marcados))
+  return comTrabalho.every((card) => cardConcluido(card, marcados))
 }
+
+/** Os checks desta etapa que nao seguram ela, mas ainda faltam para concluir a obra (tardios). */
+export const checksQueFaltamNoFim = (etapa, marcados) =>
+  (etapa?.cards ?? []).flatMap((card) => checksExigidos(card).filter((c) => c.tardio && !feito(marcados, c.id)))
 
 /**
  * O MOMENTO em que a obra ficou pronta: o carimbo do ULTIMO check
@@ -419,6 +471,30 @@ export function estadoDaEtapaPara(usuario, estado) {
 }
 
 /* ------------------------------------------------------------
+   A analise de faturamento adianta dois cards da etapa seguinte (17/12)
+
+   Marcada a "Análise para liberar para faturamento" (4a etapa), os cards do
+   Comercial e do Administrativo na 5a abrem na hora, sem esperar o resto da
+   4a. O da Excelencia, como o de qualquer outro setor, continua esperando a
+   4a etapa INTEIRA fechar. Desmarcada a analise, os dois voltam a esperar.
+
+   So o card abre. A obra continua na 4a etapa ate ela fechar: no Quadro, na
+   avaliacao do cliente e na pesquisa que o servidor manda sozinho. Na obra
+   de EMERGENCIA nada muda, porque ali todas as etapas nascem abertas.
+   ------------------------------------------------------------ */
+
+/** Os cards da etapa `numero` (ainda com cadeado) que a analise ja liberou. */
+export function cardsAdiantados(roteiro, obra, numero) {
+  if (estadoDaEtapa(roteiro, obra, numero) !== 'bloqueada') return []
+  const cardsDa = (n) => (roteiro ?? []).find((e) => e.numero === n)?.cards ?? []
+  const analisada = cardsDa(numero - 1).some((card) =>
+    (card.checks ?? []).some((k) => k.tipo === CHECK_ANALISE_FATURAMENTO && feito(obra?.checks, k.id)),
+  )
+  if (!analisada) return []
+  return cardsDa(numero).filter((card) => (card.cargos ?? []).some((s) => SETORES_DO_FATURAMENTO.includes(s)))
+}
+
+/* ------------------------------------------------------------
    As etapas do FLUXO
 
    As tres primeiras etapas de fabrica tem um papel fixo (vem do
@@ -471,12 +547,16 @@ export const LOCAL_DO_ENCONTRO = Object.fromEntries(LOCAIS_DO_ENCONTRO.map((l) =
 
 /**
  * Os tipos de item que o Planejamento desta obra pode usar: null quando o
- * roteiro dela nao tem o check "Tipo de ensaio" (obra antiga: livre, como
- * antes); senao os que o Comercial escolheu ([] = ainda nao escolheu).
+ * roteiro dela nao tem o check "Tipo de ensaio", ou quando ele entrou depois
+ * da obra (tardio) e ninguem escolheu ainda (livre, como antes); senao os que
+ * o Comercial escolheu ([] = ainda nao escolheu).
  */
 export function tiposDoComercial(obra, roteiro) {
-  const tem = (roteiro ?? []).some((e) => (e.cards ?? []).some((c) => (c.checks ?? []).some((k) => k.tipo === CHECK_TIPO_ENSAIO)))
-  return tem ? (obra?.tiposEnsaio ?? []) : null
+  const check = (roteiro ?? [])
+    .flatMap((e) => (e.cards ?? []).flatMap((c) => c.checks ?? []))
+    .find((k) => k.tipo === CHECK_TIPO_ENSAIO)
+  const tipos = obra?.tiposEnsaio ?? []
+  return !check || (check.tardio && tipos.length === 0) ? null : tipos
 }
 
 /**
@@ -756,42 +836,48 @@ export function aplicarRegraDaReserva(roteiro, obra) {
 /* ------------------------------------------------------------
    A "Análise para liberar para faturamento" (4a etapa, Comercial)
 
-   A tarefa do Comercial nasce quando a Qualidade marca "Aprovação dos
-   protocolos" (atualizacao 50). Antes disso ela nao aparece nem conta no
-   andamento, e o card do Comercial que so tiver ela some junto. O
-   servidor faz a mesma conta na conclusao da obra.
+   O card do Comercial aparece em TODAS as obras, como no modelo (17/12;
+   antes ele ficava escondido ate a vez dele, e a obra parecia estar sem o
+   card). O check espera a Qualidade marcar "Aprovação dos protocolos"
+   (atualizacao 50): ate la fica com o cadeado e ninguem marca, como o
+   "Faturar". O servidor confere igual (server/routes/dados.js).
    ------------------------------------------------------------ */
 export const CHECK_APROVACAO_PROTOCOLOS = 'aprovacao_protocolos'
-export const CHECK_ANALISE_FATURAMENTO = 'analise_faturamento'
+export { CHECK_ANALISE_FATURAMENTO }
+export const DICA_TARDIO =
+  'Este check entrou no modelo depois que a obra começou: não segura nenhuma etapa, mas precisa ser marcado para a obra ser concluída.'
+export const DICA_ANALISE_FATURAMENTO =
+  'Libera quando a Qualidade marca "Aprovação dos protocolos". Ao ser marcado, já abre o card do Comercial e o ' +
+  'do Administrativo na etapa seguinte, sem esperar o resto desta.'
 
 const ehAnaliseDeFaturamento = (check) => check.tipo === CHECK_ANALISE_FATURAMENTO
 
-/** O roteiro da obra sem a analise de faturamento enquanto os protocolos nao forem aprovados. */
-export function aplicarRegraDoFaturamento(roteiro, obra) {
-  const checks = (roteiro ?? []).flatMap((e) => (e.cards ?? []).flatMap((c) => c.checks ?? []))
-  const analises = checks.filter(ehAnaliseDeFaturamento)
-  if (analises.length === 0) return roteiro
-  const marcado = (check) => Boolean(obra?.checks?.[check.id])
-  const aprovado = checks.some((k) => k.tipo === CHECK_APROVACAO_PROTOCOLOS && marcado(k))
-  if (aprovado || analises.some(marcado)) return roteiro
+/** A analise desta obra ainda espera os protocolos? (a ja marcada nao espera mais) */
+export const analiseEmEspera = (roteiro, obra, check) =>
+  ehAnaliseDeFaturamento(check) && !feito(obra?.checks, check.id) && !estadoDoFaturamento(roteiro, obra).aprovado
+
+/** O roteiro sem a analise que espera os protocolos: o que a obra cobra AGORA (cardsAbertos). */
+function semAnaliseEmEspera(roteiro, obra) {
+  const espera = (check) => analiseEmEspera(roteiro, obra, check)
+  if (!(roteiro ?? []).some((e) => (e.cards ?? []).some((c) => (c.checks ?? []).some(espera)))) return roteiro
   return roteiro.map((etapa) => ({
     ...etapa,
     cards: etapa.cards
-      .filter((card) => !(card.checks.length > 0 && card.checks.every(ehAnaliseDeFaturamento)))
-      .map((card) => ({ ...card, checks: card.checks.filter((k) => !ehAnaliseDeFaturamento(k)) })),
+      .map((card) => ({ ...card, checks: card.checks.filter((k) => !espera(k)) }))
+      .filter((card, i) => card.checks.length > 0 || etapa.cards[i].checks.length === 0),
   }))
 }
 
 /* ------------------------------------------------------------
-   O "Faturar" (5a etapa, Comercial) espera o Administrativo
+   O "Faturar" (5a etapa, Administrativo) espera o Comercial
 
-   O Comercial so marca "Faturar" depois que o Administrativo marca
-   "Liberado para faturamento" (atualizacao 58). Antes disso ele aparece
-   travado, com o cadeado, e ninguem marca — nem o acesso total, nem quem
-   conclui check sem a informacao. Do outro lado, a liberacao nao se
-   desmarca enquanto o "Faturar" estiver marcado. A obra cujo roteiro nao
-   tem o check do Administrativo nao tem trava. O servidor confere igual
-   (server/routes/dados.js, faturarTravado).
+   O Administrativo so marca "Faturar" depois que o Comercial marca
+   "Liberado para faturamento" (atualizacao 58; os dois checks trocaram de
+   card em 02/12). Antes disso ele aparece travado, com o cadeado, e ninguem
+   marca — nem o acesso total, nem quem conclui check sem a informacao. Do
+   outro lado, a liberacao nao se desmarca enquanto o "Faturar" estiver
+   marcado. A obra cujo roteiro nao tem o check da liberacao nao tem trava.
+   O servidor confere igual (server/routes/dados.js, faturamentoLiberado).
    ------------------------------------------------------------ */
 export const CHECK_LIBERADO_FATURAMENTO = 'liberado_faturamento'
 export const CHECK_FATURAR = 'faturar'
@@ -800,16 +886,23 @@ export { RECADO_FATURAR_TRAVADO, RECADO_LIBERACAO_FATURADA }
 
 /**
  * Em que pe esta o faturamento da obra:
- *   liberado  o Administrativo ja liberou (true tambem quando o roteiro
- *             nao tem o check dele: ai nao ha o que esperar);
- *   faturado  o Comercial ja marcou "Faturar".
+ *   aprovado  os protocolos estao aprovados: a analise do Comercial pode
+ *             ser marcada;
+ *   liberado  o "Liberado para faturamento" esta marcado: o "Faturar" pode
+ *             ser marcado;
+ *   faturado  o "Faturar" esta marcado.
+ * O check que o roteiro nao tem nao trava ninguem: ai nao ha o que esperar.
  */
 export function estadoDoFaturamento(roteiro, obra) {
   const checks = (roteiro ?? []).flatMap((e) => (e.cards ?? []).flatMap((c) => c.checks ?? []))
   const marcado = (check) => Boolean(obra?.checks?.[check.id])
-  const liberacoes = checks.filter((k) => k.tipo === CHECK_LIBERADO_FATURAMENTO)
+  const passou = (tipo) => {
+    const esperados = checks.filter((k) => k.tipo === tipo)
+    return esperados.length === 0 || esperados.some(marcado)
+  }
   return {
-    liberado: liberacoes.length === 0 || liberacoes.some(marcado),
+    aprovado: passou(CHECK_APROVACAO_PROTOCOLOS),
+    liberado: passou(CHECK_LIBERADO_FATURAMENTO),
     faturado: checks.some((k) => k.tipo === CHECK_FATURAR && marcado(k)),
   }
 }
@@ -1376,10 +1469,18 @@ export function nomeDoCard(card, nomeDoCargo) {
  *                    setores. E o que a tela precisa dizer para
  *                    ninguem ficar esperando a obra andar sozinha.
  *
- * `marcados` e o mapa da obra ANTES da marcacao: quem chama esta
- * funcao acabou de clicar e ainda nao tem a resposta do banco.
+ * Na ULTIMA etapa o que falta e a obra poder ser concluida: `pendentes`
+ * junta tambem quem ainda deve numa anterior: o card que a analise de
+ * faturamento adiantou fecha antes de a 4a etapa fechar, e o check que entrou
+ * depois da obra (tardio) fica para o fim.
+ *
+ * `liberados`: os setores com card ja aberto na etapa seguinte
+ * (cardsAdiantados), quando o seu e um deles — nao precisam esperar.
+ *
+ * `obra` e a de ANTES da marcacao: quem chama esta funcao acabou de
+ * clicar e ainda nao tem a resposta do banco.
  */
-export function avisoDeEtapa(roteiro, marcados, checkId, cargo) {
+export function avisoDeEtapa(roteiro, obra, checkId, cargo) {
   if (!cargo || !checkId) return null
 
   const etapa = (roteiro ?? []).find((e) =>
@@ -1388,34 +1489,39 @@ export function avisoDeEtapa(roteiro, marcados, checkId, cargo) {
   if (!etapa) return null
 
   const meus = (etapa.cards ?? []).flatMap((card) =>
-    checksExigidos(card).filter((k) => cargosDoCheck(k, card).includes(cargo)),
+    checksDaFila(card).filter((k) => cargosDoCheck(k, card).includes(cargo)),
   )
   if (meus.length === 0) return null
 
-  const antes = marcados ?? {}
+  const antes = obra?.checks ?? {}
   const depois = { ...antes, [checkId]: true }
 
   /* so na virada: faltava alguma coisa sua, e agora nao falta mais */
   if (!meus.some((k) => !antes[k.id])) return null
   if (!meus.every((k) => depois[k.id])) return null
 
-  /* quem mais deve check nesta etapa. O seu setor nao entra: ele
-     acabou de fechar, e listar a si mesmo seria o aviso se contradizer */
+  /* quem mais deve check nesta etapa. O seu setor nao entra nela: ele
+     acabou de fechar a parte dele */
+  const ultima = etapa.numero === (roteiro?.length ?? 0)
   const pendentes = new Set()
-  ;(etapa.cards ?? []).forEach((card) => {
-    checksExigidos(card).forEach((k) => {
-      if (depois[k.id]) return
-      cargosDoCheck(k, card).forEach((c) => {
-        if (c !== cargo) pendentes.add(c)
+  ;(ultima ? roteiro : [etapa]).forEach((e) => {
+    ;(e.cards ?? []).forEach((card) => {
+      ;(ultima ? checksExigidos : checksDaFila)(card).forEach((k) => {
+        if (!depois[k.id]) cargosDoCheck(k, card).forEach((c) => pendentes.add(c))
       })
     })
   })
 
+  const liberados = [
+    ...new Set(cardsAdiantados(roteiro, { ...obra, checks: depois }, etapa.numero + 1).flatMap((c) => c.cargos)),
+  ]
+
   return {
     numero: etapa.numero,
     nome: etapa.nome ?? '',
-    ultima: etapa.numero === (roteiro?.length ?? 0),
+    ultima,
     pendentes: [...pendentes],
+    liberados: liberados.includes(cargo) ? liberados : [],
     fechou: pendentes.size === 0,
   }
 }

@@ -7,9 +7,9 @@
    (server/routes/demandas.js) e as telas usam as mesmas.
 
    O caminho: o pedido entra "Aguardando aprovação", ja classificado pelas
-   regras de prioridade; a supervisao aprova (com prioridade, responsavel e
-   prazo), rejeita com o motivo ou pede informacoes; quem atende executa,
-   registra as horas e conclui; quem pediu avalia.
+   regras de prioridade; a supervisao aprova (com prioridade e prazo, e quem
+   aprova vira o responsavel), rejeita com o motivo ou pede informacoes; quem
+   atende executa, registra as horas e conclui; quem pediu avalia.
    ============================================================ */
 
 import { nomeDoFeriado } from './ponto.js'

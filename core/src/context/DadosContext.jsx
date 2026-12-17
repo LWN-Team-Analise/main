@@ -13,7 +13,6 @@ import {
   MOTIVO_DA_TRAVA,
   aplicarRegraDosGases,
   aplicarRegraDaReserva,
-  aplicarRegraDoFaturamento,
   chaveDoCargo,
   ensaiosDeGases,
   estadoDaEtapa,
@@ -24,7 +23,7 @@ import {
   progressoExecucao,
   prontaParaConcluir as roteiroCompleto,
   roteiroVigente,
-  setoresPendentes,
+  pendenciasAbertas,
   travaDoCheck,
 } from '@/domain/obras'
 
@@ -1255,15 +1254,11 @@ export function DadosProvider({ children }) {
    */
   const roteiroDaObra = useCallback(
     (obra) =>
-      /* sem o "Retirada do carro" na obra que nao reservou carro, e sem a
-         analise de faturamento enquanto os protocolos nao forem aprovados */
-      aplicarRegraDoFaturamento(
-        aplicarRegraDaReserva(
-          aplicarRegraDosGases(
-            roteiroVigente(roteiroBruto, obra?.criadoEm, obra),
-            ensaiosDeGases(obra, ensaioPorId),
-          ),
-          obra,
+      /* sem o "Retirada do carro" na obra que nao reservou carro */
+      aplicarRegraDaReserva(
+        aplicarRegraDosGases(
+          roteiroVigente(roteiroBruto, obra?.criadoEm, obra),
+          ensaiosDeGases(obra, ensaioPorId),
         ),
         obra,
       ),
@@ -1306,11 +1301,9 @@ export function DadosProvider({ children }) {
     [roteiroDaObra],
   )
 
+  /** Os setores com check para marcar agora (pendenciasAbertas, em domain/obras.js). */
   const pendentesDaObra = useCallback(
-    (obra, numero) => {
-      const meu = roteiroDaObra(obra)
-      return setoresPendentes(meu, obra?.checks, numero ?? etapaAtual(meu, obra?.checks))
-    },
+    (obra) => pendenciasAbertas(roteiroDaObra(obra), obra).map((p) => p.setor),
     [roteiroDaObra],
   )
 

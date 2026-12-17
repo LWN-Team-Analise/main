@@ -174,7 +174,7 @@ export default function ModalCheck({
               : check?.tipo === CHECK_APROVACAO_PROTOCOLOS
                 ? 'Check do sistema: ao ser marcado, avisa o Comercial e abre a análise de faturamento. '
                 : check?.tipo === CHECK_ANALISE_FATURAMENTO
-                  ? 'Check do sistema: aparece quando a Qualidade aprova os protocolos. '
+                  ? 'Check do sistema: libera quando a Qualidade aprova os protocolos e, ao ser marcado, já abre o card do Comercial e o do Administrativo na etapa seguinte. '
                   : 'Check do sistema: ele abre o fluxo dos ensaios. '}
             O nome fica, e ele não pode ser excluído nem virar pergunta.
           </p>

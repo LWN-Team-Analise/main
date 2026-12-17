@@ -1,5 +1,6 @@
 import Modal from '@/components/Modal/Modal'
 import { useDados } from '@/context/DadosContext'
+import { pendenciasAbertas } from '@/domain/obras'
 import './ModalSetores.css'
 
 /**
@@ -11,20 +12,19 @@ import './ModalSetores.css'
  * os que tem check); sem ela, vao todos os setores do cadastro.
  */
 export default function ModalSetores({ aberto, aoFechar, obras = [], aoFiltrar, selecionados = [], setores }) {
-  const { cargos: todos, clientePorId, roteiroDaObra, etapaDaObra, pendentesDaObra } = useDados()
+  const { cargos: todos, clientePorId, roteiroDaObra } = useDados()
   const cargos = setores ?? todos
 
-  /* para cada setor, as obras em que ele ainda deve algo na etapa atual */
-  const pendencias = cargos.map((cargo) => {
-    const devendo = obras
-      .filter((o) => pendentesDaObra(o).includes(cargo.chave))
-      .map((o) => ({
-        obra: o,
-        cliente: clientePorId(o.clienteId),
-        etapa: etapaDaObra(o),
-      }))
-    return { cargo, devendo }
-  })
+  /* para cada setor, as obras em que ele tem check para marcar agora e a
+     etapa em que deve */
+  const abertas = obras.map((obra) => ({ obra, pendencias: pendenciasAbertas(roteiroDaObra(obra), obra) }))
+  const pendencias = cargos.map((cargo) => ({
+    cargo,
+    devendo: abertas.flatMap(({ obra, pendencias: dela }) => {
+      const etapa = dela.find((p) => p.setor === cargo.chave)?.numero
+      return etapa ? [{ obra, cliente: clientePorId(obra.clienteId), etapa }] : []
+    }),
+  }))
 
   return (
     <Modal

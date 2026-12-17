@@ -346,7 +346,20 @@ export default function Demanda() {
                   {d.automatica && !d.aprovada && <small>classificação automática</small>}
                 </dd>
                 <dt>Responsável</dt>
-                <dd>{d.responsavel || 'A definir na aprovação'}</dd>
+                <dd>
+                  {d.responsavel || 'A definir na aprovação'}
+                  {pode.assumir && (
+                    <button
+                      type="button"
+                      className="dlink"
+                      title="Você passa a ser o responsável por esta demanda"
+                      disabled={Boolean(ocupado)}
+                      onClick={() => fazer('assumir', () => editarDemanda(id, { assumir: true }))}
+                    >
+                      Assumir
+                    </button>
+                  )}
+                </dd>
                 <dt>Primeiro retorno</dt>
                 <dd>{d.primeiroRetornoEm ? dataHora(d.primeiroRetornoEm) : d.prazoRetorno ? `até ${dataBR(d.prazoRetorno)}` : 'Sem prazo'}</dd>
                 <dt>Prazo</dt>

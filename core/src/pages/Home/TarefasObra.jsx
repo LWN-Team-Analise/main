@@ -106,6 +106,7 @@ export function agruparPorObra(lista) {
     ;(t.aguardando ?? []).forEach((a) => {
       const espera = g.aguardando.get(a.numero) ?? { numero: a.numero, nome: a.nome, setores: new Set() }
       a.setores.forEach((c) => espera.setores.add(c))
+      espera.naPropriaEtapa = espera.naPropriaEtapa || Boolean(a.naPropriaEtapa)
       g.aguardando.set(a.numero, espera)
     })
     mapa.set(t.obra.id, g)
@@ -113,11 +114,12 @@ export function agruparPorObra(lista) {
   const emOrdem = (m) =>
     [...m.values()].sort((a, b) => a.numero - b.numero).map((e) => ({ ...e, setores: [...e.setores] }))
   /* o que segura a obra e o que esta FORA do card: a etapa que espera
-     a anterior, quando as duas estao no card, nao repete ali */
+     a anterior, quando as duas estao no card, nao repete ali. A analise de
+     faturamento e a excecao: espera outro setor da propria etapa */
   return [...mapa.values()].map((g) => ({
     ...g,
     etapas: emOrdem(g.etapas),
-    aguardando: emOrdem(g.aguardando).filter((a) => !g.etapas.has(a.numero)),
+    aguardando: emOrdem(g.aguardando).filter((a) => a.naPropriaEtapa || !g.etapas.has(a.numero)),
   }))
 }
 
