@@ -18,7 +18,9 @@
 
    Sao tres degraus de permissao:
 
-     AREAS        — as areas do menu (Excelência, Técnica...);
+     AREAS        — as areas do menu (Excelência, Técnica...). A da
+                    Excelência tem ainda as abas principais (GRUPOS),
+                    entre a area e as telas;
      VISUALIZACAO — que abas o setor enxerga dentro delas;
      ALTERACAO    — o que ele pode mexer dentro de cada aba.
 
@@ -37,7 +39,7 @@
    (diretoria), que passa por tudo sem depender da lista.
    ============================================================ */
 
-import { TELAS_EM_BRANCO, TELAS_EXCELENCIA } from './excelencia.js'
+import { GRUPOS_EXCELENCIA, TELAS_EM_BRANCO, TELAS_EXCELENCIA } from './excelencia.js'
 
 /**
  * As abas e os poderes de dentro do Almoxarife, com a chave que o
@@ -96,6 +98,14 @@ export const AREAS = [
 const CHAVES_AREA = AREAS.map((a) => a.chave)
 
 /**
+ * As ABAS PRINCIPAIS da Excelência (Experiência do Cliente, Processos e
+ * Governança...), atualizacao 82. Cada uma fica entre a area e as telas
+ * dela: desmarcada, nada de dentro vale e a aba some do menu.
+ */
+export const GRUPOS = GRUPOS_EXCELENCIA.map((g) => ({ chave: g.permissao, rotulo: g.rotulo }))
+const CHAVES_GRUPO = GRUPOS.map((g) => g.chave)
+
+/**
  * Uma NOTIFICACAO QUE TEM DONO (atualizacao 79): o acontecimento escolhe a
  * pessoa (os membros da obra, quem pediu, o responsavel) e o setor dela
  * decide por onde ela recebe. Nas outras (`aviso_obra_nova`...), quem
@@ -135,6 +145,10 @@ export const VISUALIZACAO = [
      espaco > Treinamentos). Cadastrar e acompanhar quem assistiu e
      `gerenciar_treinamentos`, embaixo. A 67 deu a todo setor */
   { chave: 'ver_treinamentos', rotulo: 'Treinamentos', rota: '/app/treinamentos' },
+  /* pedir algo a Excelencia e acompanhar os proprios pedidos (Seu espaco >
+     Solicitações à Excelência). A 82 deu a todo setor. Atender e na Central
+     de Demandas, `ver_exc_demandas`, embaixo */
+  { chave: 'ver_solicitacoes', rotulo: 'Solicitações à Excelência', rota: '/app/solicitacoes' },
   { chave: 'ver_frotas', rotulo: 'Frotas', rota: '/app/frotas' },
   /* o Almoxarife (o antigo lwncontrol, atualizacao 38): a aba abre a tela
      dele, em /almoxarife. As abas de dentro dele sao as almox_* de baixo */
@@ -158,6 +172,9 @@ export const VISUALIZACAO = [
      aquela (`comAsAreas`) */
   { chave: 'ver_organograma', rotulo: 'Organograma', rota: '/app/organograma' },
   { chave: 'ver_avisos', rotulo: 'Enviar avisos', rota: null },
+  /* a Central de Demandas (atualizacao 82): com a aba, a pessoa ve as
+     demandas dela; o resto sao as alteracoes de baixo */
+  { chave: 'ver_exc_demandas', rotulo: 'Central de Demandas', rota: '/app/excelencia/demandas' },
   /* as telas da Area da excelencia ainda em branco, uma caixa para cada */
   ...TELAS_EM_BRANCO.map((t) => ({ chave: t.permissao, rotulo: t.rotulo, rota: t.rota })),
 ]
@@ -510,6 +527,29 @@ export const ALTERACAO = [
   /* arrastar as pessoas para a ordem de cada cronograma (a alca de seis
      pontos ao lado da foto). Permissao propria (atualizacao 54) */
   { chave: 'ordenar_turnos', rotulo: 'Arrastar e ordenar as pessoas nos turnos', dependeDe: 'ver_turnos' },
+  /* a CENTRAL DE DEMANDAS (atualizacao 82), uma caixa para cada aba e para
+     cada poder. So com a tela, a pessoa ve "Minhas demandas": as dadas a
+     ela, que ela executa, registra as horas e conclui */
+  { chave: 'demandas_todas', rotulo: 'Ver o Painel e Todas as demandas', dependeDe: 'ver_exc_demandas' },
+  { chave: 'demandas_indicadores', rotulo: 'Ver os Indicadores', dependeDe: 'ver_exc_demandas' },
+  {
+    chave: 'demandas_gerenciar',
+    rotulo: 'Aprovar, rejeitar, distribuir e mudar prioridade e prazo',
+    dependeDe: 'ver_exc_demandas',
+  },
+  { chave: 'demandas_conversar', rotulo: 'Conversar direto com quem pediu', dependeDe: 'ver_exc_demandas' },
+  { chave: 'demandas_configurar', rotulo: 'Configurar categorias, regras e prazos', dependeDe: 'ver_exc_demandas' },
+  notificacao('aviso_demanda_nova', 'Solicitação nova à Excelência', 'ver_exc_demandas', ['site', 'teams'], {
+    soEm: ['excelencia'],
+  }),
+  notificacao('aviso_demanda_responsavel', 'Demanda dada à pessoa e respostas de quem pediu', 'ver_exc_demandas', [
+    'site',
+    'teams',
+  ]),
+  notificacao('aviso_solicitacao', 'Andamento da própria solicitação (aprovação, mensagem, conclusão)', 'ver_solicitacoes', [
+    'site',
+    'teams',
+  ]),
 ]
 
 /**
@@ -541,7 +581,7 @@ export const ALMOX_SUBABAS = [
   { chave: 'almox_responsavel_obra', rotulo: 'Pode ser responsável por obra (OS e remanejamento)', alteracoes: [] },
 ]
 
-export const TODAS = [...AREAS, ...VISUALIZACAO, ...ALTERACAO]
+export const TODAS = [...AREAS, ...GRUPOS, ...VISUALIZACAO, ...ALTERACAO]
 
 /** So as chaves, na ordem — e o que vai para o banco. */
 export const CHAVES = TODAS.map((p) => p.chave)
@@ -557,7 +597,8 @@ export const CHAVES = TODAS.map((p) => p.chave)
    inteira no menu.
 
    O quadro tambem diz o que depende do que (`EXIGE`, mais abaixo): a tela
-   depende da area em que esta, e o que mexe nela depende dela. A tela cuja
+   depende da area em que esta (ou da aba principal, o `grupo`, que depende
+   da area), e o que mexe nela depende dela. A tela cuja
    caixa e alteracao (o Ponto da equipe, que depende do Ponto) precisa das
    duas: da aba de que sempre dependeu e da area onde aparece.
 
@@ -597,6 +638,7 @@ const TELAS_PRONTAS_EXCELENCIA = {
     },
     { id: 'planta', rotulo: 'Planta do escritório', chave: 'ver_planta', alteracoes: ['editar_planta'] },
   ],
+  demandas: [{ id: 'demandas', rotulo: 'Central de Demandas', chave: 'ver_exc_demandas', alteracoes: dentroDe('ver_exc_demandas') }],
 }
 
 const AREAS_DO_MENU = [
@@ -637,6 +679,7 @@ const AREAS_DO_MENU = [
         chave: 'ver_treinamentos',
         alteracoes: dentroDe('ver_treinamentos', 'gerenciar_treinamentos'),
       },
+      { id: 'solicitacoes', rotulo: 'Solicitações à Excelência', chave: 'ver_solicitacoes', alteracoes: dentroDe('ver_solicitacoes') },
       {
         id: 'minhas-tarefas',
         rotulo: 'Minhas tarefas',
@@ -718,12 +761,12 @@ const AREAS_DO_MENU = [
     id: 'excelencia',
     rotulo: 'Excelência',
     chave: 'area_excelencia',
-    /* a ordem e os grupos sao os do menu (domain/excelencia.js); `grupo` e
-       so o titulo em cima das telas dele */
+    /* a ordem e os grupos sao os do menu (domain/excelencia.js); `grupo`
+       ({ chave, rotulo }) e a aba principal, com a caixa dela */
     telas: TELAS_EXCELENCIA.flatMap((t) =>
       (TELAS_PRONTAS_EXCELENCIA[t.id] ?? [{ id: t.id, rotulo: t.rotulo, chave: t.permissao, alteracoes: [] }]).map((tela) => ({
         ...tela,
-        grupo: t.grupo?.rotulo,
+        grupo: t.grupo ? GRUPOS.find((g) => g.chave === t.grupo.permissao) : null,
       })),
     ),
   },
@@ -738,13 +781,15 @@ const AREAS_DO_MENU = [
 /** As areas do quadro, com "Outras" no fim quando sobra alguma chave. */
 export const AREAS_PERMISSAO = (() => {
   const usadas = new Set(
-    AREAS_DO_MENU.flatMap((a) => [a.chave, ...a.telas.flatMap((t) => [t.chave, ...t.alteracoes])]).filter(Boolean),
+    AREAS_DO_MENU.flatMap((a) => [a.chave, ...a.telas.flatMap((t) => [t.grupo?.chave, t.chave, ...t.alteracoes])]).filter(Boolean),
   )
   const soltas = CHAVES.filter((c) => !usadas.has(c))
   const areas = AREAS_DO_MENU.map((a) => ({
     ...a,
     /* todas as chaves da area, para a contagem da aba */
-    chaves: [a.chave, ...a.telas.filter((t) => !t.atalho).flatMap((t) => [t.chave, ...t.alteracoes])].filter(Boolean),
+    chaves: [
+      ...new Set([a.chave, ...a.telas.filter((t) => !t.atalho).flatMap((t) => [t.grupo?.chave, t.chave, ...t.alteracoes])]),
+    ].filter(Boolean),
   }))
   if (soltas.length) {
     areas.push({
@@ -835,7 +880,9 @@ export function areasDoQuadro(grupo = 'todas') {
       ...area,
       chave: chaveDaArea,
       telas,
-      chaves: [chaveDaArea, ...telas.flatMap((t) => [avisos ? null : t.chave, ...t.alteracoes])].filter(Boolean),
+      chaves: [
+        ...new Set([chaveDaArea, ...telas.flatMap((t) => [...(avisos ? [] : [t.grupo?.chave, t.chave]), ...t.alteracoes])]),
+      ].filter(Boolean),
     }
   }).filter((a) => a.telas.length > 0)
 }
@@ -875,7 +922,11 @@ const EXIGE = (() => {
       .forEach((tela) => {
         /* a tela sem caixa propria: o que mora nela so depende do `dependeDe` */
         if (!tela.chave) return
-        if (area.chave) mapa.get(tela.chave).add(area.chave)
+        /* a aba principal entra no meio: tela -> grupo -> area */
+        if (tela.grupo) {
+          mapa.get(tela.chave).add(tela.grupo.chave)
+          mapa.get(tela.grupo.chave).add(area.chave)
+        } else if (area.chave) mapa.get(tela.chave).add(area.chave)
         tela.alteracoes.forEach((c) => mapa.get(c).add(tela.chave))
       }),
   )
@@ -941,12 +992,23 @@ function comAsAreas(marcadas) {
 }
 
 /**
+ * A lista gravada antes das abas principais da Excelência (atualizacao 82)
+ * ganha as das telas que ja tinha. Vale so para a que nao tem NENHUMA:
+ * depois delas, a tela sem a aba dela vai para as guardadas.
+ */
+function comOsGrupos(marcadas) {
+  if (CHAVES_GRUPO.some((c) => marcadas.has(c))) return marcadas
+  ;[...marcadas].flatMap(exigidas).filter((c) => CHAVES_GRUPO.includes(c)).forEach((c) => marcadas.add(c))
+  return marcadas
+}
+
+/**
  * Limpa a lista antes de gravar (e ao ler): a chave sem o que ela exige
  * nao entra, e chave desconhecida some. E o mesmo tratamento no
  * servidor, para nao depender do que a tela mandou.
  */
 export function normalizar(lista) {
-  return soAsQueValem(comAsAreas(new Set((lista ?? []).filter((c) => CHAVES.includes(c)))))
+  return soAsQueValem(comOsGrupos(comAsAreas(new Set((lista ?? []).filter((c) => CHAVES.includes(c))))))
 }
 
 /* ------------------------------------------------------------

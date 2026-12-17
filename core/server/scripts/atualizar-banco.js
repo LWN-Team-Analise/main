@@ -165,6 +165,8 @@ const ARQUIVOS = [
      site para o cliente */
   'db/atualizacao-80.sql.txt',
   'db/atualizacao-81.sql.txt',
+  /* a Central de Demandas e a permissao de cada aba principal da Excelencia */
+  'db/atualizacao-82.sql.txt',
 ]
 
 /**

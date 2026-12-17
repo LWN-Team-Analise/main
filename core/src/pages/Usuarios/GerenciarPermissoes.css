@@ -325,7 +325,7 @@
 
 /* a area: a caixa que abre (ou fecha) tudo o que vem embaixo */
 .psetores__linha--area > * {
-  background: color-mix(in srgb, var(--text-muted) 9%, var(--surface));
+  background: color-mix(in srgb, var(--text-strong) 5%, var(--surface));
 }
 
 .psetores__linha--area .psetores__rotulo,
@@ -349,10 +349,17 @@
   left: 14px;
 }
 
-/* o grupo do menu (Experiência do Cliente...), dentro da area */
+/* a aba principal (Experiência do Cliente...), dentro da area: a caixa dela
+   abre (ou fecha) as telas de baixo */
+.psetores__linha--grupo > * {
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+
+.psetores__linha--grupo .psetores__rotulo,
 .psetores__linha--grupo .psetores__titulo {
-  padding: 12px 14px 6px 22px;
-  font-size: 0.8rem;
+  padding: 10px 14px 10px 22px;
+  font-size: 0.84rem;
+  font-weight: 800;
   letter-spacing: 0;
   text-transform: none;
   color: var(--accent);
@@ -370,6 +377,15 @@
 .psetores__linha--alteracao .psetores__rotulo {
   padding-left: 40px;
   color: var(--text-muted);
+}
+
+/* dentro de uma aba principal, um degrau a mais */
+.psetores__linha--tela.no-grupo .psetores__rotulo {
+  padding-left: 40px;
+}
+
+.psetores__linha--alteracao.no-grupo .psetores__rotulo {
+  padding-left: 58px;
 }
 
 .psetores__linha--alteracao .psetores__rotulo span::before {

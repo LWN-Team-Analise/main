@@ -156,6 +156,27 @@ export const ASSUNTOS = [
       'aprova ou reprova cada um (a reprovação pede o motivo) e é o único que pode excluir um pedido.',
   },
   {
+    id: 'solicitacoes',
+    titulo: 'Solicitações à Excelência',
+    gatilhos: ['solicitacao', 'solicitacoes', 'excelencia', 'chamado', 'demanda', 'pedir', 'ditar', 'microfone', 'voz'],
+    resposta:
+      'Em Seu espaço > Solicitações à Excelência, use "Nova solicitação": escolha a categoria, diga o assunto e ' +
+      'descreva, escrevendo ou ditando pelo microfone (no Chrome ou no Edge). Dá para anexar fotos, prints e ' +
+      'documentos. Em "Minhas solicitações" ficam o número, o status, o prazo e a resposta de cada uma. Se a ' +
+      'Excelência pedir uma informação, responda dentro da solicitação; quando ela for concluída, dê a sua nota.',
+  },
+  {
+    id: 'central-demandas',
+    titulo: 'Central de Demandas',
+    gatilhos: ['central', 'demanda', 'demandas', 'aprovar', 'rejeitar', 'prioridade', 'horas', 'cronometro', 'indicadores', 'excelencia'],
+    resposta:
+      'Em Área da excelência > Gestão da Excelência > Central de Demandas fica tudo o que pedem à Excelência. A ' +
+      'supervisão abre a demanda e usa Aprovar (com prioridade, responsável e prazo), Rejeitar ou Solicitar ' +
+      'informações. Quem recebeu usa "Iniciar atendimento", que já liga o cronômetro, e "Concluir", com a resposta ' +
+      'para quem pediu. As horas também entram à mão. Em Configurações ficam as categorias, as regras de ' +
+      'prioridade e os prazos. Cada parte tem a sua permissão.',
+  },
+  {
     id: 'qualidade-documentos',
     titulo: 'Acompanhamento dos documentos',
     gatilhos: ['documento', 'documentos', 'protocolo', 'relatorio', 'certificado', 'laudo', 'revisao', 'qualidade'],

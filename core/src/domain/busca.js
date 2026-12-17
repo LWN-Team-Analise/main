@@ -101,6 +101,34 @@ const ATALHOS = [
     permissao: 'ver_insumos',
     termos: 'insumos insumo pedir material pedido materiais escritorio limpeza luva compra',
   },
+  /* as solicitacoes a Excelencia e a Central de Demandas (atualizacao 82) */
+  {
+    id: 'tela-solicitacoes',
+    grupo: 'Telas',
+    titulo: 'Solicitações à Excelência',
+    detalhe: 'O que você pediu à Excelência, com o status e o prazo (Seu espaço)',
+    rota: '/app/solicitacoes',
+    permissao: 'ver_solicitacoes',
+    termos: 'solicitacoes solicitacao excelencia pedir pedido chamado demanda suporte ajuda minhas avaliar atendimento',
+  },
+  {
+    id: 'tela-solicitacao-nova',
+    grupo: 'Telas',
+    titulo: 'Nova solicitação à Excelência',
+    detalhe: 'Pedir algo à Excelência, escrevendo ou ditando (Seu espaço)',
+    rota: '/app/solicitacoes/nova',
+    permissao: 'ver_solicitacoes',
+    termos: 'nova solicitacao excelencia pedir abrir chamado demanda ditar voz microfone problema melhoria',
+  },
+  {
+    id: 'tela-central-demandas',
+    grupo: 'Telas',
+    titulo: 'Central de Demandas',
+    detalhe: 'Aprovar, distribuir e atender o que pedem à Excelência (Área da excelência)',
+    rota: '/app/excelencia/demandas',
+    permissao: 'ver_exc_demandas',
+    termos: 'central demandas demanda solicitacoes excelencia aprovar rejeitar prioridade prazo horas indicadores regras categorias',
+  },
   /* os treinamentos (atualizacao 67) */
   {
     id: 'tela-treinamentos',

@@ -535,6 +535,8 @@ const AREAS = [
         tambem: ['/app/despesas/envios'],
       },
       { id: 'pedir-insumos', icone: 'insumos', rotulo: 'Pedir insumos', rota: '/app/insumos', exato: true, permissao: 'ver_insumos', semTv: true },
+      /* o que a pessoa pede a Excelencia (atualizacao 82) */
+      { id: 'solicitacoes', icone: 'solicitar', rotulo: 'Solicitações à Excelência', rota: '/app/solicitacoes', permissao: 'ver_solicitacoes', semTv: true },
       /* os videos de treinamento de cada um (atualizacao 67) */
       { id: 'treinamentos', icone: 'treinamentos', rotulo: 'Treinamentos', rota: '/app/treinamentos', exato: true, permissao: 'ver_treinamentos', semTv: true },
       /* as tarefas da Qualidade dadas a pessoa (atualizacao 78): para quem ve

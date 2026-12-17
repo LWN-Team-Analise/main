@@ -23,6 +23,7 @@ import avisosRouter from './routes/avisos.js'
 import sharepointRouter from './routes/sharepoint.js'
 import pontoRouter from './routes/ponto.js'
 import insumosRouter from './routes/insumos.js'
+import demandasRouter from './routes/demandas.js'
 import notificacoesRouter from './routes/notificacoes.js'
 import qualidadeRouter from './routes/qualidade.js'
 import enviosRouter from './routes/envios.js'
@@ -201,6 +202,8 @@ app.use('/api/sharepoint', sharepointRouter)
 app.use('/api/ponto', pontoRouter)
 /* os pedidos de insumos (atualizacao 57) */
 app.use('/api/insumos', insumosRouter)
+/* as solicitacoes a Excelencia e a Central de Demandas (atualizacao 82) */
+app.use('/api/demandas', demandasRouter)
 /* o sino do site e o pop-up de novas notificacoes (atualizacao 60) */
 app.use('/api/notificacoes', notificacoesRouter)
 /* a Area da qualidade: o acompanhamento dos documentos e o correio (atualizacao 58) */
