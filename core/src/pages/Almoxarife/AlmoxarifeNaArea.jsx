@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
+import { useDados } from '@/context/DadosContext'
 import './AlmoxarifeNaArea.css'
 
 /* a tela do Almoxarife (public/almoxarife), fora do React */
@@ -80,6 +82,15 @@ export default function AlmoxarifeNaArea() {
     window.addEventListener('message', ouvir)
     return () => window.removeEventListener('message', ouvir)
   }, [navegar])
+
+  /* o "+" do canto faz o mesmo que os botoes de la dentro */
+  const { pode } = useDados()
+  const la = (funcao, ...campos) => quadro.current?.contentWindow?.[funcao]?.(...campos)
+  useAcoesDoMais([
+    aba === '' && pode('almox_solicitacoes') && { id: 'almox-solicitar', rotulo: 'Solicitar instrumento', aoClicar: () => la('abrirPainelOS', 'solicitacao') },
+    aba === 'inventario' && { id: 'almox-ativo', rotulo: 'Novo ativo', aoClicar: () => la('openNovoTipoModal') },
+    aba === 'inventario' && { id: 'almox-instrumento', rotulo: 'Adicionar instrumento', aoClicar: () => la('openInstrumentFormModal') },
+  ])
 
   return (
     <AppShell>

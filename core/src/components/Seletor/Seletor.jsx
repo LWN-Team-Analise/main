@@ -155,6 +155,9 @@ function Lista({ posicao, emPopup, centralizado = false, children, ...rest }) {
  *
  * opcoes: [{ valor, rotulo, cor? }] — com `cor`, a opcao ganha a
  * bolinha do cargo/prioridade a esquerda.
+ *
+ * `busca`: o texto de um campo de procura no alto da lista aberta, para as
+ * listas compridas (a equipe inteira). Sem ele, as letras pulam para a opcao.
  */
 export default function Seletor({
   valor,
@@ -165,6 +168,7 @@ export default function Seletor({
   largo = false,
   /* o valor escolhido e as opcoes no meio, e nao encostados a esquerda */
   centralizado = false,
+  busca = '',
   id: idFora,
   'aria-label': rotuloAria,
 }) {
@@ -175,6 +179,18 @@ export default function Seletor({
   const { caixa, posicao, emPopup } = useListaFlutuante(aberto, fechar)
 
   const escolhida = opcoes.find((o) => String(o.valor) === String(valor)) ?? null
+
+  /* o que se procura na lista com `busca`; cada abertura comeca do zero */
+  const [procura, setProcura] = useState('')
+  const termos = busca ? semAcento(procura).split(/\s+/).filter(Boolean) : []
+  const naLista = termos.length
+    ? opcoes.filter((o) => o.valor !== '' && termos.every((t) => semAcento(o.rotulo).includes(t)))
+    : opcoes
+
+  const alternar = () => {
+    setProcura('')
+    setAberto((v) => !v)
+  }
 
   const escolher = (opcao) => {
     aoMudar?.(opcao.valor)
@@ -205,7 +221,7 @@ export default function Seletor({
      digitadas em seguida se juntam ("par" acha o Paraguai) */
   const digitado = useRef({ texto: '', ate: 0 })
   const pularPara = (e) => {
-    if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return false
+    if (busca || e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return false
     const agora = Date.now()
     const antes = agora < digitado.current.ate ? digitado.current.texto : ''
     if (!antes && e.key === ' ') return false
@@ -232,7 +248,7 @@ export default function Seletor({
     }
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
-      setAberto((v) => !v)
+      alternar()
     }
   }
 
@@ -242,7 +258,7 @@ export default function Seletor({
         type="button"
         id={id}
         className={`sel__botao ${aberto ? 'is-aberto' : ''} ${escolhida ? '' : 'is-vazio'}`.trim()}
-        onClick={() => setAberto((v) => !v)}
+        onClick={alternar}
         onKeyDown={aoTeclar}
         disabled={desabilitado}
         aria-haspopup="listbox"
@@ -258,8 +274,27 @@ export default function Seletor({
 
       {aberto && (
         <Lista posicao={posicao} emPopup={emPopup} centralizado={centralizado} role="listbox" aria-labelledby={id}>
-          {opcoes.length === 0 && <li className="sel__nada">Nada para escolher</li>}
-          {opcoes.map((o) => {
+          {busca && (
+            <li className="sel__busca" role="presentation">
+              <input
+                type="search"
+                className="campo__controle"
+                placeholder={busca}
+                aria-label={busca}
+                autoFocus
+                value={procura}
+                onChange={(e) => setProcura(e.target.value)}
+                onKeyDown={(e) => {
+                  /* o Enter fica com a primeira que sobrou, e nao envia o formulario */
+                  if (e.key !== 'Enter') return
+                  e.preventDefault()
+                  if (termos.length && naLista[0]) escolher(naLista[0])
+                }}
+              />
+            </li>
+          )}
+          {naLista.length === 0 && <li className="sel__nada">{opcoes.length ? 'Ninguém com esse nome' : 'Nada para escolher'}</li>}
+          {naLista.map((o) => {
             const atual = String(o.valor) === String(valor)
             return (
               <li key={o.valor}>

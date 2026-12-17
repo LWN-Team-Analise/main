@@ -1467,7 +1467,9 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
+  width: max-content;
   min-width: 210px;
+  max-width: calc(100vw - 40px);
   padding: 7px;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-md);
@@ -2196,6 +2198,11 @@
     font: inherit;
   }
 
+  /* a tela dentro de um grupo (a Excelencia): mais para dentro que ele */
+  .shell.tem-menu-largo .rail__sub--dentro {
+    padding-left: 40px;
+  }
+
   /* o nome inteiro, em duas linhas quando nao cabe em uma */
   .shell.tem-menu-largo .rail__sub .rail__rotulo {
     font-size: 0.82rem;
@@ -2418,7 +2425,7 @@ button.submenu__item {
 }
 
 /* a area em grupos (a Excelencia): o nome do grupo abre e fecha as telas
-   dele, que ficam embaixo com um ponto no lugar do icone */
+   dele, que ficam embaixo, cada uma com o icone dela, mais para dentro */
 .submenu--grupos {
   width: 306px;
 }
@@ -2449,8 +2456,9 @@ button.submenu__item {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: 2px 0 4px;
-  padding: 0;
+  margin: 2px 0 4px 19px;
+  padding: 0 0 0 8px;
+  border-left: 1px solid var(--line);
   list-style: none;
 }
 

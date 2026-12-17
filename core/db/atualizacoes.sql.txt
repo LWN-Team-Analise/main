@@ -8932,3 +8932,29 @@ SELECT c.nome AS setor,
        'demandas_gerenciar' = ANY (c.permissoes) AS aprova
   FROM public.cargo c
  ORDER BY 2 DESC, 1;
+
+-- @@@ db/atualizacao-83.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 83 — DE QUE LADO VEIO CADA MENSAGEM DA DEMANDA
+--
+--  A conversa da solicitacao vira um chat: o que a pessoa mandou fica a
+--  direita e o do outro lado, a esquerda. Quem e da Excelencia e pede algo
+--  a propria Excelencia aparece dos dois lados, e so o nome nao diz de qual
+--  deles a mensagem saiu.
+--
+--  Vazio = mensagem de antes desta atualizacao: o site deduz pelo autor.
+--
+--  Roda de novo sem estragar nada.
+-- ============================================================
+
+ALTER TABLE public.demanda_mensagem ADD COLUMN IF NOT EXISTS de_quem_pediu boolean;
+
+COMMENT ON COLUMN public.demanda_mensagem.de_quem_pediu IS
+    'true = escrita por quem pediu, em Solicitacoes a Excelencia; false = pela Central de Demandas; vazio = mensagem antiga, deduzida pelo autor';
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT count(*) AS mensagens, count(de_quem_pediu) AS com_o_lado FROM public.demanda_mensagem;

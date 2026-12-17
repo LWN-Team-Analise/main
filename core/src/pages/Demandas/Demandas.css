@@ -434,15 +434,104 @@
 .darquivo {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
+  gap: 4px;
+  padding: 6px 8px 6px 6px;
   border-radius: var(--radius-sm);
   background: var(--control-bg);
   color: var(--text-muted);
 }
 
-.darquivo > svg {
+/* a miniatura e o nome abrem a previa */
+.darquivo__abrir {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.darquivo__abrir:hover strong {
+  text-decoration: underline;
+}
+
+.darquivo__mini {
+  display: grid;
+  place-items: center;
   flex: none;
+  width: 46px;
+  height: 46px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--control-bg);
+}
+
+.darquivo__mini img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---------------- o arquivo aberto ---------------- */
+
+.dprevia {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dprevia audio {
+  width: 100%;
+}
+
+.dprevia__imagem {
+  align-self: center;
+  max-width: 100%;
+  max-height: 66vh;
+  border-radius: var(--radius-sm);
+}
+
+.dprevia__pdf {
+  width: 100%;
+  height: 66vh;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+
+.dprevia__texto {
+  max-height: 60vh;
+  margin: 0;
+  padding: 14px 16px;
+  overflow: auto;
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  color: var(--text-strong);
+  font-size: 0.8rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.dprevia__rodape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dprevia__andar {
+  display: flex;
+  margin-right: auto;
 }
 
 .darquivo__nome {
@@ -715,6 +804,13 @@
   overflow-wrap: anywhere;
 }
 
+.ddetalhe__aguardando {
+  margin: 0;
+  color: var(--text-base);
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+
 .ddetalhe__meta {
   margin: 0;
   color: var(--text-muted);
@@ -794,15 +890,58 @@
   font-size: 0.74rem;
 }
 
+/* o chat: a caixa rola sozinha, com a ultima mensagem a vista */
 .dconversa {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  max-height: 440px;
+  padding-right: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.dconversa:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.descrever {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.descrever .campo {
+  flex: 1;
+}
+
+.descrever .campo__area {
+  min-height: 44px;
+  max-height: 160px;
+}
+
+.descrever__enviar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+.descrever__enviar:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .dfala {
   align-self: flex-start;
-  max-width: min(88%, 560px);
+  max-width: min(82%, 560px);
   padding: 10px 14px;
   border-radius: 14px 14px 14px 4px;
   background: var(--control-bg);
@@ -815,9 +954,6 @@
 }
 
 .dfala.is-interna {
-  align-self: stretch;
-  max-width: none;
-  border-radius: var(--radius-sm);
   background: var(--quadro-atraso-bg);
 }
 
@@ -1025,30 +1161,46 @@
 
 /* ---------------- os indicadores ---------------- */
 
+/* numa linha so: os botoes, "de" a data "até" a data */
 .dperiodo {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
+  align-items: center;
+  gap: 10px 12px;
 }
 
 .dperiodo .campo {
-  width: 200px;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  width: 218px;
 }
 
+.dperiodo .campo__rotulo {
+  flex: none;
+  font-size: 0.84rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* as linhas sempre cheias: o que sobra da ultima se divide entre os cartoes */
 .dnumeros {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   margin: 0;
 }
 
 .dnumeros .dcaixa {
+  flex: 1 1 138px;
   gap: 4px;
-  padding: 14px 18px;
+  padding: 14px 15px;
 }
 
+/* o titulo ocupa o que sobra: os numeros ficam na mesma linha, mesmo com um
+   titulo de duas linhas ao lado */
 .dnumeros dt {
+  flex: 1;
   color: var(--text-base);
   font-size: 0.8rem;
   font-weight: 600;
@@ -1067,14 +1219,24 @@
   font-size: 0.76rem;
 }
 
+/* duas colunas que terminam juntas: a pouca altura que falta a uma delas se
+   reparte entre os quadros, e as linhas crescem com eles */
 .dquadros {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-  align-items: start;
+}
+
+.dquadros__coluna {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
 }
 
 .dquadro__rolar {
+  display: flex;
+  flex: 1;
   overflow-x: auto;
 }
 
@@ -1126,13 +1288,22 @@
   width: 45%;
 }
 
+/* so o nome e a barra: ela ocupa o resto da linha, e "120h30" cabe ao lado */
+.dquadro--horas {
+  --folga: 56px;
+}
+
+.dquadro--horas .dquadro__barra {
+  width: 72%;
+}
+
 /* a barra e de um tom so: compara tamanho, nao categoria */
 .dbarrinha {
   display: flex;
   align-items: center;
   gap: 7px;
   min-width: 90px;
-  padding-right: 34px;
+  padding-right: var(--folga, 34px); /* onde fica o numero da barra cheia */
 }
 
 .dbarrinha > span {
@@ -1143,7 +1314,7 @@
 }
 
 .dbarrinha b {
-  margin-right: -34px;
+  margin-right: calc(-1 * var(--folga, 34px));
   color: var(--text-strong);
   font-weight: 600;
 }
@@ -1286,6 +1457,10 @@ label.dlinha__nome {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .dquadros__coluna {
+    display: contents;
+  }
+
   .dquadro tbody th {
     max-width: 260px;
   }
@@ -1303,8 +1478,7 @@ label.dlinha__nome {
 
 @media (max-width: 720px) {
   .dcards,
-  .dfiltros,
-  .dnumeros {
+  .dfiltros {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -1339,6 +1513,6 @@ label.dlinha__nome {
   .dperiodo .campo {
     flex: 1;
     width: auto;
-    min-width: 130px;
+    min-width: 148px;
   }
 }

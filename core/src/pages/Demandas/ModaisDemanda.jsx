@@ -101,6 +101,33 @@ export function ModalAprovar({ d, opcoes: o, sugestao, aoFechar, aoEnviar }) {
   )
 }
 
+/** De quem a demanda depende: alguem da equipe, um texto (o fornecedor, uma peca) ou os dois. */
+export function ModalTerceiros({ opcoes: o, aoFechar, aoEnviar }) {
+  const f = useFormulario({ usuarioId: '', texto: '' }, aoEnviar, aoFechar)
+  const enviar = f.enviar((c) => ({ ...(c.usuarioId ? { usuarioId: c.usuarioId } : {}), texto: c.texto.trim() }))
+  const pessoas = (o?.colaboradores ?? []).map((p) => ({ valor: p.id, rotulo: p.setor ? `${p.nome} (${p.setor})` : p.nome }))
+  return (
+    <Modal aberto aoFechar={aoFechar} titulo="Aguardar terceiros" subtitulo="O cronômetro para até o atendimento ser retomado." largura={500}>
+      <form className="dform" onSubmit={enviar} noValidate>
+        <CampoSelecao
+          rotulo="Quem precisa responder"
+          opcoes={[{ valor: '', rotulo: 'Ninguém da equipe' }, ...pessoas]}
+          busca="Procurar colaborador"
+          {...f.ligar('usuarioId')}
+        />
+        <CampoArea
+          rotulo={f.campos.usuarioId ? 'O que falta (opcional)' : 'De quem ou do que depende? *'}
+          placeholder={f.campos.usuarioId ? undefined : 'O fornecedor, uma peça, uma aprovação de fora...'}
+          linhas={3}
+          maxLength={LIMITES_DEMANDA.texto}
+          {...f.ligar('texto')}
+        />
+        <Rodape f={f} rotulo="Salvar" />
+      </form>
+    </Modal>
+  )
+}
+
 /** Categoria, prioridade, responsavel e prazo de uma demanda aberta. */
 export function ModalEditar({ d, opcoes: o, aoFechar, aoEnviar }) {
   const f = useFormulario(

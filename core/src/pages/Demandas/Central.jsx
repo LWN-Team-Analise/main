@@ -256,6 +256,7 @@ function Lista({ aba, lista }) {
                 <span className="dcartao__meta">
                   <SeloStatus status={d.status} />
                   <SeloPrazo d={d} />
+                  {d.aguardando && <span>Aguardando {d.aguardando.length > 80 ? `${d.aguardando.slice(0, 80).trimEnd()}...` : d.aguardando}</span>}
                   {d.responsavel && <span>Com {d.responsavel}</span>}
                   {d.minutos > 0 && <span>{duracao(d.minutos)}</span>}
                 </span>

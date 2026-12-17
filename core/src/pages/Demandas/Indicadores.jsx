@@ -20,6 +20,24 @@ const ouTraco = (v, mostrar) => (v === null || v === undefined ? '–' : mostrar
 const mesCurto = (mes) =>
   new Date(`${mes}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }).replace('.', '')
 
+/**
+ * Os quadros em duas colunas da mesma altura, sem mudar a ordem dentro de
+ * cada uma. O tamanho de cada quadro sai das linhas dele: com poucos, testar
+ * todas as divisoes e o jeito mais simples de achar a mais parelha.
+ */
+const altura = (q) => 124 + 31 * q.linhas
+function emDuasColunas(quadros) {
+  const total = quadros.reduce((s, q) => s + altura(q), 0)
+  let melhor = { diferenca: Infinity, lados: 0 }
+  /* o primeiro (bit 0) fica sempre a esquerda */
+  for (let lados = 0; lados < 2 ** quadros.length; lados += 2) {
+    const direita = quadros.reduce((s, q, i) => s + (lados & (1 << i) ? altura(q) : 0), 0)
+    const diferenca = Math.abs(total - 2 * direita)
+    if (diferenca < melhor.diferenca) melhor = { diferenca, lados }
+  }
+  return [0, 1].map((lado) => quadros.filter((_, i) => Number(Boolean(melhor.lados & (1 << i))) === lado))
+}
+
 /** Os resultados do periodo, pela data em que a solicitacao foi aberta. */
 export default function Indicadores() {
   const [periodo, setPeriodo] = useState({ id: '90', de: voltar(90), ate: hojeISO() })
@@ -42,14 +60,23 @@ export default function Indicadores() {
 
   const g = dados?.geral
   const cartoes = g && [
-    { rotulo: 'Recebidas', valor: g.total, nota: `${g.abertas} ainda abertas` },
+    { rotulo: 'Recebidas', valor: g.total, nota: `${g.abertas} ainda ${g.abertas === 1 ? 'aberta' : 'abertas'}` },
     { rotulo: 'Concluídas', valor: g.concluidas, nota: `${g.rejeitadas} ${g.rejeitadas === 1 ? 'rejeitada' : 'rejeitadas'}` },
-    { rotulo: 'Concluídas no prazo', valor: ouTraco(g.noPrazo, (v) => `${v}%`), nota: `${g.vencidas} vencidas agora` },
-    { rotulo: 'Primeiro retorno no prazo', valor: ouTraco(g.retornoNoPrazo, (v) => `${v}%`) },
+    { rotulo: 'Concluídas no prazo', valor: ouTraco(g.noPrazo, (v) => `${v}%`), nota: `${g.vencidas} ${g.vencidas === 1 ? 'vencida' : 'vencidas'} agora` },
+    { rotulo: '1º retorno no prazo', valor: ouTraco(g.retornoNoPrazo, (v) => `${v}%`), nota: 'a primeira resposta' },
     { rotulo: 'Tempo até concluir', valor: ouTraco(g.diasParaConcluir, (v) => numero(v)), nota: 'dias úteis, em média' },
-    { rotulo: 'Horas registradas', valor: duracao(g.minutos) },
-    { rotulo: 'Avaliação média', valor: ouTraco(g.nota, (v) => numero(v)), nota: `${g.avaliadas} avaliações, de 1 a 5` },
+    { rotulo: 'Horas registradas', valor: duracao(g.minutos), nota: 'no atendimento' },
+    { rotulo: 'Avaliação média', valor: ouTraco(g.nota, (v) => numero(v)), nota: `${g.avaliadas} ${g.avaliadas === 1 ? 'nota' : 'notas'}, de 1 a 5` },
   ]
+
+  const quadros = g && [
+    { titulo: 'Por mês', linhas: dados.porMes.map((m) => ({ ...m, rotulo: mesCurto(m.mes) })) },
+    { titulo: 'Por prioridade', linhas: dados.porPrioridade },
+    { titulo: 'Por categoria', linhas: dados.porCategoria },
+    { titulo: 'Por departamento', linhas: dados.porDepartamento },
+    { titulo: 'Por responsável', linhas: dados.porResponsavel },
+  ].map((q, i) => ({ id: q.titulo, ordem: i, linhas: q.linhas.length, miolo: <Quadro {...q} /> }))
+  quadros?.push({ id: 'horas', ordem: quadros.length, linhas: Math.max(1, dados.horas.length), miolo: <HorasPorPessoa horas={dados.horas} /> })
 
   return (
     <>
@@ -66,8 +93,8 @@ export default function Indicadores() {
             </button>
           ))}
         </div>
-        <CampoData rotulo="De" valor={periodo.de} max={periodo.ate} aoMudar={(de) => de && setPeriodo((p) => ({ ...p, id: '', de }))} />
-        <CampoData rotulo="Até" valor={periodo.ate} min={periodo.de} aoMudar={(ate) => ate && setPeriodo((p) => ({ ...p, id: '', ate }))} />
+        <CampoData rotulo="de" valor={periodo.de} max={periodo.ate} aoMudar={(de) => de && setPeriodo((p) => ({ ...p, id: '', de }))} />
+        <CampoData rotulo="até" valor={periodo.ate} min={periodo.de} aoMudar={(ate) => ate && setPeriodo((p) => ({ ...p, id: '', ate }))} />
       </div>
 
       {erro && (
@@ -91,36 +118,16 @@ export default function Indicadores() {
             ))}
           </dl>
           <div className="dquadros">
-            <Quadro titulo="Por mês" linhas={dados.porMes.map((m) => ({ ...m, rotulo: mesCurto(m.mes) }))} />
-            <Quadro titulo="Por prioridade" linhas={dados.porPrioridade} />
-            <Quadro titulo="Por categoria" linhas={dados.porCategoria} />
-            <Quadro titulo="Por departamento" linhas={dados.porDepartamento} />
-            <Quadro titulo="Por responsável" linhas={dados.porResponsavel} />
-            <section className="dcaixa">
-              <h2>Horas por pessoa</h2>
-              {dados.horas.length === 0 ? (
-                <p className="dvazio">Nenhuma hora registrada.</p>
-              ) : (
-                <table className="dquadro">
-                  <thead>
-                    <tr>
-                      <th scope="col">Pessoa</th>
-                      <th scope="col">Tempo</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dados.horas.map((h) => (
-                      <tr key={h.rotulo}>
-                        <th scope="row">{h.rotulo}</th>
-                        <td className="dquadro__barra">
-                          <Barra valor={h.minutos} maximo={dados.horas[0].minutos} texto={duracao(h.minutos)} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
+            {emDuasColunas(quadros).map((coluna, i) => (
+              <div key={i} className="dquadros__coluna">
+                {coluna.map((q) => (
+                  /* numa coluna so (telas menores) a ordem volta a ser a da lista */
+                  <section key={q.id} className="dcaixa" style={{ order: q.ordem, flexGrow: q.linhas }}>
+                    {q.miolo}
+                  </section>
+                ))}
+              </div>
+            ))}
           </div>
         </>
       )}
@@ -139,7 +146,7 @@ const Barra = ({ valor, maximo, texto }) => (
 function Quadro({ titulo, linhas }) {
   const maximo = Math.max(...linhas.map((l) => l.total), 1)
   return (
-    <section className="dcaixa">
+    <>
       <h2>{titulo}</h2>
       <div className="dquadro__rolar">
         <table className="dquadro">
@@ -171,6 +178,39 @@ function Quadro({ titulo, linhas }) {
           </tbody>
         </table>
       </div>
-    </section>
+    </>
+  )
+}
+
+/** Quem trabalhou, que nem sempre e o responsavel. */
+function HorasPorPessoa({ horas }) {
+  return (
+    <>
+      <h2>Horas por pessoa</h2>
+      {horas.length === 0 ? (
+        <p className="dvazio">Nenhuma hora registrada.</p>
+      ) : (
+        <div className="dquadro__rolar">
+          <table className="dquadro dquadro--horas">
+            <thead>
+              <tr>
+                <th scope="col">Pessoa</th>
+                <th scope="col">Tempo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {horas.map((h) => (
+                <tr key={h.rotulo}>
+                  <th scope="row">{h.rotulo}</th>
+                  <td className="dquadro__barra">
+                    <Barra valor={h.minutos} maximo={horas[0].minutos} texto={duracao(h.minutos)} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
   )
 }

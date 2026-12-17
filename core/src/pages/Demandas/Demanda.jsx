@@ -2,17 +2,16 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ChevronLeft, Pencil, Play, Plus, Square, Trash2 } from 'lucide-react'
 import AppShell from '@/components/AppShell/AppShell'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import { pedirNovidades } from '@/components/AppShell/novidades'
-import Button from '@/components/Button/Button'
-import { CampoArea, CampoTexto } from '@/components/Campo/Campo'
+import { CampoTexto } from '@/components/Campo/Campo'
 import Confirma from '@/components/Confirma/Confirma'
 import Estrelas from '@/components/Estrelas/Estrelas'
-import { EM_ATENDIMENTO, ENCERRADAS, LIMITES_DEMANDA, duracao } from '@/domain/demandas'
+import { EM_ATENDIMENTO, ENCERRADAS, duracao } from '@/domain/demandas'
 import {
   agir,
   apagarHora,
   apagarTarefa,
-  carregarDemanda,
   carregarOpcoes,
   desvincular,
   editarDemanda,
@@ -22,20 +21,21 @@ import {
   tirarAnexo,
 } from '@/services/demandasService'
 import { dataBR, dataHora } from '@/utils/formato'
-import { ModalAprovar, ModalEditar, ModalHoras, ModalProjeto, ModalTarefa } from './ModaisDemanda'
+import { ListaDeArquivos } from './Arquivos'
+import { ModalAprovar, ModalEditar, ModalHoras, ModalProjeto, ModalTarefa, ModalTerceiros } from './ModaisDemanda'
 import {
   AreaDeArquivos,
   Conversa,
+  EscreverMensagem,
   Historico,
-  LinhaDeArquivo,
   ModalTexto,
   SeloPrazo,
   SeloPrioridade,
   SeloStatus,
-  baixarArquivo,
   categoriaDe,
   prepararArquivo,
 } from './pecas'
+import useDetalhe from './useDetalhe'
 import './Demandas.css'
 
 /* as acoes que so pedem um texto */
@@ -47,13 +47,6 @@ const PEDIDOS = {
     subtitulo: 'A demanda espera a resposta de quem pediu.',
     rotulo: 'O que falta saber? *',
     botao: 'Enviar pergunta',
-  },
-  terceiros: {
-    acao: 'terceiros',
-    titulo: 'Aguardar terceiros',
-    subtitulo: 'O cronômetro para até o atendimento ser retomado.',
-    rotulo: 'De quem ou do que depende? *',
-    botao: 'Salvar',
   },
   concluir: {
     acao: 'concluir',
@@ -84,21 +77,13 @@ function useCorrendo(inicio) {
  */
 export default function Demanda() {
   const { id } = useParams()
-  const [dados, setDados] = useState(null)
+  const { dados, guardar, erro, setErro } = useDetalhe(id)
   const [opcoes, setOpcoes] = useState(null)
-  const [erro, setErro] = useState('')
   const [ocupado, setOcupado] = useState('')
   const [pedido, setPedido] = useState(null)
   const [modal, setModal] = useState(null) // { tipo, hora? }
   const [apagando, setApagando] = useState(null) // { titulo, mensagem, fazer }
 
-  useEffect(() => {
-    setDados(null)
-    setErro('')
-    carregarDemanda(id)
-      .then(setDados)
-      .catch((falha) => setErro(falha.message))
-  }, [id])
   useEffect(() => {
     carregarOpcoes().then(setOpcoes).catch(() => setOpcoes({ categorias: [], responsaveis: [], projetos: [] }))
   }, [])
@@ -108,7 +93,7 @@ export default function Demanda() {
     setOcupado(nome)
     setErro('')
     try {
-      setDados(await acao())
+      guardar(await acao())
       pedirNovidades()
       return true
     } catch (falha) {
@@ -117,12 +102,18 @@ export default function Demanda() {
     } finally {
       setOcupado('')
     }
-  }, [])
+  }, [guardar, setErro])
   /* a dos pop-ups: o erro fica no proprio pop-up */
   const gravar = useCallback(async (acao) => {
-    setDados(await acao())
+    guardar(await acao())
     pedirNovidades()
-  }, [])
+  }, [guardar])
+
+  const podeTarefa = Boolean(dados?.pode.atender && dados.demanda.aprovada && EM_ATENDIMENTO.includes(dados.demanda.status))
+  useAcoesDoMais([
+    podeTarefa && { id: 'tarefa', rotulo: 'Nova tarefa', aoClicar: () => setModal({ tipo: 'tarefa' }) },
+    dados && { id: 'horas', rotulo: 'Registrar horas', aoClicar: () => setModal({ tipo: 'horas', hora: null }) },
+  ])
 
   if (!dados) {
     return (
@@ -174,6 +165,11 @@ export default function Demanda() {
             {d.solicitante}
             {d.departamento && ` · ${d.departamento}`} · {dataHora(d.criadoEm)}
           </p>
+          {d.aguardando && (
+            <p className="ddetalhe__aguardando">
+              Aguardando <strong>{d.aguardando}</strong>
+            </p>
+          )}
           <div className="ddetalhe__acoes">
             {decidir && (
               <button type="button" className="acao acao--padrao" onClick={() => setModal({ tipo: 'aprovar' })}>
@@ -196,7 +192,11 @@ export default function Demanda() {
               d.status !== 'aguardando_informacoes' &&
               (pode.gerenciar || (pode.atender && pode.conversar)) &&
               botao('informacoes', 'Solicitar informações')}
-            {emAtendimento && pode.atender && d.status !== 'aguardando_terceiros' && botao('terceiros', 'Aguardar terceiros')}
+            {emAtendimento && pode.atender && d.status !== 'aguardando_terceiros' && (
+              <button type="button" className="acao acao--fraca" onClick={() => setModal({ tipo: 'terceiros' })}>
+                Aguardar terceiros
+              </button>
+            )}
             {emAtendimento && pode.gerenciar && (
               <button type="button" className="acao acao--fraca" onClick={() => setModal({ tipo: 'projeto' })}>
                 {d.projetoId ? 'Mudar de projeto' : 'Converter em projeto'}
@@ -252,7 +252,7 @@ export default function Demanda() {
             <section className="dcaixa">
               <header className="dcaixa__topo">
                 <h2>Tarefas</h2>
-                {emAtendimento && pode.atender && (
+                {podeTarefa && (
                   <button type="button" className="dlink" onClick={() => setModal({ tipo: 'tarefa' })}>
                     <Plus size={15} aria-hidden="true" /> Nova tarefa
                   </button>
@@ -301,23 +301,13 @@ export default function Demanda() {
             <section className="dcaixa">
               <h2>Arquivos</h2>
               {dados.anexos.length > 0 ? (
-                <ul className="darquivos">
-                  {dados.anexos.map((a) => (
-                    <LinhaDeArquivo
-                      key={a.id}
-                      nome={a.nome}
-                      tipo={a.tipo}
-                      tamanho={a.tamanho}
-                      detalhe={a.autor}
-                      aoBaixar={() => lerAnexo(id, a.id).then(baixarArquivo).catch((f) => setErro(f.message))}
-                      aoTirar={
-                        aberta && (a.meu || pode.gerenciar)
-                          ? () => setApagando({ titulo: 'Tirar o arquivo?', mensagem: a.nome, fazer: () => fazer('anexo', () => tirarAnexo(id, a.id)) })
-                          : undefined
-                      }
-                    />
-                  ))}
-                </ul>
+                <ListaDeArquivos
+                  arquivos={dados.anexos.map((a) => ({ ...a, detalhe: a.autor, podeTirar: aberta && (a.meu || pode.gerenciar) }))}
+                  aoLer={async (anexo) => (await lerAnexo(id, anexo)).conteudo}
+                  aoTirar={(a) =>
+                    setApagando({ titulo: 'Tirar o arquivo?', mensagem: a.nome, fazer: () => fazer('anexo', () => tirarAnexo(id, a.id)) })
+                  }
+                />
               ) : (
                 <p className="dvazio">Nenhum arquivo.</p>
               )}
@@ -397,6 +387,9 @@ export default function Demanda() {
       {modal?.tipo === 'aprovar' && (
         <ModalAprovar d={d} opcoes={opcoes} sugestao={dados.sugestaoDePrazo} aoFechar={() => setModal(null)} aoEnviar={(c) => gravar(() => agir(id, 'aprovar', c))} />
       )}
+      {modal?.tipo === 'terceiros' && (
+        <ModalTerceiros opcoes={opcoes} aoFechar={() => setModal(null)} aoEnviar={(c) => gravar(() => agir(id, 'terceiros', c))} />
+      )}
       {modal?.tipo === 'editar' && (
         <ModalEditar d={d} opcoes={opcoes} aoFechar={() => setModal(null)} aoEnviar={(c) => gravar(() => editarDemanda(id, c))} />
       )}
@@ -467,15 +460,9 @@ function Curtas({ lista, aoTirar }) {
 /** A conversa com quem pediu e, na outra aba, as observacoes internas. */
 function Mensagens({ d, pode, mensagens, aberta, ocupado, aoEnviar }) {
   const [interna, setInterna] = useState(false)
-  const [texto, setTexto] = useState('')
   const lista = mensagens.filter((m) => m.interna === interna)
   const internas = mensagens.filter((m) => m.interna).length
   const podeEscrever = interna || (pode.conversar && aberta)
-
-  const enviar = async (e) => {
-    e.preventDefault()
-    if (texto.trim() && (await aoEnviar({ texto: texto.trim(), interna }))) setTexto('')
-  }
 
   return (
     <section className="dcaixa">
@@ -487,22 +474,15 @@ function Mensagens({ d, pode, mensagens, aberta, ocupado, aoEnviar }) {
           Observações internas ({internas})
         </button>
       </div>
-      <Conversa mensagens={lista} vazio={interna ? 'Nenhuma observação. Só a Excelência vê o que estiver aqui.' : 'Nenhuma mensagem ainda.'} />
+      <Conversa key={interna ? 'internas' : 'conversa'} mensagens={lista} vazio={interna ? 'Nenhuma observação. Só a Excelência vê o que estiver aqui.' : 'Nenhuma mensagem ainda.'} />
       {podeEscrever ? (
-        <form className="dform" onSubmit={enviar}>
-          <CampoArea
-            rotulo={interna ? 'Nova observação interna' : `Mensagem para ${d.solicitante.split(' ')[0]}`}
-            linhas={2}
-            maxLength={LIMITES_DEMANDA.texto}
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-          />
-          <footer className="dform__rodape">
-            <Button type="submit" loading={ocupado} disabled={!texto.trim()}>
-              {interna ? 'Salvar observação' : 'Enviar'}
-            </Button>
-          </footer>
-        </form>
+        <EscreverMensagem
+          key={interna ? 'interna' : 'conversa'}
+          rotulo={interna ? 'Nova observação interna' : `Mensagem para ${d.solicitante.split(' ')[0]}`}
+          botao={interna ? 'Salvar observação' : 'Enviar'}
+          ocupado={ocupado}
+          aoEnviar={(texto) => aoEnviar({ texto, interna })}
+        />
       ) : (
         aberta && <p className="dvazio">A conversa com quem pediu é da supervisão ou de quem tem essa permissão.</p>
       )}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import AppShell from '@/components/AppShell/AppShell'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import Avatar from '@/components/Avatar/Avatar'
 import Seletor from '@/components/Seletor/Seletor'
 import { useAuth } from '@/context/AuthContext'
@@ -144,6 +145,8 @@ export default function Correio() {
   }
 
   const pendentes = visiveis.filter((s) => s.situacao === 'solicitada').length
+
+  useAcoesDoMais([{ id: 'correio', rotulo: 'Solicitar envio', aoClicar: () => setAberto({ novo: true }) }])
 
   return (
     <AppShell>

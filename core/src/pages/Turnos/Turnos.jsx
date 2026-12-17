@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import AppShell from '@/components/AppShell/AppShell'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import Avatar from '@/components/Avatar/Avatar'
 import Confirma from '@/components/Confirma/Confirma'
 import Seletor from '@/components/Seletor/Seletor'
@@ -1127,6 +1128,19 @@ export default function Turnos() {
     aoTurno: clicarTurno,
   }
 
+  /* o turno novo do botao: no dia escolhido na grade, ou hoje */
+  const comCronograma = (dados?.cronogramas?.length ?? 0) > 0
+  const novoTurnoDoBotao = () =>
+    novoTurno(
+      celula
+        ? { cronogramaId: celula.cronogramaId, usuarioId: celula.usuarioId, dia: celula.dia }
+        : { cronogramaId: dados.cronogramas[0].id, usuarioId: null, dia: hoje >= de && hoje <= ate ? hoje : de },
+    )
+  useAcoesDoMais([
+    edita && comCronograma && { id: 'turno', rotulo: 'Novo turno', aoClicar: novoTurnoDoBotao },
+    edita && { id: 'cronograma', rotulo: 'Adicionar cronograma', aoClicar: () => setCronograma('novo') },
+  ])
+
   return (
     <AppShell>
       <section className="turnos">
@@ -1183,18 +1197,8 @@ export default function Turnos() {
                 Compartilhar com a equipe
                 {nRascunhos > 0 && <span aria-label={`${nRascunhos} pendentes`}>✱ {nRascunhos}</span>}
               </button>
-              {(dados?.cronogramas?.length ?? 0) > 0 && (
-                <button
-                  type="button"
-                  className="turnos__ferramenta is-borda"
-                  onClick={() =>
-                    novoTurno(
-                      celula
-                        ? { cronogramaId: celula.cronogramaId, usuarioId: celula.usuarioId, dia: celula.dia }
-                        : { cronogramaId: dados.cronogramas[0].id, usuarioId: null, dia: hoje >= de && hoje <= ate ? hoje : de },
-                    )
-                  }
-                >
+              {comCronograma && (
+                <button type="button" className="turnos__ferramenta is-borda" onClick={novoTurnoDoBotao}>
                   + Turno
                 </button>
               )}

@@ -1,26 +1,18 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { useCallback, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
 import AppShell from '@/components/AppShell/AppShell'
+import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import { pedirNovidades } from '@/components/AppShell/novidades'
 import Button from '@/components/Button/Button'
 import { CampoArea } from '@/components/Campo/Campo'
 import Estrelas from '@/components/Estrelas/Estrelas'
 import { ENCERRADAS, LIMITES_DEMANDA } from '@/domain/demandas'
-import { agir, carregarDemanda, lerAnexo, tirarAnexo } from '@/services/demandasService'
+import { agir, lerAnexo, tirarAnexo } from '@/services/demandasService'
 import { dataBR, dataHora } from '@/utils/formato'
-import {
-  AreaDeArquivos,
-  Conversa,
-  Historico,
-  LinhaDeArquivo,
-  ModalTexto,
-  SeloPrazo,
-  SeloStatus,
-  baixarArquivo,
-  categoriaDe,
-  prepararArquivo,
-} from './pecas'
+import { ListaDeArquivos } from './Arquivos'
+import { AreaDeArquivos, Conversa, EscreverMensagem, Historico, ModalTexto, SeloPrazo, SeloStatus, categoriaDe, prepararArquivo } from './pecas'
+import useDetalhe from './useDetalhe'
 import './Demandas.css'
 
 const EU = 'solicitante'
@@ -29,26 +21,19 @@ const EU = 'solicitante'
 export default function Solicitacao() {
   const { id } = useParams()
   const { state } = useLocation()
-  const [dados, setDados] = useState(null)
-  const [erro, setErro] = useState('')
+  const navegar = useNavigate()
+  useAcoesDoMais([{ id: 'solicitacao', rotulo: 'Nova solicitação', aoClicar: () => navegar('/app/solicitacoes/nova') }])
+  const { dados, guardar, erro, setErro } = useDetalhe(id, EU)
   const [recado, setRecado] = useState(state?.recado ?? '')
-  const [mensagem, setMensagem] = useState('')
   const [ocupado, setOcupado] = useState('')
   const [pedido, setPedido] = useState(null)
-
-  useEffect(() => {
-    setDados(null)
-    carregarDemanda(id, EU)
-      .then(setDados)
-      .catch((falha) => setErro(falha.message))
-  }, [id])
 
   /* faz, mostra o resultado e acerta o sino (a resposta ou a nota tira a pendencia) */
   const fazer = useCallback(async (nome, acao) => {
     setOcupado(nome)
     setErro('')
     try {
-      setDados(await acao())
+      guardar(await acao())
       pedirNovidades()
       return true
     } catch (falha) {
@@ -57,7 +42,7 @@ export default function Solicitacao() {
     } finally {
       setOcupado('')
     }
-  }, [])
+  }, [guardar, setErro])
 
   const d = dados?.demanda
   const aberta = d && !ENCERRADAS.includes(d.status)
@@ -68,12 +53,6 @@ export default function Solicitacao() {
       for (const arquivo of arquivos) ultimo = await agir(id, 'anexos', await prepararArquivo(arquivo), EU)
       return ultimo
     })
-
-  const enviarMensagem = async (e) => {
-    e.preventDefault()
-    if (!mensagem.trim()) return
-    if (await fazer('mensagem', () => agir(id, 'mensagens', { texto: mensagem.trim() }, EU))) setMensagem('')
-  }
 
   return (
     <AppShell>
@@ -146,39 +125,22 @@ export default function Solicitacao() {
               <h2>Conversa com a Excelência</h2>
               <Conversa mensagens={dados.mensagens} vazio="Nenhuma mensagem ainda." />
               {aberta && (
-                <form className="dform" onSubmit={enviarMensagem}>
-                  <CampoArea
-                    rotulo={d.status === 'aguardando_informacoes' ? 'Responda o que a Excelência perguntou' : 'Nova mensagem'}
-                    linhas={2}
-                    maxLength={LIMITES_DEMANDA.texto}
-                    value={mensagem}
-                    onChange={(e) => setMensagem(e.target.value)}
-                  />
-                  <footer className="dform__rodape">
-                    <Button type="submit" loading={ocupado === 'mensagem'} disabled={!mensagem.trim()}>
-                      Enviar
-                    </Button>
-                  </footer>
-                </form>
+                <EscreverMensagem
+                  rotulo={d.status === 'aguardando_informacoes' ? 'Responda o que a Excelência perguntou' : 'Mensagem para a Excelência'}
+                  ocupado={ocupado === 'mensagem'}
+                  aoEnviar={(texto) => fazer('mensagem', () => agir(id, 'mensagens', { texto }, EU))}
+                />
               )}
             </section>
 
             <section className="dcaixa">
               <h2>Arquivos</h2>
               {dados.anexos.length > 0 ? (
-                <ul className="darquivos">
-                  {dados.anexos.map((a) => (
-                    <LinhaDeArquivo
-                      key={a.id}
-                      nome={a.nome}
-                      tipo={a.tipo}
-                      tamanho={a.tamanho}
-                      detalhe={a.autor}
-                      aoBaixar={() => lerAnexo(id, a.id, EU).then(baixarArquivo).catch((f) => setErro(f.message))}
-                      aoTirar={a.meu && aberta ? () => fazer('anexo', () => tirarAnexo(id, a.id, EU)) : undefined}
-                    />
-                  ))}
-                </ul>
+                <ListaDeArquivos
+                  arquivos={dados.anexos.map((a) => ({ ...a, detalhe: a.autor, podeTirar: a.meu && aberta }))}
+                  aoLer={async (anexo) => (await lerAnexo(id, anexo, EU)).conteudo}
+                  aoTirar={(a) => fazer('anexo', () => tirarAnexo(id, a.id, EU))}
+                />
               ) : (
                 <p className="dvazio">Nenhum arquivo.</p>
               )}
@@ -198,7 +160,7 @@ export default function Solicitacao() {
         pedido={pedido}
         aoFechar={() => setPedido(null)}
         aoEnviar={async (acao, campos) => {
-          setDados(await agir(id, acao, campos, EU))
+          guardar(await agir(id, acao, campos, EU))
           pedirNovidades()
         }}
       />

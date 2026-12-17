@@ -80,6 +80,7 @@ export function CampoSelecao({
   onChange,
   disabled,
   centralizado = false,
+  busca,
   'aria-label': rotuloAria,
 }) {
   const id = useId()
@@ -94,6 +95,7 @@ export function CampoSelecao({
         opcoes={opcoes}
         vazio={vazio}
         desabilitado={disabled}
+        busca={busca}
         aria-label={rotuloAria ?? rotulo}
       />
     </Moldura>
