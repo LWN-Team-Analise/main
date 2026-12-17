@@ -21,6 +21,7 @@ import { IMAGEM_INVALIDA, imagemValida } from '../utils/imagem.js'
 import { gerarSenhaProvisoria } from '../utils/senha.js'
 import { registrarAtividade } from '../atividade.js'
 import { avisarSetores, linkDoSite, nomeDe } from '../avisosSetor.js'
+import { mandarSenhaDoCadastro } from '../avisosConta.js'
 import { SemPermissao, atualizarFotosDoOutlook, buscaAutomatica } from '../fotosOutlook.js'
 import { camposDaPlanilha, gravarPendentes, levarGrupoParaPlanilha, levarParaPlanilha } from '../planilhaColaboradores.js'
 import { REGIMES, limparRG, rgValido } from '../../src/domain/colaborador.js'
@@ -1727,6 +1728,8 @@ router.post('/usuarios', exigeSessao, async (req, res) => {
       descricao: 'Colaborador cadastrado',
       detalhes: { pessoa: nome, setor: cargo.rows[0].nome },
     })
+    /* a senha sorteada vai para a propria pessoa, no Teams dela */
+    const senhaNoTeams = await mandarSenhaDoCadastro({ id: rows[0].id, email, senha: senhaProvisoria })
     /* a notificacao no Teams de quem tem aviso_usuario_novo (o proprio
        recem-chegado nao: ele ainda nem entrou) */
     const quem = await nomeDe(req.dono.sub)
@@ -1748,6 +1751,7 @@ router.post('/usuarios', exigeSessao, async (req, res) => {
       .json({
         usuario: comContrato(await contratosDaEquipe(rows[0].id))(paraUsuario(criado.rows[0])),
         senhaPadrao: senhaProvisoria,
+        senhaNoTeams,
       })
   } catch (erro) {
     if (semA75(erro)) return res.status(503).json({ erro: FALTA_A_75 })

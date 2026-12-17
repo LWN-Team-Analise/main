@@ -205,7 +205,11 @@ export default function Usuarios() {
     setRecado(
       `${quem} foi cadastrado. ${entra} e a senha ${resultado.senhaPadrao} — o sistema pede a troca ao entrar${
         campos.nome && campos.cpf ? '' : ', e ela completa nome, nascimento e CPF na conta dela'
-      }.`,
+      }. ${
+        resultado.senhaNoTeams?.enviada
+          ? 'A senha já foi enviada para ela no Teams.'
+          : `A senha não foi enviada no Teams (${resultado.senhaNoTeams?.motivo ?? 'não chegou no Teams'}): passe para ela.`
+      }`,
     )
   }
 
