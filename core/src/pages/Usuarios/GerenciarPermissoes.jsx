@@ -699,7 +699,7 @@ export default function GerenciarPermissoes() {
         const daArea = simples(area.rotulo).includes(termo)
         const telas = area.telas
           .map((tela) => {
-            const daTela = daArea || simples(`${tela.grupo ?? ''} ${tela.rotulo}`).includes(termo)
+            const daTela = daArea || simples(`${tela.grupo?.rotulo ?? ''} ${tela.rotulo}`).includes(termo)
             const alteracoes = tela.alteracoes.filter((c) => daTela || simples(rotulo(c)).includes(termo))
             const mostraTela = daTela || alteracoes.length > 0
             return mostraTela ? { ...tela, alteracoes } : null
@@ -1118,12 +1118,16 @@ export default function GerenciarPermissoes() {
                           : tituloDaLinha(area.rotulo, 'area', `area-${area.id}`)}
                         {area.telas.map((tela, i) => (
                           <Fragment key={tela.id}>
-                            {tela.grupo && tela.grupo !== area.telas[i - 1]?.grupo &&
-                              tituloDaLinha(tela.grupo, 'grupo', `grupo-${area.id}-${tela.grupo}`)}
+                            {/* a aba principal: sem a caixa dela, o que esta embaixo nao vale */}
+                            {tela.grupo &&
+                              tela.grupo.chave !== area.telas[i - 1]?.grupo?.chave &&
+                              (abaId === 'principais'
+                                ? linha(tela.grupo.chave, tela.grupo.rotulo, 'grupo', area)
+                                : tituloDaLinha(tela.grupo.rotulo, 'grupo', `grupo-${area.id}-${tela.grupo.chave}`))}
                             {abaId === 'principais' && tela.chave
-                              ? linha(tela.chave, tela.rotulo, 'tela', area)
+                              ? linha(tela.chave, tela.rotulo, tela.grupo ? 'tela no-grupo' : 'tela', area)
                               : tela.rotulo !== area.rotulo && tituloDaLinha(tela.rotulo, 'tela', `tela-${area.id}-${tela.id}`)}
-                            {tela.alteracoes.map((chave) => linha(chave, area.rotuloDe(chave), 'alteracao', area))}
+                            {tela.alteracoes.map((chave) => linha(chave, area.rotuloDe(chave), tela.grupo ? 'alteracao no-grupo' : 'alteracao', area))}
                           </Fragment>
                         ))}
                       </Fragment>

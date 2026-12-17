@@ -11,9 +11,9 @@ import { CHAVES_PAINEL, normalizarPessoais, somarPermissoes } from '../../src/do
 import { regraDoUsuario } from '../../src/domain/regrasCheck.js'
 import { logger } from '../logger.js'
 import { validarForcaSenha } from '../utils/senha.js'
+import { SENHA_PADRAO_ANTIGA } from '../utils/senhaPadrao.js'
 import { registrarAtividade } from '../atividade.js'
 import { avisarSenhaPadrao } from '../avisosConta.js'
-import { SENHA_PADRAO } from './equipe.js'
 
 const router = Router()
 
@@ -180,7 +180,7 @@ router.post('/login', async (req, res) => {
      publico: quem soubesse um e-mail da empresa entrava. Ela nao abre mais
      conta nenhuma. A resposta vem antes de olhar o banco, entao nao conta
      se a conta existe. */
-  if (senha === SENHA_PADRAO) {
+  if (senha === SENHA_PADRAO_ANTIGA) {
     return res.status(401).json({
       erro: 'A senha padrão 123456 não é mais aceita. Use "Esqueci minha senha" ou entre pelo Outlook.',
     })

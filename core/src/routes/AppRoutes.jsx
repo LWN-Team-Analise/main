@@ -35,6 +35,10 @@ import Documentos from '@/pages/Qualidade/Documentos'
 import MinhasTarefas from '@/pages/Qualidade/MinhasTarefas'
 import Correio from '@/pages/Qualidade/Correio'
 import TelaEmBranco from '@/pages/Excelencia/TelaEmBranco'
+import Solicitacoes, { NovaSolicitacao } from '@/pages/Demandas/Solicitacoes'
+import Solicitacao from '@/pages/Demandas/Solicitacao'
+import Central from '@/pages/Demandas/Central'
+import Demanda from '@/pages/Demandas/Demanda'
 import AlmoxarifeNaArea from '@/pages/Almoxarife/AlmoxarifeNaArea'
 import ProtectedRoute from './ProtectedRoute'
 
@@ -263,6 +267,49 @@ export default function AppRoutes() {
         element={
           <Interna permissao="ver_equipamentos">
             <Equipamentos />
+          </Interna>
+        }
+      />
+      {/* as solicitacoes a Excelencia (atualizacao 82): cada um pede e
+          acompanha as suas; a Central, de quem atende, e `ver_exc_demandas`
+          (a API confere em cada chamada de /api/demandas) */}
+      <Route
+        path="/app/solicitacoes"
+        element={
+          <Interna permissao="ver_solicitacoes">
+            <Solicitacoes />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/solicitacoes/nova"
+        element={
+          <Interna permissao="ver_solicitacoes">
+            <NovaSolicitacao />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/solicitacoes/:id"
+        element={
+          <Interna permissao="ver_solicitacoes">
+            <Solicitacao />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/demandas"
+        element={
+          <Interna permissao="ver_exc_demandas">
+            <Central />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/demandas/:id"
+        element={
+          <Interna permissao="ver_exc_demandas">
+            <Demanda />
           </Interna>
         }
       />

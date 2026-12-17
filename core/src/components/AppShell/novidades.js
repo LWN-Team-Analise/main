@@ -48,6 +48,10 @@ export function useNovidades() {
 const TIPO_DA_ABA = {
   treinamentos: 'treinamento',
   'minhas-tarefas': 'tarefa_qualidade',
+  /* a Excelencia perguntou algo, ou falta dar a nota */
+  solicitacoes: 'solicitacao',
+  /* as que esperam aprovacao na Central */
+  demandas: 'demanda_nova',
 }
 
 /** Ha notificacao pendente deste tipo? Muda (e redesenha) so quando a resposta muda. */

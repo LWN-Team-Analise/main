@@ -10,12 +10,16 @@
    Gerenciar permissoes sai daqui: domain/permissoes.js). Para dar a uma
    delas a tela de verdade: a pagina em routes/AppRoutes.jsx e, aqui, a
    `rota` e a mesma `permissao`.
+
+   O GRUPO tambem tem permissao (`permissao`, atualizacao 82): e a caixa da
+   aba principal. Sem ela, nenhuma tela do grupo vale e ele some do menu.
    ============================================================ */
 
 const GRUPOS = [
   {
     id: 'g-cliente',
     rotulo: 'Experiência do Cliente',
+    permissao: 'grupo_exc_cliente',
     icone: 'avaliacoes',
     telas: [
       { id: 'jornada-do-cliente', rotulo: 'Jornada do Cliente' },
@@ -27,6 +31,7 @@ const GRUPOS = [
   {
     id: 'g-processos',
     rotulo: 'Processos e Governança',
+    permissao: 'grupo_exc_processos',
     icone: 'processos',
     telas: [
       { id: 'processos', rotulo: 'Processos' },
@@ -37,6 +42,7 @@ const GRUPOS = [
   {
     id: 'g-auditorias',
     rotulo: 'Auditorias e Melhoria Contínua',
+    permissao: 'grupo_exc_auditorias',
     icone: 'auditorias',
     telas: [
       { id: 'auditorias', rotulo: 'Auditorias' },
@@ -48,6 +54,7 @@ const GRUPOS = [
   {
     id: 'g-tecnologia',
     rotulo: 'Tecnologia e Segurança',
+    permissao: 'grupo_exc_tecnologia',
     icone: 'tecnologia',
     telas: [
       { id: 'usuarios', rotulo: 'Usuários', rota: '/app/usuarios', permissao: 'ver_usuarios' },
@@ -60,6 +67,7 @@ const GRUPOS = [
   {
     id: 'g-pessoas',
     rotulo: 'Pessoas e Cultura',
+    permissao: 'grupo_exc_pessoas',
     icone: 'usuarios',
     telas: [
       { id: 'integracao-e-desligamento', rotulo: 'Integração e Desligamento' },
@@ -77,6 +85,7 @@ const GRUPOS = [
   {
     id: 'g-comunicacao',
     rotulo: 'Comunicação e Marketing',
+    permissao: 'grupo_exc_comunicacao',
     icone: 'megafone',
     telas: [
       { id: 'calendario-editorial', rotulo: 'Calendário Editorial' },
@@ -88,6 +97,7 @@ const GRUPOS = [
   {
     id: 'g-inventario',
     rotulo: 'Inventário',
+    permissao: 'grupo_exc_inventario',
     icone: 'inventario',
     telas: [
       /* os notebooks e PCs da empresa (atualizacao 59), com a planta do
@@ -100,6 +110,7 @@ const GRUPOS = [
   {
     id: 'g-indicadores',
     rotulo: 'Indicadores e Estratégia',
+    permissao: 'grupo_exc_indicadores',
     icone: 'indicadores',
     telas: [
       { id: 'indicadores', rotulo: 'Indicadores' },
@@ -111,9 +122,11 @@ const GRUPOS = [
   {
     id: 'g-gestao',
     rotulo: 'Gestão da Excelência',
+    permissao: 'grupo_exc_gestao',
     icone: 'gestao',
     telas: [
-      { id: 'demandas', rotulo: 'Demandas' },
+      /* as solicitacoes da empresa a Excelencia (atualizacao 82) */
+      { id: 'demandas', rotulo: 'Central de Demandas', rota: '/app/excelencia/demandas', permissao: 'ver_exc_demandas' },
       { id: 'projetos', rotulo: 'Projetos' },
       { id: 'equipe', rotulo: 'Equipe' },
       { id: 'planejamento', rotulo: 'Planejamento' },
@@ -122,7 +135,10 @@ const GRUPOS = [
   },
 ]
 
-/** As telas na ordem do menu; a de um grupo traz `grupo` ({ id, rotulo, icone }). */
+/** Os grupos (as abas principais), na ordem do menu: { id, rotulo, permissao, icone }. */
+export const GRUPOS_EXCELENCIA = GRUPOS.map(({ id, rotulo, permissao, icone }) => ({ id, rotulo, permissao, icone }))
+
+/** As telas na ordem do menu; a de um grupo traz `grupo` ({ id, rotulo, permissao, icone }). */
 export const TELAS_EXCELENCIA = [
   { id: 'painel', rotulo: 'Painel da Excelência' },
   ...GRUPOS.flatMap(({ telas, ...grupo }) => telas.map((tela) => ({ ...tela, grupo }))),
