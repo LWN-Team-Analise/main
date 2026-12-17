@@ -107,7 +107,7 @@ export function ModalTerceiros({ opcoes: o, aoFechar, aoEnviar }) {
   const enviar = f.enviar((c) => ({ ...(c.usuarioId ? { usuarioId: c.usuarioId } : {}), texto: c.texto.trim() }))
   const pessoas = (o?.colaboradores ?? []).map((p) => ({ valor: p.id, rotulo: p.setor ? `${p.nome} (${p.setor})` : p.nome }))
   return (
-    <Modal aberto aoFechar={aoFechar} titulo="Aguardar terceiros" subtitulo="O cronômetro para até o atendimento ser retomado." largura={500}>
+    <Modal aberto aoFechar={aoFechar} titulo="Aguardar terceiros" subtitulo="O cronômetro para até o atendimento ser retomado. O colaborador escolhido recebe um aviso." largura={500}>
       <form className="dform" onSubmit={enviar} noValidate>
         <CampoSelecao
           rotulo="Quem precisa responder"

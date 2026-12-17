@@ -546,7 +546,7 @@ export const ALTERACAO = [
     'site',
     'teams',
   ]),
-  notificacao('aviso_solicitacao', 'Andamento da própria solicitação (aprovação, mensagem, conclusão)', 'ver_solicitacoes', [
+  notificacao('aviso_solicitacao', 'Andamento da própria solicitação, e demanda que aguarda a pessoa', 'ver_solicitacoes', [
     'site',
     'teams',
   ]),

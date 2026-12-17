@@ -762,9 +762,9 @@ const glifoDo = (item) =>
   item.Glifo ?? (item.grupo && ICONE_EXCELENCIA[item.id]) ?? Icone[item.icone ?? item.id] ?? Icone.painel
 
 /**
- * O numero vermelho no canto de cima, a direita, do icone da aba — hoje,
- * os treinamentos que a pessoa ainda nao concluiu. Sai da leitura das
- * notificacoes que o sino ja faz (novidades.js). `emLinha`: no menu do
+ * O numero vermelho no canto de cima, a direita, do icone da aba: os
+ * treinamentos por concluir, as solicitacoes em aberto, as demandas novas.
+ * Sai da leitura das notificacoes que o sino ja faz (novidades.js). `emLinha`: no menu do
  * celular, que nao tem icone, ele vai do lado do nome.
  */
 function SeloDaAba({ item, emLinha = false }) {
@@ -781,10 +781,12 @@ function SeloDaAba({ item, emLinha = false }) {
   )
 }
 
-/** A area fechada com alguma aba de numero: um pontinho vermelho no icone dela. */
-function PontoDaArea({ area }) {
+/** A area (ou o grupo) com alguma aba de numero: um pontinho vermelho no icone dela. */
+function PontoDaArea({ area, emLinha = false }) {
   const tem = useSeloDaArea(area.itens)
-  return tem ? <span className="menu-selo menu-selo--ponto" aria-hidden="true" /> : null
+  return tem ? (
+    <span className={`menu-selo menu-selo--ponto ${emLinha ? 'menu-selo--linha' : ''}`.trim()} aria-hidden="true" />
+  ) : null
 }
 
 /* ------------------------------------------------------------
@@ -1497,6 +1499,7 @@ function MenuCompleto({ aberto, grupoAtual, aoFechar, aoSolicitar }) {
                           tabIndex={fora}
                         >
                           <span className="menutudo__rotulo">{grupo.rotulo}</span>
+                          {!expandido && <PontoDaArea area={{ itens }} emLinha />}
                           <SetaDaLinha />
                         </button>
                         {expandido && <ul className="menutudo__lista menutudo__dentro">{itens.map(linhaDaTela)}</ul>}
@@ -2199,7 +2202,7 @@ export default function AppShell({
                   >
                     <span className="rail__glifo">
                       <Glifo />
-                      {!aberta && <PontoDaArea area={area} />}
+                      <PontoDaArea area={area} />
                     </span>
                     <span className="rail__rotulo">{largo ? area.rotulo : area.curto}</span>
                     {largo && (

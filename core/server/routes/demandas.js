@@ -3,7 +3,7 @@ import { emTransacao, query } from '../db.js'
 import { cargoPode, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { concluir, pessoasComPermissao } from '../notificacoes.js'
-import { avisarPessoas, avisarSetores, dataBr, linkDoSite } from '../avisosSetor.js'
+import { avisarPessoas, avisarSetores, dataBr, linkDoSite, nomeDe } from '../avisosSetor.js'
 import {
   EM_ATENDIMENTO,
   ENCERRADAS,
@@ -307,6 +307,40 @@ function avisarQuemAtende(d, exceto, { titulo, linhas, para = d.responsavelId })
 const CHAVE_NOVA = (id) => `demanda_nova:${id}`
 const CHAVE_INFO = (id) => `demanda_informacoes:${id}`
 const CHAVE_AVALIAR = (id) => `demanda_avaliar:${id}`
+/* a do colaborador de quem a demanda depende: sai quando o atendimento anda */
+const CHAVE_TERCEIRO = (id) => `demanda_terceiro:${id}`
+
+/**
+ * Ao colaborador escolhido em "Aguardar terceiros". Em geral ele nao abre a
+ * Central: a mensagem diz tudo, e o link so vai para quem consegue abrir. Vale
+ * ate para quem escolheu a si mesmo.
+ */
+async function avisarTerceiro(d, pessoa, detalhe, eu) {
+  const caminho =
+    d.solicitanteId === pessoa.id
+      ? linkDoPedido(d.id)
+      : (await abreNaCentral(await meuCargo(pessoa.id), d, pessoa.id))
+        ? linkDaDemanda(d.id)
+        : null
+  const titulo = `A Excelência aguarda você (${d.numero})`
+  const falta = detalhe && `O que falta: ${detalhe.slice(0, 400)}`
+  const com = pessoa.id === eu ? null : `Fale com ${(await nomeDe(eu)) || 'a Excelência'}.`
+  return avisarPessoas('aviso_solicitacao', [pessoa.id], {
+    mensagem: {
+      titulo,
+      linhas: [assuntoEm(d), falta, com],
+      ...(caminho ? { link: linkDoSite(`/core${caminho}`), rotuloLink: 'Abrir' } : {}),
+    },
+    sino: {
+      tipo: 'demanda_terceiro',
+      chave: CHAVE_TERCEIRO(d.id),
+      titulo,
+      corpo: [d.assunto, falta, com].filter(Boolean).join(' — '),
+      url: caminho,
+      detalhes: { demandaId: d.id },
+    },
+  })
+}
 
 const recadoNova = (d, quem) => ({
   mensagem: {
@@ -444,6 +478,16 @@ router.post('/', com(PEDIR), rota('criar', async (req, res) => {
 /* a demanda e minha: sou quem atende, ou tenho uma tarefa dentro dela */
 const MINHA = `(d.responsavel_id = $1 OR EXISTS (SELECT 1 FROM demanda_tarefa t WHERE t.demanda_id = d.id AND t.responsavel_id = $1))`
 const veTodas = (cargo) => cargoPode(cargo, TODAS) || cargoPode(cargo, GERENCIAR)
+
+/** A pessoa abre esta demanda na Central? So as dela, ou todas. */
+async function abreNaCentral(cargo, d, usuarioId) {
+  if (!cargoPode(cargo, CENTRAL)) return false
+  if (veTodas(cargo) || d.responsavelId === usuarioId) return true
+  const { rows } = await query('SELECT 1 FROM demanda_tarefa WHERE demanda_id = $1 AND responsavel_id = $2 LIMIT 1', [
+    d.id, usuarioId,
+  ])
+  return rows.length > 0
+}
 
 router.get('/', com(CENTRAL), rota('listar', async (req, res) => {
   const todas = veTodas(req.cargo)
@@ -670,9 +714,7 @@ async function abrir(req, { como = null } = {}) {
     if (d.solicitanteId !== eu || !cargoPode(req.cargo, PEDIR)) throw naoTem()
     return { d, pode: { solicitante: true } }
   }
-  if (!cargoPode(req.cargo, CENTRAL)) throw naoTem()
-  const { rows } = await query('SELECT 1 FROM demanda_tarefa WHERE demanda_id = $1 AND responsavel_id = $2 LIMIT 1', [d.id, eu])
-  if (!veTodas(req.cargo) && d.responsavelId !== eu && rows.length === 0) throw naoTem()
+  if (!(await abreNaCentral(req.cargo, d, eu))) throw naoTem()
   const gerenciar = cargoPode(req.cargo, GERENCIAR)
   return {
     d,
@@ -980,6 +1022,7 @@ acao('iniciar', async ({ req, d, pode, eu }) => {
     await iniciarCronometro(db, d.id, eu)
   })
   await concluir(CHAVE_INFO(d.id))
+  await concluir(CHAVE_TERCEIRO(d.id))
   await atividade(req, d, 'iniciada', 'Atendimento de demanda iniciado')
 })
 
@@ -1004,6 +1047,7 @@ acao('terceiros', async ({ req, d, pode, eu }) => {
     await historiar(db, d.id, eu, 'terceiros', 'Aguardando terceiros', { justificativa: motivo, publico: true })
   })
   await atividade(req, d, 'terceiros', 'Demanda aguardando terceiros', { aguardando: motivo.slice(0, 200) })
+  if (pessoa) await avisarTerceiro(d, pessoa, detalhe, eu)
 })
 
 acao('concluir', async ({ req, d, pode, eu }) => {
@@ -1020,6 +1064,7 @@ acao('concluir', async ({ req, d, pode, eu }) => {
     await historiar(db, d.id, eu, 'concluida', 'Atendimento concluído', { publico: true })
   })
   await concluir(CHAVE_INFO(d.id))
+  await concluir(CHAVE_TERCEIRO(d.id))
   await atividade(req, d, 'concluida', 'Demanda concluída')
   await avisarQuemPediu(d, eu, {
     titulo: `Sua solicitação ${d.numero} foi concluída`,
@@ -1053,6 +1098,7 @@ acao('cancelar', async ({ req, d, pode, eu }) => {
   })
   await concluir(CHAVE_NOVA(d.id))
   await concluir(CHAVE_INFO(d.id))
+  await concluir(CHAVE_TERCEIRO(d.id))
   await atividade(req, d, 'cancelada', 'Solicitação cancelada')
   if (!dono) {
     await avisarQuemPediu(d, eu, {
@@ -1101,6 +1147,7 @@ acao('projeto', async ({ req, d, pode, eu }) => {
     )
     await historiar(db, d.id, eu, 'projeto', `Convertida em projeto: ${projeto.nome}`, { publico: true })
   })
+  await concluir(CHAVE_TERCEIRO(d.id))
   await atividade(req, d, 'projeto', 'Demanda convertida em projeto', { projeto: projeto.nome })
   await avisarQuemPediu(d, eu, {
     titulo: `Sua solicitação ${d.numero} virou projeto`,
