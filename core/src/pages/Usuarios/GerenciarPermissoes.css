@@ -47,14 +47,6 @@
   background: var(--control-bg);
 }
 
-.psetores__modosrotulo {
-  padding: 0 6px 0 10px;
-  color: var(--text-muted);
-  font-size: 0.76rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
 .psetores__modo {
   display: inline-flex;
   align-items: center;
@@ -148,10 +140,38 @@
   max-height: calc(100vh - 250px);
   min-height: 320px;
   overflow: auto;
-  overscroll-behavior: contain;
   border: 1px solid var(--line);
   border-radius: var(--radius-md, 12px);
   background: var(--surface);
+}
+
+/* no computador a pagina cabe inteira na tela: so a tabela rola, e ela vai
+   ate embaixo. Antes a pagina e a tabela rolavam cada uma por si, e a roda
+   do mouse parava no fim de uma delas */
+@media (min-width: 1001px) and (min-height: 600px) {
+  .shell__coluna:has(> .shell__conteudo > .psetores) {
+    height: 100dvh;
+    box-sizing: border-box;
+  }
+
+  .setorpag.psetores {
+    flex: 1;
+    min-height: 0;
+    padding-bottom: 0;
+  }
+
+  .psetores .psetores__cartao {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .psetores .psetores__rolagem {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    /* a ultima linha sobe acima dos botoes flutuantes */
+    padding-bottom: 84px;
+  }
 }
 
 .psetores__tabela {
@@ -327,6 +347,19 @@
 .psetores__titulo > span {
   position: sticky;
   left: 14px;
+}
+
+/* o grupo do menu (Experiência do Cliente...), dentro da area */
+.psetores__linha--grupo .psetores__titulo {
+  padding: 12px 14px 6px 22px;
+  font-size: 0.8rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--accent);
+}
+
+.psetores__linha--grupo .psetores__titulo > span {
+  left: 22px;
 }
 
 .psetores__linha--tela .psetores__rotulo {
@@ -530,9 +563,5 @@
   .psetores__busca {
     max-width: none;
     margin-left: 0;
-  }
-
-  .psetores__modosrotulo {
-    display: none;
   }
 }

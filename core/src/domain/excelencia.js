@@ -6,9 +6,10 @@
 
    Tela com `rota` ja existe, com a permissao dela. Sem `rota`, ela ainda
    esta em branco (pages/Excelencia/TelaEmBranco.jsx), em
-   /app/excelencia/<id>, e abre para quem ve a area. Para dar a uma delas
-   a tela de verdade: a pagina em routes/AppRoutes.jsx e, aqui, a `rota`
-   e a `permissao`.
+   /app/excelencia/<id>, e tem a permissao `ver_exc_<id>` (a caixa dela em
+   Gerenciar permissoes sai daqui: domain/permissoes.js). Para dar a uma
+   delas a tela de verdade: a pagina em routes/AppRoutes.jsx e, aqui, a
+   `rota` e a mesma `permissao`.
    ============================================================ */
 
 const GRUPOS = [
@@ -126,7 +127,14 @@ export const TELAS_EXCELENCIA = [
   { id: 'painel', rotulo: 'Painel da Excelência' },
   ...GRUPOS.flatMap(({ telas, ...grupo }) => telas.map((tela) => ({ ...tela, grupo }))),
 ].map((tela) =>
-  tela.rota ? tela : { ...tela, emBranco: true, rota: `/app/excelencia/${tela.id}`, permissao: 'area_excelencia' },
+  tela.rota
+    ? tela
+    : {
+        ...tela,
+        emBranco: true,
+        rota: `/app/excelencia/${tela.id}`,
+        permissao: `ver_exc_${tela.id.replaceAll('-', '_')}`,
+      },
 )
 
 /** As que ainda nao tem conteudo. */
