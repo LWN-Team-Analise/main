@@ -45,7 +45,8 @@ import './GerenciarPermissoes.css'
  * propria (15/12). Com uma delas desmarcada, as de dentro ficam CINZA e
  * travadas naquela coluna, nao valem, e a area ou a aba some do menu. O que
  * estava marcado dentro fica guardado (atualizacao 45) e volta do jeito que
- * estava quando a de cima e marcada de novo.
+ * estava quando a de cima e marcada de novo. A caixa da area e a da aba
+ * aparecem tambem em Notificações: e a mesma permissao, seja qual for o canal.
  *
  * Por SETOR, a aba Notificações escolhe o canal (Site e celular, Teams,
  * E-mail, WhatsApp) e copia as configuracoes de um canal para o outro.
@@ -74,6 +75,7 @@ import './GerenciarPermissoes.css'
  */
 
 const PERMISSAO = Object.fromEntries(TODAS.map((p) => [p.chave, p]))
+const EH_AVISO = new Set(CHAVES_AVISO)
 const CHAVES_AREA = new Set([...AREAS.map((a) => a.chave), 'ver_almoxarife'])
 const CANAIS_EXTRAS = CANAIS_AVISO.filter((c) => c.campo)
 
@@ -354,7 +356,7 @@ export default function GerenciarPermissoes() {
         })
       : []
   /** A pessoa de um setor com acesso total: passa por qualquer permissao, mas nao recebe qualquer aviso. */
-  const passaPorTudo = (col) => col.tipo !== 'setor' && col.total && !nosAvisos
+  const passaPorTudo = (col, chave) => col.tipo !== 'setor' && col.total && !EH_AVISO.has(chave)
   /** O que vale no setor contando a notificacao de qualquer canal: e o cinza de cargo e de pessoa. */
   const temNoSetor = (setor) =>
     setor
@@ -404,7 +406,7 @@ export default function GerenciarPermissoes() {
    * em outra (o "Solicitar instrumento" da Técnica) tambem fecha com ela.
    */
   const faltaEm = (col, chave, area) => {
-    if (col.total && (nosAvisos || col.tipo !== 'setor')) return []
+    if (col.total && (EH_AVISO.has(chave) || col.tipo !== 'setor')) return []
     const abertas = abertasEm(col)
     const falta = faltando(chave, abertas)
     return area?.chave && area.chave !== chave && !abertas.has(area.chave) && !falta.includes(area.chave)
@@ -416,6 +418,8 @@ export default function GerenciarPermissoes() {
   const canais = CANAIS_AVISO.filter((c) => !c.campo || cargos.some((s) => Array.isArray(s[c.campo])))
   const canal = canais.find((c) => c.id === canalId) ?? canais[0]
   const campoDoCanal = !especifico && nosAvisos && canal?.campo ? canal.campo : null
+  /** Onde a caixa da `chave` grava: a notificacao, no canal aberto; a area e a aba, nas permissoes (null). */
+  const campoDa = (chave) => (EH_AVISO.has(chave) ? campoDoCanal : null)
 
   /* ---------------- mexer ---------------- */
 
@@ -436,11 +440,12 @@ export default function GerenciarPermissoes() {
   const comChave = (setor, estado, chave, ligar) => {
     const marcadas = new Set(estado.marcadas)
     const proximo = { ...estado }
-    if (campoDoCanal) {
-      const lista = new Set(estado[campoDoCanal] ?? [])
+    const campo = campoDa(chave)
+    if (campo) {
+      const lista = new Set(estado[campo] ?? [])
       if (ligar) lista.add(chave)
       else lista.delete(chave)
-      proximo[campoDoCanal] = normalizarCanal([...lista])
+      proximo[campo] = normalizarCanal([...lista])
     } else if (ligar) marcadas.add(chave)
     else {
       marcadas.delete(chave)
@@ -465,15 +470,18 @@ export default function GerenciarPermissoes() {
     return novo
   }
 
-  const listaDe = (estado) => (campoDoCanal ? estado[campoDoCanal] ?? [] : estado.marcadas)
-  const livre = (col) => !col.travado && !passaPorTudo(col) && !(col.tipo !== 'setor' && !esp?.disponivel)
+  const listaDe = (estado, chave) => {
+    const campo = campoDa(chave)
+    return campo ? estado[campo] ?? [] : estado.marcadas
+  }
+  const livre = (col, chave) => !col.travado && !passaPorTudo(col, chave) && !(col.tipo !== 'setor' && !esp?.disponivel)
 
   const alternar = (col, chave, area) => {
-    if (!livre(col) || faltaEm(col, chave, area).length > 0) return
+    if (!livre(col, chave) || faltaEm(col, chave, area).length > 0) return
     if (col.tipo === 'setor') {
       aplicar((antes) => {
         const estado = antes[col.chave] ?? original(col)
-        return guardarNo(antes, col, comChave(col.setor, estado, chave, !listaDe(estado).includes(chave)))
+        return guardarNo(antes, col, comChave(col.setor, estado, chave, !listaDe(estado, chave).includes(chave)))
       })
       return
     }
@@ -489,11 +497,11 @@ export default function GerenciarPermissoes() {
   /** Tem a chave? No setor, a caixa da lista aberta; no cargo e na pessoa, o que vale. */
   const temNa = (col, estado, chave) =>
     col.tipo === 'setor'
-      ? listaDe(estado).includes(chave)
+      ? listaDe(estado, chave).includes(chave)
       : aplicarCamada([...herdadasDe(col)], estado.extras, estado.negadas).includes(chave)
 
   /** As colunas da lista em que a caixa da linha pode mudar. */
-  const livresNa = (chave, area) => colunas.filter((col) => livre(col) && faltaEm(col, chave, area).length === 0)
+  const livresNa = (chave, area) => colunas.filter((col) => livre(col, chave) && faltaEm(col, chave, area).length === 0)
 
   /**
    * "Copiar configurações de notificação de": o canal aberto fica igual ao
@@ -716,17 +724,15 @@ export default function GerenciarPermissoes() {
 
   /* "Cinza em Comercial: marque antes a Área da excelência" */
   const tituloFechada = (col, falta, marcada) =>
-    `Cinza em ${col.nome}: marque antes ${juntarNomes(falta.map(nomeDeCima))}${nosAvisos ? ', em Permissões' : ''}.${
+    `Cinza em ${col.nome}: marque antes ${juntarNomes(falta.map(nomeDeCima))}.${
       marcada ? ' O que está marcado aqui fica guardado e volta junto.' : ''
     }`
 
   const celulaDoSetor = (col, chave, area) => {
     const estado = atual(col)
     const base = original(col)
-    const lista = listaDe(estado)
-    const listaBase = campoDoCanal ? base[campoDoCanal] ?? [] : base.marcadas
-    const marcada = lista.includes(chave)
-    const mudou = marcada !== listaBase.includes(chave)
+    const marcada = listaDe(estado, chave).includes(chave)
+    const mudou = marcada !== listaDe(base, chave).includes(chave)
     const falta = faltaEm(col, chave, area)
     const fechada = falta.length > 0
     const titulo = fechada
@@ -756,8 +762,9 @@ export default function GerenciarPermissoes() {
     const estado = atual(col)
     const o = original(col)
     const herdadas = herdadasDe(col)
-    const cara = passaPorTudo(col) ? 'herdada' : caraDaCaixa(new Set(estado.extras), new Set(estado.negadas), herdadas, chave)
-    const caraAntes = passaPorTudo(col) ? 'herdada' : caraDaCaixa(new Set(o.extras), new Set(o.negadas), herdadas, chave)
+    const total = passaPorTudo(col, chave)
+    const cara = total ? 'herdada' : caraDaCaixa(new Set(estado.extras), new Set(estado.negadas), herdadas, chave)
+    const caraAntes = total ? 'herdada' : caraDaCaixa(new Set(o.extras), new Set(o.negadas), herdadas, chave)
     const falta = faltaEm(col, chave, area)
     const fechada = falta.length > 0
     const de = col.tipo === 'usuario' ? col.nome : `quem é ${col.nome}`
@@ -767,7 +774,7 @@ export default function GerenciarPermissoes() {
         : temNoSetor(col.setor).includes(chave)
           ? `pelo setor ${col.setor?.nome ?? ''}`.trim()
           : `pelo cargo ${col.titulo?.nome ?? ''}`.trim()
-    const titulo = passaPorTudo(col)
+    const titulo = total
       ? `${col.nome} tem acesso total pelo setor: passa por qualquer permissão`
       : col.travado
         ? col.tipo === 'usuario'
@@ -793,7 +800,7 @@ export default function GerenciarPermissoes() {
           role="checkbox"
           aria-checked={cara === 'extra' || cara === 'herdada'}
           className={`psetores__caixa is-${cara}`}
-          disabled={!livre(col) || fechada}
+          disabled={!livre(col, chave) || fechada}
           onClick={() => alternar(col, chave, area)}
           aria-label={titulo}
         >
@@ -1113,7 +1120,7 @@ export default function GerenciarPermissoes() {
                   {colunas.length > 0 &&
                     areas.map((area) => (
                       <Fragment key={area.id}>
-                        {abaId === 'principais' && area.chave
+                        {area.chave
                           ? linha(area.chave, area.rotulo, 'area', area)
                           : tituloDaLinha(area.rotulo, 'area', `area-${area.id}`)}
                         {area.telas.map((tela, i) => (
@@ -1121,10 +1128,8 @@ export default function GerenciarPermissoes() {
                             {/* a aba principal: sem a caixa dela, o que esta embaixo nao vale */}
                             {tela.grupo &&
                               tela.grupo.chave !== area.telas[i - 1]?.grupo?.chave &&
-                              (abaId === 'principais'
-                                ? linha(tela.grupo.chave, tela.grupo.rotulo, 'grupo', area)
-                                : tituloDaLinha(tela.grupo.rotulo, 'grupo', `grupo-${area.id}-${tela.grupo.chave}`))}
-                            {abaId === 'principais' && tela.chave
+                              linha(tela.grupo.chave, tela.grupo.rotulo, 'grupo', area)}
+                            {tela.chave
                               ? linha(tela.chave, tela.rotulo, tela.grupo ? 'tela no-grupo' : 'tela', area)
                               : tela.rotulo !== area.rotulo && tituloDaLinha(tela.rotulo, 'tela', `tela-${area.id}-${tela.id}`)}
                             {tela.alteracoes.map((chave) => linha(chave, area.rotuloDe(chave), tela.grupo ? 'alteracao no-grupo' : 'alteracao', area))}

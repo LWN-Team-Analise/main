@@ -543,9 +543,10 @@ const AREAS = [
       { id: 'solicitacoes', icone: 'solicitar', rotulo: 'Solicitações à Excelência', rota: '/app/solicitacoes', permissao: 'ver_solicitacoes', semTv: true },
       /* os videos de treinamento de cada um (atualizacao 67) */
       { id: 'treinamentos', icone: 'treinamentos', rotulo: 'Treinamentos', rota: '/app/treinamentos', exato: true, permissao: 'ver_treinamentos', semTv: true },
-      /* as tarefas da Qualidade dadas a pessoa (atualizacao 78): para quem ve
-         os documentos e para quem, de outro setor, tem alguma aberta */
-      { id: 'minhas-tarefas', icone: 'tarefas', rotulo: 'Minhas tarefas', rota: '/app/tarefas', exato: true, permissao: 'ver_documentos', ouComTarefa: true, semTv: true },
+      /* as tarefas da Qualidade dadas a pessoa (atualizacao 78): com a caixa
+         dela, aparece para quem ve os documentos e para quem, de outro setor,
+         tem alguma aberta */
+      { id: 'minhas-tarefas', icone: 'tarefas', rotulo: 'Minhas tarefas', rota: '/app/tarefas', exato: true, permissao: 'ver_tarefas', comTarefaOu: 'ver_documentos', semTv: true },
     ],
   },
   {
@@ -597,7 +598,7 @@ const AREAS = [
       })),
       /* as obras que o Comercial cancelou (atualizacao 59): tela do
          Atmosfera, fora do quadro do Almoxarife */
-      { id: 'obras-canceladas', icone: 'obras', rotulo: 'Obras canceladas', rota: '/app/obras-canceladas', permissao: 'ver_almoxarife' },
+      { id: 'obras-canceladas', icone: 'obras', rotulo: 'Obras canceladas', rota: '/app/obras-canceladas', permissao: 'ver_obras_canceladas' },
     ],
   },
   {
@@ -701,7 +702,7 @@ function useComTarefa() {
 /** O item entra no menu de quem esta logado? A mesma regra para todo menu. */
 function itemVisivel(item, pode, painelTv, comTarefa = false) {
   if (item.semTv && painelTv) return false
-  if (item.ouComTarefa && comTarefa) return true
+  if (item.comTarefaOu && !comTarefa && !pode(item.comTarefaOu)) return false
   if (item.quandoNao && pode(item.quandoNao)) return false
   if (item.permissoes) return item.permissoes.some((p) => pode(p))
   return item.permissao ? pode(item.permissao) : true

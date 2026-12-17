@@ -149,10 +149,17 @@ export const VISUALIZACAO = [
      Solicitações à Excelência). A 82 deu a todo setor. Atender e na Central
      de Demandas, `ver_exc_demandas`, embaixo */
   { chave: 'ver_solicitacoes', rotulo: 'Solicitações à Excelência', rota: '/app/solicitacoes' },
+  /* as tarefas que a Qualidade da a qualquer pessoa (Seu espaco > Minhas
+     tarefas). A 84 deu a todo setor, e a aba so aparece no menu de quem tem
+     alguma tarefa ou ve os documentos */
+  { chave: 'ver_tarefas', rotulo: 'Minhas tarefas', rota: '/app/tarefas' },
   { chave: 'ver_frotas', rotulo: 'Frotas', rota: '/app/frotas' },
   /* o Almoxarife (o antigo lwncontrol, atualizacao 38): a aba abre a tela
      dele, em /almoxarife. As abas de dentro dele sao as almox_* de baixo */
   { chave: 'ver_almoxarife', rotulo: 'Almoxarife', rota: '/app/almoxarife' },
+  /* as obras que o Comercial cancelou, na area do Almoxarife (caixa propria
+     desde a atualizacao 84) */
+  { chave: 'ver_obras_canceladas', rotulo: 'Obras canceladas', rota: '/app/obras-canceladas' },
   { chave: 'ver_comercial', rotulo: 'Comercial', rota: '/app/comercial' },
   /* a Area da qualidade (atualizacao 58): o acompanhamento dos documentos
      (protocolos, relatorios e gerais, em funil como o Comercial) e as
@@ -609,8 +616,9 @@ export const CHAVES = TODAS.map((p) => p.chave)
    Chave que nao estiver em tela nenhuma cai em "Outras", no fim, para nada
    sumir da tela.
 
-   A area ou a tela sem `chave` (Geral, Minhas tarefas, as notificacoes do
-   Almoxarife) so aparece na aba Notificações: nao ha caixa que a abra.
+   A tela sem `chave` (os Chats, que todos tem, e as notificacoes do
+   Almoxarife, que dependem da caixa da area) so aparece na aba
+   Notificações: nao ha caixa que a abra. Toda aba do menu tem a dela.
    ------------------------------------------------------------ */
 
 /** As alteracoes de uma aba, menos as que moram em outra tela do menu. */
@@ -644,9 +652,9 @@ const TELAS_PRONTAS_EXCELENCIA = {
 const AREAS_DO_MENU = [
   {
     id: 'geral',
-    rotulo: 'Geral',
+    rotulo: 'Chats (todos têm acesso)',
     chave: null,
-    telas: [{ id: 'chats', rotulo: 'Chats', chave: null, alteracoes: ['aviso_chat_equipe', 'aviso_mencao'] }],
+    telas: [{ id: 'chats', rotulo: 'Chats (todos têm acesso)', chave: null, alteracoes: ['aviso_chat_equipe', 'aviso_mencao'] }],
   },
   {
     id: 'atmosfera',
@@ -682,8 +690,8 @@ const AREAS_DO_MENU = [
       { id: 'solicitacoes', rotulo: 'Solicitações à Excelência', chave: 'ver_solicitacoes', alteracoes: dentroDe('ver_solicitacoes') },
       {
         id: 'minhas-tarefas',
-        rotulo: 'Minhas tarefas',
-        chave: null,
+        rotulo: 'Minhas tarefas (aparece para quem tem tarefa da Qualidade)',
+        chave: 'ver_tarefas',
         alteracoes: ['aviso_tarefa_qualidade', 'aviso_tarefa_concluida'],
       },
     ],
@@ -716,9 +724,11 @@ const AREAS_DO_MENU = [
         chave: sub.chave,
         alteracoes: sub.alteracoes,
       })),
+      { id: 'obras-canceladas', rotulo: 'Obras canceladas', chave: 'ver_obras_canceladas', alteracoes: [] },
       {
         id: 'almox-notificacoes',
-        rotulo: 'Ordens de serviço e ferramentas',
+        /* o nome da area: a caixa que abre estas e a dela, logo em cima */
+        rotulo: 'Almoxarife',
         chave: null,
         alteracoes: ALTERACAO.filter((p) => p.aviso && p.dependeDe === 'ver_almoxarife').map((p) => p.chave),
       },
@@ -807,8 +817,8 @@ export const AREAS_PERMISSAO = (() => {
 
    As notificacoes (`aviso: true`) saem do quadro das permissoes
    e vao para uma aba so delas, arrumada do mesmo jeito (por area e por
-   tela). Na aba das notificacoes a tela vira so o titulo: a caixa que
-   abre a tela continua na das permissoes, e e dela que o aviso depende.
+   tela). A area, a aba principal e a tela tem a caixa delas nas duas: e a
+   mesma permissao, e e dela que o aviso depende.
    ------------------------------------------------------------ */
 
 /** As chaves das notificacoes, na ordem de CHAVES. */
@@ -865,7 +875,7 @@ export function canalValendo(lista, permissoes) {
 
 /**
  * As areas do quadro de uma aba: 'principais' (sem as notificacoes),
- * 'avisos' (so as notificacoes) ou 'todas' (o quadro inteiro, como nas
+ * 'avisos' (as notificacoes e as telas delas) ou 'todas' (o quadro inteiro, como nas
  * Permissoes especificas). So aparece a tela que tem alguma caixa.
  */
 export function areasDoQuadro(grupo = 'todas') {
@@ -875,14 +885,10 @@ export function areasDoQuadro(grupo = 'todas') {
     const telas = area.telas
       .map((t) => ({ ...t, alteracoes: t.alteracoes.filter((c) => CHAVES_AVISO.includes(c) === avisos) }))
       .filter((t) => t.alteracoes.length > 0 || (!avisos && t.chave))
-    const chaveDaArea = avisos ? null : area.chave
     return {
       ...area,
-      chave: chaveDaArea,
       telas,
-      chaves: [
-        ...new Set([chaveDaArea, ...telas.flatMap((t) => [...(avisos ? [] : [t.grupo?.chave, t.chave]), ...t.alteracoes])]),
-      ].filter(Boolean),
+      chaves: [...new Set([area.chave, ...telas.flatMap((t) => [t.grupo?.chave, t.chave, ...t.alteracoes])])].filter(Boolean),
     }
   }).filter((a) => a.telas.length > 0)
 }

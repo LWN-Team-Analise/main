@@ -166,7 +166,7 @@ router.get('/', exigeSessao, async (req, res) => {
     const partes = await Promise.all([
       cargoPode(cargo, 'ver_treinamentos') ? fonte('treinamentos', () => deTreinamentos(eu, hoje)) : [],
       cargoPode(cargo, 'ver_documentos') ? fonte('documentos', () => deDocumentos(eu, hoje, false)) : [],
-      fonte('tarefas da qualidade', () => deDocumentos(eu, hoje, true)),
+      cargoPode(cargo, 'ver_tarefas') ? fonte('tarefas da qualidade', () => deDocumentos(eu, hoje, true)) : [],
       cargoPode(cargo, 'ver_ponto') ? fonte('ponto', () => dePonto(eu, hoje)) : [],
     ])
     return res.json({ itens: partes.flat(), hoje })
