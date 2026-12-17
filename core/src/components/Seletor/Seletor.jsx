@@ -44,6 +44,27 @@ const Confere = () => (
  *
  * Quando nao cabe embaixo do botao, abre para cima.
  */
+/* ate onde a lista passa da largura do botao para mostrar um nome inteiro */
+const LARGURA_DA_LISTA = 360
+
+/**
+ * A lista nunca e mais estreita que o botao, e cresce ate o maior nome: num
+ * filtro pequeno ("Todos") ela tinha a largura dele, e os nomes das pessoas
+ * saiam cortados. Sem espaco a direita, alinha pela direita e cresce para a
+ * esquerda.
+ */
+function larguraDaLista(r) {
+  const tela = document.documentElement.clientWidth
+  const aDireita = tela - r.left - 12
+  const paraEsquerda = aDireita < LARGURA_DA_LISTA && r.right - 12 > aDireita
+  return {
+    ...(paraEsquerda ? { right: tela - r.right } : { left: r.left }),
+    minWidth: r.width,
+    width: 'max-content',
+    maxWidth: Math.max(r.width, Math.min(LARGURA_DA_LISTA, paraEsquerda ? r.right - 12 : aDireita)),
+  }
+}
+
 function useListaFlutuante(aberto, fechar) {
   const caixa = useRef(null)
   const [posicao, setPosicao] = useState(null)
@@ -61,8 +82,7 @@ function useListaFlutuante(aberto, fechar) {
     const paraCima = folgaAbaixo < 220 && r.top > folgaAbaixo
 
     setPosicao({
-      left: r.left,
-      width: r.width,
+      ...larguraDaLista(r),
       ...(paraCima
         ? { bottom: window.innerHeight - r.top + 6, maxHeight: Math.min(264, r.top - 16) }
         : { top: r.bottom + 6, maxHeight: Math.min(264, folgaAbaixo - 16) }),

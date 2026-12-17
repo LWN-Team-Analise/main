@@ -5,13 +5,18 @@ import { anotar, estourou, ipDe } from '../limite.js'
 import { avisarPessoas, linkDoSite } from '../avisosSetor.js'
 import { FORMULARIOS, lerEnvios, marcarManual, SETOR_EXCELENCIA } from '../envioCliente.js'
 import {
+  ENCERRADO,
+  JA_RESPONDIDO,
   abrirFormulario,
   envioPorToken,
+  formularioPorId,
   guardarArquivoDaResposta,
+  paginaDoFormulario,
   perguntaDeArquivo,
   responderFormulario,
   tirarArquivoDaResposta,
 } from '../formularioEquipe.js'
+import { lerRespostas, notaDasRespostas, notaEmTexto } from '../../src/domain/formularioEquipe.js'
 import { FORMULARIOS as CABECALHOS, lerResposta } from '../../src/domain/formularios.js'
 
 /* ============================================================
@@ -35,6 +40,9 @@ import { FORMULARIOS as CABECALHOS, lerResposta } from '../../src/domain/formula
      POST   /arquivo?pergunta=  os bytes; o nome no cabecalho X-Nome-Arquivo
      DELETE /arquivo/:arquivo   o que a pessoa tirou antes de enviar
 
+   O formulario montado no site para o CLIENTE (atualizacao 80) e um envio
+   de cliente com as perguntas e a pagina dos da equipe.
+
    Uma resposta por link: respondido, o link EXPIRA — a pagina so diz
    que ja foi respondido, sem a empresa nem as respostas.
    ============================================================ */
@@ -45,7 +53,27 @@ const TENTATIVAS = { maximo: 60, minutos: 10 }
 async function acharFormulario(token) {
   if (!TOKEN.test(String(token ?? ''))) return null
   const [envio] = await lerEnvios({ token }, 1)
-  return envio && FORMULARIOS.includes(envio.tipo) ? envio : null
+  if (!envio || !FORMULARIOS.includes(envio.tipo)) return null
+  if (envio.tipo !== 'formulario') return envio
+  const formulario = await formularioPorId(envio.formularioId)
+  return formulario && { ...envio, formulario }
+}
+
+/**
+ * A resposta do cliente, conferida: { respostas, nota (de 0 a 10), dita (a
+ * nota em texto) } ou { erro, campo }.
+ */
+function conferir(envio, corpo) {
+  if (!envio.formulario) {
+    const lida = lerResposta(envio.tipo, corpo)
+    return { ...lida, dita: String(lida.nota) }
+  }
+  const { perguntas } = envio.formulario
+  const lida = lerRespostas(perguntas, corpo?.respostas)
+  if (lida.erro) return lida
+  if (lida.respostas.length === 0) return { erro: 'Responda pelo menos uma pergunta.' }
+  const nota = notaDasRespostas(perguntas, lida.respostas)
+  return { ...lida, nota: nota && Math.round((nota.valor / nota.ate) * 10), dita: notaEmTexto(nota) }
 }
 
 /**
@@ -75,8 +103,16 @@ export async function lerPesquisa(req, res) {
     if (dono.equipe) return res.json(await abrirFormulario(dono.equipe))
     const envio = dono.cliente
     /* a primeira vez que o link abre (a tela de Avaliacoes mostra) */
-    if (!envio.abertoEm) {
+    if (!envio.abertoEm && !envio.formulario?.encerradoEm) {
       await query('UPDATE envio_cliente SET aberto_em = now() WHERE id = $1 AND aberto_em IS NULL', [envio.id])
+    }
+    if (envio.formulario) {
+      return res.json(
+        paginaDoFormulario(envio.formulario, {
+          respondido: Boolean(envio.respondidoEm),
+          deQuem: { empresa: envio.clienteNome, obra: envio.obraProposta },
+        }),
+      )
     }
     /* respondido, o link expira: so o aviso volta — nem a empresa, nem as
        respostas (elas ficam no Atmosfera, para quem tem
@@ -103,9 +139,10 @@ export async function responderPesquisa(req, res) {
       return res.json({ ok: true })
     }
     const envio = dono.cliente
-    if (envio.respondidoEm) return res.status(409).json({ erro: 'Este formulário já foi respondido. Obrigado!' })
+    if (envio.respondidoEm) return res.status(409).json({ erro: JA_RESPONDIDO })
+    if (envio.formulario?.encerradoEm) return res.status(410).json({ erro: ENCERRADO })
 
-    const lida = lerResposta(envio.tipo, req.body)
+    const lida = conferir(envio, req.body)
     if (lida.erro) return res.status(400).json({ erro: lida.erro, campo: lida.campo })
 
     const { rowCount } = await query(
@@ -113,7 +150,7 @@ export async function responderPesquisa(req, res) {
         WHERE id = $1 AND respondido_em IS NULL`,
       [envio.id, JSON.stringify(lida.respostas), lida.nota],
     )
-    if (rowCount === 0) return res.status(409).json({ erro: 'Este formulário já foi respondido. Obrigado!' })
+    if (rowCount === 0) return res.status(409).json({ erro: JA_RESPONDIDO })
 
     /* o formulario da obra respondido sem ter passado pelo envio (o link
        copiado da tela): o check marca agora, ja verde */
@@ -133,7 +170,8 @@ export async function responderPesquisa(req, res) {
       'ver_respostas_cliente',
     ).catch(() => rows.map((l) => String(l.id)))
     const titulo = `Nova resposta de ${envio.clienteNome}`
-    const corpo = `${CABECALHOS[envio.tipo].nome}${envio.obraProposta ? ` (${envio.obraProposta})` : ''}: nota ${lida.nota}.`
+    const qual = `${envio.formularioTitulo ?? CABECALHOS[envio.tipo].nome}${envio.obraProposta ? ` (${envio.obraProposta})` : ''}`
+    const corpo = lida.dita ? `${qual}: nota ${lida.dita}.` : `${qual}: respondido.`
     const url = `/core/app/avaliacoes?resposta=${envio.id}`
     await avisarPessoas('aviso_cliente_respondeu', ids, {
       sino: { tipo: 'resposta_cliente', chave: `resposta:${envio.id}`, titulo, corpo, url, detalhes: { envioId: envio.id } },

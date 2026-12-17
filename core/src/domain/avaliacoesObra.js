@@ -1,4 +1,5 @@
 import { mediaDasNotas } from './formularioEquipe'
+import { FORMULARIOS } from './formularios'
 
 /* ============================================================
    AS AVALIACOES DE UMA OBRA: o que o cliente e os colaboradores
@@ -19,6 +20,7 @@ export const doCliente = (envios) =>
   avaliacoesDoCliente(envios).map((e) => ({
     id: e.id,
     tipo: e.tipo,
+    formulario: e.formularioTitulo ?? FORMULARIOS[e.tipo]?.nome,
     /* o nome que o cliente escreveu; sem ele, o contato que recebeu */
     nome: e.respostas?.nome || e.contatoNome || e.clienteNome,
     criadoEm: e.criadoEm,

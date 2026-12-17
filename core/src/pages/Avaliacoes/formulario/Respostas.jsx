@@ -289,7 +289,7 @@ function UmaResposta({ registro, formulario, numeros, aoExcluir }) {
   )
 }
 
-export default function Respostas({ id, formulario, lidas, aoMudar, aoEnviar }) {
+export default function Respostas({ id, formulario, doCliente = false, lidas, aoMudar, aoEnviar }) {
   const [modo, setModo] = useState('resumo')
   const [qual, setQual] = useState(0)
   const [excluindo, setExcluindo] = useState(null)
@@ -298,13 +298,24 @@ export default function Respostas({ id, formulario, lidas, aoMudar, aoEnviar }) 
   const resumidas = useMemo(() => perguntasDoResumo(formulario.perguntas, registros), [formulario.perguntas, registros])
   const tempo = tempoTipico(registros)
   const indice = Math.min(qual, registros.length - 1)
+  const [quem, quantos] = doCliente ? ['cliente', 'clientes'] : ['pessoa', 'pessoas']
+
+  if (lidas.semAcesso) {
+    return (
+      <div className="avaliacoes__vazio rf-vazio">
+        <p>
+          {lidas.respondidos} de {lidas.enviados} responderam. As respostas do cliente ficam com a Excelência (permissão “Ver as respostas dos formulários do cliente”).
+        </p>
+      </div>
+    )
+  }
 
   if (registros.length === 0) {
     return (
       <div className="avaliacoes__vazio rf-vazio">
         <p>
           {lidas.enviados > 0
-            ? `Ainda sem respostas. O formulário foi para ${lidas.enviados} pessoa${lidas.enviados === 1 ? '' : 's'}.`
+            ? `Ainda sem respostas. O formulário foi para ${lidas.enviados} ${lidas.enviados === 1 ? quem : quantos}.`
             : 'Ainda sem respostas: o formulário não foi enviado para ninguém.'}
         </p>
         {lidas.enviados === 0 && (
@@ -336,7 +347,7 @@ export default function Respostas({ id, formulario, lidas, aoMudar, aoEnviar }) 
         <div className="rf-modos" role="radiogroup" aria-label="Como ver">
           {[
             ['resumo', 'Resumo'],
-            ['uma', formulario.anonimo ? 'Uma a uma' : 'Por pessoa'],
+            ['uma', formulario.anonimo ? 'Uma a uma' : `Por ${quem}`],
           ].map(([v, rotulo]) => (
             <button key={v} type="button" role="radio" aria-checked={modo === v} className={`chip ${modo === v ? 'is-atual' : ''}`.trim()} onClick={() => setModo(v)}>
               {rotulo}
@@ -393,7 +404,7 @@ export default function Respostas({ id, formulario, lidas, aoMudar, aoEnviar }) 
         titulo="Excluir esta resposta?"
         mensagem={
           excluindo?.nome
-            ? `A resposta de ${excluindo.nome} sai do resumo e da planilha, e não dá para desfazer. A pessoa pode receber o formulário de novo.`
+            ? `A resposta de ${excluindo.nome} sai do resumo e da planilha, e não dá para desfazer. Dá para enviar o formulário de novo.`
             : 'Ela sai do resumo e da planilha, e não dá para desfazer.'
         }
         rotuloConfirmar="Excluir"

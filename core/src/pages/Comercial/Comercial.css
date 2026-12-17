@@ -246,6 +246,8 @@
 }
 
 .comercial__funil .sel__botao {
+  /* um nome comprido escolhido nao empurra a barra */
+  max-width: 260px;
   min-height: 32px;
   padding: 4px 10px 4px 6px;
   border: 0;

@@ -217,7 +217,7 @@ export default function ModalNegocio({
 
   /* as pessoas da empresa escolhida primeiro; depois todo o resto */
   const opcoesContato = useMemo(() => {
-    const daEmpresa = (c) => comCliente && String(c.clienteId) === String(form.clienteId)
+    const daEmpresa = (c) => comCliente && [c.clienteId, c.unidadeId].includes(String(form.clienteId))
     const rotulo = (c) => [c.nome, c.clienteNome].filter(Boolean).join(' — ')
     const ordenados = [...contatos].sort(
       (a, b) => Number(daEmpresa(b)) - Number(daEmpresa(a)) || a.nome.localeCompare(b.nome, 'pt-BR'),

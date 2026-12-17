@@ -161,6 +161,9 @@ const ARQUIVOS = [
   /* o canal "Site e celular" das notificacoes, as notificacoes que faltavam
      marcadas de fabrica e as Obras abertas a todos os setores */
   'db/atualizacao-79.sql.txt',
+  /* a pessoa de contato na unidade do cliente, e os formularios montados no
+     site para o cliente */
+  'db/atualizacao-80.sql.txt',
 ]
 
 /**
@@ -420,6 +423,9 @@ const CONFERENCIA = [
   ['formulario_envio.obra_id (a obra do formulário)', col('formulario_envio', 'obra_id')],
   ['tabela qualidade_responsavel (quem cuida de cada cliente)', "SELECT to_regclass('public.qualidade_responsavel') IS NOT NULL AS ok"],
   ['o funil tarefas da Qualidade', "SELECT pg_get_constraintdef(oid) LIKE '%tarefas%' AS ok FROM pg_constraint WHERE conname = 'qualidade_documento_funil_ok'"],
+  ['cliente_pessoa.unidade_id (a pessoa de contato na unidade)', col('cliente_pessoa', 'unidade_id')],
+  ['formulario.publico (equipe ou cliente)', col('formulario', 'publico')],
+  ['envio_cliente.formulario_id (o formulário novo do cliente)', col('envio_cliente', 'formulario_id')],
   ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
 ]
 

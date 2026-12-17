@@ -80,7 +80,8 @@ const VAZIO = {
   unidade: '',
 }
 
-const PESSOA_VAZIA = { id: null, nome: '', cargo: '', email: '', telefone: '' }
+/* `unidade`: a chave (na tela) da unidade em que a pessoa esta (atualizacao 80) */
+const PESSOA_VAZIA = { id: null, nome: '', cargo: '', email: '', telefone: '', unidade: '' }
 const CONTATO_VAZIO = { id: null, meio: 'whatsapp', nome: '', valor: '', automatico: true }
 const OPCOES_DE_MEIO = MEIOS_DE_CONTATO.map((m) => ({ valor: m.id, rotulo: m.rotulo }))
 /* a linha toda em branco nao vai (nem o meio conta: ele vem escolhido) */
@@ -187,7 +188,11 @@ export default function ModalCliente({ aberto, cliente = null, resumo = null, no
               bonusApartamento: typeof cliente.bonusApartamento === 'boolean' ? cliente.bonusApartamento : null,
               hospedagem: cliente.hospedagem ?? null,
               faturaAposDocumento: typeof cliente.faturaAposDocumento === 'boolean' ? cliente.faturaAposDocumento : null,
-              pessoas: (cliente.pessoas ?? []).map((p) => ({ ...PESSOA_VAZIA, ...p })),
+              pessoas: (cliente.pessoas ?? []).map((p) => ({
+                ...PESSOA_VAZIA,
+                ...p,
+                unidade: p.unidadeId ? `id${p.unidadeId}` : '',
+              })),
               contatos: (cliente.contatos ?? []).map((k) => ({ ...CONTATO_VAZIO, ...k, nome: k.nome ?? '' })),
               matrizId: cliente.matrizId ?? '',
               unidade: cliente.unidade ?? '',
@@ -323,7 +328,7 @@ export default function ModalCliente({ aberto, cliente = null, resumo = null, no
   /* ---------------- Pessoas de contato ---------------- */
 
   const mudarPessoa = (i, campo) => (evento) => {
-    const valor = evento.target.value
+    const valor = evento?.target ? evento.target.value : evento
     setForm((atual) => ({
       ...atual,
       pessoas: atual.pessoas.map((p, j) => (j === i ? { ...p, [campo]: valor } : p)),
@@ -333,6 +338,12 @@ export default function ModalCliente({ aberto, cliente = null, resumo = null, no
 
   const tirarPessoa = (i) =>
     setForm((atual) => ({ ...atual, pessoas: atual.pessoas.filter((_, j) => j !== i) }))
+
+  /* em qual unidade cada pessoa esta: so o cliente com unidades pergunta */
+  const opcoesDeUnidade = [
+    { valor: '', rotulo: 'Sem unidade' },
+    ...form.unidades.map((u, i) => ({ valor: u.chave, rotulo: u.unidade.trim() || `Unidade ${i + 1}` })),
+  ]
 
   const novaPessoa = () => setForm((atual) => ({ ...atual, pessoas: [...atual.pessoas, { ...PESSOA_VAZIA }] }))
 
@@ -415,6 +426,8 @@ export default function ModalCliente({ aberto, cliente = null, resumo = null, no
     setForm((atual) => {
       const saiu = atual.unidades.find((u) => u.chave === chave)
       const ficam = atual.unidades.filter((u) => u.chave !== chave)
+      /* quem estava na unidade que saiu continua no cliente */
+      atual = { ...atual, pessoas: atual.pessoas.map((p) => (p.unidade === chave ? { ...p, unidade: '' } : p)) }
       /* sobrou so a Unidade 1 que acabou de nascer do endereco do cliente:
          ela volta a ser o endereco dele */
       if (ficam.length === 1 && ficam[0].doCliente && !ficam[0].id) {
@@ -488,15 +501,20 @@ export default function ModalCliente({ aberto, cliente = null, resumo = null, no
       return
     }
 
-    /* linha de pessoa toda em branco nao vai */
+    /* linha de pessoa toda em branco nao vai. A unidade nova ainda nao tem
+       id: vai pelo nome, que nao se repete no cliente */
     const pessoas = form.pessoas
-      .map((p) => ({
-        id: p.id,
-        nome: p.nome.trim(),
-        cargo: p.cargo.trim(),
-        email: p.email.trim(),
-        telefone: p.telefone.trim(),
-      }))
+      .map((p) => {
+        const unidade = modoUnidade ? null : form.unidades.find((u) => u.chave === p.unidade)
+        return {
+          id: p.id,
+          nome: p.nome.trim(),
+          cargo: p.cargo.trim(),
+          email: p.email.trim(),
+          telefone: p.telefone.trim(),
+          ...(modoUnidade ? {} : { unidadeId: unidade?.id ?? null, unidadeNome: unidade?.unidade.trim() ?? '' }),
+        }
+      })
       .filter((p) => p.nome || p.email || p.telefone || p.cargo)
     const contatos = form.contatos.filter((k) => !contatoEmBranco(k)).map((k) => lerContato(k).contato)
 
@@ -906,6 +924,9 @@ export default function ModalCliente({ aberto, cliente = null, resumo = null, no
         {/* ---------------- Pessoas de contato ---------------- */}
         <fieldset className="formcli__pessoas">
           <legend>Pessoas de contato</legend>
+          {!modoUnidade && form.unidades.length === 0 && form.pessoas.length > 0 && (
+            <p className="formcli__contatos-nota">Para dizer em qual unidade cada pessoa está, adicione as unidades do cliente acima.</p>
+          )}
           {form.pessoas.map((p, i) => (
             <div key={p.id ?? `nova-${i}`} className="formcli__pessoa">
               <input
@@ -946,6 +967,18 @@ export default function ModalCliente({ aberto, cliente = null, resumo = null, no
               >
                 ×
               </button>
+              {form.unidades.length > 0 && (
+                <div className="formcli__pessoa-unidade">
+                  <span>Unidade</span>
+                  <Seletor
+                    largo
+                    valor={p.unidade}
+                    aoMudar={mudarPessoa(i, 'unidade')}
+                    opcoes={opcoesDeUnidade}
+                    aria-label={`Unidade de ${p.nome || `pessoa ${i + 1}`}`}
+                  />
+                </div>
+              )}
               {erros[`pessoa${i}`] && (
                 <span className="campo__nota campo__nota--erro formcli__pessoa-erro" role="alert">
                   {erros[`pessoa${i}`]}

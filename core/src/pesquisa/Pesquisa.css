@@ -1,27 +1,9 @@
 /* ============================================================
    O formulario do cliente (atualizacao 67) — pagina publica, clara,
    com a marca da LWN. Sem o vidro do sistema: abre em qualquer
-   celular, rapido, e le bem.
+   celular, rapido, e le bem. A previa em Avaliacoes usa os mesmos
+   estilos; os da pagina inteira (body) estao em pagina.css.
    ============================================================ */
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-html {
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
-}
-
-body {
-  margin: 0;
-  min-height: 100vh;
-  background: linear-gradient(180deg, #eef3fb 0%, #ffffff 340px);
-  color: #0d0d0d;
-  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-}
 
 .pq {
   --pq-azul: #123b7a;
@@ -33,7 +15,15 @@ body {
   padding: 32px 16px 56px;
 }
 
+/* a previa: o cartao dentro do pop-up, sem a folga da pagina */
+.pq--previa {
+  padding: 0;
+}
+
 .pq__cartao {
+  /* sempre claro: na previa, o tema escuro do site pintaria os campos */
+  color-scheme: light;
+  box-sizing: border-box;
   width: 100%;
   max-width: 680px;
   padding: 32px 32px 28px;
@@ -41,6 +31,9 @@ body {
   border-radius: 22px;
   background: #ffffff;
   box-shadow: 0 30px 60px -40px rgba(9, 30, 74, 0.45);
+  color: #0d0d0d;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  text-align: left;
 }
 
 .pq__topo {
@@ -303,6 +296,18 @@ body {
   cursor: progress;
 }
 
+.pq__voltar {
+  margin-top: 16px;
+  padding: 11px 18px;
+  border: 1px solid rgba(13, 13, 13, 0.2);
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0d0d0d;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .pq__rodape {
   margin: 6px 0 0;
   font-size: 0.78rem;
@@ -310,10 +315,18 @@ body {
 }
 
 @media (max-width: 560px) {
-  .pq {
+  .pq:not(.pq--previa) {
     padding: 14px 10px 40px;
   }
+}
 
+/* pela largura do formulario, e nao da janela: a previa mostra o celular
+   dentro de uma tela grande */
+.pq {
+  container: pesquisa / inline-size;
+}
+
+@container pesquisa (max-width: 560px) {
   .pq__cartao {
     padding: 24px 18px 22px;
     border-radius: 18px;

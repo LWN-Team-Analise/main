@@ -170,6 +170,7 @@
 .fc__link-botao {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   padding: 0 13px;
   border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
@@ -185,6 +186,11 @@
 
 .fc__link-botao:hover {
   background: var(--control-bg-hover);
+}
+
+/* o "Ver o formulário", no topo do pop-up */
+.fc__ver {
+  min-height: 34px;
 }
 
 /* ---------------- A obra (opcional) ---------------- */

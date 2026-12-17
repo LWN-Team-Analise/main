@@ -12,8 +12,10 @@ import { CONTATOS_PREFERIDOS, FORMULARIOS } from '../../domain/formularios.js'
    site continuam a planilha que ja existia. No fim, a Obra (o Forms nao
    tinha).
 
-   Uma aba por formulario, so com os respondidos. Monta as abas que o
-   baixarPlanilha (utils/planilha.js) recebe.
+   Uma aba por formulario, so com os respondidos: estes dois e, depois
+   deles, os montados no site (abasDosMontados, formulario/
+   planilhaDaEquipe.js). Monta as abas que o baixarPlanilha
+   (utils/planilha.js) recebe.
    ============================================================ */
 
 const simOuNao = (v) => (v === true ? 'Sim' : v === false ? 'Não' : '')
@@ -125,4 +127,4 @@ export function abasDosFormularios(envios) {
 
 /** Quantos respondidos entram na planilha (o botao fica apagado sem nenhum). */
 export const respondidosNaPlanilha = (envios) =>
-  (envios ?? []).filter((e) => (e.tipo === 'satisfacao' || e.tipo === 'experiencia') && e.respondidoEm && e.respostas).length
+  (envios ?? []).filter((e) => e.tipo !== 'apresentacao' && e.respondidoEm && e.respostas).length

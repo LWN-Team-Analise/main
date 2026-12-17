@@ -690,13 +690,14 @@ const AREAS_DO_MENU = [
   {
     id: 'excelencia',
     rotulo: 'Excelência',
+    /* as telas ainda em branco (domain/excelencia.js) abrem com a propria area */
     chave: 'area_excelencia',
     telas: [
-      { id: 'avaliacoes', rotulo: 'Avaliações', chave: 'ver_avaliacoes', alteracoes: dentroDe('ver_avaliacoes') },
+      { id: 'avaliacoes', rotulo: 'Avaliações e NPS', chave: 'ver_avaliacoes', alteracoes: dentroDe('ver_avaliacoes') },
       { id: 'usuarios', rotulo: 'Usuários', chave: 'ver_usuarios', alteracoes: dentroDe('ver_usuarios') },
       {
         id: 'inventario',
-        rotulo: 'Inventário',
+        rotulo: 'Equipamentos (Inventário)',
         chave: 'ver_equipamentos',
         alteracoes: dentroDe('ver_equipamentos', 'ver_planta', 'editar_planta'),
       },

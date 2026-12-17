@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import Avatar from '@/components/Avatar/Avatar'
 import Button from '@/components/Button/Button'
 import EscolhaDaObra from '@/components/FormularioCliente/EscolhaDaObra'
@@ -11,6 +11,8 @@ import { semAcento } from '@/domain/busca'
 import { obraCancelada, obraFechada, tituloDaObra } from '@/domain/obras'
 import useContaDoTeams from '@/hooks/useContaDoTeams'
 import { carregarFormularios, carregarPessoas, criarFormulario, enviarFormulario } from '@/services/formulariosService'
+import EscolhaDoFormulario, { itemDoFormulario } from './EscolhaDoFormulario'
+import PreviaDoFormulario from './PreviaDoFormulario'
 import '@/components/FormularioCliente/FormularioCliente.css'
 import './ModalEnviarEquipe.css'
 
@@ -18,7 +20,8 @@ import './ModalEnviarEquipe.css'
    "Enviar formulário para colaborador" (atualizacao 75) — o mesmo caminho
    do formulario do cliente:
 
-     1. o formulario: um dos que ja existem, ou um novo, que abre o editor;
+     1. o formulario (EscolhaDoFormulario.jsx): um dos que ja existem, com
+        o "Ver", ou um novo, que abre o editor;
      2. a obra (opcional, em qualquer etapa: a nota aparece nela) e para
         quem: um a um, o setor, os membros da obra ou todos;
      3. automatico (Teams, e-mail, WhatsApp e o sino do site) ou manual (so
@@ -121,61 +124,6 @@ export function EscolhaDeMeios({ canais, meios, aoMudar, aoConectar }) {
         </li>
       ))}
     </ul>
-  )
-}
-
-function EscolhaDoFormulario({ lista, escolhido, aoEscolher, aoCriar, ocupado }) {
-  const [busca, setBusca] = useState('')
-  const achados = (lista ?? []).filter((f) => semAcento(f.titulo).includes(semAcento(busca)))
-  return (
-    <>
-      <button type="button" className="fc__modo ee-novo" onClick={aoCriar} disabled={ocupado}>
-        <strong>
-          <Plus size={17} aria-hidden="true" /> Criar um formulário novo
-        </strong>
-        <span>Monte as perguntas aqui no site: texto, opções, notas, imagens.</span>
-      </button>
-      {lista === null && <p className="fc__nota">Carregando...</p>}
-      {lista?.length > 6 && (
-        <label className="procura ee-busca">
-          <Search size={16} aria-hidden="true" />
-          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Procurar formulário" aria-label="Procurar formulário" />
-        </label>
-      )}
-      {lista?.length > 0 && (
-        <ul className="fc__escolhas ee-rola" role="radiogroup" aria-label="Formulário">
-          {achados.map((f) => {
-            const porque = f.encerradoEm ? 'Encerrado' : f.perguntas === 0 ? 'Ainda sem perguntas' : null
-            return (
-              <li key={f.id}>
-                <label className={`fc__escolha ${porque ? 'is-travada' : ''}`.trim()}>
-                  <input
-                    type="radio"
-                    name="formulario"
-                    checked={escolhido === f.id}
-                    disabled={Boolean(porque)}
-                    onChange={() => aoEscolher(f.id)}
-                  />
-                  <span>
-                    <strong>{f.titulo || 'Formulário sem título'}</strong>
-                    <em>
-                      {porque ??
-                        [
-                          plural(f.perguntas, 'pergunta', 'perguntas'),
-                          f.anonimo && 'anônimo',
-                          f.enviados > 0 && `${f.respondidos} de ${f.enviados} responderam`,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                    </em>
-                  </span>
-                </label>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </>
   )
 }
 
@@ -315,6 +263,7 @@ export default function ModalEnviarEquipe({ aberto, aoFechar, formulario = null,
   const [passo, setPasso] = useState('formulario')
   const [lista, setLista] = useState(null)
   const [escolhido, setEscolhido] = useState(null)
+  const [vendo, setVendo] = useState(null)
   const [destino, setDestino] = useState(null)
   const [obraId, setObraId] = useState('')
   const [pessoas, setPessoas] = useState([])
@@ -387,6 +336,7 @@ export default function ModalEnviarEquipe({ aberto, aoFechar, formulario = null,
     if (!aberto) return
     setPasso(formulario ? 'pessoas' : 'formulario')
     setEscolhido(formulario?.id ?? null)
+    setVendo(null)
     setDestino(null)
     setObraId('')
     setPessoas([])
@@ -422,141 +372,151 @@ export default function ModalEnviarEquipe({ aberto, aoFechar, formulario = null,
   const n = feito?.resultados.length ?? 0
 
   return (
-    <Modal
-      aberto={aberto}
-      aoFechar={aoFechar}
-      titulo="Enviar formulário para colaborador"
-      subtitulo={passo === 'formulario' ? 'Escolha o formulário' : f?.titulo || 'Formulário sem título'}
-      largura={600}
-    >
-      <div className="fc">
-        {passo === 'formulario' && (
-          <EscolhaDoFormulario lista={lista} escolhido={escolhido} aoEscolher={setEscolhido} aoCriar={criar} ocupado={ocupado} />
-        )}
-
-        {passo === 'pessoas' &&
-          (destino ? (
-            <>
-              <EscolhaDaObra
-                obras={opcoesDeObra}
-                escolhida={obraId}
-                porqueNao={
-                  f?.anonimo
-                    ? 'Formulário anônimo não é ligado a uma obra: ela diria quem respondeu'
-                    : opcoesDeObra.length === 0
-                      ? 'Nenhuma obra cadastrada'
-                      : ''
-                }
-                nota="A nota vai aparecer na obra, no check “Avaliação de colaborador”."
-                aoEscolher={trocarObra}
-              />
-              <EscolhaDePessoas pessoas={destino.pessoas} escolhidas={pessoas} membros={membros} aoMudar={setPessoas} />
-            </>
-          ) : (
-            !erro && <p className="fc__nota">Carregando...</p>
-          ))}
-
-        {passo === 'envio' && (
-          <>
-            {obra && <p className="fc__nota">Obra: {obra.titulo}</p>}
-            <p className="fc__pergunta">Como enviar para {plural(pessoas.length, 'pessoa', 'pessoas')}?</p>
-            <div className="fc__modos" role="radiogroup" aria-label="Como enviar">
-              {[
-                { v: false, rotulo: 'Automático', texto: 'O sistema avisa cada um, com o link dele.' },
-                { v: true, rotulo: 'Manual', texto: 'Só gera os links, e você manda a cada um.' },
-              ].map((m) => (
-                <button
-                  key={m.rotulo}
-                  type="button"
-                  role="radio"
-                  aria-checked={manual === m.v}
-                  className={`fc__modo ${manual === m.v ? 'is-escolhido' : ''}`.trim()}
-                  onClick={() => setManual(m.v)}
-                >
-                  <strong>{m.rotulo}</strong>
-                  <span>{m.texto}</span>
-                </button>
-              ))}
-            </div>
-            {!manual && (
-              <>
-                <EscolhaDeMeios canais={destino.canais} meios={meios} aoMudar={setMeios} aoConectar={aoConectarTeams} />
-                <label className="ee-recado">
-                  <span>Recado (opcional)</span>
-                  <textarea
-                    rows={2}
-                    maxLength={600}
-                    value={recado}
-                    onChange={(e) => setRecado(e.target.value)}
-                    placeholder="Ex.: Responda até sexta, leva dois minutos."
-                  />
-                </label>
-              </>
-            )}
-            <p className="fc__nota fc__fraco">
-              {f?.anonimo
-                ? 'Anônimo: você vê quantos responderam, sem saber quem.'
-                : `Cada pessoa recebe um link só dela, que vale para uma resposta${
-                    pessoas.length > 1 ? `: com ${pessoas.length} pessoas, são até ${pessoas.length} respostas` : ''
-                  }. Para responder de novo, envie outra vez.`}
-            </p>
-          </>
-        )}
-
-        {passo === 'feito' && (
-          <>
-            {n > 0 ? (
-              <p className="fc__ok">
-                {manual ? `${plural(n, 'link gerado', 'links gerados')}. Mande a cada pessoa o dela.` : `Enviado para ${plural(n, 'pessoa', 'pessoas')}.`}
-              </p>
-            ) : (
-              <p className="fc__aviso">Ninguém novo para receber: quem você escolheu já respondeu.</p>
-            )}
-            {n > 0 && feito.foraDoEnvio > 0 && <p className="fc__nota">{plural(feito.foraDoEnvio, 'pessoa ficou', 'pessoas ficaram')} de fora: já tinham respondido.</p>}
-            {n > 0 && <ResultadoDoEnvio resultados={feito.resultados} manual={manual} />}
-          </>
-        )}
-
-        {erro && (
-          <p className="fc__erro" role="alert">
-            {erro}
-          </p>
-        )}
-
-        <footer className="fc__acoes">
+    <>
+      <Modal
+        aberto={aberto}
+        aoFechar={aoFechar}
+        titulo="Enviar formulário para colaborador"
+        subtitulo={passo === 'formulario' ? 'Escolha o formulário' : f?.titulo || 'Formulário sem título'}
+        largura={600}
+      >
+        <div className="fc">
           {passo === 'formulario' && (
-            <>
-              <Button variant="ghost" onClick={aoFechar}>
-                Cancelar
-              </Button>
-              <Button onClick={() => buscarPessoas(escolhido)} loading={ocupado} disabled={!escolhido}>
-                Continuar
-              </Button>
-            </>
+            <EscolhaDoFormulario
+              itens={lista && lista.map(itemDoFormulario)}
+              escolhido={escolhido}
+              aoEscolher={setEscolhido}
+              aoVer={setVendo}
+              aoCriar={criar}
+              ocupado={ocupado}
+            />
           )}
-          {passo === 'pessoas' && (
-            <>
-              <Button variant="ghost" onClick={() => (formulario ? aoFechar() : setPasso('formulario'))}>
-                {formulario ? 'Cancelar' : 'Voltar'}
-              </Button>
-              <Button onClick={() => setPasso('envio')} disabled={pessoas.length === 0}>
-                Continuar
-              </Button>
-            </>
-          )}
+
+          {passo === 'pessoas' &&
+            (destino ? (
+              <>
+                <EscolhaDaObra
+                  obras={opcoesDeObra}
+                  escolhida={obraId}
+                  porqueNao={
+                    f?.anonimo
+                      ? 'Formulário anônimo não é ligado a uma obra: ela diria quem respondeu'
+                      : opcoesDeObra.length === 0
+                        ? 'Nenhuma obra cadastrada'
+                        : ''
+                  }
+                  nota="A nota vai aparecer na obra, no check “Avaliação de colaborador”."
+                  aoEscolher={trocarObra}
+                />
+                <EscolhaDePessoas pessoas={destino.pessoas} escolhidas={pessoas} membros={membros} aoMudar={setPessoas} />
+              </>
+            ) : (
+              !erro && <p className="fc__nota">Carregando...</p>
+            ))}
+
           {passo === 'envio' && (
             <>
-              <Button variant="ghost" onClick={() => setPasso('pessoas')} disabled={ocupado}>
-                Voltar
-              </Button>
-              <Button onClick={enviar} loading={ocupado}>
-                {manual ? 'Gerar os links' : 'Enviar'}
-              </Button>
+              {obra && <p className="fc__nota">Obra: {obra.titulo}</p>}
+              <p className="fc__pergunta">Como enviar para {plural(pessoas.length, 'pessoa', 'pessoas')}?</p>
+              <div className="fc__modos" role="radiogroup" aria-label="Como enviar">
+                {[
+                  { v: false, rotulo: 'Automático', texto: 'O sistema avisa cada um, com o link dele.' },
+                  { v: true, rotulo: 'Manual', texto: 'Só gera os links, e você manda a cada um.' },
+                ].map((m) => (
+                  <button
+                    key={m.rotulo}
+                    type="button"
+                    role="radio"
+                    aria-checked={manual === m.v}
+                    className={`fc__modo ${manual === m.v ? 'is-escolhido' : ''}`.trim()}
+                    onClick={() => setManual(m.v)}
+                  >
+                    <strong>{m.rotulo}</strong>
+                    <span>{m.texto}</span>
+                  </button>
+                ))}
+              </div>
+              {!manual && (
+                <>
+                  <EscolhaDeMeios canais={destino.canais} meios={meios} aoMudar={setMeios} aoConectar={aoConectarTeams} />
+                  <label className="ee-recado">
+                    <span>Recado (opcional)</span>
+                    <textarea
+                      rows={2}
+                      maxLength={600}
+                      value={recado}
+                      onChange={(e) => setRecado(e.target.value)}
+                      placeholder="Ex.: Responda até sexta, leva dois minutos."
+                    />
+                  </label>
+                </>
+              )}
+              <p className="fc__nota fc__fraco">
+                {f?.anonimo
+                  ? 'Anônimo: você vê quantos responderam, sem saber quem.'
+                  : `Cada pessoa recebe um link só dela, que vale para uma resposta${
+                      pessoas.length > 1 ? `: com ${pessoas.length} pessoas, são até ${pessoas.length} respostas` : ''
+                    }. Para responder de novo, envie outra vez.`}
+              </p>
             </>
           )}
-          {passo === 'feito' && <Button onClick={aoFechar}>Fechar</Button>}
-        </footer>
-      </div>
-    </Modal>
+
+          {passo === 'feito' && (
+            <>
+              {n > 0 ? (
+                <p className="fc__ok">
+                  {manual ? `${plural(n, 'link gerado', 'links gerados')}. Mande a cada pessoa o dela.` : `Enviado para ${plural(n, 'pessoa', 'pessoas')}.`}
+                </p>
+              ) : (
+                <p className="fc__aviso">Ninguém novo para receber: quem você escolheu já respondeu.</p>
+              )}
+              {n > 0 && feito.foraDoEnvio > 0 && <p className="fc__nota">{plural(feito.foraDoEnvio, 'pessoa ficou', 'pessoas ficaram')} de fora: já tinham respondido.</p>}
+              {n > 0 && <ResultadoDoEnvio resultados={feito.resultados} manual={manual} />}
+            </>
+          )}
+
+          {erro && (
+            <p className="fc__erro" role="alert">
+              {erro}
+            </p>
+          )}
+
+          <footer className="fc__acoes">
+            {passo === 'formulario' && (
+              <>
+                <Button variant="ghost" onClick={aoFechar}>
+                  Cancelar
+                </Button>
+                <Button onClick={() => buscarPessoas(escolhido)} loading={ocupado} disabled={!escolhido}>
+                  Continuar
+                </Button>
+              </>
+            )}
+            {passo === 'pessoas' && (
+              <>
+                <Button variant="ghost" onClick={() => (formulario ? aoFechar() : setPasso('formulario'))}>
+                  {formulario ? 'Cancelar' : 'Voltar'}
+                </Button>
+                <Button onClick={() => setPasso('envio')} disabled={pessoas.length === 0}>
+                  Continuar
+                </Button>
+              </>
+            )}
+            {passo === 'envio' && (
+              <>
+                <Button variant="ghost" onClick={() => setPasso('pessoas')} disabled={ocupado}>
+                  Voltar
+                </Button>
+                <Button onClick={enviar} loading={ocupado}>
+                  {manual ? 'Gerar os links' : 'Enviar'}
+                </Button>
+              </>
+            )}
+            {passo === 'feito' && <Button onClick={aoFechar}>Fechar</Button>}
+          </footer>
+        </div>
+      </Modal>
+      <PreviaDoFormulario qual={vendo && { id: vendo }} aoFechar={() => setVendo(null)} nivel={1} />
+    </>
   )
 }

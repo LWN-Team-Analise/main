@@ -1,4 +1,5 @@
 import { enderecoNasUnidades, localDoEndereco } from './clientes'
+import { TELAS_EM_BRANCO } from './excelencia'
 import { tituloDaObra } from './obras'
 
 /* ============================================================
@@ -306,6 +307,16 @@ const ATALHOS = [
     permissao: 'ver_usuarios',
     termos: 'usuarios equipe pessoas colaboradores funcionarios cargos setores permissoes',
   },
+  /* as telas novas da Area da excelencia, ainda em branco */
+  ...TELAS_EM_BRANCO.map((tela) => ({
+    id: `tela-excelencia-${tela.id}`,
+    grupo: 'Telas',
+    titulo: tela.rotulo,
+    detalhe: tela.grupo ? `${tela.grupo.rotulo} (Área da excelência)` : 'Área da excelência',
+    rota: tela.rota,
+    permissao: tela.permissao,
+    termos: `${tela.rotulo} excelencia`,
+  })),
   {
     id: 'tela-config',
     grupo: 'Telas',

@@ -5,10 +5,10 @@ import { comLinks } from './texto'
 import './FormularioEquipe.css'
 
 /* ============================================================
-   O formulario da equipe sendo respondido (atualizacao 75): as paginas
-   (uma por secao), a ramificacao, a conferencia e o envio. A pagina do
-   link e a pre-visualizacao do editor usam esta mesma tela — na previa
-   nada sai daqui.
+   O formulario montado no site sendo respondido (atualizacao 75): as
+   paginas (uma por secao), a ramificacao, a conferencia e o envio. A pagina
+   do link e a pre-visualizacao usam esta mesma tela — na previa nada sai
+   daqui.
    ============================================================ */
 
 /* o que ja foi escrito volta se a pagina recarregar, so nesta aba */
@@ -52,6 +52,8 @@ export default function Responder({ formulario: f, aoEnviar, enviarArquivo, tira
   const lista = paginas(f.perguntas, respostas)
   const atual = lista[Math.min(pagina, lista.length - 1)] ?? { secao: null, perguntas: [] }
   const ultima = pagina >= lista.length - 1
+  /* o cliente responde pela empresa, e nao com o nome dele */
+  const doCliente = f.publico === 'cliente'
 
   const mudar = (id, valor) => {
     setRespostas((antes) => ({ ...antes, [id]: valor }))
@@ -143,11 +145,17 @@ export default function Responder({ formulario: f, aoEnviar, enviarArquivo, tira
         </div>
       ) : (
         <form className="fq__form" onSubmit={enviar} noValidate>
-          {pagina === 0 && (
+          {pagina === 0 && (!doCliente || f.empresa) && (
             <p className="fq__quem">
-              {f.anonimo
-                ? 'As respostas são anônimas: o seu nome não aparece para ninguém.'
-                : `${f.nome ? `Olá, ${f.nome}. ` : ''}A sua resposta vai com o seu nome.`}
+              {doCliente ? (
+                <>
+                  Empresa: <strong>{f.empresa}</strong>.
+                </>
+              ) : f.anonimo ? (
+                'As respostas são anônimas: o seu nome não aparece para ninguém.'
+              ) : (
+                `${f.nome ? `Olá, ${f.nome}. ` : ''}A sua resposta vai com o seu nome.`
+              )}
               {f.obra && (
                 <>
                   {' '}

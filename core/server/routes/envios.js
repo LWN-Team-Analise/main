@@ -14,9 +14,10 @@ import {
   obraNaoEstaNaAvaliacao,
   pendentesDoCliente,
 } from '../envioCliente.js'
-import { avaliacoesDaObra } from '../formularioEquipe.js'
+import { ENCERRADO, avaliacoesDaObra, formularioPorId } from '../formularioEquipe.js'
 import { whatsappLigado } from '../whatsapp.js'
 import { temEmail } from '../email.js'
+import { problemasDoFormulario } from '../../src/domain/formularioEquipe.js'
 
 /* ============================================================
    /api/envios — o que o site manda ao cliente (atualizacao 67,
@@ -28,10 +29,12 @@ import { temEmail } from '../email.js'
                                 { colaboradores }, as avaliacoes dela)
      GET    /pendentes?cliente= { pendentes } — os que esperam o cadastro
                                 do cliente (o pop-up depois de pôr o nome)
-     POST   /                   { tipo, clienteId, obraId? } — gera o link
-                                do formulario. A pesquisa automatica da obra
-                                e uma so: volta a que ja existe. O de
-                                Avaliacoes pode ser de uma obra na 5a etapa
+     POST   /                   { tipo, clienteId, obraId?, formularioId? } —
+                                gera o link do formulario. A pesquisa
+                                automatica da obra e uma so: volta a que ja
+                                existe. Os outros (o 'experiencia' e o
+                                'formulario', montado no site) podem ser de
+                                uma obra na 5a etapa
      POST   /:id/enviar         { contatoId } — manda pelo contato escolhido
      POST   /:id/manual         "nos mesmos entraremos em contato"
      POST   /pendentes/enviar   { ids } — manda os pendentes (o "Sim" do
@@ -53,7 +56,7 @@ const idValido = (valor) => /^\d{1,15}$/.test(String(valor ?? ''))
 function falhou(erro, res, onde) {
   if (erro.code === '42P01' || erro.code === '42703') {
     return res.status(503).json({
-      erro: 'O banco ainda não tem os formulários ao cliente (atualização 67 em core/db). Rode npm run db:atualizar.',
+      erro: 'O banco ainda não tem os formulários ao cliente (atualizações 67 e 80 em core/db). Rode npm run db:atualizar.',
     })
   }
   if (erro.status === 400) return res.status(400).json({ erro: erro.message })
@@ -135,10 +138,25 @@ router.post('/pendentes/enviar', exigeSessao, async (req, res) => {
   }
 })
 
+/** Por que o formulario montado no site nao pode ir ao cliente (ou null). */
+async function formularioNaoServe(id) {
+  const f = await formularioPorId(id)
+  if (!f || f.publico !== 'cliente') return 'Este formulário não existe mais.'
+  if (f.encerradoEm) return `${ENCERRADO} Reabra para enviar.`
+  return problemasDoFormulario(f)[0]?.texto ?? null
+}
+
 router.post('/', exigeSessao, exige('editar_avaliacoes'), async (req, res) => {
   try {
     const tipo = req.body?.tipo
-    if (!['experiencia', 'satisfacao'].includes(tipo)) return res.status(400).json({ erro: 'Escolha o formulário.' })
+    if (!['experiencia', 'satisfacao', 'formulario'].includes(tipo)) return res.status(400).json({ erro: 'Escolha o formulário.' })
+    let formularioId = null
+    if (tipo === 'formulario') {
+      if (!idValido(req.body?.formularioId)) return res.status(400).json({ erro: 'Escolha o formulário.' })
+      formularioId = String(req.body.formularioId)
+      const porque = await formularioNaoServe(formularioId)
+      if (porque) return res.status(409).json({ erro: porque })
+    }
     let clienteId = idValido(req.body?.clienteId) ? String(req.body.clienteId) : null
     const obraId = idValido(req.body?.obraId) ? String(req.body.obraId) : null
     if (tipo === 'satisfacao' && !obraId) return res.status(400).json({ erro: 'A pesquisa de satisfação é de uma obra.' })
@@ -146,21 +164,21 @@ router.post('/', exigeSessao, exige('editar_avaliacoes'), async (req, res) => {
       const { rows } = await query('SELECT cliente_id FROM obra WHERE id = $1', [obraId])
       if (!rows[0]) return res.status(404).json({ erro: 'Obra não encontrada.' })
       clienteId = String(rows[0].cliente_id)
-      const porque = tipo === 'experiencia' ? await obraNaoEstaNaAvaliacao(obraId) : null
+      const porque = tipo === 'satisfacao' ? null : await obraNaoEstaNaAvaliacao(obraId)
       if (porque) return res.status(409).json({ erro: porque })
     }
     if (!clienteId) return res.status(400).json({ erro: 'Escolha a empresa.' })
     const existe = await query('SELECT 1 FROM cliente WHERE id = $1', [clienteId])
     if (!existe.rows[0]) return res.status(404).json({ erro: 'Cliente não encontrado.' })
 
-    const { envio, novo } = await criarEnvio({ tipo, clienteId, obraId, criadoPor: req.dono.sub })
+    const { envio, novo } = await criarEnvio({ tipo, clienteId, obraId, formularioId, criadoPor: req.dono.sub })
     if (novo) {
       await registrarAtividade(req, {
         acao: 'cliente.formulario_gerado',
         categoria: 'cliente',
         entidade: obraId ? ['obra', obraId] : ['cliente', clienteId],
         descricao: 'Link de formulário gerado para o cliente',
-        detalhes: { cliente: envio.clienteNome, formulario: tipo },
+        detalhes: { cliente: envio.clienteNome, formulario: envio.formularioTitulo ?? tipo },
       })
     }
     const contatos = await contatosDoCliente(clienteId)

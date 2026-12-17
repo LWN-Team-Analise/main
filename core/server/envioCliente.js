@@ -12,7 +12,11 @@
  *   satisfacao    o formulario "Avalie sua experiencia" da obra: sai
  *                 sozinho quando a obra entra na 5a etapa, e o check
  *                 "Pesquisa de satisfacao" (pesquisa_satisfacao) fica
- *                 amarelo (enviado, sem resposta) ou verde (respondido).
+ *                 amarelo (enviado, sem resposta) ou verde (respondido);
+ *   formulario    um formulario que a equipe montou no site para o cliente
+ *                 (atualizacao 80, formulario.publico = 'cliente'). Como o
+ *                 "Compartilhe sua experiencia": um link por resposta, e
+ *                 pode ser de uma obra que esta na 5a etapa.
  *
  * QUEM RECEBE: o contato do cadastro do cliente (cliente_contato; a
  * unidade sem contato proprio usa o do cliente dela). O principal e o
@@ -63,18 +67,19 @@ export const SETOR_EXCELENCIA = 'excelencia'
    (ou a propria criacao) dispara o que ficou para tras */
 export const AUTOMATICO_DESDE = Date.parse('2026-12-09T00:00:00-03:00')
 
-export const TIPOS = ['apresentacao', 'experiencia', 'satisfacao']
-export const FORMULARIOS = ['experiencia', 'satisfacao']
+export const TIPOS = ['apresentacao', 'experiencia', 'satisfacao', 'formulario']
+export const FORMULARIOS = ['experiencia', 'satisfacao', 'formulario']
 
 /** O check que cada envio AUTOMATICO da obra marca (um envio por obra). */
 export const CHECK_DO_TIPO = { apresentacao: 'contato_cliente', satisfacao: 'pesquisa_satisfacao' }
 /* o formulario de Avaliacoes, quando e de uma obra, conta no da pesquisa */
-const CHECK_NA_OBRA = { ...CHECK_DO_TIPO, experiencia: 'pesquisa_satisfacao' }
+const CHECK_NA_OBRA = { ...CHECK_DO_TIPO, experiencia: 'pesquisa_satisfacao', formulario: 'pesquisa_satisfacao' }
 
 const NOME_DO_TIPO = {
   apresentacao: 'a mensagem de contato com o cliente',
   experiencia: 'o formulário "Compartilhe sua experiência"',
   satisfacao: 'a pesquisa de satisfação',
+  formulario: 'o formulário',
 }
 
 const MEIO = { whatsapp: 'WhatsApp', email: 'e-mail', ligacao: 'ligação' }
@@ -170,8 +175,18 @@ export function textoApresentacao(nome, meio) {
   ].join('\n\n')
 }
 
-export function textoFormulario(tipo, nome, link) {
+/** `titulo`: o do formulario montado no site (tipo 'formulario'). */
+export function textoFormulario(tipo, nome, link, titulo = '') {
   const ola = `Olá ${primeiroNome(nome)}, tudo bem?`
+  if (tipo === 'formulario') {
+    return [
+      ola,
+      `Aqui é ${ASSINA}, do Departamento da Excelência da LWN Team Análise. Preparamos um formulário para você: ${titulo}.`,
+      'Para responder, é só abrir o link:',
+      link,
+      'Agradecemos pela confiança no nosso trabalho.',
+    ].join('\n\n')
+  }
   if (tipo === 'experiencia') {
     return [
       ola,
@@ -195,12 +210,18 @@ const ASSUNTO = {
   experiencia: 'Compartilhe sua experiência com a LWN Team Análise',
   satisfacao: 'Avalie sua experiência com a LWN Team Análise',
 }
+const assuntoDe = (envio) =>
+  envio.tipo === 'formulario' ? `${envio.formularioTitulo} — LWN Team Análise` : ASSUNTO[envio.tipo]
 
 /* ------------------------------------------------------------
    O envio (a linha de envio_cliente)
    ------------------------------------------------------------ */
 
-const CAMPOS = `e.id, e.tipo, e.token, e.cliente_id, coalesce(c.nome, e.cliente_nome) AS cliente_nome,
+/* pelo to_jsonb, a conta tambem vale no banco que ainda nao tem a coluna
+   (antes da atualizacao 80): ali nenhum envio e de formulario montado */
+const FORMULARIO_DO_ENVIO = "(to_jsonb(e) ->> 'formulario_id')::bigint"
+
+const CAMPOS = `e.id, e.tipo, f.id AS formulario_id, f.titulo AS formulario_titulo, e.token, e.cliente_id, coalesce(c.nome, e.cliente_nome) AS cliente_nome,
   e.obra_id, o.proposta AS obra_proposta, o.concluida_em AS obra_concluida_em, e.origem, e.situacao,
   e.pendencia, e.meio, e.destino, e.contato_nome, e.erro, e.criado_por, cp.name AS criado_por_nome,
   e.criado_em, e.enviado_por, ep.name AS enviado_por_nome, e.enviado_em, e.aberto_em, e.respondido_em,
@@ -209,6 +230,7 @@ const CAMPOS = `e.id, e.tipo, e.token, e.cliente_id, coalesce(c.nome, e.cliente_
 const DE = `FROM envio_cliente e
   LEFT JOIN cliente c  ON c.id = e.cliente_id
   LEFT JOIN obra o     ON o.id = e.obra_id
+  LEFT JOIN formulario f ON f.id = ${FORMULARIO_DO_ENVIO}
   LEFT JOIN usuario cp ON cp.id = e.criado_por
   LEFT JOIN usuario ep ON ep.id = e.enviado_por`
 
@@ -218,6 +240,8 @@ export function paraEnvio(l) {
   return {
     id: String(l.id),
     tipo: l.tipo,
+    formularioId: idDe(l.formulario_id),
+    formularioTitulo: l.formulario_id ? l.formulario_titulo || 'Formulário sem título' : null,
     link: l.token ? linkDoFormulario(l.token) : null,
     clienteId: idDe(l.cliente_id),
     clienteNome: l.cliente_nome ?? 'Cliente removido',
@@ -244,8 +268,8 @@ export function paraEnvio(l) {
   }
 }
 
-/** Os envios, os mais novos primeiro. `onde`: { obraId, clienteId, id, token }. */
-export async function lerEnvios({ obraId, clienteId, id, token } = {}, limite = 500) {
+/** Os envios, os mais novos primeiro. `onde`: { obraId, clienteId, id, token, formularioId }. */
+export async function lerEnvios({ obraId, clienteId, id, token, formularioId } = {}, limite = 500) {
   const filtros = []
   const valores = []
   const por = (sql, valor) => {
@@ -254,6 +278,7 @@ export async function lerEnvios({ obraId, clienteId, id, token } = {}, limite = 
   }
   if (id) por('e.id = ?', id)
   if (token) por('e.token = ?', token)
+  if (formularioId) por('e.formulario_id = ?', formularioId)
   if (obraId) por('e.obra_id = ?', obraId)
   if (clienteId) por('(e.cliente_id = ? OR c.matriz_id = e.cliente_id)', clienteId)
   const { rows } = await query(
@@ -274,9 +299,10 @@ export async function lerEnvio(id) {
 /**
  * Cria o envio (o formulario ja nasce com o token, e o link existe desde
  * aqui). O de obra (apresentacao, satisfacao) e um por obra: o que ja
- * existe volta com `novo: false`.
+ * existe volta com `novo: false`. `formularioId`: o formulario montado no
+ * site (so no tipo 'formulario').
  */
-export async function criarEnvio({ tipo, clienteId, obraId = null, origem = 'tela', criadoPor = null }) {
+export async function criarEnvio({ tipo, clienteId, obraId = null, formularioId = null, origem = 'tela', criadoPor = null }) {
   if (!TIPOS.includes(tipo)) throw Object.assign(new Error('Tipo de envio desconhecido.'), { status: 400 })
   if (obraId && CHECK_DO_TIPO[tipo]) {
     const { rows } = await query('SELECT id FROM envio_cliente WHERE obra_id = $1 AND tipo = $2', [obraId, tipo])
@@ -284,11 +310,11 @@ export async function criarEnvio({ tipo, clienteId, obraId = null, origem = 'tel
   }
   const token = FORMULARIOS.includes(tipo) ? crypto.randomBytes(24).toString('base64url') : null
   const { rows } = await query(
-    `INSERT INTO envio_cliente (tipo, token, cliente_id, cliente_nome, obra_id, origem, criado_por, pendencia)
-     SELECT $1, $2, $3, (SELECT nome FROM cliente WHERE id = $3), $4, $5, $6, 'escolher'
+    `INSERT INTO envio_cliente (tipo, token, cliente_id, cliente_nome, obra_id, origem, criado_por, pendencia${formularioId ? ', formulario_id' : ''})
+     SELECT $1, $2, $3, (SELECT nome FROM cliente WHERE id = $3), $4, $5, $6, 'escolher'${formularioId ? ', $7' : ''}
      ON CONFLICT (obra_id, tipo) WHERE obra_id IS NOT NULL AND tipo IN ('apresentacao', 'satisfacao') DO NOTHING
      RETURNING id`,
-    [tipo, token, clienteId, obraId, origem, criadoPor],
+    [tipo, token, clienteId, obraId, origem, criadoPor, ...(formularioId ? [formularioId] : [])],
   )
   if (!rows[0]) {
     /* dois pedidos ao mesmo tempo: o outro criou */
@@ -515,11 +541,11 @@ export async function despachar(envioId, { contatoId = null, quem = null, automa
   const texto =
     envio.tipo === 'apresentacao'
       ? textoApresentacao(contato.nome, contato.meio)
-      : textoFormulario(envio.tipo, contato.nome, envio.link)
+      : textoFormulario(envio.tipo, contato.nome, envio.link, envio.formularioTitulo)
   const saida =
     contato.meio === 'whatsapp'
       ? await mandarWhatsApp({ numero: contato.valor, texto })
-      : await enviarAoCliente({ para: contato.valor, assunto: ASSUNTO[envio.tipo], texto, link: envio.link })
+      : await enviarAoCliente({ para: contato.valor, assunto: assuntoDe(envio), texto, link: envio.link })
 
   if (!saida.ok) {
     await gravar(envio.id, {
@@ -623,6 +649,54 @@ export async function verificarEnviosDaObra(obraId, { criada = false } = {}) {
   } catch (erro) {
     if (erro.code === '42P01' || erro.code === '42703') return
     logger.error('envio/obra', erro.message)
+  }
+}
+
+/* ------------------------------------------------------------
+   As respostas de um formulario montado no site
+   ------------------------------------------------------------ */
+
+/**
+ * { envios, respostas, enviados, respondidos } de um formulario do cliente,
+ * na forma das respostas da equipe (respostasDoFormulario), para a mesma
+ * tela ler as duas: quem responde e a empresa. Sem `comRespostas` (quem nao
+ * tem ver_respostas_cliente) as respostas nao saem.
+ */
+export async function respostasDoCliente(formularioId, { comRespostas }) {
+  const envios = await lerEnvios({ formularioId }, 5000)
+  const obraDe = (e) => (e.obraId ? [e.clienteNome, e.obraProposta].filter(Boolean).join(' - ') : null)
+  return {
+    enviados: envios.length,
+    respondidos: envios.filter((e) => e.respondidoEm).length,
+    semAcesso: !comRespostas,
+    envios: envios.map((e) => ({
+      id: e.id,
+      nome: e.clienteNome,
+      para: e.situacao === 'manual' ? 'com a equipe' : e.contatoNome ? `para ${e.contatoNome}` : null,
+      obra: obraDe(e),
+      meios: e.enviadoEm && e.situacao !== 'manual' && e.meio ? [e.meio] : [],
+      falhou: e.situacao === 'falhou',
+      criadoEm: e.criadoEm,
+      enviadoEm: e.enviadoEm,
+      abertoEm: e.abertoEm,
+      respondidoEm: e.respondidoEm,
+      link: e.respondidoEm ? null : e.link,
+    })),
+    respostas: !comRespostas
+      ? []
+      : envios
+          .filter((e) => e.respondidoEm)
+          .sort((a, b) => new Date(a.respondidoEm) - new Date(b.respondidoEm))
+          .map((e) => ({
+            id: e.id,
+            nome: e.clienteNome,
+            email: e.meio === 'email' ? e.destino : null,
+            setor: e.contatoNome,
+            obra: obraDe(e),
+            iniciadoEm: e.abertoEm,
+            respondidoEm: e.respondidoEm,
+            respostas: e.respostas ?? [],
+          })),
   }
 }
 

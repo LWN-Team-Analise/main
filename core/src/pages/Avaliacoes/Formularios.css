@@ -6,6 +6,16 @@
   gap: 14px;
 }
 
+.formularios__titulo {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--text-strong);
+}
+
+.formularios__lista + .formularios__titulo {
+  margin-top: 12px;
+}
+
 .formularios__indicadores {
   display: flex;
   flex-wrap: wrap;
@@ -64,7 +74,7 @@
   box-shadow: 0 14px 26px -18px rgba(0, 0, 0, 0.55);
 }
 
-/* o da equipe (FormulariosEquipe.jsx): a faixa na cor do formulario */
+/* o montado no site (ListaDeFormularios.jsx): a faixa na cor do formulario */
 .formulario--equipe {
   border-top: 5px solid var(--cor-formulario);
   text-decoration: none;

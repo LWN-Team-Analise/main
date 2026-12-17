@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import Modal from '@/components/Modal/Modal'
 import Button from '@/components/Button/Button'
-import { MEIO_DE_CONTATO, NOME_DO_ENVIO } from '@/domain/formularios'
+import { MEIO_DE_CONTATO, nomeDoEnvio } from '@/domain/formularios'
 import { mandarPendentes } from '@/services/enviosService'
 import './FormularioCliente.css'
 
@@ -15,7 +15,7 @@ import './FormularioCliente.css'
    a vista em Avaliacoes > Formularios, para mandar depois.
    ============================================================ */
 
-const nomeDaTarefa = (e) => (e.tipo === 'apresentacao' ? 'Mensagem de apresentação (Contato com o cliente)' : NOME_DO_ENVIO[e.tipo])
+const nomeDaTarefa = (e) => (e.tipo === 'apresentacao' ? 'Mensagem de apresentação (Contato com o cliente)' : nomeDoEnvio(e))
 const daObra = (e) => (e.obraProposta ? `${e.clienteNome} - ${e.obraProposta}` : e.clienteNome)
 
 export default function ModalPendentes({ pendentes, aoFechar }) {

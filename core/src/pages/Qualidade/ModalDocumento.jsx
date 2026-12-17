@@ -7,6 +7,7 @@ import { CampoArea, CampoSelecao, CampoTexto } from '@/components/Campo/Campo'
 import { CampoData } from '@/components/CampoData/CampoData'
 import { useAuth } from '@/context/AuthContext'
 import { useDados } from '@/context/DadosContext'
+import { obraCancelada } from '@/domain/obras'
 import {
   DOC_CODIGO_MAXIMO,
   DOC_COMENTARIO_MAXIMO,
@@ -90,6 +91,9 @@ function textoDoEvento(e, p) {
  * o documento tambem comenta). Mudar a etapa no formulario move o cartao,
  * como arrastar no funil.
  *
+ * O documento e sempre de uma OBRA, e o cliente e o dela: aparece sozinho e
+ * nao se escolhe. (Os antigos, criados sem obra, continuam abrindo e salvando.)
+ *
  * Na TAREFA, quem e o responsavel anda as etapas, conclui e reabre mesmo sem
  * `podeEditar`. `responsavelDe(clienteId)`: quem cuida do cliente — entra
  * sozinho na tarefa nova quando se escolhe o cliente.
@@ -158,6 +162,7 @@ export default function ModalDocumento({ alvo, podeEditar, responsavelDe = () =>
   const funil = funilDoc(form.funil) ?? FUNIS_DOCUMENTOS[0]
   const tarefa = ehTarefa(form)
   const p = PALAVRAS[tarefa ? 'tarefa' : 'documento']
+  const pedeObra = !tarefa && (novo || Boolean(atual?.obraId))
   const fechado = atual && atual.status !== 'aberto'
   const travado = !podeEditar || fechado
   /* o dono da tarefa leva ela ate o fim, sem poder mudar os dados */
@@ -189,25 +194,29 @@ export default function ModalDocumento({ alvo, podeEditar, responsavelDe = () =>
   }
 
   const nomeDaObra = (o) => [clientePorId(o.clienteId)?.nome, o.proposta].filter(Boolean).join(' - ') || 'Obra'
-  const opcoesObra = useMemo(
-    () => [
-      { valor: '', rotulo: 'Nenhuma' },
-      ...obras
-        .filter((o) => !concluida(o) || String(o.id) === String(form.obraId))
-        .map((o) => ({ valor: String(o.id), rotulo: nomeDaObra(o) }))
-        .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR')),
-    ],
+  const opcoesObra = useMemo(() => {
+    const lista = (quais, fim = '') =>
+      quais
+        .map((o) => ({ valor: String(o.id), rotulo: `${nomeDaObra(o)}${fim}` }))
+        .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'))
+    const daVez = (o) => String(o.id) === String(form.obraId)
+    if (tarefa) return [{ valor: '', rotulo: 'Nenhuma' }, ...lista(obras.filter((o) => !concluida(o) || daVez(o)))]
+    /* o documento pode ser de uma obra que ja terminou: elas vem no fim */
+    return [
+      ...lista(obras.filter((o) => !concluida(o))),
+      ...lista(obras.filter((o) => concluida(o) && !obraCancelada(o)), ' (concluída)'),
+      ...lista(obras.filter((o) => obraCancelada(o) && daVez(o)), ' (cancelada)'),
+    ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [obras, form.obraId],
-  )
+  }, [obras, form.obraId, tarefa])
   const opcoesCliente = useMemo(
     () => [
-      { valor: '', rotulo: 'Nenhum' },
+      ...(tarefa ? [{ valor: '', rotulo: 'Nenhum' }] : []),
       ...(clientes ?? [])
         .map((c) => ({ valor: String(c.id), rotulo: c.nome }))
         .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR')),
     ],
-    [clientes],
+    [clientes, tarefa],
   )
   const opcoesPessoa = useMemo(
     () => [
@@ -222,8 +231,12 @@ export default function ModalDocumento({ alvo, podeEditar, responsavelDe = () =>
 
   const salvar = async (evento) => {
     evento.preventDefault()
-    if (!form.titulo.trim()) {
-      setErros({ titulo: tarefa ? 'Escreva a tarefa.' : 'Dê um título ao documento.' })
+    const faltam = {
+      ...(form.titulo.trim() ? {} : { titulo: tarefa ? 'Escreva a tarefa.' : 'Dê um título ao documento.' }),
+      ...(pedeObra && !form.obraId ? { obraId: 'Escolha a obra.' } : {}),
+    }
+    if (Object.keys(faltam).length > 0) {
+      setErros(faltam)
       return
     }
     setSalvando(true)
@@ -391,22 +404,22 @@ export default function ModalDocumento({ alvo, podeEditar, responsavelDe = () =>
 
             <div className="qdoc__dupla">
               <CampoSelecao
-                rotulo="Obra (opcional)"
+                rotulo={tarefa ? 'Obra (opcional)' : 'Obra'}
                 value={form.obraId}
                 onChange={mudar('obraId')}
                 opcoes={opcoesObra}
-                vazio="Nenhuma"
+                vazio={tarefa ? 'Nenhuma' : 'Escolha a obra'}
                 erro={erros.obraId}
                 disabled={travado}
               />
               <CampoSelecao
-                rotulo={tarefa ? 'Cliente' : 'Cliente (opcional)'}
+                rotulo="Cliente"
                 value={form.clienteId}
                 onChange={mudar('clienteId')}
                 opcoes={opcoesCliente}
-                vazio="Nenhum"
+                vazio={tarefa ? 'Nenhum' : form.obraId ? 'A obra não tem cliente' : 'Vem com a obra'}
                 erro={erros.clienteId}
-                disabled={travado || Boolean(form.obraId)}
+                disabled={travado || !tarefa || Boolean(form.obraId)}
               />
             </div>
 

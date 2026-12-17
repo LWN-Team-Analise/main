@@ -4,18 +4,21 @@ import Button from '@/components/Button/Button'
 import Confirma from '@/components/Confirma/Confirma'
 import { LinkDoFormulario } from '@/components/FormularioCliente/ModalEnviarFormulario'
 import { useDados } from '@/context/DadosContext'
-import { MEIO_DE_CONTATO, NOME_DO_ENVIO, PENDENCIA, estadoDoEnvio, perguntasERespostas } from '@/domain/formularios'
+import { MEIO_DE_CONTATO, PENDENCIA, estadoDoEnvio, nomeDoEnvio as nomeDoFormulario, perguntasERespostas } from '@/domain/formularios'
 import { carregarEnvios, excluirEnvio, mandarPendentes, marcarManual, marcarVista } from '@/services/enviosService'
 import { dataHora, hojeISO } from '@/utils/formato'
 import { baixarPlanilha } from '@/utils/planilha'
+import ListaDeFormularios from './ListaDeFormularios'
+import { abasDosMontados } from './formulario/planilhaDaEquipe'
 import { abasDosFormularios, respondidosNaPlanilha } from './planilhaFormularios'
 import '@/components/FormularioCliente/FormularioCliente.css'
 import './Formularios.css'
 
 /* ============================================================
-   Avaliacoes > Formularios (atualizacao 67)
+   Avaliacoes > Formularios > Do cliente (atualizacao 67)
 
-   Tudo o que o site mandou ao cliente: a mensagem de apresentacao da
+   Em cima, os formularios que podem ir ao cliente: os dois de sempre e os
+   montados no site (atualizacao 80). Embaixo, tudo o que o site mandou ao cliente: a mensagem de apresentacao da
    2a etapa, o "Compartilhe sua experiência" e a pesquisa de satisfacao
    da 5a etapa — com o estado de cada um e, respondido, as respostas.
    O que ficou pendente (WhatsApp ainda nao ligado, contato sem nome,
@@ -39,7 +42,7 @@ const confere = {
   pendentes: ehPendente,
 }
 
-const nomeDoEnvio = (e) => (e.tipo === 'apresentacao' ? 'Mensagem de apresentação' : NOME_DO_ENVIO[e.tipo])
+const nomeDoEnvio = (e) => (e.tipo === 'apresentacao' ? 'Mensagem de apresentação' : nomeDoFormulario(e))
 const daObra = (e) => (e.obraId ? (e.obraProposta ? `${e.clienteNome} - ${e.obraProposta}` : `obra de ${e.clienteNome}`) : null)
 
 /** NPS do "Compartilhe sua experiência": % de 9-10 menos % de 0-6. */
@@ -103,10 +106,18 @@ export default function Formularios({ recarregar = 0, abrirId = null, aoAbrirCon
   const envioAberto = aberto ? (envios ?? []).find((e) => e.id === aberto) ?? null : null
   const veRespostas = pode('ver_respostas_cliente')
   const paraExportar = useMemo(() => respondidosNaPlanilha(envios), [envios])
-  const exportar = () => baixarPlanilha(abasDosFormularios(envios ?? []), `formularios-do-cliente-${hojeISO()}.xlsx`)
+  const exportar = () =>
+    baixarPlanilha([...abasDosFormularios(envios ?? []), ...abasDosMontados(envios ?? [])], `formularios-do-cliente-${hojeISO()}.xlsx`)
 
   return (
     <div className="formularios">
+      {pode('editar_avaliacoes') && (
+        <>
+          <h2 className="formularios__titulo">Formulários</h2>
+          <ListaDeFormularios publico="cliente" envios={envios} recarregar={recarregar} />
+          <h2 className="formularios__titulo">Enviados</h2>
+        </>
+      )}
       {(indicadorNps || satisfacao) && (
         <div className="formularios__indicadores">
           {indicadorNps && (

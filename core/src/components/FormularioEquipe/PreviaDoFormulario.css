@@ -1,0 +1,52 @@
+/* A previa de um formulario (PreviaDoFormulario.jsx) */
+
+.previa-aparelhos {
+  display: flex;
+  gap: 4px;
+}
+
+.previa-aparelhos button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.previa-aparelhos button[aria-checked='true'] {
+  border-color: var(--control-border);
+  background: var(--control-bg-hover);
+  color: var(--text-strong);
+}
+
+.previa-aparelhos button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.previa {
+  width: 100%;
+  margin: 0 auto;
+}
+
+.previa--celular {
+  max-width: 390px;
+}
+
+.previa__espera,
+.previa__erro {
+  margin: 0;
+  padding: 24px 0;
+  font-size: 0.86rem;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.previa__erro {
+  color: var(--danger);
+}

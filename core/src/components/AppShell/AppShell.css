@@ -2164,6 +2164,12 @@
     font: inherit;
   }
 
+  /* com a setinha na ponta, "Área da excelência" so cabe com menos respiro */
+  .shell.tem-menu-largo .rail__area {
+    gap: 9px;
+    padding-right: 8px;
+  }
+
   .rail__chevron {
     position: relative;
     z-index: 2;
@@ -2190,8 +2196,28 @@
     font: inherit;
   }
 
+  /* o nome inteiro, em duas linhas quando nao cabe em uma */
   .shell.tem-menu-largo .rail__sub .rail__rotulo {
+    font-size: 0.82rem;
     font-weight: 500;
+    line-height: 1.2;
+    white-space: normal;
+    -webkit-line-clamp: 2;
+  }
+
+  /* o nome em duas linhas nao espreme o icone */
+  .shell.tem-menu-largo .rail__sub .rail__glifo {
+    flex: none;
+  }
+
+  /* o grupo de telas (a Excelencia): em negrito, para separar das telas
+     dele; o fundo cinza de aberta fica so na area */
+  .shell.tem-menu-largo .rail__sub.rail__area .rail__rotulo {
+    font-weight: 600;
+  }
+
+  .rail__sub.rail__area.is-aberta {
+    background: transparent;
   }
 
   .rail__sub .rail__glifo svg {
@@ -2391,6 +2417,43 @@ button.submenu__item {
   height: 18px;
 }
 
+/* a area em grupos (a Excelencia): o nome do grupo abre e fecha as telas
+   dele, que ficam embaixo com um ponto no lugar do icone */
+.submenu--grupos {
+  width: 306px;
+}
+
+.submenu__nome {
+  flex: 1;
+  min-width: 0;
+}
+
+.submenu__chevron {
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  rotate: -90deg;
+  transition: rotate var(--dur-base) var(--ease-out);
+}
+
+.submenu__grupo.is-aberto {
+  color: var(--text-strong);
+  font-weight: 700;
+}
+
+.submenu__grupo.is-aberto .submenu__chevron {
+  rotate: 0deg;
+}
+
+.submenu__dentro {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
 .submenu__vazio {
   margin: 6px 4px;
   font-size: 0.8rem;
@@ -2421,4 +2484,36 @@ button.menutudo__item {
   font-weight: 500;
   text-align: left;
   cursor: pointer;
+}
+
+/* o grupo de telas (a Excelencia): a setinha vira para baixo aberta, e as
+   telas dele entram recuadas, sem outro cartao em volta */
+.menutudo__grupo .menutudo__seta {
+  rotate: 90deg;
+  transition: rotate var(--dur-base) var(--ease-out);
+}
+
+.menutudo__grupo.is-aberto .menutudo__seta {
+  rotate: -90deg;
+}
+
+@media (max-width: 860px) {
+  .menutudo__lista button.menutudo__grupo.is-aberto {
+    font-weight: 650;
+  }
+
+  .menutudo__lista.menutudo__dentro {
+    border: 0;
+    border-top: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .menutudo__dentro .menutudo__item {
+    font-size: 0.86rem;
+  }
+
+  .menutudo__dentro .menutudo__item:not(.is-atual) {
+    color: var(--text-base);
+  }
 }

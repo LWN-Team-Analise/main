@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Check, Eye, Keyboard, Monitor, Palette, Redo2, Send, Settings, Smartphone, Undo2 } from 'lucide-react'
+import { ArrowLeft, Check, Eye, Keyboard, Palette, Redo2, Send, Settings, Undo2 } from 'lucide-react'
 import AppShell from '@/components/AppShell/AppShell'
 import Confirma from '@/components/Confirma/Confirma'
-import Modal from '@/components/Modal/Modal'
+import ModalEnviarFormulario from '@/components/FormularioCliente/ModalEnviarFormulario'
 import ModalEnviarEquipe from '@/components/FormularioEquipe/ModalEnviarEquipe'
-import Responder from '@/components/FormularioEquipe/Responder'
+import PreviaDoFormulario from '@/components/FormularioEquipe/PreviaDoFormulario'
 import { CORES, LIMITES, problemasDoFormulario } from '@/domain/formularioEquipe'
 import useHistorico from '@/hooks/useHistorico'
 import {
@@ -23,16 +23,24 @@ import useGravacao from './useGravacao'
 import './EditorFormulario.css'
 
 /* ============================================================
-   /app/avaliacoes/formularios/:id — o formulario da equipe (atualizacao
-   75), com as abas do Forms: Perguntas (montar), Respostas (o resumo e cada
-   uma) e Enviados (para quem foi e quem falta).
+   /app/avaliacoes/formularios/:id — o formulario montado no site, para a
+   equipe (atualizacao 75) ou para o cliente (atualizacao 80), com as abas do
+   Forms: Perguntas (montar), Respostas (o resumo e cada uma) e Enviados
+   (para quem foi e quem falta).
+
+   O do cliente nao e anonimo (o link e de uma empresa) nem pede arquivo, e
+   sai pelo mesmo pop-up dos outros formularios do cliente.
 
    Grava sozinho (useGravacao) e tem desfazer (useHistorico): Ctrl+Z,
    Ctrl+Y ou Ctrl+Shift+Z, Ctrl+S. As teclas das perguntas estao em
    QuadroPerguntas.jsx.
    ============================================================ */
 
-const LISTA = '/app/avaliacoes?formularios=equipe'
+const listaDe = (publico) => `/app/avaliacoes?formularios=${publico}`
+
+/* o que o formulario do cliente nao pergunta */
+const SEM_ARQUIVO = ['arquivo']
+const TODOS_OS_TIPOS = []
 
 const ESTADO = {
   salvo: 'Salvo',
@@ -128,20 +136,24 @@ function PainelDeEstilo({ f, mudar, avisar }) {
   )
 }
 
-function PainelDeAjustes({ f, mudar, enviados, encerrado, aoEncerrar, aoDuplicar, aoExcluir }) {
+function PainelDeAjustes({ f, mudar, doCliente, enviados, encerrado, aoEncerrar, aoDuplicar, aoExcluir }) {
   return (
     <Painel rotulo="Configurações" icone={Settings}>
       <Chave marcada={!encerrado} aoMudar={(v) => aoEncerrar(!v)}>
         Receber respostas
       </Chave>
-      <Chave marcada={f.anonimo} disabled={enviados > 0} aoMudar={(v) => mudar((d) => ({ ...d, anonimo: v }))}>
-        Respostas anônimas
-      </Chave>
-      <p className="ef-dica">
-        {enviados > 0
-          ? 'Depois de enviado, não muda. Duplique o formulário para mudar.'
-          : 'No anônimo, o nome e a hora não são guardados com a resposta.'}
-      </p>
+      {!doCliente && (
+        <>
+          <Chave marcada={f.anonimo} disabled={enviados > 0} aoMudar={(v) => mudar((d) => ({ ...d, anonimo: v }))}>
+            Respostas anônimas
+          </Chave>
+          <p className="ef-dica">
+            {enviados > 0
+              ? 'Depois de enviado, não muda. Duplique o formulário para mudar.'
+              : 'No anônimo, o nome e a hora não são guardados com a resposta.'}
+          </p>
+        </>
+      )}
       <label className="ef-campo-rotulado">
         Mensagem de agradecimento
         <AreaDeTexto
@@ -164,37 +176,10 @@ function PainelDeAjustes({ f, mudar, enviados, encerrado, aoEncerrar, aoDuplicar
   )
 }
 
-function Previa({ formulario, aberta, aoFechar }) {
-  const [celular, setCelular] = useState(false)
-  return (
-    <Modal
-      aberto={aberta}
-      aoFechar={aoFechar}
-      titulo="Pré-visualização"
-      subtitulo="Como quem recebe vai ver. Nada é gravado."
-      largura={860}
-      acoes={
-        <div className="ef-aparelhos" role="radiogroup" aria-label="Aparelho">
-          {[
-            { v: false, rotulo: 'Computador', Icone: Monitor },
-            { v: true, rotulo: 'Celular', Icone: Smartphone },
-          ].map(({ v, rotulo, Icone }) => (
-            <button key={rotulo} type="button" role="radio" aria-checked={celular === v} title={rotulo} aria-label={rotulo} onClick={() => setCelular(v)}>
-              <Icone size={17} aria-hidden="true" />
-            </button>
-          ))}
-        </div>
-      }
-    >
-      <div className={`ef-previa ${celular ? 'ef-previa--celular' : ''}`.trim()}>
-        {aberta && <Responder formulario={formulario} previa />}
-      </div>
-    </Modal>
-  )
-}
-
 function Editor({ inicial, recarregar }) {
   const { id } = inicial
+  const doCliente = inicial.publico === 'cliente'
+  const lista = listaDe(inicial.publico)
   const navegar = useNavigate()
   const [params, setParams] = useSearchParams()
   const aba = ['respostas', 'enviados'].includes(params.get('aba')) ? params.get('aba') : 'perguntas'
@@ -248,6 +233,8 @@ function Editor({ inicial, recarregar }) {
 
   const faltas = useMemo(() => (conferindo ? problemasDoFormulario(f) : []), [conferindo, f])
   const enviados = lidas?.enviados ?? inicial.enviados
+  /* quem nao ve as respostas do cliente recebe so quantas sao */
+  const respondidas = (doCliente ? lidas?.respondidos : lidas?.respostas.length) ?? 0
   const modal = previa || enviando || excluindo || saindo
 
   /** Faz `acao`; o que der errado aparece no recado do rodape. */
@@ -262,7 +249,7 @@ function Editor({ inicial, recarregar }) {
   /* grava antes de sair; se nao deu, pergunta em vez de perder */
   const voltar = () =>
     gravar().then(
-      () => navegar(LISTA),
+      () => navegar(lista),
       () => setSaindo(true),
     )
 
@@ -321,7 +308,7 @@ function Editor({ inicial, recarregar }) {
 
   const abas = [
     { id: 'perguntas', rotulo: 'Perguntas' },
-    { id: 'respostas', rotulo: 'Respostas', n: lidas?.respostas.length },
+    { id: 'respostas', rotulo: 'Respostas', n: respondidas },
     { id: 'enviados', rotulo: 'Enviados', n: lidas?.enviados },
   ]
 
@@ -362,6 +349,7 @@ function Editor({ inicial, recarregar }) {
         <PainelDeAjustes
           f={f}
           mudar={mudar}
+          doCliente={doCliente}
           enviados={enviados}
           encerrado={Boolean(encerradoEm)}
           aoEncerrar={encerrar}
@@ -399,13 +387,31 @@ function Editor({ inicial, recarregar }) {
       </nav>
 
       {aba === 'perguntas' && (
-        <QuadroPerguntas formulario={f} mudar={mudar} faltas={faltas} focar={focar} ativo={!modal} avisar={avisar} />
+        <QuadroPerguntas
+          formulario={f}
+          mudar={mudar}
+          faltas={faltas}
+          focar={focar}
+          ativo={!modal}
+          avisar={avisar}
+          semTipos={doCliente ? SEM_ARQUIVO : TODOS_OS_TIPOS}
+        />
       )}
       {aba !== 'perguntas' && falha && <p className="ef-falta">{falha}</p>}
       {aba !== 'perguntas' && !lidas && !falha && <p className="avaliacoes__vazio">Carregando...</p>}
-      {aba === 'respostas' && lidas && <Respostas id={id} formulario={f} lidas={lidas} aoMudar={lerRespostas} aoEnviar={abrirEnvio} />}
+      {aba === 'respostas' && lidas && (
+        <Respostas id={id} formulario={f} doCliente={doCliente} lidas={lidas} aoMudar={lerRespostas} aoEnviar={abrirEnvio} />
+      )}
       {aba === 'enviados' && lidas && (
-        <Enviados id={id} formulario={f} lidas={lidas} encerrado={Boolean(encerradoEm)} aoMudar={lerRespostas} aoEnviar={abrirEnvio} />
+        <Enviados
+          id={id}
+          formulario={f}
+          doCliente={doCliente}
+          lidas={lidas}
+          encerrado={Boolean(encerradoEm)}
+          aoMudar={lerRespostas}
+          aoEnviar={abrirEnvio}
+        />
       )}
 
       {recado && (
@@ -414,34 +420,46 @@ function Editor({ inicial, recarregar }) {
         </p>
       )}
 
-      <Previa formulario={f} aberta={previa} aoFechar={() => setPrevia(false)} />
-      <ModalEnviarEquipe
-        aberto={enviando}
-        aoFechar={() => setEnviando(false)}
-        formulario={{ id, titulo: f.titulo, anonimo: f.anonimo }}
-        aoEnviar={lerRespostas}
+      <PreviaDoFormulario
+        qual={previa ? { formulario: { ...f, publico: inicial.publico } } : null}
+        aoFechar={() => setPrevia(false)}
       />
+      {doCliente ? (
+        <ModalEnviarFormulario
+          aberto={enviando}
+          aoFechar={() => setEnviando(false)}
+          formulario={{ id, titulo: f.titulo }}
+          aoMudar={lerRespostas}
+        />
+      ) : (
+        <ModalEnviarEquipe
+          aberto={enviando}
+          aoFechar={() => setEnviando(false)}
+          formulario={{ id, titulo: f.titulo, anonimo: f.anonimo }}
+          aoEnviar={lerRespostas}
+        />
+      )}
       <Confirma
         aberto={saindo}
         titulo="Sair sem salvar?"
         mensagem={`${erro} Saindo agora, as últimas mudanças se perdem.`}
         rotuloConfirmar="Sair sem salvar"
-        aoConfirmar={() => navegar(LISTA)}
+        aoConfirmar={() => navegar(lista)}
         aoFechar={() => setSaindo(false)}
       />
       <Confirma
         aberto={excluindo}
         titulo="Excluir este formulário?"
         mensagem={
-          lidas?.respostas.length > 0
-            ? `As ${lidas.respostas.length} respostas e os links saem junto, e não dá para desfazer.`
+          respondidas > 0
+            ? `As respostas (${respondidas}) e os links saem junto, e não dá para desfazer.`
             : 'As perguntas e os links saem junto, e não dá para desfazer.'
         }
-        ciencia={lidas?.respostas.length > 0 ? 'Entendi: as respostas também serão apagadas' : undefined}
+        ciencia={respondidas > 0 ? 'Entendi: as respostas também serão apagadas' : undefined}
         rotuloConfirmar="Excluir"
         aoConfirmar={async () => {
           await excluirFormulario(id)
-          navegar(LISTA)
+          navegar(lista)
         }}
         aoFechar={() => setExcluindo(false)}
       />

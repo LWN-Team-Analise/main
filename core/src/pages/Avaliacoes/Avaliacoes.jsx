@@ -12,7 +12,7 @@ import useCorDaLogo from '@/hooks/useCorDaLogo'
 import ModalEnviarEquipe from '@/components/FormularioEquipe/ModalEnviarEquipe'
 import ModalEnviarFormulario from '@/components/FormularioCliente/ModalEnviarFormulario'
 import Formularios from './Formularios'
-import FormulariosEquipe from './FormulariosEquipe'
+import ListaDeFormularios from './ListaDeFormularios'
 import { dataBR, dataHora } from '@/utils/formato'
 
 /** 'AAAA-MM-DD' de um carimbo ISO — o que `dataBR` sabe ler. */
@@ -88,7 +88,7 @@ export default function Avaliacoes() {
 
   /* os formularios ao cliente (atualizacao 67): o aviso da resposta traz
      ?resposta=ID (abre ela) e o do envio pendente, ?formularios=1. O "voltar"
-     do editor dos formularios da equipe traz ?formularios=equipe */
+     do editor traz ?formularios=equipe ou ?formularios=cliente */
   const [enviando, setEnviando] = useState(null) // 'cliente' | 'equipe'
   const [deQuem, setDeQuem] = useState('cliente')
   const [recarregar, setRecarregar] = useState(0)
@@ -185,7 +185,7 @@ export default function Avaliacoes() {
         )}
 
         {filtro === 'formularios' && lado === 'equipe' ? (
-          <FormulariosEquipe recarregar={recarregar} />
+          <ListaDeFormularios recarregar={recarregar} />
         ) : filtro === 'formularios' ? (
           <Formularios
             recarregar={recarregar}
@@ -222,7 +222,6 @@ export default function Avaliacoes() {
 
       <ModalEnviarFormulario
         aberto={enviando === 'cliente'}
-        tipo="experiencia"
         aoFechar={() => setEnviando(null)}
         aoMudar={(envio) => {
           setRecarregar((n) => n + 1)

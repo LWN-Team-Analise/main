@@ -233,6 +233,8 @@ const paraCliente = (l) => ({
     cargo: p.cargo ?? '',
     email: p.email ?? '',
     telefone: p.telefone ?? '',
+    /* a unidade do cliente em que ela esta (atualizacao 80) */
+    unidadeId: p.unidade_id ?? null,
   })),
   /* o CONTATO das mensagens automaticas (atualizacao 67): o meio, o
      numero ou e-mail, o nome de quem atende e se e automatico. O primeiro
@@ -413,8 +415,12 @@ async function lerClientes(imagens) {
         if (erro.code !== '42703') throw erro
         return query('SELECT * FROM cliente ORDER BY lower(nome)')
       }),
-    /* as pessoas de contato (atualizacao 27); sem a tabela, ninguem */
-    query('SELECT id, cliente_id, nome, cargo, email, telefone FROM cliente_pessoa ORDER BY cliente_id, ordem, id').catch(
+    /* as pessoas de contato (atualizacao 27); sem a tabela, ninguem. A
+       unidade de cada uma e da 80: sem a coluna, o to_jsonb da null */
+    query(
+      `SELECT id, cliente_id, nome, cargo, email, telefone, to_jsonb(p) ->> 'unidade_id' AS unidade_id
+         FROM cliente_pessoa p ORDER BY cliente_id, ordem, id`,
+    ).catch(
       (erro) => {
         if (erro.code !== '42P01') throw erro
         return { rows: [] }
@@ -1563,6 +1569,10 @@ function lerExtrasDoCliente(corpo) {
       cargo: texto(p?.cargo).slice(0, 120) || null,
       email: email || null,
       telefone: texto(p?.telefone).slice(0, 40) || null,
+      /* a unidade dela (atualizacao 80): pelo id, ou pelo nome quando a
+         unidade esta nascendo nesta mesma gravacao. Fora do corpo = a tela
+         nao mexeu, e fica como estava */
+      unidade: p && 'unidadeId' in p ? { id: texto(p.unidadeId) || null, nome: texto(p.unidadeNome) } : undefined,
     })
   }
   /* o contato das mensagens automaticas (atualizacao 67) */
@@ -1710,6 +1720,31 @@ async function gravarExtrasDoCliente(clienteId, extras, { novo, usuarioId }) {
     if (erro.code === '42P01' || erro.code === '42703') return
     if (erro.code === '23503') throw Object.assign(new Error('O proprietário escolhido não existe mais.'), { status: 400 })
     throw erro
+  }
+}
+
+/**
+ * Liga cada pessoa de contato a unidade dela (atualizacao 80). Vem depois de
+ * gravarUnidades: a unidade nova so tem id ai, e e achada pelo nome, que nao
+ * se repete no mesmo cliente. A pessoa e a da mesma posicao na lista que
+ * gravarExtrasDoCliente acabou de gravar.
+ */
+async function ligarPessoasAsUnidades(clienteId, nomeDoCliente, pessoas) {
+  const mexidas = (pessoas ?? []).flatMap((p, ordem) => (p.unidade ? [{ ...p.unidade, ordem }] : []))
+  if (mexidas.length === 0) return
+  const { rows: unidades } = await query('SELECT id, unidade FROM cliente WHERE matriz_id = $1 ORDER BY id DESC', [clienteId])
+  const acharUnidade = ({ id, nome }) => {
+    if (id) return unidades.find((u) => String(u.id) === id)?.id ?? null
+    const chave = nome && chaveDaUnidade(nomeDoCliente, nome)
+    return (chave && unidades.find((u) => chaveDaUnidade(nomeDoCliente, u.unidade) === chave)?.id) || null
+  }
+  try {
+    for (const p of mexidas) {
+      await query('UPDATE cliente_pessoa SET unidade_id = $1 WHERE cliente_id = $2 AND ordem = $3', [acharUnidade(p), clienteId, p.ordem])
+    }
+  } catch (erro) {
+    /* banco sem a atualizacao 80: o resto do cadastro ja foi gravado */
+    if (erro.code !== '42703') throw erro
   }
 }
 
@@ -1994,7 +2029,10 @@ router.post('/clientes', exigeSessao, exige('editar_clientes'), async (req, res)
     })
     await gravarExtrasDoCliente(rows[0].id, extras, { novo: true, usuarioId: req.dono.sub })
     await fixarNoTopo(rows[0].id, req.body?.fixado)
-    if (unidades?.length) await gravarUnidades(rows[0].id, rows[0].nome, unidades, comPais)
+    if (unidades?.length) {
+      await gravarUnidades(rows[0].id, rows[0].nome, unidades, comPais)
+      await ligarPessoasAsUnidades(rows[0].id, rows[0].nome, extras.pessoas)
+    }
     return res.status(201).json({ cliente: (await lerClienteCompleto(rows[0].id)) ?? paraCliente(rows[0]) })
   } catch (e) {
     if (e.status === 400) return res.status(400).json({ erro: e.message })
@@ -2056,7 +2094,10 @@ router.patch('/clientes/:id', exigeSessao, exige('editar_clientes'), async (req,
     await gravarExtrasDoCliente(rows[0].id, extras, { novo: false, usuarioId: req.dono.sub })
     await fixarNoTopo(rows[0].id, req.body?.fixado)
     /* as unidades (e o nome inteiro delas, se o do cliente mudou) */
-    if (!rows[0].matriz_id) await gravarUnidades(rows[0].id, rows[0].nome, unidades, comPais)
+    if (!rows[0].matriz_id) {
+      await gravarUnidades(rows[0].id, rows[0].nome, unidades, comPais)
+      if (vitrine) await ligarPessoasAsUnidades(rows[0].id, rows[0].nome, extras.pessoas)
+    }
     /* a lista veio da tela: o endereco do cliente ja esta na unidade 1.
        Sem lista, o que ele ainda tiver vira a unidade 1 aqui */
     if (vitrine) await (unidades ? enderecoSaiDoCliente(rows[0].id) : enderecoViraUnidade(rows[0].id))
