@@ -8517,3 +8517,72 @@ UNION ALL
 SELECT 'envio_cliente.formulario_id',
        EXISTS (SELECT 1 FROM information_schema.columns
                 WHERE table_schema = 'public' AND table_name = 'envio_cliente' AND column_name = 'formulario_id');
+
+-- @@@ db/atualizacao-81.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 81 — UMA PERMISSAO PARA CADA TELA DA EXCELENCIA
+--
+--  As telas novas da Area da excelencia (ver_exc_*, a lista sai de
+--  src/domain/excelencia.js) ganham caixa propria em Gerenciar
+--  permissoes. So a Excelencia e a diretoria (o acesso total, que ja
+--  passa por tudo) comecam com elas marcadas: os outros, quem administra
+--  marca.
+--
+--  Roda de novo sem estragar nada: so marca na primeira vez. Depois que
+--  algum setor tem uma delas, vale o que esta na tela.
+-- ============================================================
+
+BEGIN;
+
+UPDATE public.cargo c
+   SET permissoes = c.permissoes || ARRAY[
+                   'ver_exc_painel',
+                   'ver_exc_jornada_do_cliente',
+                   'ver_exc_relacionamento',
+                   'ver_exc_reclamacoes_e_sugestoes',
+                   'ver_exc_processos',
+                   'ver_exc_procedimentos',
+                   'ver_exc_decisoes_e_aprovacoes',
+                   'ver_exc_auditorias',
+                   'ver_exc_ocorrencias',
+                   'ver_exc_planos_de_acao',
+                   'ver_exc_melhorias',
+                   'ver_exc_chamados',
+                   'ver_exc_desenvolvimento',
+                   'ver_exc_licencas',
+                   'ver_exc_seguranca_digital',
+                   'ver_exc_integracao_e_desligamento',
+                   'ver_exc_avaliacao_de_desempenho',
+                   'ver_exc_desenvolvimento_e_cultura',
+                   'ver_exc_calendario_editorial',
+                   'ver_exc_comunicacao',
+                   'ver_exc_campanhas',
+                   'ver_exc_eventos_e_lwn_cast',
+                   'ver_exc_movimentacoes',
+                   'ver_exc_manutencoes',
+                   'ver_exc_indicadores',
+                   'ver_exc_metas',
+                   'ver_exc_riscos',
+                   'ver_exc_relatorios',
+                   'ver_exc_demandas',
+                   'ver_exc_projetos',
+                   'ver_exc_equipe',
+                   'ver_exc_planejamento',
+                   'ver_exc_orcamento'
+               ]
+ WHERE (c.chave = 'excelencia' OR c.acesso_total)
+   AND NOT EXISTS (SELECT 1 FROM public.cargo o
+                    WHERE EXISTS (SELECT 1 FROM unnest(o.permissoes || o.permissoes_guardadas) p
+                                   WHERE p LIKE 'ver\_exc\_%'));
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT c.nome AS setor,
+       (SELECT count(*) FROM unnest(c.permissoes) p WHERE p LIKE 'ver\_exc\_%') AS telas
+  FROM public.cargo c
+ ORDER BY 2 DESC, 1;

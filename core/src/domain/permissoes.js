@@ -37,6 +37,8 @@
    (diretoria), que passa por tudo sem depender da lista.
    ============================================================ */
 
+import { TELAS_EM_BRANCO, TELAS_EXCELENCIA } from './excelencia.js'
+
 /**
  * As abas e os poderes de dentro do Almoxarife, com a chave que o
  * lwncontrol usava (PERMISSOES_MODULOS, em public/almoxarife). No main
@@ -156,6 +158,8 @@ export const VISUALIZACAO = [
      aquela (`comAsAreas`) */
   { chave: 'ver_organograma', rotulo: 'Organograma', rota: '/app/organograma' },
   { chave: 'ver_avisos', rotulo: 'Enviar avisos', rota: null },
+  /* as telas da Area da excelencia ainda em branco, uma caixa para cada */
+  ...TELAS_EM_BRANCO.map((t) => ({ chave: t.permissao, rotulo: t.rotulo, rota: t.rota })),
 ]
 
 /**
@@ -572,6 +576,29 @@ export const CHAVES = TODAS.map((p) => p.chave)
 const dentroDe = (aba, ...fora) =>
   ALTERACAO.filter((p) => p.dependeDe === aba && !fora.includes(p.chave)).map((p) => p.chave)
 
+/* as telas da Excelencia que ja existem: o que mora dentro de cada uma */
+const TELAS_PRONTAS_EXCELENCIA = {
+  avaliacoes: [{ id: 'avaliacoes', rotulo: 'Avaliações e NPS', chave: 'ver_avaliacoes', alteracoes: dentroDe('ver_avaliacoes') }],
+  usuarios: [{ id: 'usuarios', rotulo: 'Usuários', chave: 'ver_usuarios', alteracoes: dentroDe('ver_usuarios') }],
+  'acompanhar-treinamentos': [
+    {
+      id: 'treinamentos-equipe',
+      rotulo: 'Treinamentos (cadastrar e acompanhar quem assistiu)',
+      chave: 'gerenciar_treinamentos',
+      alteracoes: [],
+    },
+  ],
+  equipamentos: [
+    {
+      id: 'inventario',
+      rotulo: 'Equipamentos',
+      chave: 'ver_equipamentos',
+      alteracoes: dentroDe('ver_equipamentos', 'ver_planta', 'editar_planta'),
+    },
+    { id: 'planta', rotulo: 'Planta do escritório', chave: 'ver_planta', alteracoes: ['editar_planta'] },
+  ],
+}
+
 const AREAS_DO_MENU = [
   {
     id: 'geral',
@@ -690,25 +717,15 @@ const AREAS_DO_MENU = [
   {
     id: 'excelencia',
     rotulo: 'Excelência',
-    /* as telas ainda em branco (domain/excelencia.js) abrem com a propria area */
     chave: 'area_excelencia',
-    telas: [
-      { id: 'avaliacoes', rotulo: 'Avaliações e NPS', chave: 'ver_avaliacoes', alteracoes: dentroDe('ver_avaliacoes') },
-      { id: 'usuarios', rotulo: 'Usuários', chave: 'ver_usuarios', alteracoes: dentroDe('ver_usuarios') },
-      {
-        id: 'inventario',
-        rotulo: 'Equipamentos (Inventário)',
-        chave: 'ver_equipamentos',
-        alteracoes: dentroDe('ver_equipamentos', 'ver_planta', 'editar_planta'),
-      },
-      { id: 'planta', rotulo: 'Planta do escritório', chave: 'ver_planta', alteracoes: ['editar_planta'] },
-      {
-        id: 'treinamentos-equipe',
-        rotulo: 'Treinamentos (cadastrar e acompanhar quem assistiu)',
-        chave: 'gerenciar_treinamentos',
-        alteracoes: [],
-      },
-    ],
+    /* a ordem e os grupos sao os do menu (domain/excelencia.js); `grupo` e
+       so o titulo em cima das telas dele */
+    telas: TELAS_EXCELENCIA.flatMap((t) =>
+      (TELAS_PRONTAS_EXCELENCIA[t.id] ?? [{ id: t.id, rotulo: t.rotulo, chave: t.permissao, alteracoes: [] }]).map((tela) => ({
+        ...tela,
+        grupo: t.grupo?.rotulo,
+      })),
+    ),
   },
   {
     id: 'diretoria',

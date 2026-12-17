@@ -442,6 +442,8 @@ function mensagemEmHtml(
     /* o cartao (a previa do chat da obra) entra aqui, no lugar da marca */
     cartao ? `<attachment id="${escapar(cartao.id)}"></attachment>` : '',
     links.length ? `<p>${links.join(' &nbsp;·&nbsp; ')}</p>` : '',
+    /* duas linhas em branco separam o rodape do aviso */
+    '<p>&nbsp;</p><p>&nbsp;</p>',
     `<p><em>${escapar(rodape || 'Não responda esta mensagem.')}</em></p>`,
   ].join('')
 }

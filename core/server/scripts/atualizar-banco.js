@@ -164,6 +164,7 @@ const ARQUIVOS = [
   /* a pessoa de contato na unidade do cliente, e os formularios montados no
      site para o cliente */
   'db/atualizacao-80.sql.txt',
+  'db/atualizacao-81.sql.txt',
 ]
 
 /**

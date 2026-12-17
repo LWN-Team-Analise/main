@@ -36,7 +36,7 @@ import './GerenciarPermissoes.css'
  *
  * A tela unica das permissoes: cada linha e uma permissao (do jeito do
  * quadro do setor: por area e por tela), cada coluna um SETOR, um CARGO
- * ou uma PESSOA — a escolha "Dar permissão por", no alto (?por=setor,
+ * ou uma PESSOA — a escolha no alto (?por=setor,
  * cargo ou pessoa). Dar "Criar obra" a quatro setores e marcar quatro
  * caixas na mesma linha, ou a caixa "Todos" do comeco dela, e salvar uma
  * vez.
@@ -699,7 +699,7 @@ export default function GerenciarPermissoes() {
         const daArea = simples(area.rotulo).includes(termo)
         const telas = area.telas
           .map((tela) => {
-            const daTela = daArea || simples(tela.rotulo).includes(termo)
+            const daTela = daArea || simples(`${tela.grupo ?? ''} ${tela.rotulo}`).includes(termo)
             const alteracoes = tela.alteracoes.filter((c) => daTela || simples(rotulo(c)).includes(termo))
             const mostraTela = daTela || alteracoes.length > 0
             return mostraTela ? { ...tela, alteracoes } : null
@@ -897,12 +897,31 @@ export default function GerenciarPermissoes() {
   }
 
   const { passado, futuro } = historia.current
+  /* A pagina cabe na tela e quem rola e a tabela (GerenciarPermissoes.css).
+     A roda do mouse em cima do titulo ou dos filtros rola a tabela tambem:
+     nao e preciso levar o mouse ate ela. Onde a pagina rola (telas baixas
+     e celular), fica como e. */
+  const pagina = useRef(null)
+  const rolagem = useRef(null)
+  useEffect(() => {
+    const el = pagina.current
+    if (!el) return undefined
+    const girar = (e) => {
+      const raiz = document.documentElement
+      if (e.ctrlKey || !rolagem.current || rolagem.current.contains(e.target) || raiz.scrollHeight > raiz.clientHeight + 1) return
+      const passo = e.deltaMode === 1 ? 32 : 1
+      rolagem.current.scrollBy({ top: e.deltaY * passo, left: e.deltaX * passo })
+    }
+    el.addEventListener('wheel', girar, { passive: true })
+    return () => el.removeEventListener('wheel', girar)
+  }, [])
+
   const carregandoEsp = especifico && esp === null
   const semEsp = especifico && esp && !esp.disponivel
 
   return (
     <AppShell semChat>
-      <section className="setorpag psetores">
+      <section className="setorpag psetores" ref={pagina}>
         <header className="setorpag__topo">
           <button type="button" className="setorpag__voltar" onClick={voltar}>
             <ArrowLeft size={18} aria-hidden="true" />
@@ -910,19 +929,18 @@ export default function GerenciarPermissoes() {
           </button>
           <div className="setorpag__titulos">
             <h1 className="setorpag__titulo">Gerenciar permissões</h1>
-            <p className="setorpag__sub">
-              {especifico
-                ? 'Cinza é o que já vem do setor. Clique para dar a mais ou para tirar só daqui (fica “−” vermelho). Nada grava até o Salvar.'
-                : 'Sem a caixa da área (ou da aba), tudo dentro dela fica cinza e ela some do menu. Nada grava até o Salvar.'}
-            </p>
+            {especifico && (
+              <p className="setorpag__sub">
+                Cinza é o que já vem do setor. Clique para dar a mais ou para tirar só daqui (fica “−” vermelho). Nada grava até o Salvar.
+              </p>
+            )}
           </div>
         </header>
 
         <div className="setorpag__cartao vidro psetores__cartao">
           {/* o jeito: por setor, por cargo ou por pessoa */}
           <div className="psetores__barra">
-            <div className="psetores__modos" role="radiogroup" aria-label="Dar permissão por">
-              <span className="psetores__modosrotulo">Dar permissão por</span>
+            <div className="psetores__modos" role="radiogroup" aria-label="Permissões por setor, por cargo ou por pessoa">
               {MODOS.map((m) => (
                 <button
                   key={m.id}
@@ -1057,7 +1075,7 @@ export default function GerenciarPermissoes() {
             </p>
           )}
 
-          <div className="psetores__rolagem">
+          <div className="psetores__rolagem" ref={rolagem}>
             {carregandoEsp ? (
               <p className="psetores__nada">Carregando as permissões de cada {modo.id}...</p>
             ) : (
@@ -1098,8 +1116,10 @@ export default function GerenciarPermissoes() {
                         {abaId === 'principais' && area.chave
                           ? linha(area.chave, area.rotulo, 'area', area)
                           : tituloDaLinha(area.rotulo, 'area', `area-${area.id}`)}
-                        {area.telas.map((tela) => (
+                        {area.telas.map((tela, i) => (
                           <Fragment key={tela.id}>
+                            {tela.grupo && tela.grupo !== area.telas[i - 1]?.grupo &&
+                              tituloDaLinha(tela.grupo, 'grupo', `grupo-${area.id}-${tela.grupo}`)}
                             {abaId === 'principais' && tela.chave
                               ? linha(tela.chave, tela.rotulo, 'tela', area)
                               : tela.rotulo !== area.rotulo && tituloDaLinha(tela.rotulo, 'tela', `tela-${area.id}-${tela.id}`)}
