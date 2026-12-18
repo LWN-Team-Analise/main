@@ -83,18 +83,10 @@ export default function Solicitacao() {
                 <span className="dcartao__numero">{d.numero}</span>
                 <SeloStatus status={d.status} />
                 <SeloPrazo d={d} />
-              </div>
-              <h1 className="ddetalhe__assunto">{d.assunto}</h1>
-              <p className="ddetalhe__meta">
-                {categoriaDe(d)} · aberta em {dataHora(d.criadoEm)}
-                {d.responsavel && ` · com ${d.responsavel}`}
-              </p>
-              <p className="ddetalhe__texto">{d.descricao}</p>
-              {aberta && !d.aprovada && (
-                <div className="ddetalhe__acoes">
+                {aberta && !d.aprovada && (
                   <button
                     type="button"
-                    className="acao acao--fraca"
+                    className="acao acao--fraca ddetalhe__canto"
                     onClick={() =>
                       setPedido({
                         acao: 'cancelar',
@@ -107,8 +99,14 @@ export default function Solicitacao() {
                   >
                     Cancelar solicitação
                   </button>
-                </div>
-              )}
+                )}
+              </div>
+              <h1 className="ddetalhe__assunto">{d.assunto}</h1>
+              <p className="ddetalhe__meta">
+                {categoriaDe(d)} · aberta em {dataHora(d.criadoEm)}
+                {d.responsavel && ` · com ${d.responsavel}`}
+              </p>
+              <p className="ddetalhe__texto">{d.descricao}</p>
             </header>
 
             {d.resposta && (

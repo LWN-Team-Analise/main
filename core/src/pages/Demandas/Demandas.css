@@ -792,6 +792,10 @@
   margin-top: 8px;
 }
 
+.ddetalhe__canto {
+  margin-left: auto;
+}
+
 .ddetalhe__acoes:empty {
   display: none;
 }
