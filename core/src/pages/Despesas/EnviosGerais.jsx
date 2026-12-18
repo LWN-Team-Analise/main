@@ -161,10 +161,6 @@ export default function EnviosGerais() {
           <div className="envios__titulo">
             <div>
               <h1 className="tela__titulo">Envios gerais</h1>
-              <p className="tela__lead">
-                O que cada pessoa enviou de despesa, refeição e bônus. Filtre pelo tipo e pelo período, ou clique numa
-                pessoa para ver os envios dela.
-              </p>
             </div>
             {(pessoas?.length > 0 || filtrado) && (
               <button type="button" className="acao acao--fraca" onClick={() => setExportando(true)}>
