@@ -237,6 +237,12 @@ function ocupa(turno) {
   return [ini, fim > ini ? fim : 24 * 60]
 }
 
+/** O recado do "Compartilhar", com o que o Teams nao aceitou (se houve). */
+const recadoDeCompartilhar = (r) =>
+  `${plural(r.compartilhados, 'turno compartilhado', 'turnos compartilhados')} com a equipe${
+    r.teams?.recusados ? `. ${plural(r.teams.recusados, 'não foi aceito', 'não foram aceitos')} pelo Teams: veja no alto da página` : ''
+  }.`
+
 /**
  * Os CONFLITOS, como no Teams: a mesma pessoa, no mesmo dia, com dois
  * turnos que se cruzam no horario — ou uma folga (dia inteiro) com
@@ -651,6 +657,8 @@ export default function Turnos() {
      entao ler mais vezes so trazia o mesmo periodo de novo do banco.
      "Atualizar" forca na hora */
   const teamsLigado = Boolean(dados?.teams?.configurada)
+  /* o site tambem grava la: o turno do Teams se edita e se exclui aqui */
+  const teamsGrava = Boolean(dados?.teams?.grava)
   const [sincronizando, setSincronizando] = useState(false)
   useEffect(() => {
     if (!teamsLigado) return undefined
@@ -665,7 +673,7 @@ export default function Turnos() {
     try {
       const r = await turnosApi.sincronizarTeams({ de, ate })
       await recarregar({ silencioso: true })
-      const mudou = (r.resumo?.gravados ?? 0) + (r.resumo?.removidos ?? 0)
+      const mudou = (r.resumo?.gravados ?? 0) + (r.resumo?.removidos ?? 0) + (r.resumo?.enviados ?? 0)
       setAviso(mudou > 0 ? `Teams: ${plural(mudou, 'turno atualizado', 'turnos atualizados')}` : 'Teams: nada mudou')
     } catch (e) {
       setErro(e.message)
@@ -801,7 +809,7 @@ export default function Turnos() {
     [contas, selecao],
   )
   const rascunhosEscolhidos = escolhidos.filter((t) => t.compartilhado === false)
-  const manuaisEscolhidos = escolhidos.filter(ehManual)
+  const manuaisEscolhidos = escolhidos.filter((t) => ehManual(t) || (teamsGrava && t.origem === 'teams'))
 
   const nomeDe = (usuarioId) => (usuarioId ? (pessoaPorId(usuarioId)?.nome ?? 'Pessoa') : 'Turnos abertos')
 
@@ -924,7 +932,7 @@ export default function Turnos() {
       executar(async () => {
         const r = await turnosApi.compartilhar({ ids })
         await recarregar()
-        setAviso(`${plural(r.compartilhados, 'turno compartilhado', 'turnos compartilhados')} com a equipe.`)
+        setAviso(recadoDeCompartilhar(r))
       })
       return
     }
@@ -936,7 +944,7 @@ export default function Turnos() {
     executar(async () => {
       const r = await turnosApi.compartilhar({ de, ate })
       await recarregar()
-      setAviso(`${plural(r.compartilhados, 'turno compartilhado', 'turnos compartilhados')} com a equipe.`)
+      setAviso(recadoDeCompartilhar(r))
     })
   }
 
@@ -988,6 +996,7 @@ export default function Turnos() {
       /* o card da obra (execucao, prazo, ponto de encontro) vem da obra:
          some de la, e nao daqui */
       if (manuaisEscolhidos.length > 0) setConfirmando('excluir')
+      else if (escolhidos.some((t) => t.origem === 'teams')) setAviso('Este turno vem do Teams: exclua por lá, e ele sai daqui sozinho.')
       else setAviso('Os cards das obras vêm da própria obra: eles não se excluem nos Turnos.')
     } else if (evento.key === 'Escape' && (selecao.size > 0 || celula)) {
       limparEscolha()
@@ -1149,18 +1158,33 @@ export default function Turnos() {
           <h1 className="tela__titulo">Turnos</h1>
           {teamsLigado && (
             <span
-              className={`turnos__teams ${dados.teams.erro ? 'is-erro' : ''}`.trim()}
-              title={dados.teams.erro || 'O que muda no Turnos do Teams chega aqui sozinho'}
+              className={`turnos__teams ${dados.teams.erro || dados.teams.recusados?.quantos ? 'is-erro' : ''}`.trim()}
+              title={
+                dados.teams.erro ||
+                dados.teams.recusados?.motivos?.join(' ') ||
+                (teamsGrava
+                  ? 'O que muda aqui muda no Teams, e o que muda no Teams chega aqui sozinho'
+                  : 'O que muda no Teams chega aqui sozinho. Para o que muda aqui ir para lá, falta a permissão Schedule.ReadWrite.All no aplicativo da Microsoft')
+              }
             >
               <span className="turnos__teams-pingo" aria-hidden="true" />
               {dados.teams.erro
                 ? 'Teams: não sincronizou'
-                : `Teams · ${dados.teams.ultima ? `atualizado às ${new Date(dados.teams.ultima).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : 'ligado'}`}
+                : dados.teams.recusados?.quantos
+                  ? `Teams: ${plural(dados.teams.recusados.quantos, 'turno não aceito', 'turnos não aceitos')}`
+                  : `Teams · ${dados.teams.ultima ? `atualizado às ${new Date(dados.teams.ultima).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : 'ligado'}${edita && !teamsGrava ? ' · só recebe' : ''}`}
               {edita && (
                 <button type="button" onClick={atualizarDoTeams} disabled={sincronizando}>
                   {sincronizando ? 'Atualizando...' : 'Atualizar'}
                 </button>
               )}
+            </span>
+          )}
+          {/* sem a ligacao, a aba parava no tempo sem ninguem perceber */}
+          {edita && dados && !teamsLigado && (
+            <span className="turnos__teams is-erro" title="O servidor está sem o endereço do time do Teams ou sem o aplicativo da Microsoft">
+              <span className="turnos__teams-pingo" aria-hidden="true" />
+              Teams: desligado
             </span>
           )}
           <span className="turnos__espaco" />
@@ -1731,6 +1755,7 @@ export default function Turnos() {
         base={editando?.base ?? null}
         cronogramas={dados?.cronogramas ?? []}
         edita={edita}
+        teamsGrava={teamsGrava}
         aoFechar={() => setEditando(null)}
         aoSalvo={recarregar}
         aoReservarCarro={

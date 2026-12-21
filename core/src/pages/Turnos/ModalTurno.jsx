@@ -68,6 +68,7 @@ export default function ModalTurno({
   base = null,
   cronogramas = [],
   edita,
+  teamsGrava = false,
   aoFechar,
   aoSalvo,
   aoReservarCarro = null,
@@ -87,9 +88,10 @@ export default function ModalTurno({
 
   /* ponto de encontro, execucao ou prazo: vem da obra e muda por la */
   const daObra = ['obra', 'execucao', 'prazo'].includes(turno?.origem)
-  /* o que veio do Turnos do Teams (atualizacao 59) muda la, nao aqui */
+  /* o que tambem esta no Teams (atualizacao 59) muda nos dois — se o site
+     tiver a permissao de gravar la; sem ela, so se muda no Teams */
   const doTeams = turno?.origem === 'teams'
-  const somenteLeitura = !edita || daObra || doTeams
+  const somenteLeitura = !edita || daObra || (doTeams && !teamsGrava)
 
   /* com o turno aberto, o Delete (ou Backspace) fora dos campos de texto
      pede a exclusao, como na grade; com a confirmacao aberta, o Enter
@@ -549,9 +551,11 @@ export default function ModalTurno({
           </p>
         )}
 
-        {doTeams && (
+        {doTeams && edita && (
           <p className="turnoform__teams">
-            Este turno vem do Turnos do Teams: mude por lá, e a mudança chega aqui sozinha.
+            {teamsGrava
+              ? 'Este turno também está no Teams: o que mudar aqui muda lá.'
+              : 'Este turno vem do Turnos do Teams: mude por lá, e a mudança chega aqui sozinha.'}
           </p>
         )}
 

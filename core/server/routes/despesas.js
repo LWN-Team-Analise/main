@@ -1308,7 +1308,9 @@ async function turnosParaRefeicao(de, ate) {
         WHERE h.dia BETWEEN $1 AND $2`,
       [de, ate],
     ),
-    /* o turno manual com obra, dia a dia (o periodo vira um dia por linha) */
+    /* o turno manual com obra, dia a dia (o periodo vira um dia por linha). A obra
+       so se liga no site: o que nasceu no Teams nao tem, e o que o site mandou
+       para la continua valendo aqui */
     query(
       `SELECT t.obra_id, t.usuario_id, to_char(d, 'YYYY-MM-DD') AS dia,
               to_char(t.hora_inicio, 'HH24:MI') AS hi, to_char(t.hora_fim, 'HH24:MI') AS hf,
@@ -1321,7 +1323,6 @@ async function turnosParaRefeicao(de, ate) {
         WHERE t.obra_id IS NOT NULL AND t.usuario_id IS NOT NULL
           AND t.compartilhado
           AND coalesce(to_jsonb(t) ->> 'tipo', 'turno') = 'turno'
-          AND (to_jsonb(t) ->> 'teams_id') IS NULL
           AND t.data_inicio <= $2 AND t.data_fim >= $1`,
       [de, ate],
     ),

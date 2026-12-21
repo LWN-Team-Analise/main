@@ -3,7 +3,16 @@ import { Router } from 'express'
 import { emTransacao, query } from '../db.js'
 import { cargoPode, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
-import { estadoDoTeams, sincronizarAgora, sincronizarSeVelho } from '../turnosTeams.js'
+import { estadoDoTeams, podeGravar, sincronizarAgora, sincronizarSeVelho } from '../turnosTeams.js'
+import {
+  cronogramaNoTeams,
+  editarNoTeams,
+  enviarPendentes,
+  excluirGrupoNoTeams,
+  excluirNoTeams,
+  lerParaMudar,
+  recusadosPeloTeams,
+} from '../turnosParaTeams.js'
 import { garantirEscuta } from '../respostasTeams.js'
 import { processarAvisosDoChat } from '../avisosObra.js'
 import {
@@ -65,11 +74,13 @@ import {
    no "Compartilhar com a equipe". Editar um turno ja compartilhado nao o
    tira da equipe.
 
-   OS TURNOS DO TEAMS (atualizacao 59, parte 8; server/turnosTeams.js): o
-   GET sincroniza o periodo com o app Turnos do Teams antes de ler. O
-   turno que veio de la tem `teams_id`, chega com origem 'teams' e e so
-   de leitura aqui (PUT e DELETE recusam com 409; o "Copiar agenda" nao o
-   copia). Mais tres rotas:
+   OS TURNOS DO TEAMS (atualizacao 59, parte 8), nos dois sentidos. De la
+   para ca (server/turnosTeams.js): o GET sincroniza o periodo com o app
+   Turnos do Teams antes de ler. Daqui para la (server/turnosParaTeams.js):
+   compartilhar cria la, e editar ou excluir muda primeiro la — se o Teams
+   recusar, nada muda aqui. O turno que esta nos dois tem `teams_id` e chega
+   com origem 'teams'. Enquanto o aplicativo da Microsoft nao tem a permissao
+   de gravar, ele e so de leitura aqui (409). Mais duas rotas:
      POST   /teams/sincronizar     { de, ate } — o "Atualizar do Teams"
      GET    /teams/cron            o cron da Vercel (CRON_SECRET): as
                                    proximas semanas, uma vez por dia
@@ -358,7 +369,8 @@ router.get('/', exigeSessao, exige(VER), async (req, res) => {
     }
 
     return res.json({
-      teams,
+      /* o que o Teams nao aceitou so interessa a quem edita */
+      teams: edita && teams.grava ? { ...teams, recusados: recusadosPeloTeams() } : teams,
       cronogramas: cronogramas.rows.map((c) => ({
         id: String(c.id),
         nome: c.nome,
@@ -651,14 +663,15 @@ router.post('/copiar-agenda', exigeSessao, exige(EDITAR), async (req, res) => {
   }
   const dias = diasEntre(de, ate) + 1
   try {
+    const grava = await podeGravar()
     const { rows } = await query(
       `INSERT INTO turno (cronograma_id, usuario_id, data_inicio, data_fim, ${COLUNAS_DA_COPIA},
                           criado_por, compartilhado)
        SELECT cronograma_id, usuario_id, data_inicio + $3::int, data_fim + $3::int, ${COLUNAS_DA_COPIA}, $4, false
          FROM turno o
         WHERE o.data_inicio BETWEEN ($1::date - $3::int) AND ($2::date - $3::int)
-          -- o do Teams vem do Teams: a semana nova chega por la
-          AND (to_jsonb(o) ->> 'teams_id') IS NULL
+          -- sem gravar no Teams, o de la nao se copia: a semana nova chega por la
+          AND ($5 OR (to_jsonb(o) ->> 'teams_id') IS NULL)
           AND NOT EXISTS (
                 SELECT 1 FROM turno c
                  WHERE c.cronograma_id = o.cronograma_id
@@ -669,7 +682,7 @@ router.post('/copiar-agenda', exigeSessao, exige(EDITAR), async (req, res) => {
                    AND c.hora_fim IS NOT DISTINCT FROM o.hora_fim
                    AND c.titulo = o.titulo)
        RETURNING id`,
-      [de, ate, dias, req.dono.sub],
+      [de, ate, dias, req.dono.sub, grava],
     )
     await registrarAtividade(req, {
       acao: 'turno.agenda_copiada',
@@ -683,6 +696,16 @@ router.post('/copiar-agenda', exigeSessao, exige(EDITAR), async (req, res) => {
     return falhou(erro, res, 'turnos/copiar-agenda')
   }
 })
+
+/**
+ * Manda para o Teams o que falta. A tela espera ate 8 segundos: o que passar
+ * disso continua indo, e o resultado aparece na proxima leitura.
+ */
+const mandar = () =>
+  Promise.race([
+    enviarPendentes(),
+    new Promise((pronto) => setTimeout(() => pronto({ enviados: 0, recusados: 0, continua: true }), 8000)),
+  ])
 
 /**
  * "Compartilhar com a equipe": { ids: [...] } compartilha os escolhidos;
@@ -719,7 +742,7 @@ router.post('/compartilhar', exigeSessao, exige(EDITAR), async (req, res) => {
         detalhes: { turnos: rowCount },
       })
     }
-    return res.json({ compartilhados: rowCount })
+    return res.json({ compartilhados: rowCount, teams: rowCount ? await mandar() : null })
   } catch (erro) {
     return falhou(erro, res, 'turnos/compartilhar')
   }
@@ -796,6 +819,7 @@ router.post('/cronogramas', exigeSessao, exige(EDITAR), async (req, res) => {
     })
     return res.status(201).json({ cronograma: { id: String(id), nome, membros: pessoas } })
   } catch (erro) {
+    if (erro.doTeams) return res.status(502).json({ erro: erro.message })
     return falhou(erro, res, 'turnos/cronograma-criar')
   }
 })
@@ -809,6 +833,32 @@ router.put('/cronogramas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
     return res.status(400).json({ erro: 'Uma das pessoas não está mais na equipe.', campo: 'membros' })
   }
   try {
+    if (pessoas || nome) {
+      const { rows: hoje } = await query(
+        `SELECT m.usuario_id, u.name,
+                (SELECT count(*)::int FROM turno t
+                  WHERE t.cronograma_id = m.cronograma_id AND t.usuario_id = m.usuario_id
+                    AND t.data_fim >= current_date AND (to_jsonb(t) ->> 'teams_id') IS NOT NULL) AS turnos
+           FROM cronograma_membro m JOIN usuario u ON u.id = m.usuario_id AND coalesce(u.ativo, true)
+          WHERE m.cronograma_id = $1`,
+        [req.params.id],
+      )
+      const antes = hoje.map((l) => String(l.usuario_id))
+      const saem = pessoas ? hoje.filter((l) => !pessoas.includes(String(l.usuario_id))) : []
+      /* os turnos que a pessoa ainda tem no Teams a trariam de volta */
+      const preso = saem.find((l) => l.turnos > 0)
+      if (preso) {
+        return res.status(409).json({
+          erro: `${preso.name} ainda tem ${preso.turnos} turno${preso.turnos === 1 ? '' : 's'} de hoje em diante neste cronograma. Exclua ou passe para outra pessoa antes de tirar.`,
+          campo: 'membros',
+        })
+      }
+      await cronogramaNoTeams(req.params.id, {
+        nome,
+        entram: pessoas ? pessoas.filter((id) => !antes.includes(id)) : [],
+        saem: saem.map((l) => String(l.usuario_id)),
+      })
+    }
     const achou = await emTransacao(async (db) => {
       const { rows } = await db.query('SELECT nome FROM cronograma WHERE id = $1 FOR UPDATE', [req.params.id])
       if (!rows[0]) return null
@@ -827,10 +877,11 @@ router.put('/cronogramas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
         }
         /* quem saiu do cronograma leva junto os turnos que tinha nele — menos
            quem foi excluido do sistema: os turnos que sobraram dele sao
-           historico e ficam */
+           historico e ficam. Os do Teams (so os que ja passaram chegam aqui)
+           tambem: la eles continuam */
         await db.query(
           `DELETE FROM turno
-            WHERE cronograma_id = $1 AND usuario_id IS NOT NULL AND NOT (usuario_id = ANY($2::bigint[]))
+            WHERE cronograma_id = $1 AND usuario_id IS NOT NULL AND (to_jsonb(turno) ->> 'teams_id') IS NULL AND NOT (usuario_id = ANY($2::bigint[]))
               AND usuario_id IN (SELECT id FROM usuario WHERE coalesce(ativo, true))`,
           [req.params.id, pessoas],
         )
@@ -847,6 +898,7 @@ router.put('/cronogramas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
     })
     return res.json({ ok: true })
   } catch (erro) {
+    if (erro.doTeams) return res.status(502).json({ erro: erro.message })
     return falhou(erro, res, 'turnos/cronograma-editar')
   }
 })
@@ -903,6 +955,21 @@ router.put('/cronogramas/:id/ordem', exigeSessao, exige(ORDENAR), async (req, re
 router.delete('/cronogramas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
   if (!idValido(req.params.id)) return res.status(400).json({ erro: 'Cronograma inválido.' })
   try {
+    /* o cronograma do Teams com turnos pela frente nao sai num clique: seriam
+       os turnos de todo mundo, aqui e la */
+    const { rows: ligado } = await query(
+      `SELECT to_jsonb(c) ->> 'teams_grupo_id' AS grupo,
+              (SELECT count(*)::int FROM turno t WHERE t.cronograma_id = c.id AND t.data_fim >= current_date
+                  AND (to_jsonb(t) ->> 'teams_id') IS NOT NULL) AS turnos
+         FROM cronograma c WHERE c.id = $1`,
+      [req.params.id],
+    )
+    if (ligado[0]?.turnos > 0) {
+      return res.status(409).json({
+        erro: `Este cronograma também está no Teams e tem ${ligado[0].turnos} turnos de hoje em diante. Exclua os turnos antes de excluir o cronograma.`,
+      })
+    }
+    if (ligado[0]?.grupo && (await podeGravar())) await excluirGrupoNoTeams(ligado[0].grupo)
     const { rows } = await query('DELETE FROM cronograma WHERE id = $1 RETURNING nome', [req.params.id])
     if (!rows[0]) return res.status(404).json({ erro: 'Cronograma não encontrado.' })
     /* a ordem guardada vai junto */
@@ -916,27 +983,43 @@ router.delete('/cronogramas/:id', exigeSessao, exige(EDITAR), async (req, res) =
     })
     return res.status(204).end()
   } catch (erro) {
+    if (erro.doTeams) return res.status(502).json({ erro: erro.message })
     return falhou(erro, res, 'turnos/cronograma-apagar')
   }
 })
 
 /* ---------------- editar e apagar um turno (depois das rotas fixas) ---------------- */
 
-/** O turno veio do Teams? Ele so muda la (atualizacao 59). */
-async function doTeams(id) {
-  const { rows } = await query(`SELECT (to_jsonb(t) ->> 'teams_id') IS NOT NULL AS teams FROM turno t WHERE t.id = $1`, [id])
-  return rows[0]?.teams === true
-}
+const SO_NO_TEAMS =
+  'Este turno vem do Teams, e o site ainda não tem permissão para gravar lá. Mude pelo Teams, e a mudança chega aqui sozinha.'
 
-const SO_NO_TEAMS = 'Este turno vem do Turnos do Teams: mude por lá, e a mudança chega aqui sozinha.'
+/** O recado do Teams para a tela: nada mudou em nenhum dos dois. */
+const doTeams = (erro, res) => res.status([400, 404, 409].includes(erro.status) ? erro.status : 502).json({ erro: erro.message })
 
 router.put('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
   if (!idValido(req.params.id)) return res.status(400).json({ erro: 'Turno inválido.' })
   try {
-    if (await doTeams(req.params.id)) return res.status(409).json({ erro: SO_NO_TEAMS })
+    const linha = await lerParaMudar(req.params.id)
+    if (!linha) return res.status(404).json({ erro: 'Turno não encontrado.' })
+    if (linha.teams_id && !(await podeGravar())) return res.status(409).json({ erro: SO_NO_TEAMS })
     const lido = await lerTurno(req.body)
     if (lido.erro) return res.status(400).json(lido)
-    const c = lido.campos
+    let c = lido.campos
+    if (linha.teams_id) {
+      c = { ...c, ...(await editarNoTeams(linha, c)) }
+      /* esticado para varios dias: um turno por dia, como no Teams. Este fica
+         com o primeiro dia; os outros nascem ja da equipe, e a fila os leva */
+      if (c.teams_id && c.tipo === TIPO_PADRAO && c.data_fim > c.data_inicio) {
+        await query(
+          `INSERT INTO turno (cronograma_id, usuario_id, data_inicio, data_fim, hora_inicio, hora_fim, titulo, subtitulo,
+                              cor, tipo, obra_id, check_id, criado_por, compartilhado, compartilhado_em, compartilhado_por)
+           SELECT $1, $2, d::date, d::date, $5, $6, $7, $8, $9, $10, $11, $12, $13, true, now(), $13
+             FROM generate_series($3::date + 1, $4::date, interval '1 day') AS d`,
+          [c.cronograma_id, c.usuario_id, c.data_inicio, c.data_fim, c.hora_inicio, c.hora_fim, c.titulo, c.subtitulo, c.cor, c.tipo, c.obra_id, c.check_id, req.dono.sub],
+        )
+        c.data_fim = c.data_inicio
+      }
+    }
     const colunas = Object.keys(c)
     const { rowCount } = await query(
       `UPDATE turno SET ${colunas.map((col, i) => `${col} = $${i + 1}`).join(', ')}, atualizado_em = now()
@@ -952,8 +1035,10 @@ router.put('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       descricao: 'Turno editado',
       detalhes: await descreverTurno(req.params.id),
     })
+    if (linha.compartilhado) await mandar()
     return res.json({ turno: paraTurno(rows[0]) })
   } catch (erro) {
+    if (erro.doTeams) return doTeams(erro, res)
     return falhou(erro, res, 'turnos/editar')
   }
 })
@@ -961,7 +1046,12 @@ router.put('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
 router.delete('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
   if (!idValido(req.params.id)) return res.status(400).json({ erro: 'Turno inválido.' })
   try {
-    if (await doTeams(req.params.id)) return res.status(409).json({ erro: SO_NO_TEAMS })
+    const linha = await lerParaMudar(req.params.id)
+    if (!linha) return res.status(404).json({ erro: 'Turno não encontrado.' })
+    if (linha.teams_id) {
+      if (!(await podeGravar())) return res.status(409).json({ erro: SO_NO_TEAMS })
+      await excluirNoTeams(linha)
+    }
     const detalhes = await descreverTurno(req.params.id)
     const { rowCount } = await query('DELETE FROM turno WHERE id = $1', [req.params.id])
     if (!rowCount) return res.status(404).json({ erro: 'Turno não encontrado.' })
@@ -974,6 +1064,7 @@ router.delete('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
     })
     return res.status(204).end()
   } catch (erro) {
+    if (erro.doTeams) return doTeams(erro, res)
     return falhou(erro, res, 'turnos/apagar')
   }
 })
@@ -990,15 +1081,17 @@ router.post('/teams/sincronizar', exigeSessao, exige(EDITAR), async (req, res) =
   try {
     const resumo = await sincronizarAgora(de, ate)
     if (resumo.configurada === false) {
-      return res.status(503).json({ erro: 'A integração com o Teams não está configurada (TEAMS_TURNOS_EQUIPE).' })
+      return res.status(503).json({ erro: 'A integração com o Teams não está configurada (falta o id do time).' })
     }
-    return res.json({ resumo, teams: await estadoDoTeams() })
+    const foram = await mandar()
+    return res.json({ resumo: { ...resumo, enviados: foram.enviados }, teams: await estadoDoTeams() })
   } catch (erro) {
     return res.status(502).json({ erro: erro.message })
   }
 })
 
-/* o cron da Vercel: hoje menos uma semana ate oito semanas adiante */
+/* a tarefa do dia: o periodo largo, do mes passado ate oito meses adiante (o
+   Teams tem turnos lancados com meio ano de antecedencia) */
 function cronConfere(cabecalho) {
   const segredo = process.env.CRON_SECRET
   if (!segredo) return false
@@ -1016,7 +1109,8 @@ router.get('/teams/cron', async (req, res) => {
   /* e o aviso do chat da obra que ficou na fila sem ninguem no site */
   await processarAvisosDoChat({ forcar: true }).catch(() => 0)
   try {
-    const resumo = await sincronizarAgora(somarDias(hoje, -7), somarDias(hoje, 56))
+    const resumo = await sincronizarAgora(somarDias(hoje, -45), somarDias(hoje, 240))
+    await enviarPendentes()
     return res.json({ resumo, respostasTeams: respostas })
   } catch (erro) {
     return res.status(502).json({ erro: erro.message })

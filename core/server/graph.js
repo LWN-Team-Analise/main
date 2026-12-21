@@ -61,8 +61,9 @@ export function caixaDeSaida() {
    cada e-mail; a folga de 60s cobre o relogio fora de sincronia. */
 let guardado = { token: null, vence: 0 }
 
-/** O token do aplicativo (credenciais de cliente), guardado ate vencer. */
-export async function tokenDoAplicativo() {
+/** O token do aplicativo (credenciais de cliente), guardado ate vencer. `novo` pede outro (a permissao recem-dada so vem nele). */
+export async function tokenDoAplicativo({ novo = false } = {}) {
+  if (novo) guardado = { token: null, vence: 0 }
   return pegarToken()
 }
 
