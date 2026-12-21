@@ -46,7 +46,7 @@ import { logger } from './logger.js'
 import { concluir } from './notificacoes.js'
 import { avisarPessoas, linkDoSite } from './avisosSetor.js'
 import { CAIXA_EXCELENCIA, enviarAoCliente, temEmail } from './email.js'
-import { mandarWhatsApp, whatsappLigado } from './whatsapp.js'
+import { mandarWhatsApp, whatsappDeClientesLigado } from './whatsapp.js'
 import { avisarEtapasConcluidas, roteiroDaObra } from './avisosObra.js'
 import { descreverObra, registrarAtividade } from './atividade.js'
 import { enxergaCheck } from './checksDaObra.js'
@@ -122,7 +122,7 @@ export async function contatosDoCliente(clienteId) {
 }
 
 /** O canal funciona neste servidor? */
-export const canalLigado = (meio) => (meio === 'email' ? temEmail() : meio === 'whatsapp' ? whatsappLigado() : false)
+export const canalLigado = (meio) => (meio === 'email' ? temEmail() : meio === 'whatsapp' ? whatsappDeClientesLigado() : false)
 
 /**
  * Quem recebe o automatico: { contato } — ou { pendencia, contato? }

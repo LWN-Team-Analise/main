@@ -15,7 +15,8 @@
  *                        sistema no Meta Business)
  *   WHATSAPP_NUMERO_ID   o "Phone number ID" do numero que envia
  *   WHATSAPP_MODELO      (opcional) o nome do modelo de mensagem aprovado
- *                        para abrir a conversa; WHATSAPP_IDIOMA (pt_BR)
+ *                        para abrir a conversa; WHATSAPP_IDIOMA (pt_BR).
+ *                        Sem ele, nada vai aos CLIENTES pelo WhatsApp
  *   WHATSAPP_MODELO_AVISO (opcional) o modelo das notificacoes da equipe
  *                        (a aba Notificações do setor, atualizacao 73);
  *                        sem ele, vale o WHATSAPP_MODELO
@@ -39,6 +40,14 @@ const VERSAO = process.env.WHATSAPP_VERSAO || 'v26.0'
 
 /** true quando o envio pelo WhatsApp esta configurado no servidor. */
 export const whatsappLigado = () => Boolean(TOKEN && NUMERO_ID)
+
+/**
+ * true quando o site pode mandar WhatsApp aos CLIENTES: so com o modelo
+ * deles (WHATSAPP_MODELO). So com o WHATSAPP_MODELO_AVISO, o canal serve a
+ * equipe e o cliente segue pelo e-mail — sem modelo, a Meta aceita o texto
+ * livre e depois nao entrega, e o envio ficaria como "enviado".
+ */
+export const whatsappDeClientesLigado = () => whatsappLigado() && Boolean(MODELO)
 
 /**
  * O numero no formato da API: so digitos, com o 55 do Brasil quando veio
