@@ -15,7 +15,7 @@ import {
   pendentesDoCliente,
 } from '../envioCliente.js'
 import { ENCERRADO, avaliacoesDaObra, formularioPorId } from '../formularioEquipe.js'
-import { whatsappLigado } from '../whatsapp.js'
+import { whatsappDeClientesLigado } from '../whatsapp.js'
 import { temEmail } from '../email.js'
 import { problemasDoFormulario } from '../../src/domain/formularioEquipe.js'
 
@@ -72,7 +72,7 @@ async function veRespostas(req) {
 const semRespostas = (envio) => (envio ? { ...envio, respostas: null, nota: null } : envio)
 
 /** O que funciona neste servidor: a tela avisa antes de a pessoa escolher. */
-const canais = () => ({ email: temEmail(), whatsapp: whatsappLigado() })
+const canais = () => ({ email: temEmail(), whatsapp: whatsappDeClientesLigado() })
 
 router.get('/', exigeSessao, async (req, res) => {
   try {

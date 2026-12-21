@@ -10,6 +10,9 @@ import api from './app.js'
 import { checarConexao } from './db.js'
 import { agendarTarefas } from './tarefas.js'
 import { processarAvisosDoChat } from './avisosObra.js'
+import { sincronizarSeVelho } from './turnosTeams.js'
+import { enviarPendentes } from './turnosParaTeams.js'
+import { somarDias } from '../src/domain/turnos.js'
 import { logger } from './logger.js'
 
 /* o logger esconde INFO em producao; o que o processo do NAS conta tem que
@@ -191,6 +194,18 @@ const servidor = site.listen(PORTA, async () => {
     contar('tarefas', 'tarefas do dia DESLIGADAS (TAREFAS_DIARIAS=sim liga, so depois da virada)')
   }
   vigiarAtualizacoes()
+  /* os turnos do Teams: as semanas em volta de hoje, a cada 3 minutos, nos dois
+     sentidos; e ao subir, o periodo largo — o que mudou com o servidor parado */
+  if (TAREFAS_LIGADAS) {
+    const volta = async (antes, depois) => {
+      const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
+      await sincronizarSeVelho(somarDias(hoje, -antes), somarDias(hoje, depois))
+      await enviarPendentes()
+    }
+    const semDerrubar = (erro) => logger.error('servidor/turnos-teams', erro.message)
+    setTimeout(() => volta(45, 240).catch(semDerrubar), 20_000).unref()
+    setInterval(() => volta(7, 56).catch(semDerrubar), 3 * 60_000 + 5_000).unref()
+  }
   /* o aviso do chat da obra no Teams espera 5 minutos pelas proximas
      mensagens (server/avisosObra.js): aqui ha um processo de pe, entao
      um relogio confere a fila a cada minuto, sem depender de tela aberta.
