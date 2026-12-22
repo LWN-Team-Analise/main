@@ -634,3 +634,18 @@
     background: linear-gradient(180deg, transparent, var(--page-bg) 52%);
   }
 }
+
+/* o "Nao sou um robo" do Google: a caixa tem largura fixa de 304px; no
+   celular estreito ela encolhe por inteiro em vez de ser cortada */
+.panel__form > .panel__robo {
+  grid-column: 1 / -1;
+  min-height: 78px;
+  margin: 0 0 16px;
+}
+
+@media (max-width: 360px) {
+  .panel__form > .panel__robo {
+    transform: scale(0.88);
+    transform-origin: left top;
+  }
+}

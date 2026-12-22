@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken'
 import { query } from '../db.js'
 import { apagarSessao, donoDoToken, gravarSessao, marcaDaSenha, revogarSessao, SEGREDO, tokenDo } from '../sessao.js'
 import { anotar, chaveDaConta, esquecer, estourou, ipDe } from '../limite.js'
+import { chaveDoRecaptcha, chavePublicaDoRecaptcha, conferirRecaptcha } from '../recaptcha.js'
 import { enviarCodigo, temEmail } from '../email.js'
 import { configurado as temOutlook, perfilDoCodigo, urlDeEntrada } from '../outlook.js'
 import { CHAVES_PAINEL, normalizarPessoais, somarPermissoes } from '../../src/domain/permissoes.js'
@@ -167,6 +168,11 @@ async function abrirSessao(linha, res) {
   return { user: usuario }
 }
 
+/** GET /api/auth/recaptcha — a chave publica do "Nao sou um robo" da entrada, ou null (sem ele). */
+router.get('/recaptcha', async (_req, res) => {
+  res.json({ recaptcha: await chavePublicaDoRecaptcha() })
+})
+
 /** POST /api/auth/login — aceita e-mail ou CPF no mesmo campo. */
 router.post('/login', async (req, res) => {
   const identificador = String(req.body?.identifier ?? '').trim()
@@ -198,6 +204,14 @@ router.post('/login', async (req, res) => {
       ])
     ) {
       return res.status(429).json({ erro: MUITAS })
+    }
+
+    /* com a chave do reCAPTCHA no servidor, o "Nao sou um robo" e
+       conferido no Google antes da senha: robo nenhum chega a testar senhas */
+    const chave = await chaveDoRecaptcha()
+    if (chave) {
+      const recusa = await conferirRecaptcha(req.body?.recaptcha, ip, { chave })
+      if (recusa) return res.status(400).json({ erro: recusa, robo: true })
     }
 
     const { rows } = await buscarUsuario(

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import NaoSouRobo from '@/components/NaoSouRobo/NaoSouRobo'
 import { Check, Globe, Loader2, Mail, Phone, Search } from 'lucide-react'
 import { FaFacebook, FaInstagram, FaLinkedin, FaWhatsapp, FaYoutube } from 'react-icons/fa6'
 import LinhaDaJornada from '@/components/LinhaDaJornada/LinhaDaJornada'
@@ -52,60 +53,6 @@ async function resolver({ sal, desafio, maximo }) {
     if (achado >= 0) return inicio + achado
   }
   throw new Error('Não foi possível confirmar. Tente de novo.')
-}
-
-/* ---------------- o reCAPTCHA do Google ---------------- */
-
-let carregando = null
-/** Carrega o script do reCAPTCHA uma vez so e devolve o grecaptcha. */
-function carregarRecaptcha() {
-  if (window.grecaptcha?.render) return Promise.resolve(window.grecaptcha)
-  if (!carregando) {
-    carregando = new Promise((pronto, falhou) => {
-      window.__rastreioRecaptcha = () => pronto(window.grecaptcha)
-      const script = document.createElement('script')
-      script.src = 'https://www.google.com/recaptcha/api.js?onload=__rastreioRecaptcha&render=explicit&hl=pt-BR'
-      script.async = true
-      script.defer = true
-      script.onerror = () => {
-        carregando = null
-        falhou(new Error('Não foi possível carregar o "Não sou um robô". Confira a internet e recarregue a página.'))
-      }
-      document.head.appendChild(script)
-    })
-  }
-  return carregando
-}
-
-/**
- * A caixinha "Nao sou um robo" do Google: quando ele desconfia, abre as
- * imagens para selecionar. `aoMudar(token | null)`; `controle.current.limpar()`
- * desmarca (cada token vale uma consulta so).
- */
-function CaixaDoGoogle({ chave, aoMudar, aoFalhar, controle }) {
-  const lugar = useRef(null)
-  const avisos = useRef({ aoMudar, aoFalhar })
-  avisos.current = { aoMudar, aoFalhar }
-  useEffect(() => {
-    let id = null
-    let vivo = true
-    carregarRecaptcha()
-      .then((g) => {
-        if (!vivo || !lugar.current) return
-        id = g.render(lugar.current, {
-          sitekey: chave,
-          callback: (token) => avisos.current.aoMudar(token),
-          'expired-callback': () => avisos.current.aoMudar(null),
-          'error-callback': () => avisos.current.aoMudar(null),
-        })
-        controle.current = { limpar: () => g.reset(id) }
-      })
-      .catch((falha) => avisos.current.aoFalhar(falha.message))
-    return () => {
-      vivo = false
-    }
-  }, [chave, controle])
-  return <div className="rs__google" ref={lugar} />
 }
 
 /**
@@ -219,7 +166,8 @@ export default function Rastreio({ inicial = '' }) {
           </div>
           <p className="rs__dica">O número está no e-mail ou na proposta enviada pela LWN. Tem 8 letras e números, como 7KQ3-M9XP.</p>
           {chaveGoogle && (
-            <CaixaDoGoogle
+            <NaoSouRobo
+              className="rs__google"
               chave={chaveGoogle}
               controle={google}
               aoMudar={(token) => {

@@ -51,7 +51,7 @@ async function lerErro(resposta) {
   }
 }
 
-export async function signIn({ identifier, password }) {
+export async function signIn({ identifier, password, recaptcha }) {
   const valor = String(identifier ?? '').trim()
 
   // valida antes de ir na rede: erro imediato e uma requisicao a menos
@@ -67,7 +67,7 @@ export async function signIn({ identifier, password }) {
     resposta = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identifier: valor, password }),
+      body: JSON.stringify({ identifier: valor, password, recaptcha }),
     })
   } catch {
     throw new Error('Não foi possível falar com o servidor. Ele está rodando? (npm run api)')
@@ -78,6 +78,20 @@ export async function signIn({ identifier, password }) {
   }
 
   return resposta.json()
+}
+
+/**
+ * A chave publica do "Nao sou um robo" da entrada, ou null (o servidor
+ * nao pede). Sem resposta, null: a tela nao trava por causa disso.
+ */
+export async function chaveDoRecaptchaDaEntrada() {
+  try {
+    const r = await fetch('/api/auth/recaptcha')
+    if (!r.ok) return null
+    return (await r.json()).recaptcha || null
+  } catch {
+    return null
+  }
 }
 
 /**
