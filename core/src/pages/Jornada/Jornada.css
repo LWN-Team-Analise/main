@@ -227,3 +227,17 @@
   color: var(--text-muted);
   font-size: 0.78rem;
 }
+
+.jmodal__processo .jmodal__link {
+  color: var(--text-strong);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.jmodal__processo a.dlink {
+  text-decoration: none;
+}
+

@@ -168,6 +168,15 @@
   color: var(--text-muted, #64748b);
 }
 
+/* o subtitulo da etapa no roteiro ("Comercial", "Planejamento"...) */
+.jetapa__desc {
+  margin-top: -3px;
+  color: var(--text-muted, #64748b);
+  font-size: 0.76rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
 .jetapa__quando {
   color: var(--text-muted, #64748b);
   font-size: 0.74rem;
@@ -260,6 +269,14 @@
   font-weight: 700;
 }
 
+.jevento__texto small {
+  display: block;
+  margin-top: 1px;
+  color: var(--text-muted, #64748b);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
 @media (max-width: 760px) {
   .jlinha__resumo {
     grid-template-columns: minmax(0, 1fr);
@@ -274,7 +291,7 @@
   .jetapa {
     display: grid;
     grid-template-columns: 36px minmax(0, 1fr);
-    grid-template-rows: auto auto;
+    grid-template-rows: auto auto auto;
     gap: 0 12px;
     align-items: center;
     padding: 0;
@@ -282,7 +299,11 @@
   }
 
   .jetapa__bola {
-    grid-row: span 2;
+    grid-row: span 3;
+  }
+
+  .jetapa__desc {
+    margin-top: 0;
   }
 
   .jetapa:not(:last-child)::after {

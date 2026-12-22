@@ -199,6 +199,29 @@
   scroll-margin-top: 16px;
 }
 
+.rs__obra {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* a logo do cliente, a esquerda do nome (sem logo, so o nome) */
+.rs__marca {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: #fff;
+  object-fit: contain;
+}
+
+/* a caixinha do Google, embaixo do numero */
+.rs__google {
+  margin-top: 14px;
+  min-height: 78px;
+}
+
 .rs__obra h2 {
   margin: 0;
   font-size: 1.3rem;

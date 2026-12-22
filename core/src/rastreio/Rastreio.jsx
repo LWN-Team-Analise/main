@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Globe, Loader2, Mail, Phone, Search } from 'lucide-react'
 import { FaFacebook, FaInstagram, FaLinkedin, FaWhatsapp, FaYoutube } from 'react-icons/fa6'
 import LinhaDaJornada from '@/components/LinhaDaJornada/LinhaDaJornada'
@@ -54,15 +54,74 @@ async function resolver({ sal, desafio, maximo }) {
   throw new Error('Não foi possível confirmar. Tente de novo.')
 }
 
+/* ---------------- o reCAPTCHA do Google ---------------- */
+
+let carregando = null
+/** Carrega o script do reCAPTCHA uma vez so e devolve o grecaptcha. */
+function carregarRecaptcha() {
+  if (window.grecaptcha?.render) return Promise.resolve(window.grecaptcha)
+  if (!carregando) {
+    carregando = new Promise((pronto, falhou) => {
+      window.__rastreioRecaptcha = () => pronto(window.grecaptcha)
+      const script = document.createElement('script')
+      script.src = 'https://www.google.com/recaptcha/api.js?onload=__rastreioRecaptcha&render=explicit&hl=pt-BR'
+      script.async = true
+      script.defer = true
+      script.onerror = () => {
+        carregando = null
+        falhou(new Error('Não foi possível carregar o "Não sou um robô". Confira a internet e recarregue a página.'))
+      }
+      document.head.appendChild(script)
+    })
+  }
+  return carregando
+}
+
+/**
+ * A caixinha "Nao sou um robo" do Google: quando ele desconfia, abre as
+ * imagens para selecionar. `aoMudar(token | null)`; `controle.current.limpar()`
+ * desmarca (cada token vale uma consulta so).
+ */
+function CaixaDoGoogle({ chave, aoMudar, aoFalhar, controle }) {
+  const lugar = useRef(null)
+  const avisos = useRef({ aoMudar, aoFalhar })
+  avisos.current = { aoMudar, aoFalhar }
+  useEffect(() => {
+    let id = null
+    let vivo = true
+    carregarRecaptcha()
+      .then((g) => {
+        if (!vivo || !lugar.current) return
+        id = g.render(lugar.current, {
+          sitekey: chave,
+          callback: (token) => avisos.current.aoMudar(token),
+          'expired-callback': () => avisos.current.aoMudar(null),
+          'error-callback': () => avisos.current.aoMudar(null),
+        })
+        controle.current = { limpar: () => g.reset(id) }
+      })
+      .catch((falha) => avisos.current.aoFalhar(falha.message))
+    return () => {
+      vivo = false
+    }
+  }, [chave, controle])
+  return <div className="rs__google" ref={lugar} />
+}
+
 /**
  * O RASTREIO PUBLICO DA OBRA (/core/rastreio, atualizacao 92).
  *
  * O cliente digita o numero do processo (XXXX-XXXX, que a LWN passa a ele),
  * marca o "Nao sou um robo" e ve a jornada da obra: a etapa, o % e as datas.
+ * O "Nao sou um robo" e o reCAPTCHA do Google quando o servidor tem as
+ * chaves (GET /api/rastreio/config); sem elas, a confirmacao propria.
  * No rodape, os contatos da LWN para duvidas ou contestacoes.
  */
 export default function Rastreio({ inicial = '' }) {
   const [numero, setNumero] = useState(processoDigitado(inicial))
+  /* undefined: ainda perguntando; null: a confirmacao propria; texto: a chave do Google */
+  const [chaveGoogle, setChaveGoogle] = useState(undefined)
+  const google = useRef(null)
   const [prova, setProva] = useState(null)
   const [conferindo, setConferindo] = useState(false)
   const [consultando, setConsultando] = useState(false)
@@ -70,6 +129,12 @@ export default function Rastreio({ inicial = '' }) {
   const [obra, setObra] = useState(null)
   const resultado = useRef(null)
   const valido = PROCESSO_VALIDO.test(numero)
+
+  useEffect(() => {
+    pedir('/config')
+      .then((c) => setChaveGoogle(c.recaptcha || null))
+      .catch(() => setChaveGoogle(null))
+  }, [])
 
   const marcarRobo = async () => {
     if (prova || conferindo) return
@@ -101,6 +166,7 @@ export default function Rastreio({ inicial = '' }) {
     } finally {
       /* a confirmacao vale uma consulta so */
       setProva(null)
+      google.current?.limpar()
       setConsultando(false)
     }
     return undefined
@@ -138,18 +204,31 @@ export default function Rastreio({ inicial = '' }) {
                 setErro('')
               }}
             />
-            <button type="button" className="rs__robo" data-estado={prova ? 'ok' : conferindo ? 'conferindo' : 'vazio'} onClick={marcarRobo} aria-pressed={Boolean(prova)} disabled={consultando}>
-              <span className="rs__caixa" aria-hidden="true">
-                {prova ? <Check size={16} strokeWidth={3} /> : conferindo ? <Loader2 size={16} className="rs__gira" /> : null}
-              </span>
-              <span>{conferindo ? 'Conferindo...' : 'Não sou um robô'}</span>
-            </button>
-            <button type="submit" className="rs__consultar" disabled={consultando || conferindo}>
+            {chaveGoogle === null && (
+              <button type="button" className="rs__robo" data-estado={prova ? 'ok' : conferindo ? 'conferindo' : 'vazio'} onClick={marcarRobo} aria-pressed={Boolean(prova)} disabled={consultando}>
+                <span className="rs__caixa" aria-hidden="true">
+                  {prova ? <Check size={16} strokeWidth={3} /> : conferindo ? <Loader2 size={16} className="rs__gira" /> : null}
+                </span>
+                <span>{conferindo ? 'Conferindo...' : 'Não sou um robô'}</span>
+              </button>
+            )}
+            <button type="submit" className="rs__consultar" disabled={consultando || conferindo || chaveGoogle === undefined}>
               {consultando ? <Loader2 size={17} className="rs__gira" aria-hidden="true" /> : <Search size={17} aria-hidden="true" />}
               Consultar
             </button>
           </div>
           <p className="rs__dica">O número está no e-mail ou na proposta enviada pela LWN. Tem 8 letras e números, como 7KQ3-M9XP.</p>
+          {chaveGoogle && (
+            <CaixaDoGoogle
+              chave={chaveGoogle}
+              controle={google}
+              aoMudar={(token) => {
+                setProva(token ? { recaptcha: token } : null)
+                if (token) setErro('')
+              }}
+              aoFalhar={setErro}
+            />
+          )}
           {erro && (
             <p className="rs__erro" role="alert">
               {erro}
@@ -160,6 +239,7 @@ export default function Rastreio({ inicial = '' }) {
         {obra && (
           <section className="rs__resultado" ref={resultado} aria-live="polite">
             <header className="rs__obra">
+              {obra.logo && <img className="rs__marca" src={obra.logo} alt="" />}
               <div>
                 <h2>{obra.cliente}</h2>
                 <p>

@@ -1,5 +1,5 @@
 import { Check, CircleDot, Flag, PackageCheck, Play, XCircle } from 'lucide-react'
-import { SITUACOES_DA_JORNADA } from '@/domain/jornada'
+import { SITUACOES_DA_JORNADA, rotuloDaEtapa } from '@/domain/jornada'
 import './LinhaDaJornada.css'
 
 const DIA = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/Sao_Paulo' })
@@ -29,7 +29,7 @@ export default function LinhaDaJornada({ j }) {
         </span>
         <p className="jlinha__agora">
           {j.situacao === 'em_andamento' && j.etapaAtual
-            ? `${j.etapaAtual.numero}ª etapa: ${j.etapaAtual.nome}`
+            ? rotuloDaEtapa(j.etapaAtual)
             : j.situacao === 'concluida'
               ? 'Todas as etapas foram concluídas'
               : j.situacao === 'descontinuada'
@@ -52,6 +52,7 @@ export default function LinhaDaJornada({ j }) {
                 {e.estado === 'concluida' ? <Check size={16} strokeWidth={3} /> : e.numero}
               </span>
               <span className="jetapa__nome">{e.nome}</span>
+              {e.descricao && <span className="jetapa__desc">{e.descricao}</span>}
               <small className="jetapa__quando">
                 {e.estado === 'concluida'
                   ? e.concluidaEm
@@ -82,7 +83,10 @@ export default function LinhaDaJornada({ j }) {
                 <span className="jevento__marca" aria-hidden="true">
                   <Icone size={13} strokeWidth={2.6} />
                 </span>
-                <span className="jevento__texto">{ev.texto}</span>
+                <span className="jevento__texto">
+                  {ev.texto}
+                  {ev.detalhe && <small>{ev.detalhe}</small>}
+                </span>
               </li>
             )
           })}

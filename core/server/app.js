@@ -34,7 +34,7 @@ import eventosRouter from './routes/eventos.js'
 import lembretesRouter from './routes/lembretes.js'
 import integracaoRouter from './routes/integracao.js'
 import jornadaRouter from './routes/jornada.js'
-import { consultarRastreio, desafioDoRastreio } from './routes/rastreio.js'
+import { configDoRastreio, consultarRastreio, desafioDoRastreio } from './routes/rastreio.js'
 import { apagarArquivo, conferirLinkDoArquivo, lerPesquisa, receberArquivo, responderPesquisa } from './routes/pesquisa.js'
 import { LIMITES } from '../src/domain/formularioEquipe.js'
 import almoxarifeRouter, { notificacoesDiarias } from './almoxarife/index.js'
@@ -134,8 +134,9 @@ app.get('/api/teams/imagem/:id/:assinatura', servirImagemDoChat)
 
 /* O RASTREIO PUBLICO DA OBRA (atualizacao 92, routes/rastreio.js): o
    cliente consulta a jornada da obra pelo numero do processo, sem sessao.
-   O "Nao sou um robo" (prova de trabalho) e o limite por IP seguram quem
-   tentaria adivinhar numeros. */
+   O "Nao sou um robo" (o reCAPTCHA do Google) e o limite por IP seguram
+   quem tentaria adivinhar numeros. */
+app.get('/api/rastreio/config', configDoRastreio)
 app.get('/api/rastreio/desafio', desafioDoRastreio)
 app.post('/api/rastreio', express.json({ limit: '8kb' }), consultarRastreio)
 

@@ -6,8 +6,8 @@ import LinhaDaJornada from '@/components/LinhaDaJornada/LinhaDaJornada'
 import Modal from '@/components/Modal/Modal'
 import { useDados } from '@/context/DadosContext'
 import { simples } from '@/domain/demandas'
-import { SITUACOES_DA_JORNADA } from '@/domain/jornada'
-import { ENDERECO_DO_RASTREIO, carregarJornada, carregarJornadas } from '@/services/jornadaService'
+import { SITUACOES_DA_JORNADA, rotuloDaEtapa } from '@/domain/jornada'
+import { ENDERECO_DO_RASTREIO, carregarJornada, carregarJornadas, linkDoRastreio } from '@/services/jornadaService'
 import '../Demandas/Demandas.css'
 import './Jornada.css'
 
@@ -67,7 +67,7 @@ export default function Jornada() {
     const termos = simples(busca).split(/\s+/).filter(Boolean)
     return (obras ?? []).filter((o) => {
       if (o.situacao !== filtro) return false
-      const texto = simples(`${o.cliente} ${o.proposta} ${o.processo ?? ''} ${o.etapaAtual?.nome ?? ''}`)
+      const texto = simples(`${o.cliente} ${o.proposta} ${o.processo ?? ''} ${rotuloDaEtapa(o.etapaAtual)}`)
       return termos.every((t) => texto.includes(t))
     })
   }, [obras, filtro, busca])
@@ -163,7 +163,7 @@ export default function Jornada() {
                     <span className="jcartao__etapa">
                       {o.situacao === 'em_andamento'
                         ? o.etapaAtual
-                          ? `${o.etapaAtual.numero}ª etapa · ${o.etapaAtual.nome}`
+                          ? rotuloDaEtapa(o.etapaAtual)
                           : 'Sem etapa pendente'
                         : situacao.rotulo}
                     </span>
@@ -196,6 +196,7 @@ export default function Jornada() {
 
 /** A jornada inteira de uma obra, como o cliente ve no rastreio. */
 function ModalJornada({ resumo, copiado, copiar, aoFechar }) {
+  const link = resumo.processo ? linkDoRastreio(resumo.processo) : ''
   const [obra, setObra] = useState(null)
   const [erro, setErro] = useState('')
   useEffect(() => {
@@ -214,15 +215,24 @@ function ModalJornada({ resumo, copiado, copiar, aoFechar }) {
     >
       <div className="jmodal">
         {resumo.processo && (
-          <p className="jmodal__processo">
+          <div className="jmodal__processo">
             <span>Nº do processo</span>
             <strong>{resumo.processo}</strong>
             <button type="button" className="dlink" onClick={() => copiar(resumo.processo)}>
               {copiado === resumo.processo ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-              {copiado === resumo.processo ? 'Copiado' : 'Copiar'}
+              {copiado === resumo.processo ? 'Copiado' : 'Copiar o número'}
             </button>
-            <small>O cliente acompanha esta jornada em {ENDERECO_DO_RASTREIO.replace(/^https?:\/\//, '')} com este número.</small>
-          </p>
+            <button type="button" className="dlink" onClick={() => copiar(link)}>
+              {copiado === link ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+              {copiado === link ? 'Link copiado' : 'Copiar o link para o cliente'}
+            </button>
+            <a className="dlink" href={link} target="_blank" rel="noopener noreferrer">
+              <ExternalLink size={14} aria-hidden="true" /> Abrir o rastreio
+            </a>
+            <small>
+              O cliente acompanha esta jornada em <span className="jmodal__link">{link.replace(/^https?:\/\//, '')}</span>
+            </small>
+          </div>
         )}
         {erro ? (
           <p className="demandas__erro" role="alert">

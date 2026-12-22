@@ -17,13 +17,14 @@ import { query } from './db.js'
 import { entrouDepois } from './checksDaObra.js'
 import { montarJornada } from '../src/domain/jornada.js'
 
-/** As etapas de cada obra: Map(obraId -> [{ nome, ordem, checks: [{ conta, feitoEm }] }]). */
+/** As etapas de cada obra: Map(obraId -> [{ nome, descricao, ordem, checks: [{ conta, feitoEm }] }]). */
 export async function etapasDasObras(ids) {
   const lista = [...new Set(ids.map(String))]
   const porObra = new Map(lista.map((id) => [id, []]))
   if (!lista.length) return porObra
   const { rows } = await query(
     `SELECT o.id AS obra_id, et.id AS etapa_id, et.ordem AS etapa_ordem, et.nome AS etapa_nome,
+            et.descricao AS etapa_descricao,
             m.feito_em,
             ((ec.tipo IS DISTINCT FROM 'material_gases'
                OR EXISTS (SELECT 1 FROM obra_ensaio oe JOIN ensaio en ON en.id = oe.ensaio_id
@@ -58,7 +59,7 @@ export async function etapasDasObras(ids) {
   for (const l of rows) {
     const chave = `${l.obra_id}:${l.etapa_id}`
     if (!etapaDe.has(chave)) {
-      const etapa = { nome: l.etapa_nome, ordem: l.etapa_ordem, checks: [] }
+      const etapa = { nome: l.etapa_nome, descricao: l.etapa_descricao ?? '', ordem: l.etapa_ordem, checks: [] }
       etapaDe.set(chave, etapa)
       porObra.get(String(l.obra_id))?.push(etapa)
     }
@@ -96,13 +97,19 @@ export async function listarJornadas() {
   })
 }
 
-/** A jornada inteira de uma obra, pelo id ou pelo numero do processo. null se nao existe. */
+/**
+ * A jornada inteira de uma obra, pelo id ou pelo numero do processo, com a
+ * logo do cliente (o quadrado do cartao; sem logo, null). null se nao existe.
+ */
 export async function jornadaDaObra({ id = null, processo = null }) {
   const { rows } = id
     ? await query(`${CONSULTA} WHERE o.id = $1`, [id])
     : await query(`${CONSULTA} WHERE o.processo = $1`, [processo])
   if (!rows[0]) return null
   const obra = paraObra(rows[0])
-  const etapas = await etapasDasObras([obra.id])
-  return { ...obra, ...montarJornada(obra, etapas.get(obra.id) ?? []) }
+  const [etapas, logo] = await Promise.all([
+    etapasDasObras([obra.id]),
+    obra.clienteId ? query('SELECT logo FROM cliente WHERE id = $1', [obra.clienteId]) : { rows: [] },
+  ])
+  return { ...obra, logo: logo.rows[0]?.logo ?? null, ...montarJornada(obra, etapas.get(obra.id) ?? []) }
 }
