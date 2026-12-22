@@ -9696,3 +9696,125 @@ UNION ALL SELECT 'gatilho equipamento_ti_lugar_tg',
        EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'equipamento_ti_lugar_tg')
 UNION ALL SELECT 'marca inicio_historico_inventario',
        EXISTS (SELECT 1 FROM public.configuracao WHERE chave = 'inicio_historico_inventario');
+
+-- @@@ db/atualizacao-90.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 90 — A INTEGRACAO DOS NOVOS COLABORADORES
+--
+--  Excelencia > Pessoas e Cultura > Integracao e Desligamento
+--  (src/pages/Integracao e server/routes/integracao.js).
+--
+--  1. integracao: quem esta passando (ou passou) pela integracao, com o
+--     primeiro dia (os prazos das etapas contam dele). Todo usuario NOVO
+--     entra sozinho, pelo gatilho integracao_entra_tg — o cadastro da tela,
+--     um script ou o que vier depois. So o setor da TV (cargo.painel_tv)
+--     fica de fora. Quem foi cadastrado nos ultimos 30 dias entra agora.
+--
+--  2. integracao_etapa: as etapas marcadas de cada pessoa, com a data e
+--     quem marcou. As etapas sao as do POP-LWN-EXC-031 e moram no codigo
+--     (src/domain/integracao.js).
+--
+--  3. integracao_pop: o PDF do POP, um so. Fica no SharePoint (o banco
+--     guarda o link) ou, sem o SharePoint configurado, no proprio banco.
+--     Quem pode trocar exclui o atual e envia outro pela tela.
+--
+--  4. As permissoes novas — mudar a etapa (integracao_etapas) e trocar o
+--     POP (integracao_pop) — entram na Excelencia e na diretoria. Ver a
+--     aba continua sendo ver_exc_integracao_e_desligamento (atualizacao 81).
+--
+--  Roda de novo sem estragar nada: as tabelas sao IF NOT EXISTS, a carga
+--  dos ultimos 30 dias e as permissoes so acontecem na primeira vez.
+-- ============================================================
+
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS public.integracao (
+    usuario_id bigint      PRIMARY KEY REFERENCES public.usuario (id) ON DELETE CASCADE,
+    -- o primeiro dia na empresa (a admissao); nasce com o dia do cadastro
+    inicio     date        NOT NULL DEFAULT (now() AT TIME ZONE 'America/Sao_Paulo')::date,
+    entrou_em  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.integracao_etapa (
+    usuario_id     bigint      NOT NULL REFERENCES public.integracao (usuario_id) ON DELETE CASCADE,
+    -- o id da etapa em src/domain/integracao.js
+    etapa          text        NOT NULL,
+    feita_em       timestamptz NOT NULL DEFAULT now(),
+    feita_por      bigint      REFERENCES public.usuario (id) ON DELETE SET NULL,
+    -- o nome como era no dia: quem marcou pode sair da equipe
+    feita_por_nome text,
+    PRIMARY KEY (usuario_id, etapa),
+    CONSTRAINT integracao_etapa_id_ok CHECK (etapa ~ '^[a-z0-9_]{1,40}$')
+);
+
+CREATE TABLE IF NOT EXISTS public.integracao_pop (
+    -- uma linha so: o POP de agora
+    id               smallint    PRIMARY KEY DEFAULT 1,
+    nome             text        NOT NULL,
+    tamanho          integer     NOT NULL,
+    -- o link do arquivo no SharePoint; vazio = o arquivo esta em `conteudo`
+    url              text,
+    -- o PDF em data URL, so quando o SharePoint nao esta configurado
+    conteudo         text,
+    enviado_por      bigint      REFERENCES public.usuario (id) ON DELETE SET NULL,
+    enviado_por_nome text,
+    enviado_em       timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT integracao_pop_um_so CHECK (id = 1),
+    CONSTRAINT integracao_pop_onde CHECK (url IS NOT NULL OR conteudo IS NOT NULL)
+);
+
+-- ---------------- a entrada automatica ----------------
+CREATE OR REPLACE FUNCTION public.integracao_entra() RETURNS trigger
+LANGUAGE plpgsql AS $fn$
+BEGIN
+    IF NEW.cargo_id IS NOT NULL
+       AND EXISTS (SELECT 1 FROM public.cargo c WHERE c.id = NEW.cargo_id AND c.painel_tv) THEN
+        RETURN NEW;
+    END IF;
+    INSERT INTO public.integracao (usuario_id) VALUES (NEW.id) ON CONFLICT (usuario_id) DO NOTHING;
+    RETURN NEW;
+END
+$fn$;
+
+DROP TRIGGER IF EXISTS integracao_entra_tg ON public.usuario;
+CREATE TRIGGER integracao_entra_tg
+    AFTER INSERT ON public.usuario
+    FOR EACH ROW
+    EXECUTE FUNCTION public.integracao_entra();
+
+-- ---------------- a primeira vez: quem chegou ha pouco, e as permissoes ----------------
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.integracao) THEN
+        INSERT INTO public.integracao (usuario_id, inicio, entrou_em)
+        SELECT u.id, (u.criado_em AT TIME ZONE 'America/Sao_Paulo')::date, u.criado_em
+          FROM public.usuario u
+          LEFT JOIN public.cargo c ON c.id = u.cargo_id
+         WHERE u.ativo
+           AND u.criado_em >= now() - interval '30 days'
+           AND NOT coalesce(c.painel_tv, false);
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM public.cargo o
+                    WHERE o.permissoes && ARRAY['integracao_etapas', 'integracao_pop']
+                       OR o.permissoes_guardadas && ARRAY['integracao_etapas', 'integracao_pop']) THEN
+        UPDATE public.cargo c
+           SET permissoes = c.permissoes || ARRAY['integracao_etapas', 'integracao_pop']
+         WHERE c.chave = 'excelencia' OR c.acesso_total;
+    END IF;
+END $$;
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'gatilho integracao_entra_tg' AS item,
+       EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'integracao_entra_tg')::text AS ok
+UNION ALL
+SELECT 'pessoas na integracao', (SELECT count(*) FROM public.integracao)::text
+UNION ALL
+SELECT 'setores que mudam a etapa',
+       (SELECT string_agg(nome, ', ' ORDER BY nome) FROM public.cargo WHERE 'integracao_etapas' = ANY (permissoes));

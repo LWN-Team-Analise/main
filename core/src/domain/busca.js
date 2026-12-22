@@ -374,6 +374,15 @@ const ATALHOS = [
     permissao: 'ver_usuarios',
     termos: 'usuarios equipe pessoas colaboradores funcionarios cargos setores permissoes',
   },
+  {
+    id: 'tela-excelencia-integracao-e-desligamento',
+    grupo: 'Telas',
+    titulo: 'Integração e Desligamento',
+    detalhe: 'As etapas de quem chegou, o POP da integração e quem saiu (Área da excelência)',
+    rota: '/app/excelencia/integracao-e-desligamento',
+    permissao: 'ver_exc_integracao_e_desligamento',
+    termos: 'integracao desligamento novos colaboradores contratados admissao etapas pop procedimento onboarding excelencia',
+  },
   /* as telas novas da Area da excelencia, ainda em branco */
   ...TELAS_EM_BRANCO.map((tela) => ({
     id: `tela-excelencia-${tela.id}`,

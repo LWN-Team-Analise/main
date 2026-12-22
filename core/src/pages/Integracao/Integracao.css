@@ -1,0 +1,692 @@
+/* ============================================================
+   INTEGRACAO E DESLIGAMENTO
+   ============================================================ */
+
+.integ {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  min-width: 0;
+}
+
+.integ .tela__lead {
+  margin-bottom: 0;
+}
+
+.integ__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+/* ---------------- o POP ---------------- */
+
+.integ__pop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.integ__abrir-pop {
+  text-decoration: none;
+}
+
+.integ__sem-pop {
+  color: var(--text-muted);
+  font-size: 0.84rem;
+}
+
+.integ__arquivo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+  color: var(--text-muted);
+}
+
+.integ__arquivo-nome {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.integ__arquivo-nome strong {
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: 0.88rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.integ__arquivo-nome small {
+  font-size: 0.76rem;
+}
+
+/* ---------------- as abas ---------------- */
+
+.integ__abas {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.integ__abas::-webkit-scrollbar {
+  display: none;
+}
+
+.integ__aba {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 7px;
+  margin-bottom: -1px;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.integ__aba:hover {
+  color: var(--text-strong);
+}
+
+.integ__aba.is-atual {
+  border-bottom-color: var(--accent);
+  color: var(--text-strong);
+}
+
+.integ__aba-numero {
+  min-width: 20px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--control-bg-hover);
+  color: var(--text-base);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+/* ---------------- a barra e os recados ---------------- */
+
+.integ__barra {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.integ__barra .acao {
+  flex: none;
+}
+
+.integ__busca {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 9px;
+  min-width: 0;
+  padding: 0 13px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  color: var(--text-muted);
+}
+
+.integ__busca:focus-within {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.integ__busca input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.integ__vazio {
+  margin: 0;
+  padding: 14px 0;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+.integ__erro {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.84rem;
+}
+
+/* ---------------- cada pessoa ---------------- */
+
+.integ__lista,
+.integ__saidas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.integ__lista > li {
+  min-width: 0;
+}
+
+.integ__pessoa {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  padding: 16px 18px;
+  border: 1px solid var(--glass-border);
+  border-left: 3px solid var(--tom, var(--glass-border));
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.integ__pessoa[data-situacao='atrasada'] {
+  --tom: var(--quadro-vermelho-acento);
+}
+
+.integ__pessoa[data-situacao='concluida'] {
+  --tom: var(--success);
+}
+
+.integ__cabeca {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.integ__quem {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.integ__quem strong {
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: 0.95rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.integ__quem span {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.integ__datas {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.integ__inicio {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+  color: var(--text-base);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+button.integ__inicio {
+  cursor: pointer;
+}
+
+button.integ__inicio:hover {
+  border-color: var(--line-strong);
+  color: var(--text-strong);
+}
+
+.integ__concluida {
+  color: var(--success);
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.integ__icone {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.integ__icone:hover {
+  background: var(--control-bg-hover);
+  color: var(--text-strong);
+}
+
+.integ__icone--perigo:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+/* ---------------- a trilha das etapas ---------------- */
+
+.integ__progresso {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* os pontos espalhados na largura, com a linha por tras: cinza inteira e,
+   por cima, verde ate a etapa em que a pessoa esta (--feito, de 0 a 1) */
+.integ__trilha {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.integ__trilha::before,
+.integ__trilha::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+.integ__trilha::before {
+  right: 12px;
+  background: var(--control-border);
+}
+
+.integ__trilha::after {
+  width: calc((100% - 24px) * var(--feito, 0));
+  background: var(--success);
+}
+
+.integ__ponto {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--control-border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.integ__ponto[data-situacao='feita'] {
+  border-color: var(--success);
+  background: var(--success);
+  color: #fff;
+}
+
+.integ__ponto[data-situacao='atrasada'] {
+  border-color: var(--quadro-vermelho-acento);
+  color: var(--quadro-vermelho-acento);
+}
+
+.integ__ponto[data-atual] {
+  box-shadow: 0 0 0 3px var(--quadro-emerg-bg);
+  border-color: var(--quadro-emerg-acento);
+  color: var(--quadro-emerg-acento);
+}
+
+.integ__ponto[data-atual][data-situacao='atrasada'] {
+  box-shadow: 0 0 0 3px var(--quadro-vermelho-bg);
+  border-color: var(--quadro-vermelho-acento);
+  color: var(--quadro-vermelho-acento);
+}
+
+.integ__contagem {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.integ__agora {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.integ__agora strong {
+  color: var(--text-strong);
+  font-weight: 700;
+}
+
+.integ__resp {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.integ__prazo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.integ__prazo[data-situacao='hoje'] {
+  color: var(--quadro-laranja-acento);
+}
+
+.integ__prazo[data-situacao='atrasada'] {
+  color: var(--prazo-vencido);
+}
+
+/* ---------------- mudar a etapa ---------------- */
+
+.integ__mudar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.integ__mudar > :first-child {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.integ__mudar .acao {
+  flex: none;
+  min-height: 40px;
+}
+
+.integ__mudar .acao:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.integ__ver {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  margin-top: auto;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--quadro-emerg-acento);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.integ__ver:hover {
+  text-decoration: underline;
+}
+
+.integ__ver svg {
+  transition: transform var(--dur-fast, 0.15s) ease;
+}
+
+.integ__ver[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+/* ---------------- as etapas em sequencia ---------------- */
+
+.integ__etapas {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.integ__etapa {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  padding-bottom: 14px;
+}
+
+/* a linha que liga as marcas */
+.integ__etapa:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 30px;
+  bottom: 2px;
+  left: 13px;
+  width: 2px;
+  background: var(--control-border);
+}
+
+.integ__etapa[data-situacao='feita']:not(:last-child)::before {
+  background: var(--success);
+}
+
+.integ__marca {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--control-border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.integ__etapa[data-situacao='feita'] .integ__marca {
+  border-color: var(--success);
+  background: var(--success);
+  color: #fff;
+}
+
+.integ__etapa[data-situacao='atrasada'] .integ__marca {
+  border-color: var(--quadro-vermelho-acento);
+  color: var(--quadro-vermelho-acento);
+}
+
+.integ__etapa[data-atual] .integ__marca {
+  box-shadow: 0 0 0 3px var(--quadro-emerg-bg);
+  border-color: var(--quadro-emerg-acento);
+  color: var(--quadro-emerg-acento);
+}
+
+.integ__etapa-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.integ__etapa-texto strong {
+  color: var(--text-strong);
+  font-size: 0.86rem;
+}
+
+.integ__resumo {
+  color: var(--text-base);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.integ__feita {
+  color: var(--success);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+/* ---------------- os pop-ups ---------------- */
+
+.integ__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.integ__rodape {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.integ__rodape .btn {
+  width: auto;
+  min-width: 150px;
+}
+
+/* ---------------- quem saiu ---------------- */
+
+.integ__saida {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.integ__saida-quando {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  color: var(--text-base);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+.integ__saida-quando small {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+/* ---------------- telas menores (e o app do celular) ---------------- */
+
+@media (max-width: 1000px) {
+  .integ__lista,
+  .integ__saidas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .integ__topo {
+    align-items: stretch;
+  }
+
+  .integ__pop {
+    width: 100%;
+  }
+
+  .integ__pop .acao {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .integ__pessoa {
+    padding: 14px;
+  }
+
+  .integ__cabeca {
+    flex-wrap: wrap;
+  }
+
+  .integ__datas {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    order: 3;
+    width: 100%;
+    padding-left: 56px;
+  }
+
+  .integ__mudar .acao {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  .integ__barra .acao {
+    padding: 9px 12px;
+  }
+
+  .integ__saida {
+    flex-wrap: wrap;
+  }
+
+  .integ__saida-quando {
+    align-items: flex-start;
+    width: 100%;
+    padding-left: 48px;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .integ__ver svg {
+    transition: none;
+  }
+}
