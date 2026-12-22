@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import GlassCard from '@/components/GlassCard/GlassCard'
+import NaoSouRobo from '@/components/NaoSouRobo/NaoSouRobo'
 import TextField from '@/components/TextField/TextField'
 import Button from '@/components/Button/Button'
 import SocialRow from '@/components/SocialRow/SocialRow'
@@ -11,7 +12,7 @@ import useOutlook from '@/hooks/useOutlook'
 import useVitrine from '@/hooks/useVitrine'
 import { useAuth } from '@/context/AuthContext'
 import { useTheme } from '@/context/ThemeContext'
-import { entrarComOutlook } from '@/services/authService'
+import { chaveDoRecaptchaDaEntrada, entrarComOutlook } from '@/services/authService'
 import ModalSenha from './ModalSenha'
 import logoLight from '@/assets/LogoLWN.png'
 import logoDark from '@/assets/LogoLWNWhite.png'
@@ -57,6 +58,19 @@ export default function Login() {
   const [error, setError] = useState('')
   const [esqueci, setEsqueci] = useState(false)
   const [entrandoPeloOutlook, setEntrandoPeloOutlook] = useState(false)
+  /* o "Nao sou um robo" do Google: a chave que o servidor manda (null:
+     ele nao pede) e o token da caixinha marcada, que vale uma tentativa */
+  const [chaveGoogle, setChaveGoogle] = useState(null)
+  const [naoRobo, setNaoRobo] = useState(null)
+  const google = useRef(null)
+
+  useEffect(() => {
+    let vivo = true
+    chaveDoRecaptchaDaEntrada().then((chave) => vivo && setChaveGoogle(chave))
+    return () => {
+      vivo = false
+    }
+  }, [])
 
   const redirectTo = location.state?.from?.pathname ?? '/app'
 
@@ -68,11 +82,18 @@ export default function Login() {
   const handleSubmit = async (event) => {
     event.preventDefault()
     setError('')
+    if (chaveGoogle && !naoRobo) {
+      setError('Marque o "Não sou um robô" antes de entrar.')
+      return
+    }
     try {
-      await login({ ...form, remember })
+      await login({ ...form, remember, recaptcha: naoRobo ?? undefined })
       navigate(redirectTo, { replace: true })
     } catch (err) {
       setError(err.message || 'Não foi possível entrar. Tente novamente.')
+      /* o token ja foi gasto nesta tentativa: a caixinha volta desmarcada */
+      setNaoRobo(null)
+      google.current?.limpar()
     }
   }
 
@@ -183,6 +204,21 @@ export default function Login() {
             <button type="button" className="panel__link" onClick={() => setEsqueci(true)}>
               Esqueci minha senha
             </button>
+
+            {chaveGoogle && (
+              <NaoSouRobo
+                key={isDark ? 'escuro' : 'claro'}
+                className="panel__robo"
+                chave={chaveGoogle}
+                escuro={isDark}
+                controle={google}
+                aoMudar={(token) => {
+                  setNaoRobo(token)
+                  if (token) setError('')
+                }}
+                aoFalhar={setError}
+              />
+            )}
 
             {/* a sessao caiu sozinha: explica, em vez de deixar a pessoa
                 achando que o sistema a chutou sem motivo */}
