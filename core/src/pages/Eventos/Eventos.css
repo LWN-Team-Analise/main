@@ -432,6 +432,38 @@
   color: var(--text-base);
 }
 
+/* os enderecos dentro da descricao: clicaveis; os de rede com o icone dela */
+.evtexto__link {
+  color: var(--accent, #2563eb);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.evtexto__link:hover {
+  text-decoration: underline;
+}
+
+.evtexto__link--rede {
+  padding: 1px 9px 1px 7px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--rede) 10%, var(--control-bg));
+  color: var(--text-strong);
+  font-weight: 600;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.evtexto__link--rede:hover {
+  background: color-mix(in srgb, var(--rede) 18%, var(--control-bg));
+  text-decoration: none;
+}
+
+.evtexto__link--rede svg {
+  margin-right: 5px;
+  vertical-align: -2px;
+  color: var(--rede);
+}
+
 .evver__parte {
   display: flex;
   flex-direction: column;
