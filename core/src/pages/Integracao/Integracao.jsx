@@ -36,8 +36,8 @@ import './Integracao.css'
    Concluídas      quem ja passou por todas.
    Desligamento    quem saiu do Atmosfera (o "Excluir" da aba Usuarios).
 
-   O botao do POP abre o PDF numa aba nova; `integracao_pop` exclui o atual
-   e envia outro.
+   O botao do POP abre o PDF numa janela da propria tela; ali dentro,
+   `integracao_pop` troca o arquivo ou exclui.
    ============================================================ */
 
 const ABAS = [
@@ -124,25 +124,12 @@ export default function Integracao() {
             <p className="tela__lead">Pessoas e Cultura</p>
           </div>
           {dados && (
+            /* um botao so (22/12): abre o POP, e quem pode troca ou exclui ali dentro */
             <div className="integ__pop">
-              {dados.pop ? (
-                <a className="acao acao--padrao integ__abrir-pop" href={ENDERECO_DO_POP} target="_blank" rel="noopener noreferrer">
-                  <FileText size={16} aria-hidden="true" />
-                  <span>POP da integração</span>
-                </a>
-              ) : (
-                <span className="integ__sem-pop">POP ainda não enviado</span>
-              )}
-              {pode('integracao_pop') && (
-                <button type="button" className="acao acao--fraca" onClick={() => setVendoPop(true)}>
-                  {dados.pop ? 'Trocar o POP' : (
-                    <>
-                      <Upload size={15} aria-hidden="true" />
-                      Enviar o POP
-                    </>
-                  )}
-                </button>
-              )}
+              <button type="button" className="acao acao--padrao integ__abrir-pop" onClick={() => setVendoPop(true)}>
+                <FileText size={16} aria-hidden="true" />
+                <span>POP da integração</span>
+              </button>
             </div>
           )}
         </header>
@@ -185,7 +172,12 @@ export default function Integracao() {
       </section>
 
       {vendoPop && dados && (
-        <ModalPop pop={dados.pop} aoMudar={(pop) => setDados((d) => ({ ...d, pop }))} aoFechar={() => setVendoPop(false)} />
+        <ModalPop
+          pop={dados.pop}
+          podeEditar={pode('integracao_pop')}
+          aoMudar={(pop) => setDados((d) => ({ ...d, pop }))}
+          aoFechar={() => setVendoPop(false)}
+        />
       )}
       {incluindo && dados && (
         <ModalIncluir
@@ -304,7 +296,7 @@ function CartaoPessoa({ pessoa: p, hoje, podeMudar, aoTrocar, aoTirar }) {
   return (
     <article className="integ__pessoa" data-situacao={concluida ? 'concluida' : atrasadas ? 'atrasada' : 'ok'}>
       <div className="integ__cabeca">
-        <Avatar nome={p.nome} foto={foto} tamanho={44} />
+        <Avatar nome={p.nome} foto={foto} tamanho={34} />
         <div className="integ__quem">
           <strong>{p.nome}</strong>
           <span>{[p.setor, p.cargo].filter(Boolean).join(' · ') || 'Sem setor'}</span>
@@ -554,12 +546,43 @@ function ModalIncluir({ jaNaLista, aoIncluir, aoFechar }) {
   )
 }
 
-/** O POP de agora: abrir, excluir e enviar outro (PDF). */
-function ModalPop({ pop, aoMudar, aoFechar }) {
+/**
+ * O POP de agora, aberto na propria tela (o PDF dentro da janela). Quem
+ * tem `integracao_pop` troca ou exclui o arquivo ali mesmo.
+ */
+function ModalPop({ pop, podeEditar, aoMudar, aoFechar }) {
   const campo = useRef(null)
   const [enviando, setEnviando] = useState(false)
   const [excluindo, setExcluindo] = useState(false)
   const [erro, setErro] = useState('')
+  /* o PDF vira um endereco blob: a API nao deixa ser aberta dentro de outra pagina */
+  const [previa, setPrevia] = useState({ url: '', lendo: false, falhou: false })
+  const versao = pop ? `${pop.nome}|${pop.enviadoEm ?? ''}` : ''
+
+  useEffect(() => {
+    if (!versao) {
+      setPrevia({ url: '', lendo: false, falhou: false })
+      return undefined
+    }
+    let vivo = true
+    let endereco = ''
+    setPrevia({ url: '', lendo: true, falhou: false })
+    fetch(ENDERECO_DO_POP, { credentials: 'same-origin' })
+      .then((r) => {
+        if (!r.ok) throw new Error()
+        return r.blob()
+      })
+      .then((dado) => {
+        if (!vivo) return
+        endereco = URL.createObjectURL(new Blob([dado], { type: 'application/pdf' }))
+        setPrevia({ url: endereco, lendo: false, falhou: false })
+      })
+      .catch(() => vivo && setPrevia({ url: '', lendo: false, falhou: true }))
+    return () => {
+      vivo = false
+      if (endereco) URL.revokeObjectURL(endereco)
+    }
+  }, [versao])
 
   const escolher = (e) => {
     const arquivo = e.target.files?.[0]
@@ -582,34 +605,66 @@ function ModalPop({ pop, aoMudar, aoFechar }) {
   }
 
   return (
-    <Modal aberto aoFechar={aoFechar} titulo="POP da integração" largura={480}>
+    <Modal aberto aoFechar={aoFechar} titulo="POP da integração" largura={pop ? 980 : 480}>
       <div className="integ__form">
         {pop ? (
-          <div className="integ__arquivo">
-            <FileText size={28} aria-hidden="true" />
-            <div className="integ__arquivo-nome">
-              <strong>{pop.nome}</strong>
-              <small>
-                {[tamanhoLegivel(pop.tamanho), pop.enviadoEm && `enviado em ${dataHora(pop.enviadoEm)}`, pop.enviadoPor && `por ${pop.enviadoPor}`]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </small>
+          <>
+            <div className="integ__arquivo">
+              <FileText size={24} aria-hidden="true" />
+              <div className="integ__arquivo-nome">
+                <strong>{pop.nome}</strong>
+                <small>
+                  {[tamanhoLegivel(pop.tamanho), pop.enviadoEm && `enviado em ${dataHora(pop.enviadoEm)}`, pop.enviadoPor && `por ${pop.enviadoPor}`]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </small>
+              </div>
+              <a className="integ__icone" href={ENDERECO_DO_POP} target="_blank" rel="noopener noreferrer" title="Abrir em outra aba" aria-label="Abrir o POP em outra aba">
+                <ExternalLink size={16} aria-hidden="true" />
+              </a>
+              {podeEditar && (
+                <>
+                  <button
+                    type="button"
+                    className="acao acao--fraca integ__trocar"
+                    onClick={() => campo.current?.click()}
+                    disabled={enviando}
+                  >
+                    <Upload size={15} aria-hidden="true" />
+                    {enviando ? 'Enviando...' : 'Trocar PDF'}
+                  </button>
+                  <button
+                    type="button"
+                    className="integ__icone integ__icone--perigo"
+                    onClick={() => setExcluindo(true)}
+                    title="Excluir o POP"
+                    aria-label="Excluir o POP"
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                  </button>
+                </>
+              )}
             </div>
-            <a className="integ__icone" href={ENDERECO_DO_POP} target="_blank" rel="noopener noreferrer" title="Abrir" aria-label="Abrir o POP">
-              <ExternalLink size={16} aria-hidden="true" />
-            </a>
-            <button
-              type="button"
-              className="integ__icone integ__icone--perigo"
-              onClick={() => setExcluindo(true)}
-              title="Excluir"
-              aria-label="Excluir o POP"
-            >
-              <Trash2 size={16} aria-hidden="true" />
-            </button>
-          </div>
+            {previa.url ? (
+              <iframe className="integ__previa" src={previa.url} title={`POP: ${pop.nome}`} />
+            ) : (
+              <p className="integ__vazio">
+                {previa.falhou ? 'Não deu para mostrar o PDF aqui. Use o botão de abrir em outra aba.' : 'Abrindo o PDF...'}
+              </p>
+            )}
+          </>
         ) : (
-          <p className="integ__vazio">Nenhum POP enviado.</p>
+          <>
+            <p className="integ__vazio">Nenhum POP enviado ainda.</p>
+            {podeEditar && (
+              <footer className="integ__rodape">
+                <Button type="button" loading={enviando} onClick={() => campo.current?.click()}>
+                  <Upload size={16} aria-hidden="true" />
+                  Enviar o PDF
+                </Button>
+              </footer>
+            )}
+          </>
         )}
 
         <input ref={campo} type="file" accept="application/pdf,.pdf" hidden onChange={escolher} />
@@ -618,19 +673,13 @@ function ModalPop({ pop, aoMudar, aoFechar }) {
             {erro}
           </p>
         )}
-        <footer className="integ__rodape">
-          <Button type="button" loading={enviando} onClick={() => campo.current?.click()}>
-            <Upload size={16} aria-hidden="true" />
-            {pop ? 'Enviar outro PDF' : 'Enviar o PDF'}
-          </Button>
-        </footer>
       </div>
 
       <Confirma
         aberto={excluindo}
         nivel={1}
         titulo="Excluir o POP"
-        mensagem={`"${pop?.nome}" sai da tela${pop?.noSharePoint ? ' e vai para a lixeira do SharePoint' : ''}. Até um novo ser enviado, o botão do POP fica sem arquivo.`}
+        mensagem={`"${pop?.nome}" sai da tela${pop?.noSharePoint ? ' e vai para a lixeira do SharePoint' : ''}. Até um novo ser enviado, o botão do POP abre sem arquivo.`}
         rotuloConfirmar="Excluir"
         aoConfirmar={() =>
           excluirPop()

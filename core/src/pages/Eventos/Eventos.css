@@ -16,8 +16,9 @@
   gap: 12px 20px;
 }
 
-.ev__novo .btn {
-  width: auto;
+/* o "Novo evento": o tamanho dos botoes das outras telas (22/12) */
+.ev__novo {
+  flex: none;
 }
 
 .ev__filtros {
@@ -527,14 +528,35 @@
 .evform {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
+/* os botoes de dentro do pop-up: menores que os de tela cheia */
+.evform .btn {
+  min-height: 36px;
+  padding: 0 15px;
+  font-size: 0.84rem;
+}
+
+/* data | hora | local numa linha so */
 .evform__linha {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px 18px;
+}
+
+.evform__local {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+/* banner | fotos lado a lado */
+.evform__midia {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
 }
 
 .evform__hora {
@@ -588,9 +610,9 @@
 
 .evbanner {
   display: grid;
-  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 150px) minmax(0, 1fr);
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
 .evbanner__previa {
@@ -632,7 +654,7 @@
 
 .evfotos__grade {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -687,74 +709,171 @@
   background: var(--danger, #dc2626);
 }
 
-.evlinksform__linha {
-  display: grid;
-  grid-template-columns: 34px minmax(130px, 180px) minmax(0, 1fr) 34px;
-  grid-template-areas: 'icone rede url tirar';
+/* ---------------- os links: a rede no comeco da caixa, o + no fim ---------------- */
+
+.evcampolink {
+  display: flex;
   align-items: center;
-  gap: 8px;
-}
-
-.evlinksform__icone {
-  grid-area: icone;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--rede) 13%, transparent);
-  color: var(--rede);
-}
-
-.evlinksform__rede {
-  grid-area: rede;
-  min-width: 0;
-}
-
-.evlinksform__url {
-  grid-area: url;
-  min-width: 0;
-}
-
-.evlinksform__tirar {
-  grid-area: tirar;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
+  gap: 4px;
+  min-height: 42px;
+  padding: 3px;
   border: 1px solid var(--control-border);
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   background: var(--control-bg);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.evcampolink:focus-within {
+  border-color: var(--accent, #2563eb);
+}
+
+.evcampolink__url {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.88rem;
+  outline: none;
+}
+
+.evcampolink__url::placeholder {
+  color: var(--text-faint);
+}
+
+.evcampolink__url:disabled {
+  cursor: not-allowed;
+}
+
+.evcampolink__botao {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
   color: var(--text-muted);
   cursor: pointer;
 }
 
-.evlinksform__tirar:hover {
+.evcampolink__botao:hover {
+  background: var(--control-bg-hover, rgba(0, 0, 0, 0.06));
   color: var(--danger, #dc2626);
 }
 
+.evcampolink__botao--mais {
+  background: var(--accent, #2563eb);
+  color: #fff;
+}
+
+.evcampolink__botao--mais:hover {
+  background: var(--accent, #2563eb);
+  color: #fff;
+  filter: brightness(1.1);
+}
+
+.evescolha {
+  position: relative;
+  flex: none;
+}
+
+.evescolha__botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  background: transparent;
+  color: var(--rede, var(--text-muted));
+  cursor: pointer;
+}
+
+.evescolha__botao.is-vazia {
+  color: var(--accent, #2563eb);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.evescolha__botao:hover {
+  background: var(--control-bg-hover, rgba(0, 0, 0, 0.05));
+}
+
+/* abre para cima: os links ficam no fim do pop-up, e para baixo a lista era cortada */
+.evescolha__lista {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(140px, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface, #fff);
+  box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.35);
+  list-style: none;
+}
+
+.evescolha__lista button {
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.84rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.evescolha__lista button:hover,
+.evescolha__lista button.is-atual {
+  background: color-mix(in srgb, var(--rede) 12%, transparent);
+}
+
+.evescolha__icone {
+  display: grid;
+  place-items: center;
+  color: var(--rede);
+}
+
 /* ---------------- O celular ---------------- */
+
+@media (max-width: 760px) {
+  .evform__midia {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
 @media (max-width: 640px) {
   .evbanner {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .evescolha__lista {
+    grid-template-columns: minmax(150px, 1fr);
+  }
+
   .evbanner__acoes {
     flex-direction: column;
   }
 
-  .evbanner__acoes .btn,
-  .ev__novo,
-  .ev__novo .btn {
+  .evbanner__acoes .btn {
     width: 100%;
-  }
-
-  .evlinksform__linha {
-    grid-template-columns: 34px minmax(0, 1fr) 34px;
-    grid-template-areas:
-      'icone rede tirar'
-      'url url url';
   }
 
   .evfoto__seta {
