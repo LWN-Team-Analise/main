@@ -892,6 +892,10 @@ export default function ObraDetalhe({ somenteLeitura = false, voltarPara = '/app
                 </button>
               )}
             </span>
+
+            {/* o numero do processo (atualizacao 92): com ele o cliente
+                acompanha a obra no rastreio publico (/core/rastreio) */}
+            {obra.processo && <NumeroDoProcesso numero={obra.processo} />}
           </div>
         </header>
 
@@ -2150,5 +2154,26 @@ function BotaoFlutuante({ aberto, aoAlternar, aoFechar, acoes = [] }) {
         <Icone.mais tamanho={22} />
       </button>
     </div>
+  )
+}
+
+/** O numero do processo no canto da faixa; clicado, vai para a area de transferencia. */
+function NumeroDoProcesso({ numero }) {
+  const [copiado, setCopiado] = useState(false)
+  useEffect(() => {
+    if (!copiado) return undefined
+    const t = setTimeout(() => setCopiado(false), 1800)
+    return () => clearTimeout(t)
+  }, [copiado])
+  return (
+    <button
+      type="button"
+      className="capa__processo"
+      title="Número do processo: o cliente acompanha a obra com ele em /core/rastreio. Clique para copiar."
+      onClick={() => navigator.clipboard?.writeText(numero).then(() => setCopiado(true), () => {})}
+    >
+      <span>{copiado ? 'Copiado' : 'Nº do processo'}</span>
+      <strong>{numero}</strong>
+    </button>
   )
 }

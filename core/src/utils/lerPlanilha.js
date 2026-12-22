@@ -20,6 +20,19 @@
 
 /* ---------------- CSV ---------------- */
 
+/**
+ * O texto do .csv. O Excel em portugues salva o "CSV (separado por
+ * virgulas)" em Windows-1252, e nao em UTF-8: lido como UTF-8, o "ç" e o
+ * "ã" viram "�". Por isso tenta UTF-8 a risca e, se nao for, Windows-1252.
+ */
+function textoDoCsv(bytes) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes)
+  }
+}
+
 function lerCsv(texto) {
   const limpo = texto.replace(/^﻿/, '')
   const primeira = limpo.split(/\r?\n/, 1)[0] ?? ''
@@ -160,7 +173,7 @@ export async function lerPlanilha(arquivo) {
   const nome = String(arquivo?.name ?? '').toLowerCase()
   let linhas
   if (nome.endsWith('.csv') || nome.endsWith('.txt')) {
-    linhas = lerCsv(await arquivo.text())
+    linhas = lerCsv(textoDoCsv(await arquivo.arrayBuffer()))
   } else if (nome.endsWith('.xlsx')) {
     if (typeof DecompressionStream === 'undefined') {
       throw new Error('Este navegador não abre .xlsx. Exporte em .csv ou atualize o navegador.')

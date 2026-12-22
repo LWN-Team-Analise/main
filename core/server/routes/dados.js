@@ -873,6 +873,9 @@ export async function lerTudo(usuarioId, { imagens = true } = {}) {
       /* o n. da proposta vem na frente do nome do cliente no card e no
          titulo da obra: e por ele que ela e procurada na empresa */
       proposta: o.proposta ?? '',
+      /* o numero do processo (atualizacao 92): o cliente acompanha a obra
+         por ele em /core/rastreio */
+      processo: o.processo ?? null,
       descricao: o.descricao ?? '',
       tipo: o.tipo,
       prioridade: o.prioridade,

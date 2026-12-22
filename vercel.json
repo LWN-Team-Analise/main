@@ -117,6 +117,8 @@
     { "source": "/core/app/control", "destination": "/almoxarife/almoxarife.html" },
     { "source": "/core/app/control/:path*", "destination": "/almoxarife/almoxarife.html" },
     { "source": "/core/pesquisa/:token", "destination": "/core/pesquisa.html" },
+    { "source": "/core/rastreio", "destination": "/core/rastreio.html" },
+    { "source": "/core/rastreio/:numero", "destination": "/core/rastreio.html" },
     { "source": "/core/:path*", "destination": "/core/index.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]

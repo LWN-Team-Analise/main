@@ -123,9 +123,43 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  align-self: stretch;
   gap: 7px;
   max-width: 320px;
   text-align: right;
+}
+
+/* o numero do processo (atualizacao 92), no canto de baixo da faixa */
+.capa__processo {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: auto;
+  padding: 5px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: var(--radius-pill);
+  background: rgba(0, 0, 0, 0.14);
+  color: inherit;
+  font: inherit;
+  cursor: copy;
+}
+
+.capa__processo span {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.capa__processo strong {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.86rem;
+  letter-spacing: 0.06em;
+}
+
+.capa__processo:hover {
+  background: rgba(0, 0, 0, 0.24);
 }
 
 .capa__selo {

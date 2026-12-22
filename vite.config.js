@@ -21,8 +21,16 @@ const coreFallback = (req, _res, next) => {
   // the form a client opens from the link (/core/pesquisa/<token>): a page of
   // its own, without the platform (core/pesquisa.html)
   const isSurvey = pathname.startsWith('/core/pesquisa/')
+  // the public tracking of a job by its process number (/core/rastreio)
+  const isTracking = pathname === '/core/rastreio' || pathname.startsWith('/core/rastreio/')
   if (isPage && req.headers.accept?.includes('text/html')) {
-    req.url = isControl ? '/almoxarife/almoxarife.html' : isSurvey ? '/core/pesquisa.html' : '/core/index.html'
+    req.url = isControl
+      ? '/almoxarife/almoxarife.html'
+      : isSurvey
+        ? '/core/pesquisa.html'
+        : isTracking
+          ? '/core/rastreio.html'
+          : '/core/index.html'
   }
   next()
 }
@@ -91,6 +99,7 @@ export default defineConfig({
         main: path.resolve(import.meta.dirname, 'index.html'),
         core: path.resolve(import.meta.dirname, 'core/index.html'),
         pesquisa: path.resolve(import.meta.dirname, 'core/pesquisa.html'),
+        rastreio: path.resolve(import.meta.dirname, 'core/rastreio.html'),
       },
     },
   },

@@ -9818,3 +9818,194 @@ SELECT 'pessoas na integracao', (SELECT count(*) FROM public.integracao)::text
 UNION ALL
 SELECT 'setores que mudam a etapa',
        (SELECT string_agg(nome, ', ' ORDER BY nome) FROM public.cargo WHERE 'integracao_etapas' = ANY (permissoes));
+
+-- @@@ db/atualizacao-91.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 91 — OS PROJETOS NO MODELO DO CONTROLE DE ENTREGAS
+--
+--  Excelencia > Gestao da Excelencia > Projetos (pages/Projetos e
+--  server/routes/projetos.js).
+--
+--  1. projeto_tipo ganha `ativo` e `excluido_em`. O tipo desativado sai da
+--     lista de escolha, mas continua nos projetos que ja o usam. O excluido
+--     sai da lista de tipos, e os projetos dele continuam mostrando o nome
+--     (por isso ele nao e apagado de verdade). O nome so nao se repete entre
+--     os que nao foram excluidos.
+--
+--  2. O projeto ganha os campos da planilha "Controle de Entregas":
+--     situacao (agora escolhida, com "Aguardando validacao"; o % ainda a
+--     ajusta sozinho ao chegar em 0 ou 100), prioridade (urgente, alta,
+--     media, baixa), data da solicitacao, resultado esperado, data real da
+--     entrega, link da entrega, observacoes, validacao, feedback e novo
+--     prazo. Os projetos que ja existem ficam com a situacao que o % dava.
+--
+--  Roda de novo sem estragar nada.
+-- ============================================================
+
+BEGIN;
+
+ALTER TABLE public.projeto_tipo
+    ADD COLUMN IF NOT EXISTS ativo        boolean     NOT NULL DEFAULT true,
+    ADD COLUMN IF NOT EXISTS excluido_em  timestamptz,
+    ADD COLUMN IF NOT EXISTS excluido_por bigint REFERENCES public.usuario (id) ON DELETE SET NULL;
+
+DROP INDEX IF EXISTS public.projeto_tipo_nome_uk;
+CREATE UNIQUE INDEX IF NOT EXISTS projeto_tipo_nome_vivo_uk
+    ON public.projeto_tipo (lower(btrim(nome))) WHERE excluido_em IS NULL;
+
+ALTER TABLE public.demanda_projeto
+    ADD COLUMN IF NOT EXISTS situacao      text,
+    ADD COLUMN IF NOT EXISTS prioridade    text,
+    ADD COLUMN IF NOT EXISTS solicitado_em date,
+    ADD COLUMN IF NOT EXISTS resultado     text,
+    ADD COLUMN IF NOT EXISTS entregue_em   date,
+    ADD COLUMN IF NOT EXISTS link_entrega  text,
+    ADD COLUMN IF NOT EXISTS observacoes   text,
+    ADD COLUMN IF NOT EXISTS validacao     text,
+    ADD COLUMN IF NOT EXISTS feedback      text,
+    ADD COLUMN IF NOT EXISTS novo_prazo    date;
+
+UPDATE public.demanda_projeto
+   SET situacao = CASE WHEN avanco >= 100 THEN 'concluido' WHEN avanco <= 0 THEN 'nao_iniciado' ELSE 'em_andamento' END
+ WHERE situacao IS NULL;
+
+ALTER TABLE public.demanda_projeto ALTER COLUMN situacao SET DEFAULT 'nao_iniciado';
+ALTER TABLE public.demanda_projeto ALTER COLUMN situacao SET NOT NULL;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'demanda_projeto_situacao_ok') THEN
+        ALTER TABLE public.demanda_projeto ADD CONSTRAINT demanda_projeto_situacao_ok
+            CHECK (situacao IN ('nao_iniciado', 'em_andamento', 'aguardando_validacao', 'concluido'));
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'demanda_projeto_prioridade_ok') THEN
+        ALTER TABLE public.demanda_projeto ADD CONSTRAINT demanda_projeto_prioridade_ok
+            CHECK (prioridade IS NULL OR prioridade IN ('urgente', 'alta', 'media', 'baixa'));
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'demanda_projeto_textos_ok') THEN
+        ALTER TABLE public.demanda_projeto ADD CONSTRAINT demanda_projeto_textos_ok CHECK (
+            (resultado IS NULL OR char_length(resultado) <= 2000)
+            AND (link_entrega IS NULL OR char_length(link_entrega) <= 600)
+            AND (observacoes IS NULL OR char_length(observacoes) <= 2000)
+            AND (validacao IS NULL OR char_length(validacao) <= 120)
+            AND (feedback IS NULL OR char_length(feedback) <= 2000));
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS demanda_projeto_responsavel_idx ON public.demanda_projeto (responsavel_id);
+
+COMMENT ON COLUMN public.demanda_projeto.situacao IS
+    'nao_iniciado | em_andamento | aguardando_validacao | concluido. Escolhida; o % a ajusta ao chegar em 0 ou 100 (atualizacao 91).';
+COMMENT ON COLUMN public.projeto_tipo.excluido_em IS
+    'Excluido da lista de tipos; os projetos que o usavam continuam mostrando o nome (atualizacao 91).';
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT (SELECT count(*) FROM public.projeto_tipo WHERE excluido_em IS NULL) AS tipos,
+       (SELECT count(*) FROM public.demanda_projeto) AS projetos,
+       (SELECT count(*) FROM information_schema.columns
+         WHERE table_name = 'demanda_projeto' AND column_name IN ('situacao', 'prioridade', 'novo_prazo')) AS colunas_novas;
+
+-- @@@ db/atualizacao-92.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 92 — O NUMERO DO PROCESSO DA OBRA (O RASTREIO DO CLIENTE)
+--
+--  Excelencia > Jornada do Cliente (pages/Jornada) e a pagina publica de
+--  rastreio (/core/rastreio, server/routes/rastreio.js).
+--
+--  obra.processo: um numero sorteado quando a obra e criada, no formato
+--  XXXX-XXXX (8 letras e numeros, sem os que se confundem: 0, O, 1, I).
+--  E com ele que o cliente acompanha a obra na pagina de rastreio, sem
+--  login. O sorteio usa o gen_random_uuid() do Postgres (aleatorio de
+--  verdade), e o numero nao se repete. As obras que ja existem ganham o
+--  delas agora. O gatilho obra_processo_tg da o numero a toda obra nova,
+--  venha de onde vier.
+--
+--  Roda de novo sem estragar nada.
+-- ============================================================
+
+BEGIN;
+
+ALTER TABLE public.obra ADD COLUMN IF NOT EXISTS processo text;
+
+CREATE OR REPLACE FUNCTION public.novo_processo_da_obra()
+RETURNS text
+LANGUAGE plpgsql
+VOLATILE
+AS $$
+DECLARE
+    alfabeto CONSTANT text := '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+    -- os bytes do uuid v4 que sao sorteados (o 6 e o 8 levam a versao e a variante)
+    posicoes CONSTANT int[] := ARRAY[0, 1, 2, 3, 4, 5, 10, 11];
+    bytes bytea;
+    numero text;
+    i int;
+BEGIN
+    LOOP
+        bytes := decode(replace(gen_random_uuid()::text, '-', ''), 'hex');
+        numero := '';
+        FOREACH i IN ARRAY posicoes LOOP
+            numero := numero || substr(alfabeto, (get_byte(bytes, i) % 32) + 1, 1);
+        END LOOP;
+        numero := substr(numero, 1, 4) || '-' || substr(numero, 5, 4);
+        EXIT WHEN NOT EXISTS (SELECT 1 FROM public.obra WHERE processo = numero);
+    END LOOP;
+    RETURN numero;
+END
+$$;
+
+DO $$
+DECLARE
+    r record;
+BEGIN
+    FOR r IN SELECT id FROM public.obra WHERE processo IS NULL ORDER BY id LOOP
+        UPDATE public.obra SET processo = public.novo_processo_da_obra() WHERE id = r.id;
+    END LOOP;
+END $$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS obra_processo_uk ON public.obra (processo);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'obra_processo_ok') THEN
+        ALTER TABLE public.obra ADD CONSTRAINT obra_processo_ok
+            CHECK (processo IS NULL OR processo ~ '^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$');
+    END IF;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.obra_processo()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF NEW.processo IS NULL THEN
+        NEW.processo := public.novo_processo_da_obra();
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+DROP TRIGGER IF EXISTS obra_processo_tg ON public.obra;
+CREATE TRIGGER obra_processo_tg
+    BEFORE INSERT ON public.obra
+    FOR EACH ROW
+    EXECUTE FUNCTION public.obra_processo();
+
+COMMENT ON COLUMN public.obra.processo IS
+    'O numero do processo (XXXX-XXXX), sorteado na criacao: o cliente acompanha a obra por ele em /core/rastreio (atualizacao 92).';
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT (SELECT count(*) FROM public.obra) AS obras,
+       (SELECT count(*) FROM public.obra WHERE processo IS NULL) AS sem_numero,
+       EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'obra_processo_tg') AS gatilho;

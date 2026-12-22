@@ -3,7 +3,16 @@ import { emTransacao, query } from '../db.js'
 import { cargoPode, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { numeroDaDemanda } from '../../src/domain/demandas.js'
-import { LIMITES_PROJETO as LIMITES, avancoValido, projetoAtrasado, situacaoDoProjeto } from '../../src/domain/projetos.js'
+import {
+  LIMITES_PROJETO as LIMITES,
+  PRIORIDADE_PROJETO_POR_ID,
+  SITUACAO_PROJETO_POR_ID,
+  avancoValido,
+  projetoAtrasado,
+  semAcento,
+  situacaoAoMudarAvanco,
+  situacaoDoProjeto,
+} from '../../src/domain/projetos.js'
 
 /* ============================================================
    /api/projetos — OS PROJETOS DA EXCELENCIA (db/atualizacao-88.sql.txt)
@@ -18,9 +27,15 @@ import { LIMITES_PROJETO as LIMITES, avancoValido, projetoAtrasado, situacaoDoPr
 
    Quem edita (`projetos_editar`):
      POST   /tipos  PATCH|DELETE /tipos/:id      { tipos }
+                                      (PATCH: { nome?, ativo? }; o DELETE
+                                      tira o tipo da lista, e os projetos
+                                      dele continuam com o nome)
      POST   /                         cria o projeto
-     PUT    /:id                      os dados (tipo, nome, descricao,
-                                      responsavel, inicio e previsao)
+     POST   /importar                 { linhas }: a planilha "Controle de
+                                      Entregas" ja lida na tela
+     PUT    /:id                      os dados (tipo, nome, situacao,
+                                      prioridade, responsavel, as datas e
+                                      os campos da planilha)
      POST   /:id/avanco               { avanco, texto? }: o % de agora
      DELETE /:id                      apaga o projeto
      POST   /:id/anexos  DELETE /:id/anexos/:anexo
@@ -29,9 +44,9 @@ import { LIMITES_PROJETO as LIMITES, avancoValido, projetoAtrasado, situacaoDoPr
    convertida em projeto ja aparece aqui, e o projeto mostra as demandas
    dele. Toda acao num projeto devolve o detalhe inteiro, ja atualizado.
 
-   A situacao sai do % (domain/projetos.js): ninguem a escolhe. Cada mudanca
-   do % fica no acompanhamento com quem mudou, quando, de quanto para quanto
-   e o porque (se escrito).
+   A situacao e escolhida (atualizacao 91), e o % a ajusta nos extremos
+   (domain/projetos.js). Cada mudanca do % fica no acompanhamento com quem
+   mudou, quando, de quanto para quanto e o porque (se escrito).
    ============================================================ */
 
 const router = Router()
@@ -103,12 +118,20 @@ router.use(exigeSessao)
 
 /* ---------------- os tipos ---------------- */
 
+/**
+ * Os tipos da lista (os nao excluidos), com quantos projetos usam cada um.
+ * O excluido que ainda tem projeto vem junto, com `excluido: true`: o
+ * filtro da lista precisa dele, a escolha do tipo nao.
+ */
 async function listarTipos() {
   const { rows } = await query(
-    `SELECT t.id, t.nome, (SELECT count(*) FROM demanda_projeto p WHERE p.tipo_id = t.id)::int AS projetos
-       FROM projeto_tipo t ORDER BY lower(t.nome)`,
+    `SELECT t.id, t.nome, t.ativo, t.excluido_em IS NOT NULL AS excluido,
+            (SELECT count(*) FROM demanda_projeto p WHERE p.tipo_id = t.id)::int AS projetos
+       FROM projeto_tipo t
+      WHERE t.excluido_em IS NULL OR EXISTS (SELECT 1 FROM demanda_projeto p WHERE p.tipo_id = t.id)
+      ORDER BY lower(t.nome)`,
   )
-  return rows.map((l) => ({ id: String(l.id), nome: l.nome, projetos: l.projetos }))
+  return rows.map((l) => ({ id: String(l.id), nome: l.nome, ativo: l.ativo, excluido: l.excluido, projetos: l.projetos }))
 }
 
 function nomeDoTipo(corpo) {
@@ -131,27 +154,48 @@ router.post('/tipos', com(EDITAR), rota('tipo-criar', async (req, res) => {
   res.status(201).json({ tipos: await listarTipos(), id: String(rows[0].id) })
 }))
 
-router.patch('/tipos/:tipo', com(EDITAR), rota('tipo-renomear', async (req, res) => {
-  const nome = nomeDoTipo(req.body)
+/* { nome } renomeia; { ativo } liga ou desliga (o desligado sai da escolha) */
+router.patch('/tipos/:tipo', com(EDITAR), rota('tipo-mudar', async (req, res) => {
+  const renomear = req.body?.nome !== undefined
+  const nome = renomear ? nomeDoTipo(req.body) : null
+  const ativo = typeof req.body?.ativo === 'boolean' ? req.body.ativo : null
+  if (!renomear && ativo === null) throw new Recusa(400, 'Nada para mudar.')
   const { rows } = await query(
-    `UPDATE projeto_tipo t SET nome = $2 FROM projeto_tipo antes
-      WHERE t.id = $1 AND antes.id = t.id RETURNING antes.nome AS antes`,
-    [idOuNull(req.params.tipo), nome],
+    `UPDATE projeto_tipo t SET nome = coalesce($2, t.nome), ativo = coalesce($3, t.ativo) FROM projeto_tipo antes
+      WHERE t.id = $1 AND antes.id = t.id AND t.excluido_em IS NULL
+      RETURNING antes.nome AS antes, antes.ativo AS ativo_antes`,
+    [idOuNull(req.params.tipo), nome, ativo],
   )
   if (!rows[0]) throw new Recusa(404, 'Tipo não encontrado.')
-  await registrarAtividade(req, {
-    acao: 'projeto.tipo_renomeado',
-    categoria: 'projeto',
-    entidade: ['projeto_tipo', req.params.tipo],
-    descricao: 'Tipo de projeto renomeado',
-    detalhes: { de: rows[0].antes, para: nome },
-  })
+  if (renomear && rows[0].antes !== nome) {
+    await registrarAtividade(req, {
+      acao: 'projeto.tipo_renomeado',
+      categoria: 'projeto',
+      entidade: ['projeto_tipo', req.params.tipo],
+      descricao: 'Tipo de projeto renomeado',
+      detalhes: { de: rows[0].antes, para: nome },
+    })
+  }
+  if (ativo !== null && rows[0].ativo_antes !== ativo) {
+    await registrarAtividade(req, {
+      acao: ativo ? 'projeto.tipo_ativado' : 'projeto.tipo_desativado',
+      categoria: 'projeto',
+      entidade: ['projeto_tipo', req.params.tipo],
+      descricao: ativo ? 'Tipo de projeto ativado' : 'Tipo de projeto desativado',
+      detalhes: { tipo: nome ?? rows[0].antes },
+    })
+  }
   res.json({ tipos: await listarTipos() })
 }))
 
-/* os projetos do tipo apagado ficam "Sem tipo" (ON DELETE SET NULL) */
+/* sai da lista de tipos, mas nao do banco: os projetos dele continuam
+   mostrando o nome (atualizacao 91). O nome fica livre para um tipo novo. */
 router.delete('/tipos/:tipo', com(EDITAR), rota('tipo-apagar', async (req, res) => {
-  const { rows } = await query('DELETE FROM projeto_tipo WHERE id = $1 RETURNING nome', [idOuNull(req.params.tipo)])
+  const { rows } = await query(
+    `UPDATE projeto_tipo SET excluido_em = now(), excluido_por = $2, ativo = false
+      WHERE id = $1 AND excluido_em IS NULL RETURNING nome`,
+    [idOuNull(req.params.tipo), req.dono.sub],
+  )
   if (!rows[0]) throw new Recusa(404, 'Tipo não encontrado.')
   await registrarAtividade(req, {
     acao: 'projeto.tipo_apagado',
@@ -169,6 +213,9 @@ const CONSULTA = `
   SELECT p.id, p.nome, p.descricao, p.tipo_id, t.nome AS tipo, p.responsavel_id, r.name AS responsavel,
          to_char(p.inicio, 'YYYY-MM-DD') AS inicio, to_char(p.previsao, 'YYYY-MM-DD') AS previsao,
          p.avanco, p.avanco_em, ap.name AS avanco_por, p.criado_em, c.name AS criado_por, p.atualizado_em,
+         p.situacao, p.prioridade, to_char(p.solicitado_em, 'YYYY-MM-DD') AS solicitado_em, p.resultado,
+         to_char(p.entregue_em, 'YYYY-MM-DD') AS entregue_em, p.link_entrega, p.observacoes, p.validacao, p.feedback,
+         to_char(p.novo_prazo, 'YYYY-MM-DD') AS novo_prazo, t.ativo AS tipo_ativo, t.excluido_em IS NOT NULL AS tipo_excluido,
          (SELECT count(*) FROM demanda d WHERE d.projeto_id = p.id)::int AS demandas,
          (SELECT count(*) FROM projeto_anexo a WHERE a.projeto_id = p.id)::int AS anexos
     FROM demanda_projeto p
@@ -184,6 +231,9 @@ function paraProjeto(l, hoje) {
     descricao: l.descricao ?? '',
     tipoId: idTexto(l.tipo_id),
     tipo: l.tipo ?? '',
+    /* o tipo desativado ou excluido continua no projeto (atualizacao 91) */
+    tipoAtivo: l.tipo_ativo !== false && l.tipo_excluido !== true,
+    tipoExcluido: l.tipo_excluido === true,
     responsavelId: idTexto(l.responsavel_id),
     responsavel: l.responsavel ?? '',
     inicio: l.inicio ?? null,
@@ -196,8 +246,18 @@ function paraProjeto(l, hoje) {
     atualizadoEm: l.atualizado_em,
     demandas: l.demandas ?? 0,
     anexos: l.anexos ?? 0,
+    /* os campos da planilha "Controle de Entregas" (atualizacao 91) */
+    prioridade: PRIORIDADE_PROJETO_POR_ID[l.prioridade] ? l.prioridade : null,
+    solicitadoEm: l.solicitado_em ?? null,
+    resultado: l.resultado ?? '',
+    entregueEm: l.entregue_em ?? null,
+    linkEntrega: l.link_entrega ?? '',
+    observacoes: l.observacoes ?? '',
+    validacao: l.validacao ?? '',
+    feedback: l.feedback ?? '',
+    novoPrazo: l.novo_prazo ?? null,
   }
-  p.situacao = situacaoDoProjeto(p.avanco)
+  p.situacao = SITUACAO_PROJETO_POR_ID[l.situacao] ? l.situacao : situacaoDoProjeto(p.avanco)
   p.atrasado = projetoAtrasado(p, hoje)
   return p
 }
@@ -205,7 +265,7 @@ function paraProjeto(l, hoje) {
 router.get('/', com(VER), rota('listar', async (req, res) => {
   const hoje = hojeNoBrasil()
   const [{ rows }, tipos] = await Promise.all([
-    query(`${CONSULTA} ORDER BY p.avanco >= 100, p.previsao NULLS LAST, lower(p.nome)`),
+    query(`${CONSULTA} ORDER BY p.situacao = 'concluido', coalesce(p.novo_prazo, p.previsao) NULLS LAST, lower(p.nome)`),
     listarTipos(),
   ])
   res.json({ projetos: rows.map((l) => paraProjeto(l, hoje)), tipos, hoje, pode: podeDe(req) })
@@ -259,7 +319,16 @@ async function detalhar(req, id) {
   }
 }
 
-/** O corpo do cadastro, conferido. */
+/** Um texto opcional do corpo, com o limite: '' vira null. */
+function textoOpcional(corpo, campo, limite, rotulo) {
+  const t = texto(corpo?.[campo])
+  if (t.length > limite) throw new Recusa(400, `${rotulo} vai até ${limite} caracteres.`, campo)
+  return t || null
+}
+
+const diaOuNull = (valor) => (diaValido(valor) ? valor : null)
+
+/** O corpo do cadastro, conferido. A situacao que nao veio fica null (a rota decide). */
 function lerProjeto(corpo) {
   const nome = texto(corpo?.nome).replace(/\s+/g, ' ')
   if (!nome) throw new Recusa(400, 'Dê um nome ao projeto.', 'nome')
@@ -269,6 +338,10 @@ function lerProjeto(corpo) {
   const inicio = diaValido(corpo?.inicio) ? corpo.inicio : null
   const previsao = diaValido(corpo?.previsao) ? corpo.previsao : null
   if (inicio && previsao && previsao < inicio) throw new Recusa(400, 'A previsão não pode ser antes do início.', 'previsao')
+  const situacao = texto(corpo?.situacao) || null
+  if (situacao && !SITUACAO_PROJETO_POR_ID[situacao]) throw new Recusa(400, 'Escolha uma situação da lista.', 'situacao')
+  const prioridade = texto(corpo?.prioridade) || null
+  if (prioridade && !PRIORIDADE_PROJETO_POR_ID[prioridade]) throw new Recusa(400, 'Escolha uma prioridade da lista.', 'prioridade')
   return {
     nome,
     descricao: descricao || null,
@@ -276,7 +349,54 @@ function lerProjeto(corpo) {
     responsavelId: idOuNull(corpo?.responsavelId),
     inicio,
     previsao,
+    situacao,
+    prioridade,
+    solicitadoEm: diaOuNull(corpo?.solicitadoEm),
+    resultado: textoOpcional(corpo, 'resultado', LIMITES.texto, 'O resultado esperado'),
+    entregueEm: diaOuNull(corpo?.entregueEm),
+    linkEntrega: textoOpcional(corpo, 'linkEntrega', LIMITES.link, 'O link da entrega'),
+    observacoes: textoOpcional(corpo, 'observacoes', LIMITES.texto, 'As observações'),
+    validacao: textoOpcional(corpo, 'validacao', LIMITES.validacao, 'A validação'),
+    feedback: textoOpcional(corpo, 'feedback', LIMITES.texto, 'O feedback'),
+    novoPrazo: diaOuNull(corpo?.novoPrazo),
   }
+}
+
+/* as colunas que o cadastro grava, na ordem dos parametros a partir do $1 */
+const COLUNAS_DO_CADASTRO = [
+  ['nome', 'nome'],
+  ['descricao', 'descricao'],
+  ['tipo_id', 'tipoId'],
+  ['responsavel_id', 'responsavelId'],
+  ['inicio', 'inicio'],
+  ['previsao', 'previsao'],
+  ['situacao', 'situacao'],
+  ['prioridade', 'prioridade'],
+  ['solicitado_em', 'solicitadoEm'],
+  ['resultado', 'resultado'],
+  ['entregue_em', 'entregueEm'],
+  ['link_entrega', 'linkEntrega'],
+  ['observacoes', 'observacoes'],
+  ['validacao', 'validacao'],
+  ['feedback', 'feedback'],
+  ['novo_prazo', 'novoPrazo'],
+]
+
+/** Cria o projeto (dentro da transacao `db`) e devolve o id. */
+async function inserirProjeto(db, p, avanco, eu, textoDoRegistro = null) {
+  const colunas = COLUNAS_DO_CADASTRO.map(([c]) => c)
+  const valores = COLUNAS_DO_CADASTRO.map(([, campo]) => p[campo] ?? null)
+  const n = valores.length
+  const { rows } = await db.query(
+    `INSERT INTO demanda_projeto (${colunas.join(', ')}, avanco, avanco_em, avanco_por, criado_por)
+     VALUES (${colunas.map((_, i) => `$${i + 1}`).join(', ')}, $${n + 1},
+             CASE WHEN $${n + 2}::bigint IS NOT NULL THEN now() END, $${n + 2}, $${n + 3})
+     RETURNING id`,
+    /* o projeto que ja nasce com algum % tem quem mudou e quando */
+    [...valores, avanco, avanco > 0 ? eu : null, eu],
+  )
+  await registrar(db, rows[0].id, eu, 'criado', { para: avanco, texto: textoDoRegistro })
+  return rows[0].id
 }
 
 /** Grava uma linha do acompanhamento. */
@@ -288,20 +408,10 @@ const registrar = (db, projetoId, usuarioId, tipo, { texto: t = null, de = null,
 
 router.post('/', com(EDITAR), rota('criar', async (req, res) => {
   const p = lerProjeto(req.body)
-  const avanco = avancoValido(req.body?.avanco) ?? 0
+  const avanco = avancoValido(req.body?.avanco) ?? (p.situacao === 'concluido' ? 100 : 0)
+  p.situacao = p.situacao ?? situacaoDoProjeto(avanco)
   const eu = req.dono.sub
-  const id = await emTransacao(async (db) => {
-    const { rows } = await db.query(
-      `INSERT INTO demanda_projeto
-         (nome, descricao, tipo_id, responsavel_id, inicio, previsao, avanco, avanco_em, avanco_por, criado_por)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $8::bigint IS NOT NULL THEN now() END, $8, $9)
-       RETURNING id`,
-      /* o projeto que ja nasce com algum % tem quem mudou e quando */
-      [p.nome, p.descricao, p.tipoId, p.responsavelId, p.inicio, p.previsao, avanco, avanco > 0 ? eu : null, eu],
-    )
-    await registrar(db, rows[0].id, eu, 'criado', { para: avanco })
-    return rows[0].id
-  })
+  const id = await emTransacao((db) => inserirProjeto(db, p, avanco, eu))
   const detalhe = await detalhar(req, id)
   await registrarAtividade(req, {
     acao: 'projeto.criado',
@@ -313,6 +423,86 @@ router.post('/', com(EDITAR), rota('criar', async (req, res) => {
   res.status(201).json(detalhe)
 }))
 
+/* ---------------- a importacao da planilha ----------------
+   A tela le a planilha "Controle de Entregas" (so aceita o modelo), mostra
+   o que vai entrar e manda as linhas ja traduzidas: { id?, nome, tipo (o
+   nome da categoria), situacao, prioridade, avanco, responsavelId e os
+   campos da planilha }. A linha com o ID de um projeto que tem o MESMO nome
+   atualiza esse projeto; o resto entra como projeto novo. A categoria que
+   ainda nao existe vira tipo novo. Tudo numa transacao: ou entra tudo, ou
+   nada. */
+
+router.post('/importar', com(EDITAR), rota('importar', async (req, res) => {
+  const linhas = Array.isArray(req.body?.linhas) ? req.body.linhas : null
+  if (!linhas?.length) throw new Recusa(400, 'A planilha não tem nenhuma linha para importar.')
+  if (linhas.length > LIMITES.importacao) throw new Recusa(400, `São até ${LIMITES.importacao} linhas por importação.`)
+  const lidas = linhas.map((l, i) => {
+    try {
+      const p = lerProjeto(l)
+      const avanco = avancoValido(l?.avanco)
+      return { p, avanco, id: idOuNull(l?.id), tipo: texto(l?.tipo).replace(/\s+/g, ' ').slice(0, LIMITES.tipo) }
+    } catch (erro) {
+      if (erro instanceof Recusa) throw new Recusa(400, `Linha ${i + 1}: ${erro.message}`)
+      throw erro
+    }
+  })
+  const eu = req.dono.sub
+  const resumo = await emTransacao(async (db) => {
+    /* os tipos: o que ja existe (pelo nome), e o que falta entra */
+    const { rows: tipos } = await db.query('SELECT id, nome FROM projeto_tipo WHERE excluido_em IS NULL')
+    const tipoPorNome = new Map(tipos.map((t) => [semAcento(t.nome), String(t.id)]))
+    const tiposNovos = []
+    for (const { tipo } of lidas) {
+      if (!tipo || tipoPorNome.has(semAcento(tipo))) continue
+      const { rows } = await db.query('INSERT INTO projeto_tipo (nome) VALUES ($1) RETURNING id', [tipo])
+      tipoPorNome.set(semAcento(tipo), String(rows[0].id))
+      tiposNovos.push(tipo)
+    }
+
+    let criados = 0
+    let atualizados = 0
+    for (const [i, { p, avanco, id, tipo }] of lidas.entries()) {
+      p.tipoId = tipo ? tipoPorNome.get(semAcento(tipo)) : null
+      const antes = id ? await projetoAntes(db, id) : null
+      if (antes && semAcento(antes.nome) === semAcento(p.nome)) {
+        /* o inicio nao vem na planilha: fica o que era */
+        p.inicio = antes.inicio
+        if (p.inicio && p.previsao && p.previsao < p.inicio) {
+          throw new Recusa(400, `Linha ${i + 1}: o prazo de "${p.nome}" é antes do início do projeto.`)
+        }
+        p.situacao = p.situacao ?? antes.situacao
+        p.avanco = avanco ?? (p.situacao === 'concluido' ? 100 : antes.avanco)
+        const mudou = await gravarDados(db, id, antes, p, eu, { origem: 'Planilha importada. ' })
+        if (mudou.length) atualizados += 1
+      } else {
+        const inicial = avanco ?? (p.situacao === 'concluido' ? 100 : 0)
+        p.situacao = p.situacao ?? situacaoDoProjeto(inicial)
+        await inserirProjeto(db, p, inicial, eu, 'Importado da planilha')
+        criados += 1
+      }
+    }
+    return { criados, atualizados, iguais: lidas.length - criados - atualizados, tiposNovos }
+  })
+  await registrarAtividade(req, {
+    acao: 'projeto.importado',
+    categoria: 'projeto',
+    entidade: ['projeto', 'planilha'],
+    descricao: 'Planilha de projetos importada',
+    detalhes: {
+      linhas: lidas.length,
+      criados: resumo.criados,
+      atualizados: resumo.atualizados,
+      ...(resumo.tiposNovos.length ? { tipos_novos: resumo.tiposNovos.join(', ') } : {}),
+    },
+  })
+  const hoje = hojeNoBrasil()
+  const [{ rows }, tipos] = await Promise.all([
+    query(`${CONSULTA} ORDER BY p.situacao = 'concluido', coalesce(p.novo_prazo, p.previsao) NULLS LAST, lower(p.nome)`),
+    listarTipos(),
+  ])
+  res.json({ ...resumo, projetos: rows.map((l) => paraProjeto(l, hoje)), tipos })
+}))
+
 /* ---------------- um projeto ---------------- */
 
 router.param('id', (req, res, next, id) => (idValido(id) ? next() : res.status(404).json({ erro: 'Projeto não encontrado.' })))
@@ -322,38 +512,94 @@ router.get('/:id', com(VER), rota('abrir', async (req, res) => {
 }))
 
 /* os nomes dos campos no acompanhamento ("Mudou: nome, previsão") */
-const ROTULO = { nome: 'nome', descricao: 'descrição', tipoId: 'tipo', responsavelId: 'responsável', inicio: 'início', previsao: 'previsão' }
+const ROTULO = {
+  nome: 'nome',
+  descricao: 'descrição',
+  tipoId: 'tipo',
+  situacao: 'situação',
+  prioridade: 'prioridade',
+  responsavelId: 'responsável',
+  solicitadoEm: 'data da solicitação',
+  inicio: 'início',
+  previsao: 'previsão',
+  novoPrazo: 'novo prazo',
+  resultado: 'resultado esperado',
+  entregueEm: 'data da entrega',
+  linkEntrega: 'link da entrega',
+  observacoes: 'observações',
+  validacao: 'validação',
+  feedback: 'feedback',
+}
+
+/** O projeto como esta no banco, para comparar (na transacao, travado). */
+async function projetoAntes(db, id) {
+  const { rows } = await db.query(
+    `SELECT nome, descricao, tipo_id, responsavel_id, situacao, prioridade, avanco, resultado, link_entrega,
+            observacoes, validacao, feedback,
+            to_char(inicio, 'YYYY-MM-DD') AS inicio, to_char(previsao, 'YYYY-MM-DD') AS previsao,
+            to_char(solicitado_em, 'YYYY-MM-DD') AS solicitado_em, to_char(entregue_em, 'YYYY-MM-DD') AS entregue_em,
+            to_char(novo_prazo, 'YYYY-MM-DD') AS novo_prazo
+       FROM demanda_projeto WHERE id = $1 FOR UPDATE`,
+    [id],
+  )
+  const a = rows[0]
+  if (!a) return null
+  return {
+    nome: a.nome,
+    descricao: a.descricao ?? null,
+    tipoId: idTexto(a.tipo_id),
+    responsavelId: idTexto(a.responsavel_id),
+    situacao: a.situacao,
+    prioridade: a.prioridade ?? null,
+    avanco: Number(a.avanco) || 0,
+    inicio: a.inicio ?? null,
+    previsao: a.previsao ?? null,
+    solicitadoEm: a.solicitado_em ?? null,
+    resultado: a.resultado ?? null,
+    entregueEm: a.entregue_em ?? null,
+    linkEntrega: a.link_entrega ?? null,
+    observacoes: a.observacoes ?? null,
+    validacao: a.validacao ?? null,
+    feedback: a.feedback ?? null,
+    novoPrazo: a.novo_prazo ?? null,
+  }
+}
+
+/**
+ * Grava os dados novos (`p`) por cima do que `antes` tinha e anota o que
+ * mudou. A situacao "Concluido" escolhida a mao leva o % a 100. Devolve os
+ * campos que mudaram (vazio: nada).
+ */
+async function gravarDados(db, id, antes, p, eu, { origem = '' } = {}) {
+  const campos = Object.keys(ROTULO).filter((c) => (antes[c] ?? null) !== (p[c] ?? null))
+  const avanco = p.situacao === 'concluido' && antes.situacao !== 'concluido' ? 100 : p.avanco ?? antes.avanco
+  if (!campos.length && avanco === antes.avanco) return []
+  const n = COLUNAS_DO_CADASTRO.length
+  await db.query(
+    `UPDATE demanda_projeto
+        SET ${COLUNAS_DO_CADASTRO.map(([c], i) => `${c} = $${i + 2}`).join(', ')},
+            avanco = $${n + 2},
+            avanco_em = CASE WHEN avanco <> $${n + 2} THEN now() ELSE avanco_em END,
+            avanco_por = CASE WHEN avanco <> $${n + 2} THEN $${n + 3}::bigint ELSE avanco_por END,
+            atualizado_em = now()
+      WHERE id = $1`,
+    [id, ...COLUNAS_DO_CADASTRO.map(([, campo]) => p[campo] ?? null), avanco, eu],
+  )
+  if (campos.length) {
+    await registrar(db, id, eu, 'dados', { texto: `${origem}Mudou: ${campos.map((c) => ROTULO[c]).join(', ')}` })
+  }
+  if (avanco !== antes.avanco) await registrar(db, id, eu, 'avanco', { de: antes.avanco, para: avanco, texto: origem.trim() || null })
+  return campos.length ? campos : ['avanco']
+}
 
 router.put('/:id', com(EDITAR), rota('editar', async (req, res) => {
   const p = lerProjeto(req.body)
   const eu = req.dono.sub
   const mudou = await emTransacao(async (db) => {
-    const { rows } = await db.query(
-      `SELECT nome, descricao, tipo_id, responsavel_id, to_char(inicio, 'YYYY-MM-DD') AS inicio,
-              to_char(previsao, 'YYYY-MM-DD') AS previsao
-         FROM demanda_projeto WHERE id = $1 FOR UPDATE`,
-      [req.params.id],
-    )
-    const antes = rows[0]
+    const antes = await projetoAntes(db, req.params.id)
     if (!antes) throw new Recusa(404, 'Projeto não encontrado.')
-    const eraAssim = {
-      nome: antes.nome,
-      descricao: antes.descricao ?? null,
-      tipoId: idTexto(antes.tipo_id),
-      responsavelId: idTexto(antes.responsavel_id),
-      inicio: antes.inicio ?? null,
-      previsao: antes.previsao ?? null,
-    }
-    const campos = Object.keys(ROTULO).filter((c) => (eraAssim[c] ?? null) !== (p[c] ?? null))
-    if (!campos.length) return []
-    await db.query(
-      `UPDATE demanda_projeto
-          SET nome = $2, descricao = $3, tipo_id = $4, responsavel_id = $5, inicio = $6, previsao = $7, atualizado_em = now()
-        WHERE id = $1`,
-      [req.params.id, p.nome, p.descricao, p.tipoId, p.responsavelId, p.inicio, p.previsao],
-    )
-    await registrar(db, req.params.id, eu, 'dados', { texto: `Mudou: ${campos.map((c) => ROTULO[c]).join(', ')}` })
-    return campos
+    p.situacao = p.situacao ?? antes.situacao
+    return gravarDados(db, req.params.id, antes, p, eu)
   })
   const detalhe = await detalhar(req, req.params.id)
   if (mudou.length) {
@@ -362,7 +608,7 @@ router.put('/:id', com(EDITAR), rota('editar', async (req, res) => {
       categoria: 'projeto',
       entidade: ['projeto', req.params.id],
       descricao: 'Projeto editado',
-      detalhes: { projeto: p.nome, mudou: mudou.map((c) => ROTULO[c]).join(', ') },
+      detalhes: { projeto: p.nome, mudou: mudou.map((c) => ROTULO[c] ?? 'avanço').join(', ') },
     })
   }
   res.json(detalhe)
@@ -375,14 +621,16 @@ router.post('/:id/avanco', com(EDITAR), rota('avanco', async (req, res) => {
   if (porque.length > LIMITES.texto) throw new Recusa(400, `O texto vai até ${LIMITES.texto} caracteres.`, 'texto')
   const eu = req.dono.sub
   const antes = await emTransacao(async (db) => {
-    const { rows } = await db.query('SELECT nome, avanco FROM demanda_projeto WHERE id = $1 FOR UPDATE', [req.params.id])
+    const { rows } = await db.query('SELECT nome, avanco, situacao FROM demanda_projeto WHERE id = $1 FOR UPDATE', [req.params.id])
     if (!rows[0]) throw new Recusa(404, 'Projeto não encontrado.')
     const de = Number(rows[0].avanco) || 0
     if (de === avanco && !porque) throw new Recusa(400, `O projeto já está em ${avanco}%.`, 'avanco')
     if (de !== avanco) {
+      /* nos extremos o % leva a situacao junto (domain/projetos.js) */
       await db.query(
-        'UPDATE demanda_projeto SET avanco = $2, avanco_em = now(), avanco_por = $3, atualizado_em = now() WHERE id = $1',
-        [req.params.id, avanco, eu],
+        `UPDATE demanda_projeto SET avanco = $2, avanco_em = now(), avanco_por = $3, situacao = $4, atualizado_em = now()
+          WHERE id = $1`,
+        [req.params.id, avanco, eu, situacaoAoMudarAvanco(rows[0].situacao, avanco)],
       )
     }
     /* o mesmo % com um texto vira so a observacao */
