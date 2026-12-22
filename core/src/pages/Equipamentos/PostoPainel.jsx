@@ -89,14 +89,15 @@ export default function PostoPainel({
   /* o que se pode colocar aqui, em dois grupos: TODOS os disponiveis (os
      sem lugar e os guardados no armario ou em outro posto, que saem de la)
      e, embaixo, os outros sem lugar na planta (em uso com alguem pelo
-     cadastro, em manutencao). O que esta em uso em outro posto nao aparece
-     — retira-se de la primeiro (a API confere o mesmo) */
+     cadastro). O que esta em uso em outro posto nao aparece — retira-se
+     de la primeiro —, nem o que esta em manutencao, que volta dela antes
+     (a API confere o mesmo) */
   const candidatos = useMemo(() => {
     if (tela.nome !== 'escolher') return { disponiveis: [], outros: [] }
     const alvo = semAcento(busca.trim())
     const aqui = (i) => String(i.plantaSalaId) === String(sala?.id) && i.plantaPosto === posto?.id
     const lista = todos
-      .filter((i) => i.situacao !== 'baixado' && !aqui(i) && (!i.plantaPosto || i.situacao === 'disponivel'))
+      .filter((i) => i.situacao !== 'baixado' && i.situacao !== 'manutencao' && !aqui(i) && (!i.plantaPosto || i.situacao === 'disponivel'))
       .filter(
         (i) =>
           !alvo ||

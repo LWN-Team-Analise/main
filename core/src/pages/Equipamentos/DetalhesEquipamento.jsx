@@ -1,8 +1,10 @@
-import { Pencil, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { History, Pencil, Trash2 } from 'lucide-react'
 import Avatar from '@/components/Avatar/Avatar'
 import Modal from '@/components/Modal/Modal'
 import { marcaDoEquipamento, rotuloDaSituacao, tipoDoEquipamento } from '@/domain/equipamentos'
 import { dataBR, hojeISO } from '@/utils/formato'
+import HistoricoDoItem from './HistoricoDoItem'
 
 const preenchido = (valor) => valor != null && valor !== false && !(typeof valor === 'string' && !valor.trim())
 
@@ -15,9 +17,15 @@ const preenchido = (valor) => valor != null && valor !== false && !(typeof valor
  *   uso   = { nome, foto } de quem esta com o item (ou null)
  *   setor = o nome do setor de quem usa; cor = a cor dele, ja do tema
  *   sala  = a sala da planta onde o item esta
+ *
+ * Embaixo dos dados, o HISTORICO do item (atualizacao 89): abre no botao e
+ * mostra tudo o que aconteceu com ele (HistoricoDoItem.jsx).
  */
 export default function DetalhesEquipamento({ item, uso, setor, cor, sala, edita, aoEditar, aoApagar, aoFechar }) {
   const e = item
+  /* o historico abre so quando pedem (e fecha ao trocar de item) */
+  const [comHistorico, setComHistorico] = useState(false)
+  useEffect(() => setComHistorico(false), [e?.id])
   const marca = e ? marcaDoEquipamento(e) : ''
   const tag = String(e?.patrimonio ?? '').trim()
   const nome = e ? [tipoDoEquipamento(e), marca].filter(Boolean).join(' ') : ''
@@ -80,6 +88,19 @@ export default function DetalhesEquipamento({ item, uso, setor, cor, sala, edita
               </div>
             ))}
           </dl>
+
+          <section className="equipver__historico" aria-label="Histórico do item">
+            <button
+              type="button"
+              className="equipver__abrirhist"
+              aria-expanded={comHistorico}
+              onClick={() => setComHistorico((v) => !v)}
+            >
+              <History size={15} aria-hidden="true" />
+              {comHistorico ? 'Esconder o histórico' : 'Ver o histórico'}
+            </button>
+            {comHistorico && <HistoricoDoItem id={e.id} />}
+          </section>
 
           {edita && (
             <div className="equipver__rodape">

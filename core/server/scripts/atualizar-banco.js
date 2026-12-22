@@ -173,6 +173,9 @@ const ARQUIVOS = [
   'db/atualizacao-84.sql.txt',
   /* os checks novos do modelo nas obras antigas: vazios, sem segurar etapa */
   'db/atualizacao-85.sql.txt',
+  /* o historico de cada item do inventario (equipamento_historico, gravado
+     pelo gatilho de equipamento_ti) */
+  'db/atualizacao-89.sql.txt',
 ]
 
 /**
@@ -439,6 +442,8 @@ const CONFERENCIA = [
   ['ver_tarefas no acesso total', permissaoNoAcessoTotal('ver_tarefas')],
   ['etapa_check.nas_antigas', col('etapa_check', 'nas_antigas')],
   ['ver_obras_canceladas no acesso total', permissaoNoAcessoTotal('ver_obras_canceladas')],
+  ['tabela equipamento_historico (o historico de cada item do inventario)', "SELECT to_regclass('public.equipamento_historico') IS NOT NULL AS ok"],
+  ['gatilho equipamento_ti_historico_tg', "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='equipamento_ti_historico_tg') AS ok"],
   ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
 ]
 

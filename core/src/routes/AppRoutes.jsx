@@ -30,6 +30,8 @@ import Insumos from '@/pages/Insumos/Insumos'
 import Treinamentos from '@/pages/Treinamentos/Treinamentos'
 import ObrasCanceladas from '@/pages/Concluidas/ObrasCanceladas'
 import Equipamentos from '@/pages/Equipamentos/Equipamentos'
+import Movimentacoes from '@/pages/Equipamentos/Movimentacoes'
+import Manutencoes from '@/pages/Equipamentos/Manutencoes'
 import Organograma from '@/pages/Usuarios/Organograma'
 import Documentos from '@/pages/Qualidade/Documentos'
 import MinhasTarefas from '@/pages/Qualidade/MinhasTarefas'
@@ -310,6 +312,23 @@ export default function AppRoutes() {
         element={
           <Interna permissao="ver_exc_demandas">
             <Demanda />
+          </Interna>
+        }
+      />
+      {/* o historico de cada item do inventario e as manutencoes (atualizacao 89) */}
+      <Route
+        path="/app/excelencia/movimentacoes"
+        element={
+          <Interna permissao="ver_exc_movimentacoes">
+            <Movimentacoes />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/manutencoes"
+        element={
+          <Interna permissao="ver_exc_manutencoes">
+            <Manutencoes />
           </Interna>
         }
       />

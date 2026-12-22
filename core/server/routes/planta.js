@@ -4,6 +4,7 @@ import { cargoPode, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { acertarSituacoes } from '../situacaoDosItens.js'
 import { itensDeQuemMudou, pessoaDoLugar } from '../itensDaPessoa.js'
+import { marcarAutor } from '../historicoDoInventario.js'
 import { SALAS_INICIAIS, SALA_MAXIMA, SALA_MINIMA, ehPosto, limparElementos, pessoaDoPosto } from '../../src/domain/planta.js'
 import { nomeDoEquipamento } from '../../src/domain/equipamentos.js'
 
@@ -38,9 +39,13 @@ import { nomeDoEquipamento } from '../../src/domain/equipamentos.js'
                               quando troca com um que nao tinha nenhum, ou
                               com `comoEsta` (o item novo, que fica com o
                               que o cadastro disse); retirado, deixa de ser
-                              dela
+                              dela. O item em manutencao nao entra na
+                              planta (409): primeiro a volta dele
 
    Ver e `ver_planta` (ou `editar_planta`); o resto e `editar_planta`.
+
+   Cada item que muda de lugar (ou de pessoa) entra no historico dele com
+   a origem "planta" (server/historicoDoInventario.js, atualizacao 89).
    ============================================================ */
 
 const router = Router()
@@ -191,6 +196,7 @@ router.put('/salas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
     const lida = req.body?.atualizadoEm ? new Date(req.body.atualizadoEm).getTime() : null
     const postos = elementos.filter(ehPosto).map((e) => e.id)
     const feito = await emTransacao(async (db) => {
+      await marcarAutor(db, { por: req.dono.sub, origem: 'planta' })
       const { rows: antes } = await db.query('SELECT atualizado_em, elementos FROM planta_sala WHERE id = $1 FOR UPDATE', [req.params.id])
       if (!antes[0]) return { falta: true }
       if (lida !== null && lida !== new Date(antes[0].atualizado_em).getTime()) return { outraVersao: true }
@@ -219,7 +225,7 @@ router.put('/salas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       })
     }
     /* a pessoa do posto mudou (ou o posto saiu): em uso / disponivel dos itens */
-    await acertarSituacoes({ sala: req.params.id, itens: feito.mexidos })
+    await acertarSituacoes({ sala: req.params.id, itens: feito.mexidos, por: req.dono.sub })
     const itens = await itensAgora(feito.mexidos, req.params.id)
     const { rows } = await query(`${CONSULTA} WHERE s.id = $1`, [req.params.id])
     await registrarAtividade(req, {
@@ -239,6 +245,7 @@ router.delete('/salas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
   if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Sala não encontrada.' })
   try {
     const feito = await emTransacao(async (db) => {
+      await marcarAutor(db, { por: req.dono.sub, origem: 'planta' })
       const { rows: antes } = await db.query('SELECT nome, elementos FROM planta_sala WHERE id = $1 FOR UPDATE', [req.params.id])
       if (!antes[0]) return null
       /* os itens de quem sentava ali continuam com a pessoa */
@@ -252,7 +259,7 @@ router.delete('/salas/:id', exigeSessao, exige(EDITAR), async (req, res) => {
     })
     if (!feito) return res.status(404).json({ erro: 'Sala não encontrada.' })
     /* sem posto, o item sem dono fica disponivel */
-    await acertarSituacoes({ itens: feito.mexidos })
+    await acertarSituacoes({ itens: feito.mexidos, por: req.dono.sub })
     await registrarAtividade(req, {
       acao: 'planta.sala_excluida',
       categoria: 'equipamento',
@@ -291,6 +298,7 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
       nomeDaSala = rows[0].nome
     }
     await cliente.query('BEGIN')
+    await marcarAutor(cliente, { por: req.dono.sub, origem: 'planta' })
     /* posto no assento de alguem, o item ganha a pessoa como responsavel (e
        vai com ela quando ela trocar de lugar); o que sai deixa de ser dela */
     const sentado = pessoaDoPosto(posto)
@@ -327,8 +335,9 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
     /* um item fica num lugar so: por num posto vale para o item sem posto
        (ou ja neste mesmo) e para o disponivel que esta em outro lugar (o
        assento vazio, o armario), que sai de la. O que esta em uso em outra
-       mesa ou posto e retirado de la primeiro. Retirar (salaId null) vale
-       sempre. `sala_antes`/`posto_antes`: de onde ele saiu */
+       mesa ou posto e retirado de la primeiro, e o que esta em manutencao
+       volta dela antes. Retirar (salaId null) vale sempre.
+       `sala_antes`/`posto_antes`: de onde ele saiu */
     const { rows } = await cliente.query(
       `UPDATE equipamento_ti e
           SET planta_sala_id = $2, planta_posto = $3, atualizado_em = now(), atualizado_por = $4,
@@ -338,23 +347,29 @@ router.put('/itens/:id', exigeSessao, exige(EDITAR), async (req, res) => {
          FROM (SELECT id, planta_sala_id AS sala_antes, planta_posto AS posto_antes FROM equipamento_ti WHERE id = $1) a
         WHERE e.id = a.id
           AND ($2::bigint IS NULL OR e.planta_sala_id IS NULL OR (e.planta_sala_id = $2::bigint AND e.planta_posto = $3) OR e.situacao = 'disponivel')
+          AND ($2::bigint IS NULL OR e.situacao <> 'manutencao')
         RETURNING e.id, e.planta_sala_id, e.planta_posto, e.situacao, e.tipo, e.marca, e.modelo, a.sala_antes, a.posto_antes`,
       [req.params.id, salaId, postoId, req.dono.sub, dono, saiDe],
     )
     if (!rows[0]) {
       await cliente.query('ROLLBACK')
       const { rows: existe } = await cliente.query(
-        `SELECT s.nome AS sala FROM equipamento_ti e LEFT JOIN planta_sala s ON s.id = e.planta_sala_id WHERE e.id = $1`,
+        `SELECT s.nome AS sala, e.situacao FROM equipamento_ti e LEFT JOIN planta_sala s ON s.id = e.planta_sala_id WHERE e.id = $1`,
         [req.params.id],
       )
       if (!existe[0]) return res.status(404).json({ erro: 'Equipamento não encontrado.' })
+      if (existe[0].situacao === 'manutencao') {
+        return res.status(409).json({
+          erro: 'Este item está em manutenção. Marque a volta dele em Inventário > Manutenções antes de colocar na planta.',
+        })
+      }
       return res.status(409).json({
         erro: `Este item está em uso em outro lugar da planta${existe[0].sala ? ` (${existe[0].sala})` : ''}. Retire ele de lá antes de colocar aqui.`,
       })
     }
     mudados.push(rows[0])
     await cliente.query('COMMIT')
-    await acertarSituacoes({ itens: mudados.map((m) => m.id) })
+    await acertarSituacoes({ itens: mudados.map((m) => m.id), por: req.dono.sub })
 
     const ondeFica = posto ? `${nomeDaSala} · ${nomeDoPosto(posto)}` : null
     /* veio de outro lugar da planta (o armario): de onde, para o historico */

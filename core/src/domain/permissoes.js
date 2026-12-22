@@ -182,6 +182,10 @@ export const VISUALIZACAO = [
   /* a Central de Demandas (atualizacao 82): com a aba, a pessoa ve as
      demandas dela; o resto sao as alteracoes de baixo */
   { chave: 'ver_exc_demandas', rotulo: 'Central de Demandas', rota: '/app/excelencia/demandas' },
+  /* o historico de cada item do inventario e as manutencoes (atualizacao
+     89). Mandar para a manutencao e marcar a volta e `editar_equipamentos` */
+  { chave: 'ver_exc_movimentacoes', rotulo: 'Movimentações', rota: '/app/excelencia/movimentacoes' },
+  { chave: 'ver_exc_manutencoes', rotulo: 'Manutenções', rota: '/app/excelencia/manutencoes' },
   /* as telas da Area da excelencia ainda em branco, uma caixa para cada */
   ...TELAS_EM_BRANCO.map((t) => ({ chave: t.permissao, rotulo: t.rotulo, rota: t.rota })),
 ]
@@ -646,6 +650,8 @@ const TELAS_PRONTAS_EXCELENCIA = {
     },
     { id: 'planta', rotulo: 'Planta do escritório', chave: 'ver_planta', alteracoes: ['editar_planta'] },
   ],
+  movimentacoes: [{ id: 'movimentacoes', rotulo: 'Movimentações', chave: 'ver_exc_movimentacoes', alteracoes: [] }],
+  manutencoes: [{ id: 'manutencoes', rotulo: 'Manutenções', chave: 'ver_exc_manutencoes', alteracoes: [] }],
   demandas: [{ id: 'demandas', rotulo: 'Central de Demandas', chave: 'ver_exc_demandas', alteracoes: dentroDe('ver_exc_demandas') }],
 }
 

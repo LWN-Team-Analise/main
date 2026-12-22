@@ -103,8 +103,10 @@ const GRUPOS = [
       /* os notebooks e PCs da empresa (atualizacao 59), com a planta do
          escritorio dentro */
       { id: 'equipamentos', rotulo: 'Equipamentos', rota: '/app/equipamentos', permissao: 'ver_equipamentos' },
-      { id: 'movimentacoes', rotulo: 'Movimentações' },
-      { id: 'manutencoes', rotulo: 'Manutenções' },
+      /* o historico de cada item e as manutencoes (atualizacao 89): a tela
+         de verdade, com a mesma permissao de quando estava em branco */
+      { id: 'movimentacoes', rotulo: 'Movimentações', rota: '/app/excelencia/movimentacoes', permissao: 'ver_exc_movimentacoes' },
+      { id: 'manutencoes', rotulo: 'Manutenções', rota: '/app/excelencia/manutencoes', permissao: 'ver_exc_manutencoes' },
     ],
   },
   {

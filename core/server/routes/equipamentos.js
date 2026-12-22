@@ -1,9 +1,10 @@
 import { Router } from 'express'
 import { emTransacao, query } from '../db.js'
-import { exige, exigeSessao, tratar } from '../sessao.js'
+import { cargoPode, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { acertarSituacoes } from '../situacaoDosItens.js'
 import { itemMudouDeDono } from '../itensDaPessoa.js'
+import { historicoDoItem, manutencoes, marcarAutor, movimentacoes, semHistorico } from '../historicoDoInventario.js'
 import {
   CAMPOS_EQUIPAMENTO,
   SITUACAO_AUTOMATICA,
@@ -17,13 +18,25 @@ import {
 /* ============================================================
    /api/equipamentos — NOTEBOOKS E PCS (atualizacao 59)
 
-     GET    /       { equipamentos } — todos, com o responsavel
-     POST   /       cadastra
-     PUT    /:id    edita
-     DELETE /:id    apaga
+     GET    /                    { equipamentos } — todos, com o responsavel
+     POST   /                    cadastra
+     PUT    /:id                 edita
+     DELETE /:id                 apaga
 
-   Ver e `ver_equipamentos`; cadastrar, editar e apagar e
-   `editar_equipamentos` (a Area da excelencia).
+   O historico (atualizacao 89, server/historicoDoInventario.js):
+
+     GET    /:id/historico       { item, excluido, eventos } — tudo o que
+                                 aconteceu com o item
+     GET    /movimentacoes       { eventos, proximo } — de todos os itens,
+                                 do mais novo; ?depois=<proximo> segue
+     GET    /manutencoes         { emManutencao, voltaram }
+     POST   /manutencao          { ids, nota } -> { equipamentos }: manda
+                                 para a manutencao
+     POST   /manutencao/volta    { ids, nota } -> { equipamentos }: voltaram
+
+   Ver (a lista, o historico, as manutencoes) e `ver_equipamentos` ou uma
+   das telas Movimentacoes e Manutencoes da Excelencia; cadastrar, editar,
+   apagar e mandar ou voltar da manutencao e `editar_equipamentos`.
 
    A situacao em uso / disponivel e automatica (server/situacaoDosItens.js):
    o corpo so escolhe manutencao ou baixado; qualquer outra coisa
@@ -31,12 +44,31 @@ import {
 
    O item com responsavel acompanha a pessoa (server/itensDaPessoa.js):
    mudou o "Com quem esta", ele vai para o assento dela na planta.
+
+   EM MANUTENCAO o item nao fica com ninguem nem na planta: marcado assim
+   (aqui ou pela tela Manutencoes), ele sai de quem estava com ele e do
+   lugar da planta. Na volta fica disponivel, sem responsavel e sem lugar,
+   ate alguem dar de novo. Tudo isso entra no historico dele.
    ============================================================ */
 
 const router = Router()
 
-const VER = 'ver_equipamentos'
 const EDITAR = 'editar_equipamentos'
+/* ver: o inventario ou uma das telas dele na Excelencia */
+const VER_ALGUMA = ['ver_equipamentos', 'ver_exc_movimentacoes', 'ver_exc_manutencoes']
+
+async function podeVer(req, res, next) {
+  try {
+    const cargo = await meuCargo(req.dono.sub)
+    if (VER_ALGUMA.some((chave) => cargoPode(cargo, chave))) {
+      req.cargo = cargo
+      return next()
+    }
+    return res.status(403).json({ erro: 'Seu setor não tem permissão para ver o inventário.' })
+  } catch (erro) {
+    return tratar(erro, res, 'equipamentos/permissao')
+  }
+}
 
 const texto = (valor) => String(valor ?? '').trim()
 const idValido = (valor) => /^\d{1,18}$/.test(String(valor ?? ''))
@@ -69,6 +101,9 @@ const COLUNA = {
 const colunasPara = (...tipos) => Object.keys(COLUNA).filter((c) => c !== 'kitItens' || tipos.some(ehKit))
 
 function falhou(erro, res, onde) {
+  if (semHistorico(erro)) {
+    return res.status(503).json({ erro: 'O banco ainda não tem o histórico do inventário (falta rodar a atualização 89).' })
+  }
   if (erro.code === '42703' && String(erro.message ?? '').includes('quem_usa')) {
     return res.status(503).json({ erro: 'O banco ainda não tem quem usa sem cadastro (falta rodar a atualização 66 em core/db).' })
   }
@@ -129,7 +164,13 @@ function lerEquipamento(corpo) {
   if (!ehKit(tipo)) campos.kitItens = null
   /* o kit pode juntar marcas diferentes: nele ela e opcional */
   if (!ehKit(tipo) && !campos.marca && !campos.modelo) return { erro: 'Informe a marca.', campo: 'marca' }
-  const responsavelId = idValido(corpo?.responsavelId) ? String(corpo.responsavelId) : null
+  let responsavelId = idValido(corpo?.responsavelId) ? String(corpo.responsavelId) : null
+  /* em manutencao o item nao fica com ninguem (e a rota o tira da planta) */
+  if (escolhida === 'manutencao') {
+    responsavelId = null
+    campos.quemUsa = null
+    campos.quemUsaSetor = null
+  }
   /* alguem da equipe OU o nome e o setor escritos de quem nao tem cadastro */
   if (responsavelId) {
     campos.quemUsa = null
@@ -147,13 +188,22 @@ async function lerUm(id) {
   return rows[0] ? paraEquipamento(rows[0]) : null
 }
 
+async function lerVarios(ids) {
+  if (!ids.length) return []
+  const { rows } = await query(`${CONSULTA} WHERE e.id = ANY ($1::bigint[])`, [ids])
+  return rows.map(paraEquipamento)
+}
+
+/* os ids escolhidos (a selecao da tela Manutencoes), sem repetir */
+const idsDoCorpo = (corpo) => [...new Set((Array.isArray(corpo?.ids) ? corpo.ids : []).map(String).filter(idValido))].slice(0, 500)
+
 /* a primeira lista de cada servidor acerta a situacao dos itens da planta
    pela regra (em uso so com alguem): desfaz o "em uso" que a versao de
    2278bbd deu ao item no assento vazio. Uma consulta so; nada a mudar,
    nada e gravado */
 let planta = null
 
-router.get('/', exigeSessao, exige(VER), async (_req, res) => {
+router.get('/', exigeSessao, podeVer, async (_req, res) => {
   try {
     planta ??= acertarSituacoes({ naPlanta: true })
     await planta
@@ -170,6 +220,7 @@ router.post('/', exigeSessao, exige(EDITAR), async (req, res) => {
   const colunas = colunasPara(lido.tipo)
   try {
     const id = await emTransacao(async (db) => {
+      await marcarAutor(db, { por: req.dono.sub, origem: 'cadastro' })
       const { rows } = await db.query(
         `INSERT INTO equipamento_ti
            (tipo, situacao, ${colunas.map((c) => COLUNA[c]).join(', ')}, responsavel_id, aquisicao, garantia_ate, atualizado_por)
@@ -181,7 +232,7 @@ router.post('/', exigeSessao, exige(EDITAR), async (req, res) => {
       await itemMudouDeDono(db, rows[0].id, null, req.dono.sub)
       return rows[0].id
     })
-    await acertarSituacoes({ itens: [id] })
+    await acertarSituacoes({ itens: [id], por: req.dono.sub })
     const equipamento = await lerUm(id)
     await registrarAtividade(req, {
       acao: 'equipamento.cadastrado',
@@ -202,15 +253,19 @@ router.put('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
   if (lido.erro) return res.status(400).json(lido)
   try {
     const achou = await emTransacao(async (db) => {
+      await marcarAutor(db, { por: req.dono.sub, origem: 'cadastro' })
       const { rows: antes } = await db.query('SELECT tipo, responsavel_id FROM equipamento_ti WHERE id = $1 FOR UPDATE', [req.params.id])
       if (!antes[0]) return false
       const colunas = colunasPara(lido.tipo, antes[0].tipo)
+      /* em manutencao, sai tambem do lugar da planta */
       await db.query(
         `UPDATE equipamento_ti
             SET tipo = $1, situacao = $2,
                 ${colunas.map((c, i) => `${COLUNA[c]} = $${i + 3}`).join(', ')},
                 responsavel_id = $${colunas.length + 3}, aquisicao = $${colunas.length + 4},
-                garantia_ate = $${colunas.length + 5}, atualizado_por = $${colunas.length + 6}, atualizado_em = now()
+                garantia_ate = $${colunas.length + 5}, atualizado_por = $${colunas.length + 6}, atualizado_em = now(),
+                planta_sala_id = CASE WHEN $2 = 'manutencao' THEN NULL ELSE planta_sala_id END,
+                planta_posto = CASE WHEN $2 = 'manutencao' THEN NULL ELSE planta_posto END
           WHERE id = $${colunas.length + 7}`,
         [
           lido.tipo,
@@ -228,7 +283,7 @@ router.put('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
     })
     if (!achou) return res.status(404).json({ erro: 'Equipamento não encontrado.' })
     /* no posto de alguem da planta, o item sem dono continua em uso */
-    await acertarSituacoes({ itens: [req.params.id] })
+    await acertarSituacoes({ itens: [req.params.id], por: req.dono.sub })
     const equipamento = await lerUm(req.params.id)
     await registrarAtividade(req, {
       acao: 'equipamento.editado',
@@ -251,9 +306,10 @@ router.put('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
 router.delete('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
   if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Equipamento não encontrado.' })
   try {
-    const { rows } = await query('DELETE FROM equipamento_ti WHERE id = $1 RETURNING tipo, marca, modelo, patrimonio', [
-      req.params.id,
-    ])
+    const { rows } = await emTransacao(async (db) => {
+      await marcarAutor(db, { por: req.dono.sub, origem: 'cadastro' })
+      return db.query('DELETE FROM equipamento_ti WHERE id = $1 RETURNING tipo, marca, modelo, patrimonio', [req.params.id])
+    })
     if (!rows[0]) return res.status(404).json({ erro: 'Equipamento não encontrado.' })
     await registrarAtividade(req, {
       acao: 'equipamento.apagado',
@@ -267,5 +323,81 @@ router.delete('/:id', exigeSessao, exige(EDITAR), async (req, res) => {
     return falhou(erro, res, 'equipamentos/apagar')
   }
 })
+
+/* ---------------- o historico (atualizacao 89) ---------------- */
+
+router.get('/movimentacoes', exigeSessao, podeVer, async (req, res) => {
+  try {
+    return res.json(await movimentacoes(req.query?.depois ?? null))
+  } catch (erro) {
+    return falhou(erro, res, 'equipamentos/movimentacoes')
+  }
+})
+
+router.get('/manutencoes', exigeSessao, podeVer, async (_req, res) => {
+  try {
+    return res.json(await manutencoes())
+  } catch (erro) {
+    return falhou(erro, res, 'equipamentos/manutencoes')
+  }
+})
+
+router.get('/:id/historico', exigeSessao, podeVer, async (req, res) => {
+  if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Equipamento não encontrado.' })
+  try {
+    const historico = await historicoDoItem(req.params.id)
+    if (!historico) return res.status(404).json({ erro: 'Equipamento não encontrado.' })
+    return res.json(historico)
+  } catch (erro) {
+    return falhou(erro, res, 'equipamentos/historico')
+  }
+})
+
+/**
+ * Manda para a manutencao (`volta` false) ou marca a volta (`volta` true)
+ * dos itens escolhidos, numa transacao so. Na ida: a situacao vira
+ * manutencao e o item sai de quem estava com ele e do lugar da planta. Na
+ * volta: disponivel, sem responsavel e sem lugar. O que ja estava assim
+ * (ou baixado) fica de fora. `nota`: o motivo, que vai para o historico.
+ */
+async function manutencao(req, res, volta) {
+  const ids = idsDoCorpo(req.body)
+  if (!ids.length) return res.status(400).json({ erro: 'Escolha os equipamentos.' })
+  const nota = texto(req.body?.nota).slice(0, 500) || null
+  try {
+    const { rows } = await emTransacao(async (db) => {
+      await marcarAutor(db, { por: req.dono.sub, origem: 'manutencao', nota })
+      return db.query(
+        `UPDATE equipamento_ti
+            SET situacao = $3, responsavel_id = NULL, quem_usa = NULL, quem_usa_setor = NULL,
+                planta_sala_id = NULL, planta_posto = NULL, atualizado_em = now(), atualizado_por = $2
+          WHERE id = ANY ($1::bigint[])
+            AND ${volta ? `situacao = 'manutencao'` : `situacao NOT IN ('manutencao', 'baixado')`}
+          RETURNING id, tipo, marca, modelo, patrimonio`,
+        [ids, req.dono.sub, volta ? 'disponivel' : 'manutencao'],
+      )
+    })
+    if (!rows.length) {
+      return res.status(409).json({
+        erro: volta ? 'Nenhum dos escolhidos está em manutenção agora.' : 'Os escolhidos já estão em manutenção (ou baixados).',
+      })
+    }
+    for (const l of rows) {
+      await registrarAtividade(req, {
+        acao: volta ? 'equipamento.manutencao_volta' : 'equipamento.manutencao',
+        categoria: 'equipamento',
+        entidade: ['equipamento', l.id],
+        descricao: volta ? 'Equipamento voltou da manutenção' : 'Equipamento enviado para manutenção',
+        detalhes: { tipo: tipoDoEquipamento(l), modelo: [l.marca, l.modelo].filter(Boolean).join(' '), patrimonio: l.patrimonio, nota },
+      })
+    }
+    return res.json({ equipamentos: await lerVarios(rows.map((l) => String(l.id))) })
+  } catch (erro) {
+    return falhou(erro, res, volta ? 'equipamentos/manutencao-volta' : 'equipamentos/manutencao')
+  }
+}
+
+router.post('/manutencao', exigeSessao, exige(EDITAR), (req, res) => manutencao(req, res, false))
+router.post('/manutencao/volta', exigeSessao, exige(EDITAR), (req, res) => manutencao(req, res, true))
 
 export default router
