@@ -626,6 +626,115 @@
   min-width: 0;
 }
 
+/* a capa de cada link, embaixo do banner: clicou, virou o banner */
+.evbanner__links {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.evbanner__links ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.evlinkcapa {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  padding: 0;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.evlinkcapa:hover:not(:disabled) {
+  border-color: var(--accent, #2563eb);
+  transform: translateY(-1px);
+}
+
+.evlinkcapa.is-atual {
+  border-color: var(--accent, #2563eb);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #2563eb) 25%, transparent);
+}
+
+.evlinkcapa:disabled {
+  cursor: default;
+}
+
+.evlinkcapa img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.evlinkcapa__vazia {
+  padding: 0 6px 0 18px;
+  color: var(--text-faint);
+  font-size: 0.66rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.evlinkcapa[data-estado='lendo'] .evlinkcapa__vazia {
+  animation: evlinkcapa-piscar 1.2s ease-in-out infinite;
+}
+
+@keyframes evlinkcapa-piscar {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.evlinkcapa__rede {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--rede);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+/* cada secao (proximos, anteriores): o titulo e a grade, no espaco de antes */
+.ev__grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* os tipos a esquerda, a ordem por data a direita */
+.ev__barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.ev__ordem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .evbanner__acoes {
   display: flex;
   flex-wrap: wrap;

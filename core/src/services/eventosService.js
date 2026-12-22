@@ -37,3 +37,16 @@ export async function enviarFotoDoEvento(id, imagem) {
   const { foto } = await post(`/eventos/${encodeURIComponent(id)}/fotos`, { imagem })
   return foto
 }
+
+/**
+ * A capa que a rede mostra para o link (a miniatura do YouTube, a capa do
+ * Spotify, a og:image das outras), para virar o banner: um Blob de imagem.
+ * Direto, sem a fila do aparelho: sem internet, so nao aparece a capa.
+ */
+export async function buscarCapaDoLink(url) {
+  const resposta = await fetch(`/api/eventos/capa-do-link?url=${encodeURIComponent(url)}`, { credentials: 'same-origin' })
+  if (!resposta.ok) throw new Error('Esse link não tem capa.')
+  const imagem = await resposta.blob()
+  if (!imagem.type.startsWith('image/')) throw new Error('Esse link não tem capa.')
+  return imagem
+}
