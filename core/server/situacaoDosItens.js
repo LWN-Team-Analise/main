@@ -16,16 +16,20 @@
  *   await acertarSituacoes({ sala: salaId })    // os itens desta sala
  *   await acertarSituacoes({ naPlanta: true })  // todos os itens da planta
  *
+ * `por`: quem fez a mudanca que levou a conta (vai para o historico do
+ * item, server/historicoDoInventario.js, com a origem "automatica").
+ *
  * Devolve [{ id, situacao }] dos que mudaram. Como o historico, ele NUNCA
  * derruba a acao: se falhar, o erro vai para o log e a tela, que faz a
  * mesma conta, mostra certo ate a proxima vez.
  */
-import { query } from './db.js'
+import { emTransacao, query } from './db.js'
+import { marcarAutor } from './historicoDoInventario.js'
 import { logger } from './logger.js'
 import { situacaoDoEquipamento } from '../src/domain/equipamentos.js'
 import { postosEmUso } from '../src/domain/planta.js'
 
-export async function acertarSituacoes({ itens = null, sala = null, naPlanta = false } = {}) {
+export async function acertarSituacoes({ itens = null, sala = null, naPlanta = false, por = null } = {}) {
   const ids = (itens ?? []).map(String).filter((id) => /^\d{1,18}$/.test(id))
   if (!ids.length && !sala && !naPlanta) return []
   try {
@@ -55,12 +59,15 @@ export async function acertarSituacoes({ itens = null, sala = null, naPlanta = f
     }
     if (!mudar.length) return []
 
-    await query(
-      `UPDATE equipamento_ti e SET situacao = m.situacao
-         FROM unnest($1::bigint[], $2::text[]) AS m (id, situacao)
-        WHERE e.id = m.id`,
-      [mudar.map((m) => m.id), mudar.map((m) => m.situacao)],
-    )
+    await emTransacao(async (db) => {
+      await marcarAutor(db, { por, origem: 'automatica' })
+      await db.query(
+        `UPDATE equipamento_ti e SET situacao = m.situacao
+           FROM unnest($1::bigint[], $2::text[]) AS m (id, situacao)
+          WHERE e.id = m.id`,
+        [mudar.map((m) => m.id), mudar.map((m) => m.situacao)],
+      )
+    })
     return mudar
   } catch (erro) {
     logger.warn('inventario', `situacao dos itens nao acertada: ${erro.message}`)

@@ -198,6 +198,25 @@ const ATALHOS = [
     permissao: 'ver_planta',
     termos: 'planta escritorio escritório sala salas mesa mesas cadeira assento assentos posto postos lugar onde senta deco roteador mapa layout',
   },
+  /* o historico de cada item e as manutencoes (atualizacao 89) */
+  {
+    id: 'tela-excelencia-movimentacoes',
+    grupo: 'Telas',
+    titulo: 'Movimentações',
+    detalhe: 'O histórico de cada equipamento: com quem esteve, onde e quem mudou (Inventário)',
+    rota: '/app/excelencia/movimentacoes',
+    permissao: 'ver_exc_movimentacoes',
+    termos: 'movimentacoes movimentações historico histórico rastreio equipamento item quem mudou trocou transferencia inventario',
+  },
+  {
+    id: 'tela-excelencia-manutencoes',
+    grupo: 'Telas',
+    titulo: 'Manutenções',
+    detalhe: 'Os equipamentos em manutenção e os que já voltaram (Inventário)',
+    rota: '/app/excelencia/manutencoes',
+    permissao: 'ver_exc_manutencoes',
+    termos: 'manutencao manutenção manutencoes conserto assistencia tecnica reparo equipamento inventario',
+  },
   {
     id: 'tela-insumos-pedidos',
     grupo: 'Telas',
