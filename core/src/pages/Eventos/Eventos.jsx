@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -50,7 +51,6 @@ import {
   enderecoDaFilial,
   jaPassou,
   linkValido,
-  redeDoLink,
   textoDoLocal,
 } from '@/domain/eventos'
 import {
@@ -241,11 +241,9 @@ export default function Eventos() {
         <header className="ev__topo">
           <h1 className="tela__titulo">Eventos e LWN Cast</h1>
           {podeEditar && (
-            <div className="ev__novo">
-              <Button onClick={() => setEditando({})}>
-                <Plus size={16} aria-hidden="true" /> Novo evento
-              </Button>
-            </div>
+            <button type="button" className="acao acao--padrao ev__novo" onClick={() => setEditando({})}>
+              <Plus size={15} aria-hidden="true" /> Novo evento
+            </button>
           )}
         </header>
 
@@ -408,7 +406,7 @@ function ModalDoEvento({ evento: e, hoje, aoFechar, aoEditar }) {
               <CalendarDays size={16} aria-hidden="true" />
               {quando(e, hoje)}
             </span>
-            {e.local && (
+            {(
               <span className="evver__item">
                 <MapPin size={16} aria-hidden="true" />
                 <span>
@@ -491,14 +489,14 @@ function VerFoto({ fotos, indice, aoMudar, titulo }) {
    Lançar e editar
    ------------------------------------------------------------ */
 
+/* sem local = online (22/12: "Sem local" virou "Online", "Filial da LWN" virou "LWN") */
 const LOCAIS = [
-  { valor: '', rotulo: 'Sem local' },
-  { valor: 'filial', rotulo: 'Filial da LWN' },
+  { valor: '', rotulo: 'Online' },
+  { valor: 'filial', rotulo: 'LWN' },
   { valor: 'endereco', rotulo: 'Outro endereço' },
 ]
 
 const TIPOS = TIPOS_DE_EVENTO.map((t) => ({ valor: t.id, rotulo: t.rotulo }))
-const OPCOES_DE_REDE = REDES.map((r) => ({ valor: r.id, rotulo: r.rotulo }))
 
 const VAZIO = {
   tipo: 'interno',
@@ -514,6 +512,8 @@ const VAZIO = {
 
 let proximaChave = 1
 const novaChave = () => `k${proximaChave++}`
+/* a caixa do link ja vem aberta: sempre ha uma linha, mesmo sem link nenhum */
+const linhaDeLink = (chave = novaChave()) => ({ chave, rede: '', url: '' })
 
 /** As imagens de um arrasto ou de um Ctrl+V. */
 const imagensDe = (lista) => [...(lista ?? [])].filter((f) => f.type?.startsWith('image/'))
@@ -547,9 +547,9 @@ function ModalEvento({ evento, aoFechar, aoSalvar }) {
             localTipo: evento.local?.tipo ?? '',
             filialId: evento.local?.filialId ?? '',
             endereco: evento.local?.tipo === 'endereco' ? evento.local.endereco : '',
-            links: (evento.links ?? []).map((l) => ({ ...l, chave: novaChave(), auto: false })),
+            links: evento.links?.length ? evento.links.map((l) => ({ ...l, chave: novaChave() })) : [linhaDeLink()],
           }
-        : { ...VAZIO, links: [] },
+        : { ...VAZIO, links: [linhaDeLink()] },
     )
     setId(evento.id ?? null)
     setNovoBanner(undefined)
@@ -599,7 +599,7 @@ function ModalEvento({ evento, aoFechar, aoSalvar }) {
             : null,
       links: form.links
         .filter((l) => l.url.trim())
-        .map((l) => ({ rede: l.rede || redeDoLink(l.url) || 'site', url: l.url.trim() })),
+        .map((l) => ({ rede: l.rede || 'site', url: l.url.trim() })),
       /* o banner so vai quando mudou */
       ...(novoBanner !== undefined ? { banner: novoBanner || null } : {}),
     }
@@ -638,7 +638,7 @@ function ModalEvento({ evento, aoFechar, aoSalvar }) {
 
   return (
     <>
-      <Modal aberto aoFechar={aoFechar} titulo={editando ? 'Editar evento' : 'Novo evento'} largura={700}>
+      <Modal aberto aoFechar={aoFechar} titulo={editando ? 'Editar evento' : 'Novo evento'} largura={960}>
         <ColarImagem banner={banner} aoBanner={setNovoBanner} aoFotos={(lista) => setFotos((atual) => [...atual, ...lista])} />
         <div className="evform">
           <CampoPastilhas rotulo="Tipo" valor={form.tipo} aoMudar={(v) => mudar('tipo', v)} opcoes={TIPOS} largo />
@@ -653,13 +653,15 @@ function ModalEvento({ evento, aoFechar, aoSalvar }) {
                 </button>
               )}
             </div>
+            <div className="evform__local">
+              <CampoPastilhas rotulo="Local" valor={form.localTipo} aoMudar={(v) => mudar('localTipo', v)} opcoes={LOCAIS} />
+            </div>
           </div>
-          <CampoPastilhas rotulo="Local" valor={form.localTipo} aoMudar={(v) => mudar('localTipo', v)} opcoes={LOCAIS} largo />
           {form.localTipo === 'filial' && (
             <CampoSelecao
               largo
-              rotulo="Filial"
-              vazio="Escolha a filial"
+              rotulo="Unidade da LWN"
+              vazio="Escolha a unidade"
               opcoes={filiais}
               value={form.filialId}
               onChange={(e) => mudar('filialId', e.target.value)}
@@ -676,6 +678,18 @@ function ModalEvento({ evento, aoFechar, aoSalvar }) {
               largo
             />
           )}
+          <div className="evform__midia">
+            <CampoBanner evento={evento} tipo={form.tipo} banner={banner} aoEscolher={setNovoBanner} aoTirar={() => setNovoBanner('')} />
+            <CampoFotos
+              fotos={fotos}
+              aoAcrescentar={(lista) => setFotos((atual) => [...atual, ...lista])}
+              aoTirar={(foto) => {
+                setFotos((atual) => atual.filter((f) => f.chave !== foto.chave))
+                if (foto.id) setTirar((atual) => [...atual, foto.id])
+              }}
+            />
+          </div>
+          <CampoLinks links={form.links} aoMudar={(links) => mudar('links', links)} />
           <CampoArea
             rotulo="Descrição"
             value={form.descricao}
@@ -684,16 +698,6 @@ function ModalEvento({ evento, aoFechar, aoSalvar }) {
             linhas={3}
             largo
           />
-          <CampoBanner evento={evento} tipo={form.tipo} banner={banner} aoEscolher={setNovoBanner} aoTirar={() => setNovoBanner('')} />
-          <CampoFotos
-            fotos={fotos}
-            aoAcrescentar={(lista) => setFotos((atual) => [...atual, ...lista])}
-            aoTirar={(foto) => {
-              setFotos((atual) => atual.filter((f) => f.chave !== foto.chave))
-              if (foto.id) setTirar((atual) => [...atual, foto.id])
-            }}
-          />
-          <CampoLinks links={form.links} aoMudar={(links) => mudar('links', links)} />
 
           {erro && <p className="ev__erro">{erro}</p>}
           {andamento && <p className="ev__nota">{andamento}</p>}
@@ -906,67 +910,151 @@ function CampoFotos({ fotos, aoAcrescentar, aoTirar }) {
   )
 }
 
+/* "Site" no card; na escolha, "Outros" */
+const ROTULO_NA_ESCOLHA = { site: 'Outros' }
+
 /**
- * Os links, um por linha: a rede (escolhida sozinha pelo endereco colado,
- * enquanto a pessoa nao escolhe outra) e o endereco.
+ * A rede do link, no comeco da caixa: o icone da escolhida e a lista com
+ * os icones de todas. Sem rede, a caixa do endereco fica fechada.
+ */
+function EscolherRede({ valor, aoEscolher, numero, focar }) {
+  const [aberta, setAberta] = useState(false)
+  const caixa = useRef(null)
+  const botao = useRef(null)
+
+  useEffect(() => {
+    if (focar) botao.current?.focus()
+  }, [focar])
+
+  useEffect(() => {
+    if (!aberta) return undefined
+    const fora = (e) => {
+      if (!caixa.current?.contains(e.target)) setAberta(false)
+    }
+    const esc = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setAberta(false)
+        botao.current?.focus()
+      }
+    }
+    document.addEventListener('mousedown', fora)
+    document.addEventListener('keydown', esc, true)
+    return () => {
+      document.removeEventListener('mousedown', fora)
+      document.removeEventListener('keydown', esc, true)
+    }
+  }, [aberta])
+
+  const rotulo = valor ? (ROTULO_NA_ESCOLHA[valor] ?? ROTULO_DA_REDE[valor] ?? valor) : ''
+  return (
+    <div className="evescolha" ref={caixa}>
+      <button
+        ref={botao}
+        type="button"
+        className={`evescolha__botao ${valor ? '' : 'is-vazia'}`.trim()}
+        data-rede={valor || undefined}
+        aria-haspopup="listbox"
+        aria-expanded={aberta}
+        aria-label={valor ? `Rede do link ${numero}: ${rotulo}. Trocar` : `Escolha a rede do link ${numero}`}
+        title={valor ? rotulo : 'Escolha a rede'}
+        onClick={() => setAberta((a) => !a)}
+      >
+        {valor ? <IconeDaRede rede={valor} tamanho={17} /> : <span className="evescolha__texto">Rede</span>}
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+      {aberta && (
+        <ul className="evescolha__lista" role="listbox" aria-label={`Rede do link ${numero}`}>
+          {REDES.map((r) => (
+            <li key={r.id}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={valor === r.id}
+                className={valor === r.id ? 'is-atual' : ''}
+                data-rede={r.id}
+                onClick={() => {
+                  setAberta(false)
+                  aoEscolher(r.id)
+                }}
+              >
+                <span className="evescolha__icone">
+                  <IconeDaRede rede={r.id} tamanho={16} />
+                </span>
+                {ROTULO_NA_ESCOLHA[r.id] ?? r.rotulo}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Os links: a caixa ja vem aberta. A rede vem antes (obrigatoria: so
+ * depois de escolher, a caixa libera o endereco), e com o endereco
+ * escrito aparece o + no fim da caixa, para mais um link.
  */
 function CampoLinks({ links, aoMudar }) {
-  /* A linha que acabou de entrar ja nasce com o cursor no endereco. */
+  /* a linha que acabou de entrar: o foco vai para a escolha da rede dela */
   const [novaLinha, setNovaLinha] = useState(null)
-  const acrescentar = () => {
-    const chave = novaChave()
-    setNovaLinha(chave)
-    aoMudar([...links, { chave, rede: '', url: '', auto: true }])
-  }
   const mudarUm = (chave, mudanca) => aoMudar(links.map((l) => (l.chave === chave ? { ...l, ...mudanca } : l)))
+  const acrescentar = () => {
+    const linha = linhaDeLink()
+    setNovaLinha(linha.chave)
+    aoMudar([...links, linha])
+  }
+  const tirar = (chave) => {
+    const resto = links.filter((l) => l.chave !== chave)
+    aoMudar(resto.length ? resto : [linhaDeLink()])
+  }
+  const escolher = (chave, rede) => {
+    mudarUm(chave, { rede })
+    /* escolheu a rede: o cursor vai para o endereco */
+    requestAnimationFrame(() => document.getElementById(`evlink-${chave}`)?.focus())
+  }
 
   return (
     <div className="evlinksform">
-      <div className="evfotos__topo">
-        <span className="campo__rotulo">Links {links.length > 0 ? `(${links.length})` : ''}</span>
-        <Button variant="ghost" onClick={acrescentar} disabled={links.length >= MAXIMO_DE_LINKS}>
-          <Plus size={16} aria-hidden="true" /> Adicionar link
-        </Button>
-      </div>
-      {links.length === 0 && <p className="ev__nota">Nenhum link. O evento pode ficar só com o banner.</p>}
-      {links.map((l, i) => (
-        <div key={l.chave} className="evlinksform__linha">
-          <span className="evlinksform__icone" data-rede={l.rede || 'site'} aria-hidden="true">
-            <IconeDaRede rede={l.rede || 'site'} tamanho={17} />
-          </span>
-          <div className="evlinksform__rede">
-            <CampoSelecao
-              opcoes={OPCOES_DE_REDE}
-              vazio="Rede"
-              value={l.rede}
-              onChange={(e) => mudarUm(l.chave, { rede: e.target.value, auto: false })}
-              aria-label={`Rede do link ${i + 1}`}
+      <span className="campo__rotulo">Links (opcional)</span>
+      {links.map((l, i) => {
+        const ultima = i === links.length - 1
+        const podeMais = ultima && l.rede && l.url.trim() && links.length < MAXIMO_DE_LINKS
+        const podeTirar = links.length > 1 || l.rede || l.url
+        return (
+          <div key={l.chave} className={`evcampolink ${l.rede ? '' : 'is-sem-rede'}`.trim()}>
+            <EscolherRede valor={l.rede} numero={i + 1} focar={l.chave === novaLinha} aoEscolher={(rede) => escolher(l.chave, rede)} />
+            <input
+              id={`evlink-${l.chave}`}
+              className="evcampolink__url"
+              value={l.url}
+              placeholder={l.rede ? 'https://...' : 'Escolha a rede ao lado para colar o link'}
+              maxLength={600}
+              inputMode="url"
+              disabled={!l.rede}
+              aria-label={`Endereço do link ${i + 1}`}
+              onChange={(e) => mudarUm(l.chave, { url: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && podeMais) {
+                  e.preventDefault()
+                  acrescentar()
+                }
+              }}
             />
+            {podeMais && (
+              <button type="button" className="evcampolink__botao evcampolink__botao--mais" onClick={acrescentar} aria-label="Inserir outro link" title="Inserir outro link">
+                <Plus size={17} aria-hidden="true" />
+              </button>
+            )}
+            {podeTirar && (
+              <button type="button" className="evcampolink__botao" onClick={() => tirar(l.chave)} aria-label={`Tirar o link ${i + 1}`} title="Tirar">
+                <X size={15} aria-hidden="true" />
+              </button>
+            )}
           </div>
-          <input
-            className="campo__controle evlinksform__url"
-            value={l.url}
-            placeholder="https://..."
-            maxLength={600}
-            inputMode="url"
-            autoFocus={l.chave === novaLinha}
-            aria-label={`Endereço do link ${i + 1}`}
-            onChange={(e) => {
-              const url = e.target.value
-              mudarUm(l.chave, l.auto ? { url, rede: redeDoLink(url) ?? l.rede } : { url })
-            }}
-          />
-          <button
-            type="button"
-            className="evlinksform__tirar"
-            onClick={() => aoMudar(links.filter((x) => x.chave !== l.chave))}
-            aria-label={`Tirar o link ${i + 1}`}
-            title="Tirar"
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
 }

@@ -7,8 +7,6 @@
   flex-direction: column;
   gap: 16px;
   width: 100%;
-  max-width: 1120px;
-  margin: 0 auto;
   min-width: 0;
 }
 
@@ -689,4 +687,107 @@ button.integ__inicio:hover {
   .integ__ver svg {
     transition: none;
   }
+}
+
+/* ============================================================
+   CARDS MENORES (22/12): mais pessoas por linha na largura toda,
+   e cada card mais enxuto (letras, bolinhas e botao menores)
+   ============================================================ */
+.integ__lista {
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 10px;
+}
+
+.integ__pessoa {
+  gap: 8px;
+  padding: 11px 13px;
+}
+
+.integ__cabeca {
+  gap: 9px;
+}
+
+.integ__quem strong {
+  font-size: 0.88rem;
+}
+
+.integ__quem span,
+.integ__resp,
+.integ__prazo,
+.integ__contagem {
+  font-size: 0.74rem;
+}
+
+.integ__agora,
+.integ__ver {
+  font-size: 0.78rem;
+}
+
+.integ__progresso {
+  gap: 9px;
+}
+
+.integ__ponto {
+  width: 19px;
+  height: 19px;
+  font-size: 0.62rem;
+}
+
+/* a linha entre as bolinhas acompanha o tamanho novo delas */
+.integ__trilha::before,
+.integ__trilha::after {
+  left: 9.5px;
+}
+
+.integ__trilha::before {
+  right: 9.5px;
+}
+
+.integ__trilha::after {
+  width: calc((100% - 19px) * var(--feito, 0));
+}
+
+.integ__mudar {
+  gap: 8px;
+}
+
+.integ__mudar .acao {
+  min-height: 34px;
+  padding: 6px 13px;
+  font-size: 0.78rem;
+}
+
+.integ__mudar .campo__controle {
+  padding: 7px 11px;
+  font-size: 0.82rem;
+}
+
+/* ---------------- o POP: um botao so, e o PDF aberto na janela ---------------- */
+.integ__abrir-pop {
+  font: inherit;
+  font-size: 0.83rem;
+  font-weight: 600;
+}
+
+.integ__abrir-pop:hover {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+
+.integ__abrir-pop:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.integ__trocar {
+  flex: none;
+}
+
+.integ__previa {
+  display: block;
+  width: 100%;
+  height: min(62vh, 760px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #fff;
 }

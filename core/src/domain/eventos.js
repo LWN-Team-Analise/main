@@ -68,13 +68,13 @@ export const MAXIMO_DE_FOTOS = 30
 export const FILTROS_DE_EVENTO = [{ id: 'todos', rotulo: 'Todos' }, ...TIPOS_DE_EVENTO]
 
 /**
- * O local escrito numa linha: a filial (com a cidade, quando ha) ou o
- * endereco. Vazio quando o evento nao tem local.
+ * O local escrito numa linha: a unidade da LWN (com a cidade, quando ha)
+ * ou o endereco. Sem local, o evento e online (22/12).
  */
 export function textoDoLocal(evento) {
   const local = evento?.local
-  if (!local) return ''
-  if (local.tipo === 'filial') return local.nome || 'Filial da LWN'
+  if (!local) return 'Online'
+  if (local.tipo === 'filial') return local.nome || 'LWN'
   return local.endereco || ''
 }
 
