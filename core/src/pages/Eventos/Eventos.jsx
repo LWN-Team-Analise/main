@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
   CalendarDays,
   ChevronDown,
   ChevronLeft,
@@ -55,6 +57,7 @@ import {
 } from '@/domain/eventos'
 import {
   alterarEvento,
+  buscarCapaDoLink,
   carregarEventos,
   criarEvento,
   enviarFotoDoEvento,
@@ -188,6 +191,8 @@ export default function Eventos() {
   const [lista, setLista] = useState(null)
   const [erro, setErro] = useState('')
   const [filtro, setFiltro] = useState('todos')
+  /* por data: 'novos' (o padrao) ou 'antigos' primeiro */
+  const [ordem, setOrdem] = useState('novos')
   /* o evento aberto (o id: segue a lista quando ela recarrega) e o editado */
   const [aberto, setAberto] = useState(null)
   const [editando, setEditando] = useState(null)
@@ -217,9 +222,19 @@ export default function Eventos() {
     () => (lista ?? []).filter((e) => filtro === 'todos' || e.tipo === filtro),
     [lista, filtro],
   )
-  /* os proximos do mais perto ao mais longe; os que passaram, do mais novo ao mais velho */
-  const proximos = visiveis.filter((e) => !jaPassou(e, hoje)).reverse()
-  const passados = visiveis.filter((e) => jaPassou(e, hoje))
+  /* pela data do evento, do mais novo ao mais antigo (ou o contrario): a
+     ordem de cadastro nao conta, um evento antigo lancado hoje vai para o
+     lugar da data dele. Sem data, no fim */
+  const ordenados = useMemo(() => {
+    const quando = (e) => `${e.data || ''}T${e.hora || ''}`
+    return [...visiveis].sort((a, b) => {
+      if (!a.data !== !b.data) return a.data ? -1 : 1
+      const comparado = quando(a).localeCompare(quando(b))
+      return ordem === 'novos' ? -comparado : comparado
+    })
+  }, [visiveis, ordem])
+  const proximos = ordenados.filter((e) => !jaPassou(e, hoje))
+  const passados = ordenados.filter((e) => jaPassou(e, hoje))
   const quantos = useMemo(() => {
     const conta = { todos: (lista ?? []).length }
     ;(lista ?? []).forEach((e) => {
@@ -248,6 +263,7 @@ export default function Eventos() {
         </header>
 
         {(lista?.length ?? 0) > 0 && (
+          <div className="ev__barra">
           <nav className="ev__filtros" aria-label="Tipo de evento">
             {FILTROS_DE_EVENTO.map((f) => (
               <button
@@ -262,6 +278,17 @@ export default function Eventos() {
               </button>
             ))}
           </nav>
+          <button
+            type="button"
+            className="chip ev__ordem"
+            onClick={() => setOrdem((atual) => (atual === 'novos' ? 'antigos' : 'novos'))}
+            title="Trocar a ordem por data"
+            aria-label={`Ordem por data: ${ordem === 'novos' ? 'mais novos primeiro' : 'mais antigos primeiro'}. Trocar`}
+          >
+            {ordem === 'novos' ? <ArrowDownWideNarrow size={14} aria-hidden="true" /> : <ArrowUpNarrowWide size={14} aria-hidden="true" />}
+            {ordem === 'novos' ? 'Mais novos primeiro' : 'Mais antigos primeiro'}
+          </button>
+          </div>
         )}
 
         {erro && <p className="ev__erro">{erro}</p>}
@@ -276,38 +303,30 @@ export default function Eventos() {
           <p className="ev__vazio">Nenhum {ROTULO_DO_TIPO[filtro] ?? 'evento'} por aqui.</p>
         )}
 
-        {proximos.length > 0 && (
-          <>
-            <h2 className="ev__secao">Próximos ({proximos.length})</h2>
-            <ul className="evgrade">
-              {proximos.map((e) => (
-                <CardEvento
-                  key={e.id}
-                  evento={e}
-                  hoje={hoje}
-                  aoAbrir={() => setAberto(e.id)}
-                  aoEditar={podeEditar ? () => editar(e) : null}
-                />
-              ))}
-            </ul>
-          </>
-        )}
-        {passados.length > 0 && (
-          <>
-            <h2 className="ev__secao">Anteriores ({passados.length})</h2>
-            <ul className="evgrade">
-              {passados.map((e) => (
-                <CardEvento
-                  key={e.id}
-                  evento={e}
-                  hoje={hoje}
-                  aoAbrir={() => setAberto(e.id)}
-                  aoEditar={podeEditar ? () => editar(e) : null}
-                />
-              ))}
-            </ul>
-          </>
-        )}
+        {/* mais antigos primeiro: os que ja passaram vem antes dos proximos */}
+        {(ordem === 'novos'
+          ? [['Próximos', proximos], ['Anteriores', passados]]
+          : [['Anteriores', passados], ['Próximos', proximos]]
+        )
+          .filter(([, eventos]) => eventos.length > 0)
+          .map(([titulo, eventos]) => (
+            <div key={titulo} className="ev__grupo">
+              <h2 className="ev__secao">
+                {titulo} ({eventos.length})
+              </h2>
+              <ul className="evgrade">
+                {eventos.map((e) => (
+                  <CardEvento
+                    key={e.id}
+                    evento={e}
+                    hoje={hoje}
+                    aoAbrir={() => setAberto(e.id)}
+                    aoEditar={podeEditar ? () => editar(e) : null}
+                  />
+                ))}
+              </ul>
+            </div>
+          ))}
       </section>
 
       <ModalDoEvento
@@ -533,6 +552,15 @@ function ModalEvento({ evento, aoFechar, aoSalvar }) {
   const [salvando, setSalvando] = useState(false)
   const [andamento, setAndamento] = useState('')
   const [apagando, setApagando] = useState(false)
+  /* a capa de cada link (url -> { estado: 'lendo' | 'pronta' | 'sem', imagem }):
+     busca uma vez por endereco, e vale para os outros eventos tambem */
+  const [capas, setCapas] = useState({})
+  const pedidas = useRef(new Set())
+  /* de onde veio o banner: a url do link cuja capa ele copia, 'arquivo' ou null */
+  const [origemDoBanner, setOrigemDoBanner] = useState(null)
+  /* a pessoa mexeu no banner (escolheu, colou, tirou ou escolheu a capa de
+     um link): ele para de seguir o primeiro link sozinho */
+  const [bannerNaMao, setBannerNaMao] = useState(false)
 
   useEffect(() => {
     if (!evento) return
@@ -553,11 +581,54 @@ function ModalEvento({ evento, aoFechar, aoSalvar }) {
     )
     setId(evento.id ?? null)
     setNovoBanner(undefined)
+    setOrigemDoBanner(null)
+    setBannerNaMao(Boolean(evento.banner))
     setFotos((evento.fotos ?? []).map((f) => ({ ...f, chave: f.id })))
     setTirar([])
     setErro('')
     setAndamento('')
   }, [evento])
+
+  /* os links com rede e endereco: os que tem capa para buscar */
+  const linksComCapa = useMemo(() => {
+    const vistos = new Set()
+    return (form.links ?? [])
+      .map((l) => ({ chave: l.chave, rede: l.rede, url: l.url.trim() }))
+      .filter((l) => l.rede && linkValido(l.url) && !vistos.has(l.url) && vistos.add(l.url))
+  }, [form.links])
+  const enderecos = linksComCapa.map((l) => l.url).join('\n')
+
+  /* busca a capa de cada link novo, um pouco depois de parar de digitar */
+  useEffect(() => {
+    if (!enderecos) return undefined
+    const espera = setTimeout(() => {
+      for (const url of enderecos.split('\n')) {
+        if (pedidas.current.has(url)) continue
+        pedidas.current.add(url)
+        setCapas((atual) => ({ ...atual, [url]: { estado: 'lendo' } }))
+        buscarCapaDoLink(url)
+          .then((imagem) => preparar(new File([imagem], 'capa', { type: imagem.type })))
+          .then((imagem) => setCapas((atual) => ({ ...atual, [url]: { estado: 'pronta', imagem } })))
+          .catch(() => setCapas((atual) => ({ ...atual, [url]: { estado: 'sem' } })))
+      }
+    }, 700)
+    return () => clearTimeout(espera)
+  }, [enderecos])
+
+  /* sem escolha da pessoa, o banner e a capa do primeiro link que tem uma */
+  useEffect(() => {
+    if (!evento || bannerNaMao) return
+    const primeiro = linksComCapa.find((l) => capas[l.url]?.estado === 'pronta')
+    if (primeiro) {
+      if (origemDoBanner !== primeiro.url) {
+        setNovoBanner(capas[primeiro.url].imagem)
+        setOrigemDoBanner(primeiro.url)
+      }
+    } else if (origemDoBanner) {
+      setNovoBanner(undefined)
+      setOrigemDoBanner(null)
+    }
+  }, [evento, bannerNaMao, linksComCapa, capas, origemDoBanner])
 
   /* as filiais de Clientes; a escolhida que saiu de la continua na lista */
   const filiais = useMemo(() => {
@@ -576,6 +647,24 @@ function ModalEvento({ evento, aoFechar, aoSalvar }) {
   const mudar = (campo, valor) => {
     setForm((atual) => ({ ...atual, [campo]: valor }))
     setErro('')
+  }
+
+  /* o banner escolhido pela pessoa: um arquivo, a capa de um link ou nenhum */
+  const escolherBanner = (imagem) => {
+    setBannerNaMao(true)
+    setOrigemDoBanner('arquivo')
+    setNovoBanner(imagem)
+  }
+  const usarCapa = (url) => {
+    if (capas[url]?.estado !== 'pronta') return
+    setBannerNaMao(true)
+    setOrigemDoBanner(url)
+    setNovoBanner(capas[url].imagem)
+  }
+  const tirarBanner = () => {
+    setBannerNaMao(true)
+    setOrigemDoBanner(null)
+    setNovoBanner('')
   }
 
   const salvar = async () => {
@@ -639,7 +728,7 @@ function ModalEvento({ evento, aoFechar, aoSalvar }) {
   return (
     <>
       <Modal aberto aoFechar={aoFechar} titulo={editando ? 'Editar evento' : 'Novo evento'} largura={960}>
-        <ColarImagem banner={banner} aoBanner={setNovoBanner} aoFotos={(lista) => setFotos((atual) => [...atual, ...lista])} />
+        <ColarImagem banner={banner} aoBanner={escolherBanner} aoFotos={(lista) => setFotos((atual) => [...atual, ...lista])} />
         <div className="evform">
           <CampoPastilhas rotulo="Tipo" valor={form.tipo} aoMudar={(v) => mudar('tipo', v)} opcoes={TIPOS} largo />
           <CampoTexto rotulo="Título" value={form.titulo} onChange={(e) => mudar('titulo', e.target.value)} maxLength={150} largo />
@@ -679,7 +768,16 @@ function ModalEvento({ evento, aoFechar, aoSalvar }) {
             />
           )}
           <div className="evform__midia">
-            <CampoBanner evento={evento} tipo={form.tipo} banner={banner} aoEscolher={setNovoBanner} aoTirar={() => setNovoBanner('')} />
+            <CampoBanner
+              evento={evento}
+              tipo={form.tipo}
+              banner={banner}
+              capas={linksComCapa.map((l) => ({ ...l, ...(capas[l.url] ?? { estado: 'lendo' }) }))}
+              origem={origemDoBanner}
+              aoEscolher={escolherBanner}
+              aoUsarCapa={usarCapa}
+              aoTirar={tirarBanner}
+            />
             <CampoFotos
               fotos={fotos}
               aoAcrescentar={(lista) => setFotos((atual) => [...atual, ...lista])}
@@ -787,8 +885,12 @@ function useArrastar(aoSoltar) {
   }
 }
 
-/** O banner: escolher, arrastar ou colar. A previa e a capa do card, como ela vai aparecer. */
-function CampoBanner({ evento, tipo, banner, aoEscolher, aoTirar }) {
+/**
+ * O banner: escolher, arrastar ou colar, ou a capa de um dos links (a
+ * miniatura do YouTube, a capa do Spotify...). A previa e a capa do card,
+ * como ela vai aparecer.
+ */
+function CampoBanner({ evento, tipo, banner, capas, origem, aoEscolher, aoUsarCapa, aoTirar }) {
   const entrada = useRef(null)
   const [erro, setErro] = useState('')
   const [lendo, setLendo] = useState(false)
@@ -806,6 +908,7 @@ function CampoBanner({ evento, tipo, banner, aoEscolher, aoTirar }) {
     }
   }
   const { arrastando, props } = useArrastar((lista) => usar(lista[0]))
+  const copiada = capas.find((c) => c.url === origem) ?? null
 
   return (
     <div className={`evbanner ${arrastando ? 'is-arrastando' : ''}`.trim()} {...props}>
@@ -815,9 +918,11 @@ function CampoBanner({ evento, tipo, banner, aoEscolher, aoTirar }) {
       <div className="evbanner__lado">
         <span className="campo__rotulo">Banner</span>
         <p className="ev__nota">
-          {banner
-            ? 'A capa do evento no card. Aberto, o evento mostra o banner inteiro.'
-            : 'Sem banner, o card usa a primeira foto. Arraste ou cole (Ctrl+V) uma imagem aqui.'}
+          {banner && copiada
+            ? `Capa copiada do link ${rotuloDaRede(copiada.rede)}. Escolha outra abaixo ou insira um banner.`
+            : banner
+              ? 'A capa do evento no card. Aberto, o evento mostra o banner inteiro.'
+              : 'Sem banner, o card usa a primeira foto. Arraste ou cole (Ctrl+V) uma imagem aqui.'}
         </p>
         <div className="evbanner__acoes">
           <Button variant="ghost" onClick={() => entrada.current?.click()} loading={lendo}>
@@ -831,6 +936,39 @@ function CampoBanner({ evento, tipo, banner, aoEscolher, aoTirar }) {
         </div>
         {erro && <p className="ev__erro">{erro}</p>}
       </div>
+      {capas.length > 0 && (
+        <div className="evbanner__links">
+          <span className="campo__rotulo">Capa dos links</span>
+          <ul>
+            {capas.map((c) => {
+              const nome = rotuloDaRede(c.rede)
+              return (
+                <li key={c.url}>
+                  <button
+                    type="button"
+                    className={`evlinkcapa ${origem === c.url ? 'is-atual' : ''}`.trim()}
+                    data-rede={c.rede}
+                    data-estado={c.estado}
+                    disabled={c.estado !== 'pronta'}
+                    aria-pressed={origem === c.url}
+                    title={c.estado === 'pronta' ? `Usar a capa do link ${nome}` : c.estado === 'lendo' ? 'Buscando a capa...' : `O link ${nome} não tem capa`}
+                    onClick={() => aoUsarCapa(c.url)}
+                  >
+                    {c.estado === 'pronta' ? (
+                      <img src={c.imagem} alt={`Capa do link ${nome}`} />
+                    ) : (
+                      <span className="evlinkcapa__vazia">{c.estado === 'lendo' ? 'Buscando...' : 'Sem capa'}</span>
+                    )}
+                    <span className="evlinkcapa__rede">
+                      <IconeDaRede rede={c.rede} tamanho={11} />
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
       <input
         ref={entrada}
         type="file"
@@ -912,6 +1050,7 @@ function CampoFotos({ fotos, aoAcrescentar, aoTirar }) {
 
 /* "Site" no card; na escolha, "Outros" */
 const ROTULO_NA_ESCOLHA = { site: 'Outros' }
+const rotuloDaRede = (rede) => (rede === 'site' ? 'do site' : `do ${ROTULO_DA_REDE[rede] ?? 'site'}`)
 
 /**
  * A rede do link, no comeco da caixa: o icone da escolhida e a lista com

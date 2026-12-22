@@ -4,6 +4,7 @@ import { exige, exigeSessao, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { logger } from '../logger.js'
 import { IMAGEM_INVALIDA, imagemValida } from '../utils/imagem.js'
+import { SemCapa, capaDoLink } from '../capaDoLink.js'
 import {
   MAXIMO_DE_FOTOS,
   MAXIMO_DE_LINKS,
@@ -33,6 +34,10 @@ import {
                                e apagar uma e subir outra)
      POST   /visto             a pessoa abriu a tela: apaga o numero vermelho
                                da aba no menu (eventosNoMenu.js)
+     GET    /capa-do-link?url= a capa que a rede mostra para o link (a
+                               miniatura do YouTube, a capa do Spotify, a
+                               og:image das outras), para virar o banner
+                               (`editar_eventos`; capaDoLink.js)
 
    `local`: { tipo: 'filial', filialId } (uma filial da LWN, cadastrada em
    Clientes) ou { tipo: 'endereco', endereco }; null = sem local.
@@ -272,6 +277,21 @@ router.get('/fotos/:foto', exigeSessao, exige(VER), async (req, res) => {
   } catch (erro) {
     if (erro.code === '42703' || erro.code === '42P01') return res.status(404).end()
     return tratar(erro, res, 'eventos/foto')
+  }
+})
+
+/* a capa de um link, para o formulario usar como banner: so endereco
+   publico (capaDoLink.js confere cada conexao), so quem edita eventos */
+router.get('/capa-do-link', exigeSessao, exige(EDITAR), async (req, res) => {
+  const link = String(req.query.url ?? '').trim()
+  if (!linkValido(link) || link.length > 600) return res.status(400).json({ erro: 'Link inválido.' })
+  try {
+    const { corpo, tipo } = await capaDoLink(link)
+    res.set({ 'Content-Type': tipo, 'Cache-Control': 'private, max-age=600', 'X-Content-Type-Options': 'nosniff' })
+    return res.send(corpo)
+  } catch (erro) {
+    if (!(erro instanceof SemCapa)) logger.warn('eventos/capa-do-link', erro.message)
+    return res.status(404).json({ erro: erro instanceof SemCapa ? erro.message : 'Não deu para buscar a capa desse link.' })
   }
 })
 
