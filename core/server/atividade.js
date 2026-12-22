@@ -20,8 +20,59 @@
  * log. Perder uma linha de historico e ruim; recusar a acao por causa
  * dela seria pior.
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { query } from './db.js'
 import { logger } from './logger.js'
+import { descreverPedido } from '../src/domain/historico.js'
+
+/* ------------------------------------------------------------
+   O PEDIDO EM ANDAMENTO
+
+   Cada pedido a API corre dentro de um "contexto" (historicoDoPedido,
+   logo na entrada de server/app.js). Quando a rota registra a propria
+   atividade, o contexto fica sabendo; no fim, a alteracao que ninguem
+   registrou ganha uma linha generica (o nome sai de
+   src/domain/historico.js). Assim o historico de cada pessoa tem TUDO o
+   que ela mudou no site, sem a mesma acao aparecer duas vezes.
+
+   O que foi feito sem internet (o app guarda e manda depois, com o OK da
+   pessoa) chega com o cabecalho X-Feito-Sem-Internet: a hora em que foi
+   feito. Ela vai junto nos detalhes, nas duas linhas.
+   ------------------------------------------------------------ */
+const contexto = new AsyncLocalStorage()
+
+const MUDAM = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+/** A hora em que foi feito sem internet, se veio e e de verdade (ate 60 dias). */
+function feitoSemInternet(req) {
+  const valor = String(req.headers['x-feito-sem-internet'] ?? '').trim()
+  if (!valor) return null
+  const quando = new Date(valor)
+  const agora = Date.now()
+  if (Number.isNaN(quando.getTime()) || quando.getTime() > agora + 5 * 60_000 || quando.getTime() < agora - 60 * 86_400_000) return null
+  return quando.toISOString()
+}
+
+/** O middleware: abre o contexto e, no fim, registra o que ficou sem registro. */
+export function historicoDoPedido(req, res, next) {
+  if (!MUDAM.has(req.method)) return next()
+  const estado = { req, registrou: false, semInternet: feitoSemInternet(req) }
+  res.on('finish', () => {
+    if (estado.registrou || res.statusCode < 200 || res.statusCode >= 300) return
+    const usuarioId = req.dono?.sub
+    if (!usuarioId) return
+    const pedido = descreverPedido(req.method, req.originalUrl)
+    if (!pedido || pedido.soLeitura) return
+    gravar(usuarioId, {
+      acao: `site.${req.method.toLowerCase()}`,
+      categoria: pedido.categoria,
+      entidade: pedido.entidade,
+      descricao: pedido.descricao,
+      detalhes: { feito_sem_internet: estado.semInternet },
+    })
+  })
+  return contexto.run(estado, next)
+}
 
 /** Tira os vazios: detalhe sem valor nao vira "undefined" na tela. */
 function limpar(detalhes) {
@@ -37,6 +88,17 @@ export async function registrarAtividade(reqOuUsuarioId, { acao, categoria, enti
     typeof reqOuUsuarioId === 'object' ? reqOuUsuarioId?.dono?.sub : reqOuUsuarioId
   if (!usuarioId || !acao || !descricao) return
 
+  /* a rota contou o que a pessoa fez: o fim do pedido nao repete */
+  const estado = contexto.getStore()
+  let extra = null
+  if (estado && String(estado.req.dono?.sub ?? '') === String(usuarioId)) {
+    estado.registrou = true
+    if (estado.semInternet) extra = { feito_sem_internet: estado.semInternet }
+  }
+  await gravar(usuarioId, { acao, categoria, entidade, descricao, detalhes: extra ? { ...detalhes, ...extra } : detalhes })
+}
+
+async function gravar(usuarioId, { acao, categoria, entidade, descricao, detalhes }) {
   const [entidadeTipo, entidadeId] = entidade ?? []
   try {
     await query(

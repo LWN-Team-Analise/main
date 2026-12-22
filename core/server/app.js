@@ -24,18 +24,22 @@ import sharepointRouter from './routes/sharepoint.js'
 import pontoRouter from './routes/ponto.js'
 import insumosRouter from './routes/insumos.js'
 import demandasRouter from './routes/demandas.js'
+import projetosRouter from './routes/projetos.js'
 import notificacoesRouter from './routes/notificacoes.js'
 import qualidadeRouter from './routes/qualidade.js'
 import enviosRouter from './routes/envios.js'
 import formulariosRouter from './routes/formularios.js'
 import treinamentosRouter from './routes/treinamentos.js'
+import eventosRouter from './routes/eventos.js'
 import lembretesRouter from './routes/lembretes.js'
+import integracaoRouter from './routes/integracao.js'
 import { apagarArquivo, conferirLinkDoArquivo, lerPesquisa, receberArquivo, responderPesquisa } from './routes/pesquisa.js'
 import { LIMITES } from '../src/domain/formularioEquipe.js'
 import almoxarifeRouter, { notificacoesDiarias } from './almoxarife/index.js'
 import cargaRouter, { cargaJunto } from './carga.js'
 import { receberAvisosDoTeams } from './respostasTeams.js'
 import { logger } from './logger.js'
+import { historicoDoPedido } from './atividade.js'
 import { donoDoToken, exige, exigeSessao, meuCargo, PRODUCAO, tokenAssinado, tokenDo } from './sessao.js'
 
 /**
@@ -174,6 +178,10 @@ app.get('/api/health', async (_req, res) => {
    server/carga.js. Fica antes das rotas para valer em todas elas. */
 app.use(cargaJunto)
 
+/* o historico de cada pessoa: toda alteracao feita no site entra, a que a
+   rota nao registrou do jeito dela ganha uma linha no fim (server/atividade.js) */
+app.use('/api', historicoDoPedido)
+
 app.use('/api/carga', cargaRouter)
 app.use('/api/auth', authRouter)
 app.use('/api/equipe', equipeRouter)
@@ -204,6 +212,8 @@ app.use('/api/ponto', pontoRouter)
 app.use('/api/insumos', insumosRouter)
 /* as solicitacoes a Excelencia e a Central de Demandas (atualizacao 82) */
 app.use('/api/demandas', demandasRouter)
+/* os Projetos da Excelencia: os tipos e o % de avanco (atualizacao 88) */
+app.use('/api/projetos', projetosRouter)
 /* o sino do site e o pop-up de novas notificacoes (atualizacao 60) */
 app.use('/api/notificacoes', notificacoesRouter)
 /* a Area da qualidade: o acompanhamento dos documentos e o correio (atualizacao 58) */
@@ -215,8 +225,13 @@ app.use('/api/envios', enviosRouter)
 app.use('/api/formularios', formulariosRouter)
 /* Seu espaco > Treinamentos (atualizacao 67) */
 app.use('/api/treinamentos', treinamentosRouter)
+/* Excelência > Eventos e LWN Cast (atualizacao 87) */
+app.use('/api/eventos', eventosRouter)
 /* o lembrete individual da pagina inicial (14/12) */
 app.use('/api/lembretes', lembretesRouter)
+/* Excelencia > Integracao e Desligamento: as etapas de quem chegou e o POP
+   (atualizacao 90) */
+app.use('/api/integracao', integracaoRouter)
 
 /* O ALMOXARIFE (o antigo lwncontrol, server/almoxarife). Os avisos do dia
    (ultimo dia da obra, certificado vencendo) nao tem clique que os

@@ -109,6 +109,9 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
      que hoje esta em uso so por estar nele */
   const noPostoComGente = Boolean(alvo?.plantaPosto) && alvo?.situacao === 'em_uso' && !estaComAlguem(alvo)
   const comAlguem = semCadastro ? Boolean(form.quemUsa.trim()) : Boolean(form.responsavelId)
+  /* em manutencao o item nao fica com ninguem nem na planta: a API tira os
+     dois ao gravar (atualizacao 89), e o campo fica travado */
+  const emManutencao = form.situacao === 'manutencao'
   const situacoes = [
     {
       valor: SITUACAO_AUTOMATICA,
@@ -135,14 +138,16 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
     e.preventDefault()
     /* o equipamento antigo que so tinha o modelo segue valendo (a API confere marca ou modelo) */
     if (!kit && !form.marca.trim() && !form.modelo.trim()) return setErros({ marca: 'Informe a marca.' })
-    if (semCadastro && !form.quemUsa.trim() && form.quemUsaSetor.trim()) return setErros({ quemUsa: 'Escreva o nome de quem usa.' })
+    if (!emManutencao && semCadastro && !form.quemUsa.trim() && form.quemUsaSetor.trim()) return setErros({ quemUsa: 'Escreva o nome de quem usa.' })
     /* tipo sem configuracao: o que se digitou antes de trocar o tipo nao
        vai junto, e o que o equipamento ja tinha fica como estava */
     const configuracao = comConfiguracao ? {} : Object.fromEntries(CAMPOS_CONFIGURACAO.map((k) => [k, alvo?.[k] ?? '']))
     /* um ou outro: alguem da equipe, ou o nome e o setor escritos */
-    const quem = semCadastro
-      ? { responsavelId: null }
-      : { responsavelId: form.responsavelId || null, quemUsa: '', quemUsaSetor: '' }
+    const quem = emManutencao
+      ? { responsavelId: null, quemUsa: '', quemUsaSetor: '' }
+      : semCadastro
+        ? { responsavelId: null }
+        : { responsavelId: form.responsavelId || null, quemUsa: '', quemUsaSetor: '' }
     setSalvando(true)
     try {
       const salvo = await salvarEquipamento(alvo.id ?? null, { ...form, ...configuracao, ...quem })
@@ -200,7 +205,18 @@ export default function ModalEquipamento({ alvo, aoFechar, aoSalvo, nivel = 0 })
             <CampoTexto rotulo="Sistema (opcional)" maxLength={60} placeholder="Ex.: Windows 11 Pro" value={form.sistema} onChange={mudar('sistema')} erro={erros.sistema} />
           </>
         )}
-        {semCadastro ? (
+        {emManutencao ? (
+          <div className="equipform__quem">
+            <CampoSelecao
+              rotulo="Com quem está"
+              vazio="Ninguém (em manutenção)"
+              opcoes={[{ valor: '', rotulo: 'Ninguém (em manutenção)' }]}
+              value=""
+              disabled
+              dica="Em manutenção o item sai de quem estava com ele e da mesa da planta. Na volta ele fica disponível."
+            />
+          </div>
+        ) : semCadastro ? (
           <div className="equipform__quem equipform__quem--escrito" role="group" aria-label="Com quem está, sem cadastro no sistema">
             <CampoTexto
               rotulo="Com quem está (sem cadastro)"

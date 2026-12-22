@@ -173,6 +173,18 @@ const ARQUIVOS = [
   'db/atualizacao-84.sql.txt',
   /* os checks novos do modelo nas obras antigas: vazios, sem segurar etapa */
   'db/atualizacao-85.sql.txt',
+  /* quem ve o historico inteiro de cada usuario (ver_historico_usuarios) */
+  'db/atualizacao-86.sql.txt',
+  /* os eventos e o LWN Cast da Excelencia (com as fotos e o "ja vi" do menu) */
+  'db/atualizacao-87.sql.txt',
+  /* os Projetos da Excelencia: os tipos, o % de avanco e o acompanhamento */
+  'db/atualizacao-88.sql.txt',
+  /* o historico de cada item do inventario (equipamento_historico, gravado
+     pelo gatilho de equipamento_ti) */
+  'db/atualizacao-89.sql.txt',
+  /* a integracao dos novos colaboradores: a entrada automatica, as etapas
+     do POP e o PDF do POP */
+  'db/atualizacao-90.sql.txt',
 ]
 
 /**
@@ -438,8 +450,21 @@ const CONFERENCIA = [
   ['demanda_mensagem.de_quem_pediu (o lado de cada mensagem)', col('demanda_mensagem', 'de_quem_pediu')],
   ['ver_tarefas no acesso total', permissaoNoAcessoTotal('ver_tarefas')],
   ['etapa_check.nas_antigas', col('etapa_check', 'nas_antigas')],
+  ['tabela integracao (a integracao dos novos colaboradores)', "SELECT to_regclass('public.integracao') IS NOT NULL AS ok"],
+  ['tabela integracao_pop (o POP da integracao)', "SELECT to_regclass('public.integracao_pop') IS NOT NULL AS ok"],
+  ['gatilho integracao_entra_tg (o usuario novo entra sozinho)', "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'integracao_entra_tg') AS ok"],
   ['ver_obras_canceladas no acesso total', permissaoNoAcessoTotal('ver_obras_canceladas')],
+  ['tabela equipamento_historico (o historico de cada item do inventario)', "SELECT to_regclass('public.equipamento_historico') IS NOT NULL AS ok"],
+  ['gatilho equipamento_ti_historico_tg', "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='equipamento_ti_historico_tg') AS ok"],
   ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
+  ['tabela evento (os eventos e o LWN Cast)', "SELECT to_regclass('public.evento') IS NOT NULL AS ok"],
+  ['tabela evento_foto', "SELECT to_regclass('public.evento_foto') IS NOT NULL AS ok"],
+  ['tabela evento_visto (o numero da aba Eventos)', "SELECT to_regclass('public.evento_visto') IS NOT NULL AS ok"],
+  ['editar_eventos no acesso total', permissaoNoAcessoTotal('editar_eventos')],
+  ['projeto_tipo (os tipos de projeto)', "SELECT to_regclass('public.projeto_tipo') IS NOT NULL AS ok"],
+  ['demanda_projeto.avanco (o % do projeto)', col('demanda_projeto', 'avanco')],
+  ['projeto_registro', "SELECT to_regclass('public.projeto_registro') IS NOT NULL AS ok"],
+  ['projeto_anexo', "SELECT to_regclass('public.projeto_anexo') IS NOT NULL AS ok"],
 ]
 
 function col(tabela, coluna) {

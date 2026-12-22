@@ -82,9 +82,42 @@ const ROTULOS = {
   resultados_apagados: 'Resultados apagados',
   /* o check concluido sem a informacao (atualizacao 36): o que faltou */
   sem_informacao: 'Sem a informação',
+  /* o que foi feito sem internet no app e mandado depois (atualizacao 86) */
+  feito_sem_internet: 'Feito sem internet em',
+  enviados: 'Enviadas',
+  recusados: 'Recusadas pelo sistema',
 }
 
-function horaDe(iso) {
+/* dd/mm hh:mm, no fuso de quem olha */
+function dataHora(iso) {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return String(iso)
+  const dois = (n) => String(n).padStart(2, '0')
+  return `${dois(d.getDate())}/${dois(d.getMonth() + 1)} ${dois(d.getHours())}:${dois(d.getMinutes())}`
+}
+
+const valorDe = (k, v) => (k === 'feito_sem_internet' ? dataHora(v) : String(v))
+
+/* a lista do que foi feito sem internet: cada alteracao, com a hora e,
+   quando foi enviada, se o sistema aceitou */
+function ListaSemInternet({ lista }) {
+  return (
+    <details className="hist__lista-offline">
+      <summary>Ver as alterações</summary>
+      <ol>
+        {lista.map((item, i) => (
+          <li key={i} data-resultado={item.resultado ?? ''}>
+            <span>{item.descricao}</span>
+            {item.feitoEm && <em>{dataHora(item.feitoEm)}</em>}
+            {item.resultado === 'recusado' && <b>Recusada{item.motivo ? `: ${item.motivo}` : ''}</b>}
+          </li>
+        ))}
+      </ol>
+    </details>
+  )
+}
+
+export function horaDe(iso) {
   const d = new Date(iso)
   return Number.isNaN(d.getTime())
     ? ''
@@ -92,24 +125,27 @@ function horaDe(iso) {
 }
 
 /** 'AAAA-MM-DD' do carimbo, no fuso de quem esta olhando. */
-function diaDe(iso) {
+export function diaDe(iso) {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-function ontemISO() {
+export function ontemISO() {
   const d = new Date()
   d.setDate(d.getDate() - 1)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-function Linha({ atividade }) {
+export function Linha({ atividade }) {
   const detalhes = atividade.detalhes ?? {}
+  const lista = Array.isArray(detalhes.lista) ? detalhes.lista : null
   /* a etapa so e "o que" quando e a propria etapa que mudou; num check
      ela e contexto e vai com rotulo, junto do resto */
   const principais = PRINCIPAIS.filter((k) => k !== 'etapa' || !detalhes.check).filter((k) => detalhes[k])
-  const extras = Object.keys(detalhes).filter((k) => !principais.includes(k) && detalhes[k])
+  const extras = Object.keys(detalhes).filter(
+    (k) => !principais.includes(k) && detalhes[k] && typeof detalhes[k] !== 'object',
+  )
 
   return (
     <li className="hist__item" data-categoria={atividade.categoria}>
@@ -124,11 +160,12 @@ function Linha({ atividade }) {
           <span className="hist__extra">
             {extras.map((k) => (
               <span key={k}>
-                {k === 'etapa' ? 'Etapa' : (ROTULOS[k] ?? k)}: <b>{String(detalhes[k])}</b>
+                {k === 'etapa' ? 'Etapa' : (ROTULOS[k] ?? k)}: <b>{valorDe(k, detalhes[k])}</b>
               </span>
             ))}
           </span>
         )}
+        {lista && lista.length > 0 && <ListaSemInternet lista={lista} />}
       </div>
     </li>
   )

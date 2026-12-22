@@ -1,0 +1,764 @@
+/* Eventos e LWN Cast (atualizacao 87) */
+
+.ev {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ev__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.ev__novo .btn {
+  width: auto;
+}
+
+.ev__filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ev__conta {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.ev__secao {
+  margin: 6px 0 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.ev__vazio {
+  margin: 0;
+  padding: 40px 20px;
+  text-align: center;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
+.ev__erro {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  font-size: 0.82rem;
+  color: var(--danger);
+}
+
+.ev__nota {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+/* ---------------- As cores: do tipo e de cada rede ---------------- */
+
+[data-tipo='interno'] {
+  --tipo: #2563eb;
+}
+
+[data-tipo='externo'] {
+  --tipo: #d97706;
+}
+
+[data-tipo='cast'] {
+  --tipo: #7c3aed;
+}
+
+[data-rede] {
+  --rede: var(--accent, #2563eb);
+}
+
+[data-rede='instagram'] { --rede: #e1306c; }
+[data-rede='youtube'] { --rede: #ff0000; }
+[data-rede='spotify'] { --rede: #1db954; }
+[data-rede='linkedin'] { --rede: #0a66c2; }
+[data-rede='facebook'] { --rede: #1877f2; }
+[data-rede='pinterest'] { --rede: #e60023; }
+[data-rede='whatsapp'] { --rede: #25d366; }
+[data-rede='apple_podcasts'] { --rede: #9933cc; }
+[data-rede='deezer'] { --rede: #a238ff; }
+[data-rede='tiktok'],
+[data-rede='x'],
+[data-rede='threads'] { --rede: var(--text-strong); }
+
+.evtipo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--tipo, #2563eb) 14%, transparent);
+  color: var(--tipo, #2563eb);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+:root[data-theme='dark'] .evtipo {
+  color: color-mix(in srgb, var(--tipo, #2563eb) 55%, #fff);
+}
+
+/* ---------------- A grade ---------------- */
+
+/* os cards enchem a largura: cabem quantos couberem lado a lado, cada um
+   com no minimo 240px, e a capa continua 16:9 (o card nao muda de forma) */
+.evgrade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 13px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.evcard {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-base);
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.evcard:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 26px -18px rgba(0, 0, 0, 0.55);
+}
+
+.evcard__abrir {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  padding: 14px 14px 12px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.evcard__abrir:focus-visible {
+  outline: 2px solid var(--accent, #2563eb);
+  outline-offset: -2px;
+}
+
+.evcard__capa {
+  position: relative;
+  display: block;
+  margin-bottom: 2px;
+}
+
+.evcard__capa .evtipo {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: var(--tipo, #2563eb);
+  color: #fff;
+  box-shadow: 0 4px 12px -6px rgba(0, 0, 0, 0.6);
+}
+
+.evcard__fotos {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.evcard__titulo {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.92rem;
+  line-height: 1.3;
+  color: var(--text-strong);
+}
+
+.evcard__linha {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.evcard__linha svg {
+  flex-shrink: 0;
+}
+
+.evcard__onde {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.evcard__desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.evcard__base {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 12px;
+}
+
+.evcard__editar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  margin-left: auto;
+  border: 1px solid var(--control-border);
+  border-radius: 50%;
+  background: var(--control-bg);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.evcard__editar:hover {
+  background: var(--control-bg-hover);
+  color: var(--text-strong);
+}
+
+/* a capa: o banner (ou a primeira foto) em 16:9; sem imagem, o fundo do tipo */
+.evcapa {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--tipo, #2563eb) 26%, transparent),
+    color-mix(in srgb, var(--tipo, #2563eb) 6%, transparent)
+  );
+}
+
+.evcapa img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.evcapa__vazia {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: color-mix(in srgb, var(--tipo, #2563eb) 70%, transparent);
+}
+
+/* os links do card: um icone redondo por rede */
+.evredes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.evrede {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--rede) 13%, transparent);
+  color: var(--rede);
+  transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.evrede:hover,
+.evrede:focus-visible {
+  background: var(--rede);
+  color: var(--surface, #fff);
+}
+
+/* ---------------- O evento aberto ---------------- */
+
+.evver {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.evver__banner {
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+}
+
+.evver__banner img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: min(60vh, 520px);
+  object-fit: contain;
+}
+
+.evver__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  font-size: 0.86rem;
+  color: var(--text-strong);
+}
+
+.evver__item {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.evver__item svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--text-muted);
+}
+
+.evver__endereco {
+  display: block;
+  font-size: 0.78rem;
+  font-style: normal;
+  color: var(--text-muted);
+}
+
+.evver__descricao {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-base);
+}
+
+.evver__parte {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.evver__titulo {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.evlinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.evlink {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border: 1px solid color-mix(in srgb, var(--rede) 35%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--rede) 8%, transparent);
+  color: var(--text-strong);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.evlink:hover {
+  background: color-mix(in srgb, var(--rede) 18%, transparent);
+}
+
+.evlink > svg:first-child {
+  color: var(--rede);
+}
+
+.evlink > svg:last-child {
+  color: var(--text-muted);
+}
+
+.evver__fotos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.evver__fotos button {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  cursor: zoom-in;
+}
+
+.evver__fotos img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.evver__fotos button:hover img {
+  transform: scale(1.04);
+}
+
+/* a foto grande */
+.evfoto {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: #0b0b0f;
+}
+
+.evfoto img {
+  display: block;
+  max-width: 100%;
+  max-height: 72vh;
+  object-fit: contain;
+}
+
+.evfoto__seta {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.evfoto__seta:hover {
+  background: rgba(0, 0, 0, 0.8);
+}
+
+.evfoto__seta--antes {
+  left: 10px;
+}
+
+.evfoto__seta--depois {
+  right: 10px;
+}
+
+.evfoto__original {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent, #2563eb);
+  text-decoration: none;
+}
+
+/* ---------------- O formulario ---------------- */
+
+.evform {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.evform__linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 18px;
+}
+
+.evform__hora {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.evform__limpar {
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.evform__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding-top: 4px;
+}
+
+.evform__acoes .btn {
+  width: auto;
+}
+
+.evform__espaco {
+  flex: 1;
+}
+
+.evbanner,
+.evfotos,
+.evlinksform {
+  padding: 10px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-md);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out);
+}
+
+.evbanner.is-arrastando,
+.evfotos.is-arrastando {
+  border-color: var(--accent, currentColor);
+  background: var(--control-bg);
+}
+
+.evbanner {
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+
+.evbanner__previa {
+  display: block;
+}
+
+.evbanner__lado {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.evbanner__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.evbanner__acoes .btn,
+.evfotos__topo .btn {
+  width: auto;
+}
+
+.evfotos,
+.evlinksform {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.evfotos__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+}
+
+.evfotos__grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.evfotos__grade li {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+}
+
+.evfotos__grade img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* a que ainda vai subir quando salvar */
+.evfotos__grade li.is-nova::after {
+  content: 'nova';
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent, #2563eb);
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.evfotos__tirar {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  cursor: pointer;
+}
+
+.evfotos__tirar:hover {
+  background: var(--danger, #dc2626);
+}
+
+.evlinksform__linha {
+  display: grid;
+  grid-template-columns: 34px minmax(130px, 180px) minmax(0, 1fr) 34px;
+  grid-template-areas: 'icone rede url tirar';
+  align-items: center;
+  gap: 8px;
+}
+
+.evlinksform__icone {
+  grid-area: icone;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--rede) 13%, transparent);
+  color: var(--rede);
+}
+
+.evlinksform__rede {
+  grid-area: rede;
+  min-width: 0;
+}
+
+.evlinksform__url {
+  grid-area: url;
+  min-width: 0;
+}
+
+.evlinksform__tirar {
+  grid-area: tirar;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--control-border);
+  border-radius: 50%;
+  background: var(--control-bg);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.evlinksform__tirar:hover {
+  color: var(--danger, #dc2626);
+}
+
+/* ---------------- O celular ---------------- */
+
+@media (max-width: 640px) {
+  .evbanner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .evbanner__acoes {
+    flex-direction: column;
+  }
+
+  .evbanner__acoes .btn,
+  .ev__novo,
+  .ev__novo .btn {
+    width: 100%;
+  }
+
+  .evlinksform__linha {
+    grid-template-columns: 34px minmax(0, 1fr) 34px;
+    grid-template-areas:
+      'icone rede tirar'
+      'url url url';
+  }
+
+  .evfoto__seta {
+    width: 36px;
+    height: 36px;
+  }
+}

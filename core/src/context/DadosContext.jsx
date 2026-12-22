@@ -3,6 +3,7 @@ import * as dados from '@/services/dadosService'
 import * as equipeApi from '@/services/equipeService'
 import * as roteiroApi from '@/services/roteiroService'
 import { comCarga } from '@/services/api'
+import { quantasNaFila } from '@/services/semInternet'
 import { useAuth } from '@/context/AuthContext'
 import { useTheme } from '@/context/ThemeContext'
 import { corAdaptada, corSuave, textoSobre } from '@/utils/cor'
@@ -217,6 +218,13 @@ export function DadosProvider({ children }) {
          nao estao la, de /api/carga/imagens (buscarImagens) */
       const c = await dados.carregarCarga({ imagens: false })
       if (minha !== carga.current) return
+      /* no app sem internet, a carga guardada no aparelho e de ANTES do que
+         a pessoa fez sem internet: com algo na fila e a tela ja montada, a
+         tela fica como esta (services/semInternet.js) */
+      if (c?.__doAparelho && quantasNaFila() > 0 && estadoAgora.current.setores.length > 0) {
+        setCarregando(false)
+        return
+      }
       aplicarCarga(c)
     } catch (e) {
       if (minha !== carga.current) return
@@ -268,6 +276,9 @@ export function DadosProvider({ children }) {
     async (acao) => {
       try {
         const { resposta, carga: veio } = await comCarga(acao)
+        /* sem internet, no app: a alteracao entrou na fila e a tela ja mostra
+           o que a pessoa fez. Reler traria o de antes */
+        if (resposta?.__semInternet) return resposta
         if (veio) aplicarCarga(veio)
         else await recarregar()
         return resposta

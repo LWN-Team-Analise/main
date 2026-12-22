@@ -79,7 +79,7 @@ export default function Treinamentos({ acompanhamento = false }) {
 
   return (
     <AppShell>
-      <section className="tr">
+      <section className={acompanhamento ? 'tr tr--lista' : 'tr'}>
         <header className="tr__topo">
           <div>
             <h1 className="tela__titulo">Treinamentos</h1>

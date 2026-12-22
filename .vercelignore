@@ -24,3 +24,6 @@ almoxarife-clientes.csv
 # tools of each machine
 .claude
 .http-forge
+
+# the phone app (React Native): built on the computer, never part of the site
+/mobile

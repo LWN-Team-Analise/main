@@ -182,6 +182,25 @@ export const VISUALIZACAO = [
   /* a Central de Demandas (atualizacao 82): com a aba, a pessoa ve as
      demandas dela; o resto sao as alteracoes de baixo */
   { chave: 'ver_exc_demandas', rotulo: 'Central de Demandas', rota: '/app/excelencia/demandas' },
+  /* os eventos e o LWN Cast (atualizacao 87): a caixa de quando a tela era
+     em branco; criar, editar e excluir e `editar_eventos`, embaixo */
+  { chave: 'ver_exc_eventos_e_lwn_cast', rotulo: 'Eventos e LWN Cast', rota: '/app/excelencia/eventos-e-lwn-cast' },
+  /* os Projetos (atualizacao 88): com a aba, a pessoa ve os projetos e
+     escreve observacoes; mexer neles e `projetos_editar`, embaixo. A chave
+     e a mesma de quando a tela era em branco */
+  { chave: 'ver_exc_projetos', rotulo: 'Projetos', rota: '/app/excelencia/projetos' },
+  /* o historico de cada item do inventario e as manutencoes (atualizacao
+     89). Mandar para a manutencao e marcar a volta e `editar_equipamentos` */
+  { chave: 'ver_exc_movimentacoes', rotulo: 'Movimentações', rota: '/app/excelencia/movimentacoes' },
+  { chave: 'ver_exc_manutencoes', rotulo: 'Manutenções', rota: '/app/excelencia/manutencoes' },
+  /* a integracao dos novos colaboradores (atualizacao 90): com a aba, a
+     pessoa ve as etapas de cada um, abre o POP e ve quem saiu. Mudar a
+     etapa e trocar o POP sao as alteracoes de baixo */
+  {
+    chave: 'ver_exc_integracao_e_desligamento',
+    rotulo: 'Integração e Desligamento',
+    rota: '/app/excelencia/integracao-e-desligamento',
+  },
   /* as telas da Area da excelencia ainda em branco, uma caixa para cada */
   ...TELAS_EM_BRANCO.map((t) => ({ chave: t.permissao, rotulo: t.rotulo, rota: t.rota })),
 ]
@@ -219,6 +238,9 @@ export const ALTERACAO = [
   { chave: 'editar_cpf', rotulo: 'Incluir / editar / excluir CPF', dependeDe: 'ver_usuarios' },
   /* o "!" nos cards de Usuarios: quem ainda nao trocou a senha padrao */
   { chave: 'ver_senha_padrao', rotulo: 'Ver quem não alterou a senha padrão', dependeDe: 'ver_usuarios' },
+  /* o botao Historico no card aberto: tudo o que a pessoa fez no site,
+     inclusive o que fez sem internet no app (atualizacao 86) */
+  { chave: 'ver_historico_usuarios', rotulo: 'Ver o histórico de cada usuário', dependeDe: 'ver_usuarios' },
   /* o ORGANOGRAMA (atualizacao 59): muda a que setor cada um responde e quem
      lidera */
   { chave: 'editar_organograma', rotulo: 'Atualizar o organograma', dependeDe: 'ver_organograma' },
@@ -266,6 +288,8 @@ export const ALTERACAO = [
     dependeDe: 'ver_treinamentos',
   },
   notificacao('aviso_treinamento_novo', 'Treinamento novo (para quem deve assistir)', 'ver_treinamentos', ['site', 'teams']),
+  /* os eventos e o LWN Cast (atualizacao 87: a Excelencia e o acesso total) */
+  { chave: 'editar_eventos', rotulo: 'Criar, editar e excluir eventos', dependeDe: 'ver_exc_eventos_e_lwn_cast' },
   { chave: 'editar_equipamentos', rotulo: 'Adicionar / editar o inventário', dependeDe: 'ver_equipamentos' },
   /* a PLANTA do escritorio, dentro do Inventario (atualizacao 65): as salas,
      as mesas e cadeiras, os postos, quem senta em cada um e os itens que
@@ -557,6 +581,20 @@ export const ALTERACAO = [
     'site',
     'teams',
   ]),
+  /* os PROJETOS (atualizacao 88): quem so ve a aba acompanha e escreve
+     observacoes; esta cadastra os tipos e os projetos, muda o % e anexa */
+  {
+    chave: 'projetos_editar',
+    rotulo: 'Cadastrar tipos e projetos, mudar o % de avanço e anexar arquivos',
+    dependeDe: 'ver_exc_projetos',
+  },
+  /* a INTEGRACAO (atualizacao 90): a 90 deu as duas a Excelencia e a diretoria */
+  {
+    chave: 'integracao_etapas',
+    rotulo: 'Mudar a etapa de cada pessoa, o primeiro dia, e incluir ou tirar da lista',
+    dependeDe: 'ver_exc_integracao_e_desligamento',
+  },
+  { chave: 'integracao_pop', rotulo: 'Excluir e enviar o POP da integração', dependeDe: 'ver_exc_integracao_e_desligamento' },
 ]
 
 /**
@@ -646,7 +684,26 @@ const TELAS_PRONTAS_EXCELENCIA = {
     },
     { id: 'planta', rotulo: 'Planta do escritório', chave: 'ver_planta', alteracoes: ['editar_planta'] },
   ],
+  movimentacoes: [{ id: 'movimentacoes', rotulo: 'Movimentações', chave: 'ver_exc_movimentacoes', alteracoes: [] }],
+  manutencoes: [{ id: 'manutencoes', rotulo: 'Manutenções', chave: 'ver_exc_manutencoes', alteracoes: [] }],
   demandas: [{ id: 'demandas', rotulo: 'Central de Demandas', chave: 'ver_exc_demandas', alteracoes: dentroDe('ver_exc_demandas') }],
+  'eventos-e-lwn-cast': [
+    {
+      id: 'eventos-e-lwn-cast',
+      rotulo: 'Eventos e LWN Cast',
+      chave: 'ver_exc_eventos_e_lwn_cast',
+      alteracoes: dentroDe('ver_exc_eventos_e_lwn_cast'),
+    },
+  ],
+  projetos: [{ id: 'projetos', rotulo: 'Projetos', chave: 'ver_exc_projetos', alteracoes: dentroDe('ver_exc_projetos') }],
+  'integracao-e-desligamento': [
+    {
+      id: 'integracao-e-desligamento',
+      rotulo: 'Integração e Desligamento',
+      chave: 'ver_exc_integracao_e_desligamento',
+      alteracoes: dentroDe('ver_exc_integracao_e_desligamento'),
+    },
+  ],
 }
 
 const AREAS_DO_MENU = [

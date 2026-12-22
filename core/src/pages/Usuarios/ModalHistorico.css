@@ -1,0 +1,69 @@
+/* ============================================================
+   O HISTORICO DE UMA PESSOA (Usuarios > card > Historico)
+
+   A mesma linha do tempo da pagina inicial (Home/Historico.css), sem a
+   caixa de vidro: aqui ela mora dentro do pop-up.
+   ============================================================ */
+
+.hist--usuario {
+  margin-top: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.hist__filtro--largo {
+  width: 280px;
+}
+
+/* as alteracoes feitas sem internet, dentro da linha */
+.hist__lista-offline {
+  margin-top: 6px;
+  font-size: 0.8rem;
+}
+
+.hist__lista-offline summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.hist__lista-offline ol {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--text-muted);
+}
+
+.hist__lista-offline li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+.hist__lista-offline li span {
+  color: var(--text-strong);
+}
+
+.hist__lista-offline li em {
+  font-style: normal;
+}
+
+.hist__lista-offline li b {
+  flex-basis: 100%;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.hist__item[data-categoria='offline'] {
+  --hist-cor: var(--pri-media);
+}
+
+@media (max-width: 520px) {
+  .hist__filtro--largo {
+    width: 100%;
+  }
+}

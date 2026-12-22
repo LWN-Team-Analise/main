@@ -129,6 +129,16 @@ const ATALHOS = [
     permissao: 'ver_exc_demandas',
     termos: 'central demandas demanda solicitacoes excelencia aprovar rejeitar prioridade prazo horas indicadores regras categorias',
   },
+  /* os projetos da Excelencia (atualizacao 88) */
+  {
+    id: 'tela-projetos',
+    grupo: 'Telas',
+    titulo: 'Projetos',
+    detalhe: 'Os projetos da empresa e o % de avanço de cada um (Gestão da Excelência)',
+    rota: '/app/excelencia/projetos',
+    permissao: 'ver_exc_projetos',
+    termos: 'projetos projeto tipos de projeto avanco andamento porcentagem progresso excelencia gestao',
+  },
   /* os treinamentos (atualizacao 67) */
   {
     id: 'tela-treinamentos',
@@ -147,6 +157,16 @@ const ATALHOS = [
     rota: '/app/treinamentos/acompanhamento',
     permissao: 'gerenciar_treinamentos',
     termos: 'treinamento treinamentos acompanhamento quem assistiu cadastrar video excelencia',
+  },
+  /* os eventos e o LWN Cast (atualizacao 87) */
+  {
+    id: 'tela-eventos',
+    grupo: 'Telas',
+    titulo: 'Eventos e LWN Cast',
+    detalhe: 'Os eventos internos e externos e os episódios do LWN Cast (Área da excelência)',
+    rota: '/app/excelencia/eventos-e-lwn-cast',
+    permissao: 'ver_exc_eventos_e_lwn_cast',
+    termos: 'eventos evento lwn cast podcast episodio palestra festa confraternizacao feira congresso fotos instagram spotify youtube',
   },
   /* o organograma (atualizacao 59) */
   {
@@ -177,6 +197,25 @@ const ATALHOS = [
     rota: '/app/equipamentos?ver=planta',
     permissao: 'ver_planta',
     termos: 'planta escritorio escritório sala salas mesa mesas cadeira assento assentos posto postos lugar onde senta deco roteador mapa layout',
+  },
+  /* o historico de cada item e as manutencoes (atualizacao 89) */
+  {
+    id: 'tela-excelencia-movimentacoes',
+    grupo: 'Telas',
+    titulo: 'Movimentações',
+    detalhe: 'O histórico de cada equipamento: com quem esteve, onde e quem mudou (Inventário)',
+    rota: '/app/excelencia/movimentacoes',
+    permissao: 'ver_exc_movimentacoes',
+    termos: 'movimentacoes movimentações historico histórico rastreio equipamento item quem mudou trocou transferencia inventario',
+  },
+  {
+    id: 'tela-excelencia-manutencoes',
+    grupo: 'Telas',
+    titulo: 'Manutenções',
+    detalhe: 'Os equipamentos em manutenção e os que já voltaram (Inventário)',
+    rota: '/app/excelencia/manutencoes',
+    permissao: 'ver_exc_manutencoes',
+    termos: 'manutencao manutenção manutencoes conserto assistencia tecnica reparo equipamento inventario',
   },
   {
     id: 'tela-insumos-pedidos',
@@ -334,6 +373,15 @@ const ATALHOS = [
     rota: '/app/usuarios',
     permissao: 'ver_usuarios',
     termos: 'usuarios equipe pessoas colaboradores funcionarios cargos setores permissoes',
+  },
+  {
+    id: 'tela-excelencia-integracao-e-desligamento',
+    grupo: 'Telas',
+    titulo: 'Integração e Desligamento',
+    detalhe: 'As etapas de quem chegou, o POP da integração e quem saiu (Área da excelência)',
+    rota: '/app/excelencia/integracao-e-desligamento',
+    permissao: 'ver_exc_integracao_e_desligamento',
+    termos: 'integracao desligamento novos colaboradores contratados admissao etapas pop procedimento onboarding excelencia',
   },
   /* as telas novas da Area da excelencia, ainda em branco */
   ...TELAS_EM_BRANCO.map((tela) => ({

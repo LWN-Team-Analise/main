@@ -70,7 +70,13 @@ const GRUPOS = [
     permissao: 'grupo_exc_pessoas',
     icone: 'usuarios',
     telas: [
-      { id: 'integracao-e-desligamento', rotulo: 'Integração e Desligamento' },
+      /* as etapas de quem chegou, o POP e quem saiu (atualizacao 90) */
+      {
+        id: 'integracao-e-desligamento',
+        rotulo: 'Integração e Desligamento',
+        rota: '/app/excelencia/integracao-e-desligamento',
+        permissao: 'ver_exc_integracao_e_desligamento',
+      },
       /* quem nao iniciou, quem esta assistindo e quem terminou (atualizacao 67) */
       {
         id: 'acompanhar-treinamentos',
@@ -91,7 +97,14 @@ const GRUPOS = [
       { id: 'calendario-editorial', rotulo: 'Calendário Editorial' },
       { id: 'comunicacao', rotulo: 'Comunicação' },
       { id: 'campanhas', rotulo: 'Campanhas' },
-      { id: 'eventos-e-lwn-cast', rotulo: 'Eventos e LWN Cast' },
+      /* os eventos e o LWN Cast (atualizacao 87): a caixa e a mesma de
+         quando a tela era em branco; criar e editar e `editar_eventos` */
+      {
+        id: 'eventos-e-lwn-cast',
+        rotulo: 'Eventos e LWN Cast',
+        rota: '/app/excelencia/eventos-e-lwn-cast',
+        permissao: 'ver_exc_eventos_e_lwn_cast',
+      },
     ],
   },
   {
@@ -103,8 +116,10 @@ const GRUPOS = [
       /* os notebooks e PCs da empresa (atualizacao 59), com a planta do
          escritorio dentro */
       { id: 'equipamentos', rotulo: 'Equipamentos', rota: '/app/equipamentos', permissao: 'ver_equipamentos' },
-      { id: 'movimentacoes', rotulo: 'Movimentações' },
-      { id: 'manutencoes', rotulo: 'Manutenções' },
+      /* o historico de cada item e as manutencoes (atualizacao 89): a tela
+         de verdade, com a mesma permissao de quando estava em branco */
+      { id: 'movimentacoes', rotulo: 'Movimentações', rota: '/app/excelencia/movimentacoes', permissao: 'ver_exc_movimentacoes' },
+      { id: 'manutencoes', rotulo: 'Manutenções', rota: '/app/excelencia/manutencoes', permissao: 'ver_exc_manutencoes' },
     ],
   },
   {
@@ -127,7 +142,8 @@ const GRUPOS = [
     telas: [
       /* as solicitacoes da empresa a Excelencia (atualizacao 82) */
       { id: 'demandas', rotulo: 'Central de Demandas', rota: '/app/excelencia/demandas', permissao: 'ver_exc_demandas' },
-      { id: 'projetos', rotulo: 'Projetos' },
+      /* os tipos de projeto, os projetos e o % de avanco (atualizacao 88) */
+      { id: 'projetos', rotulo: 'Projetos', rota: '/app/excelencia/projetos', permissao: 'ver_exc_projetos' },
       { id: 'equipe', rotulo: 'Equipe' },
       { id: 'planejamento', rotulo: 'Planejamento' },
       { id: 'orcamento', rotulo: 'Orçamento' },

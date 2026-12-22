@@ -28,8 +28,11 @@ import ChatEquipe from '@/pages/Chat/ChatEquipe'
 import Dashboard from '@/pages/Diretoria/Dashboard'
 import Insumos from '@/pages/Insumos/Insumos'
 import Treinamentos from '@/pages/Treinamentos/Treinamentos'
+import Eventos from '@/pages/Eventos/Eventos'
 import ObrasCanceladas from '@/pages/Concluidas/ObrasCanceladas'
 import Equipamentos from '@/pages/Equipamentos/Equipamentos'
+import Movimentacoes from '@/pages/Equipamentos/Movimentacoes'
+import Manutencoes from '@/pages/Equipamentos/Manutencoes'
 import Organograma from '@/pages/Usuarios/Organograma'
 import Documentos from '@/pages/Qualidade/Documentos'
 import MinhasTarefas from '@/pages/Qualidade/MinhasTarefas'
@@ -39,6 +42,9 @@ import Solicitacoes, { NovaSolicitacao } from '@/pages/Demandas/Solicitacoes'
 import Solicitacao from '@/pages/Demandas/Solicitacao'
 import Central from '@/pages/Demandas/Central'
 import Demanda from '@/pages/Demandas/Demanda'
+import Projetos from '@/pages/Projetos/Projetos'
+import Projeto from '@/pages/Projetos/Projeto'
+import Integracao from '@/pages/Integracao/Integracao'
 import AlmoxarifeNaArea from '@/pages/Almoxarife/AlmoxarifeNaArea'
 import ProtectedRoute from './ProtectedRoute'
 
@@ -310,6 +316,60 @@ export default function AppRoutes() {
         element={
           <Interna permissao="ver_exc_demandas">
             <Demanda />
+          </Interna>
+        }
+      />
+      {/* os eventos e o LWN Cast (atualizacao 87): ver e a caixa da tela;
+          criar, editar e excluir e `editar_eventos` */}
+      <Route
+        path="/app/excelencia/eventos-e-lwn-cast"
+        element={
+          <Interna permissao="ver_exc_eventos_e_lwn_cast">
+            <Eventos />
+          </Interna>
+        }
+      />
+      {/* os Projetos da Excelencia (atualizacao 88): ver e `ver_exc_projetos`;
+          mexer e `projetos_editar` (a API confere em cada chamada) */}
+      <Route
+        path="/app/excelencia/projetos"
+        element={
+          <Interna permissao="ver_exc_projetos">
+            <Projetos />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/projetos/:id"
+        element={
+          <Interna permissao="ver_exc_projetos">
+            <Projeto />
+          </Interna>
+        }
+      />
+      {/* o historico de cada item do inventario e as manutencoes (atualizacao 89) */}
+      <Route
+        path="/app/excelencia/movimentacoes"
+        element={
+          <Interna permissao="ver_exc_movimentacoes">
+            <Movimentacoes />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/manutencoes"
+        element={
+          <Interna permissao="ver_exc_manutencoes">
+            <Manutencoes />
+          </Interna>
+        }
+      />
+      {/* a integracao dos novos colaboradores e quem saiu (atualizacao 90) */}
+      <Route
+        path="/app/excelencia/integracao-e-desligamento"
+        element={
+          <Interna permissao="ver_exc_integracao_e_desligamento">
+            <Integracao />
           </Interna>
         }
       />
