@@ -173,6 +173,8 @@ const ARQUIVOS = [
   'db/atualizacao-84.sql.txt',
   /* os checks novos do modelo nas obras antigas: vazios, sem segurar etapa */
   'db/atualizacao-85.sql.txt',
+  /* os Projetos da Excelencia: os tipos, o % de avanco e o acompanhamento */
+  'db/atualizacao-88.sql.txt',
 ]
 
 /**
@@ -440,6 +442,10 @@ const CONFERENCIA = [
   ['etapa_check.nas_antigas', col('etapa_check', 'nas_antigas')],
   ['ver_obras_canceladas no acesso total', permissaoNoAcessoTotal('ver_obras_canceladas')],
   ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
+  ['projeto_tipo (os tipos de projeto)', "SELECT to_regclass('public.projeto_tipo') IS NOT NULL AS ok"],
+  ['demanda_projeto.avanco (o % do projeto)', col('demanda_projeto', 'avanco')],
+  ['projeto_registro', "SELECT to_regclass('public.projeto_registro') IS NOT NULL AS ok"],
+  ['projeto_anexo', "SELECT to_regclass('public.projeto_anexo') IS NOT NULL AS ok"],
 ]
 
 function col(tabela, coluna) {

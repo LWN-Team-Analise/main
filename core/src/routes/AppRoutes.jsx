@@ -39,6 +39,8 @@ import Solicitacoes, { NovaSolicitacao } from '@/pages/Demandas/Solicitacoes'
 import Solicitacao from '@/pages/Demandas/Solicitacao'
 import Central from '@/pages/Demandas/Central'
 import Demanda from '@/pages/Demandas/Demanda'
+import Projetos from '@/pages/Projetos/Projetos'
+import Projeto from '@/pages/Projetos/Projeto'
 import AlmoxarifeNaArea from '@/pages/Almoxarife/AlmoxarifeNaArea'
 import ProtectedRoute from './ProtectedRoute'
 
@@ -310,6 +312,24 @@ export default function AppRoutes() {
         element={
           <Interna permissao="ver_exc_demandas">
             <Demanda />
+          </Interna>
+        }
+      />
+      {/* os Projetos da Excelencia (atualizacao 88): ver e `ver_exc_projetos`;
+          mexer e `projetos_editar` (a API confere em cada chamada) */}
+      <Route
+        path="/app/excelencia/projetos"
+        element={
+          <Interna permissao="ver_exc_projetos">
+            <Projetos />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/projetos/:id"
+        element={
+          <Interna permissao="ver_exc_projetos">
+            <Projeto />
           </Interna>
         }
       />

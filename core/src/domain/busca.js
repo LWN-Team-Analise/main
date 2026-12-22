@@ -129,6 +129,16 @@ const ATALHOS = [
     permissao: 'ver_exc_demandas',
     termos: 'central demandas demanda solicitacoes excelencia aprovar rejeitar prioridade prazo horas indicadores regras categorias',
   },
+  /* os projetos da Excelencia (atualizacao 88) */
+  {
+    id: 'tela-projetos',
+    grupo: 'Telas',
+    titulo: 'Projetos',
+    detalhe: 'Os projetos da empresa e o % de avanço de cada um (Gestão da Excelência)',
+    rota: '/app/excelencia/projetos',
+    permissao: 'ver_exc_projetos',
+    termos: 'projetos projeto tipos de projeto avanco andamento porcentagem progresso excelencia gestao',
+  },
   /* os treinamentos (atualizacao 67) */
   {
     id: 'tela-treinamentos',

@@ -182,6 +182,10 @@ export const VISUALIZACAO = [
   /* a Central de Demandas (atualizacao 82): com a aba, a pessoa ve as
      demandas dela; o resto sao as alteracoes de baixo */
   { chave: 'ver_exc_demandas', rotulo: 'Central de Demandas', rota: '/app/excelencia/demandas' },
+  /* os Projetos (atualizacao 88): com a aba, a pessoa ve os projetos e
+     escreve observacoes; mexer neles e `projetos_editar`, embaixo. A chave
+     e a mesma de quando a tela era em branco */
+  { chave: 'ver_exc_projetos', rotulo: 'Projetos', rota: '/app/excelencia/projetos' },
   /* as telas da Area da excelencia ainda em branco, uma caixa para cada */
   ...TELAS_EM_BRANCO.map((t) => ({ chave: t.permissao, rotulo: t.rotulo, rota: t.rota })),
 ]
@@ -557,6 +561,13 @@ export const ALTERACAO = [
     'site',
     'teams',
   ]),
+  /* os PROJETOS (atualizacao 88): quem so ve a aba acompanha e escreve
+     observacoes; esta cadastra os tipos e os projetos, muda o % e anexa */
+  {
+    chave: 'projetos_editar',
+    rotulo: 'Cadastrar tipos e projetos, mudar o % de avanço e anexar arquivos',
+    dependeDe: 'ver_exc_projetos',
+  },
 ]
 
 /**
@@ -647,6 +658,7 @@ const TELAS_PRONTAS_EXCELENCIA = {
     { id: 'planta', rotulo: 'Planta do escritório', chave: 'ver_planta', alteracoes: ['editar_planta'] },
   ],
   demandas: [{ id: 'demandas', rotulo: 'Central de Demandas', chave: 'ver_exc_demandas', alteracoes: dentroDe('ver_exc_demandas') }],
+  projetos: [{ id: 'projetos', rotulo: 'Projetos', chave: 'ver_exc_projetos', alteracoes: dentroDe('ver_exc_projetos') }],
 }
 
 const AREAS_DO_MENU = [
