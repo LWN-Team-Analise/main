@@ -7,7 +7,6 @@ import { WebView } from 'react-native-webview'
 import Storage from 'expo-sqlite/kv-store'
 import { INICIO, SITE, VERSAO } from '../config'
 import { baixarDoServidor, salvarDataUrl } from '../dados/arquivos'
-import { guardarDaquiAPouco, sair, sincronizar } from '../dados/loja'
 import { useTema } from '../tema'
 import { Texto } from '../partes/Basicos'
 import { Icone } from '../partes/Icones'
@@ -106,9 +105,6 @@ export default function Site({ ref, visivel, aoTema, aoFalhar, aoAbrir }) {
       aoTema(m.escuro)
       prepararCamera()
     }
-    else if (m.tipo === 'entrou') sincronizar()
-    else if (m.tipo === 'saiu') sair()
-    else if (m.tipo === 'gravou') guardarDaquiAPouco()
     else if (m.tipo === 'arquivo') salvarDataUrl(m.nome, m.dado)
     else if (m.tipo === 'baixar') baixarDoServidor(m.caminho)
     else if (m.tipo === 'abrir') abrirFora(m.url)
@@ -165,7 +161,7 @@ export default function Site({ ref, visivel, aoTema, aoFalhar, aoAbrir }) {
         /* o Android fechou a pagina para liberar memoria: abre de novo */
         onRenderProcessGone={() => pagina.current?.reload()}
         onContentProcessDidTerminate={() => pagina.current?.reload()}
-        /* a pagina de erro do Android nunca aparece: quem assume e a tela sem internet */
+        /* a pagina de erro do Android nunca aparece: quem assume e a tela "Sem internet" do App.js */
         renderError={() => <View style={{ flex: 1, backgroundColor: c.pagina }} />}
       />
       {carregando && (

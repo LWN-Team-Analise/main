@@ -8,6 +8,17 @@
  * JavaScript nao ve o token, entao nada aqui guarda ou le token.
  */
 
+import {
+  estaSemRede,
+  guardarNaFila,
+  guardarResposta,
+  lerResposta,
+  marcarRede,
+  noApp,
+  podeEsperar,
+  soLeitura,
+} from './semInternet'
+
 const CHAVE_SESSAO = 'customers.session'
 
 /**
@@ -60,9 +71,17 @@ function derrubarSessao() {
 
 /** Erro que a tela sabe distinguir: o servidor nao respondeu. */
 export class SemServidor extends Error {
-  constructor() {
-    super('Sem conexão com o servidor. Suas alterações não foram salvas.')
+  constructor(texto = 'Sem conexão com o servidor. Suas alterações não foram salvas.') {
+    super(texto)
     this.name = 'SemServidor'
+  }
+}
+
+/** Nem chegou ao servidor: o aparelho esta sem rede (e um SemServidor tambem). */
+export class SemRede extends SemServidor {
+  constructor() {
+    super()
+    this.name = 'SemRede'
   }
 }
 
@@ -103,16 +122,77 @@ export async function comCarga(acao) {
  * Chama a API. Devolve o corpo (ou {} em 204).
  * Lanca SemServidor quando nem deu para falar com o servidor, e Error
  * comum quando o servidor respondeu recusando.
+ *
+ * Dentro do app (services/semInternet.js), sem rede: a leitura recebe a
+ * ultima resposta guardada, e a gravacao entra na fila do que foi feito
+ * sem internet e devolve { __semInternet: true }.
  */
 export async function chamar(caminho, opcoes = {}) {
+  if (!noApp) return chamarServidor(caminho, opcoes)
+  const metodo = (opcoes.method ?? 'GET').toUpperCase()
+
+  if (metodo === 'GET') {
+    try {
+      const corpo = await chamarServidor(caminho, opcoes, { espera: estaSemRede() ? 5000 : 30000 })
+      marcarRede(true)
+      guardarResposta(caminho, corpo)
+      return corpo
+    } catch (erro) {
+      if (!(erro instanceof SemRede)) throw erro
+      marcarRede(false)
+      const guardada = await lerResposta(caminho)
+      if (guardada === undefined) {
+        throw new SemServidor('Sem internet, e esta tela ainda não foi aberta com internet neste aparelho.')
+      }
+      if (guardada && typeof guardada === 'object') {
+        Object.defineProperty(guardada, '__doAparelho', { value: true, enumerable: false })
+      }
+      return guardada
+    }
+  }
+
+  const espera = podeEsperar(metodo, caminho, opcoes)
+  /* marcar como lido sem internet: nao ha o que guardar */
+  if (estaSemRede() && soLeitura(metodo, caminho)) return {}
+  if (estaSemRede() && espera) return guardarNaFila(metodo, caminho, opcoes.corpo)
+  try {
+    const corpo = await chamarServidor(caminho, opcoes)
+    marcarRede(true)
+    return corpo
+  } catch (erro) {
+    if (!(erro instanceof SemRede)) throw erro
+    marcarRede(false)
+    if (soLeitura(metodo, caminho)) return {}
+    if (!espera) throw new SemServidor('Sem internet. Isto precisa de internet na hora (fotos, arquivos e entrar ou sair da conta).')
+    return guardarNaFila(metodo, caminho, opcoes.corpo)
+  }
+}
+
+/**
+ * Manda para o servidor uma alteracao que estava na fila do que foi feito
+ * sem internet, com a hora em que foi feita (vai para o historico).
+ */
+export function enviarGuardada(item) {
+  return chamarServidor(item.caminho, {
+    method: item.metodo,
+    corpo: item.corpo ?? undefined,
+    headers: { 'X-Feito-Sem-Internet': item.feitoEm },
+  })
+}
+
+/* A chamada de verdade ao servidor. `espera`: o tempo maximo (ms) de
+   uma leitura no app, para o Wi-Fi sem internet nao prender a tela. */
+async function chamarServidor(caminho, opcoes = {}, { espera } = {}) {
   const numero = (numeroDaChamada += 1)
   const metodo = (opcoes.method ?? 'GET').toUpperCase()
   const querCarga = pedindoCarga > 0 && metodo !== 'GET'
+  const relogio = espera && !opcoes.signal ? AbortSignal.timeout(espera) : undefined
 
   let resposta
   try {
     resposta = await fetch(`/api${caminho}`, {
       ...opcoes,
+      ...(relogio ? { signal: relogio } : {}),
       headers: {
         'Content-Type': 'application/json',
         ...(querCarga ? { 'X-Carga': 'leve' } : {}),
@@ -120,8 +200,10 @@ export async function chamar(caminho, opcoes = {}) {
       },
       body: opcoes.corpo === undefined ? opcoes.body : JSON.stringify(opcoes.corpo),
     })
-  } catch {
-    throw new SemServidor()
+  } catch (erro) {
+    /* a tela que cancelou o proprio pedido continua sabendo que cancelou */
+    if (erro?.name === 'AbortError' && !relogio) throw erro
+    throw new SemRede()
   }
 
   if (resposta.status === 204) return {}

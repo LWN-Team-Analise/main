@@ -117,22 +117,6 @@ export const PONTE = `(function () {
     new MutationObserver(tema).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   });
 
-  /* ---- entrou, saiu, ou mudou alguma coisa ---- */
-  var buscar = window.fetch.bind(window);
-  window.fetch = function (alvo, opcoes) {
-    var url = '';
-    try { url = new URL(typeof alvo === 'string' ? alvo : alvo.url || String(alvo), location.href).pathname; } catch (e) {}
-    var metodo = String((opcoes && opcoes.method) || (alvo && alvo.method) || 'GET').toUpperCase();
-    return buscar(alvo, opcoes).then(function (r) {
-      if (r.ok && metodo !== 'GET') {
-        if (url === '/api/auth/sair') mandar({ tipo: 'saiu' });
-        else if (/^\\/api\\/auth\\/(login|outlook\\/entrar|migrar|redefinir)$/.test(url)) mandar({ tipo: 'entrou' });
-        else if (url.indexOf('/api/dados/') === 0) mandar({ tipo: 'gravou' });
-      }
-      return r;
-    });
-  };
-
   /* o botao de voltar do aparelho: fecha o que estiver aberto por cima (o Esc do
      teclado, que o site ja entende) e so depois volta de tela */
   var abertos = function () { return document.querySelectorAll('.modal, [role="dialog"], [role="menu"], [role="listbox"], .menutudo.is-aberto, [aria-expanded="true"]').length; };

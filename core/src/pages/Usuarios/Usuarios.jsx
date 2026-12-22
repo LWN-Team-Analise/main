@@ -18,6 +18,7 @@ import ModalCargos from './ModalCargos'
 import ModalTitulos from './ModalTitulos'
 import ModalColaborador from './ModalColaborador'
 import ModalInconformidade from './ModalInconformidade'
+import ModalHistorico from './ModalHistorico'
 import './Usuarios.css'
 
 const Icone = {
@@ -49,6 +50,12 @@ const Icone = {
   lapis: () => (
     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
       <path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z" />
+    </svg>
+  ),
+  /* o relogio com a seta de voltar: o historico da pessoa */
+  historico: () => (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4h4M12 7.5V12l3 2" />
     </svg>
   ),
   lixo: () => (
@@ -125,6 +132,8 @@ export default function Usuarios() {
   /* a aba abre com `ver_usuarios`: quem so ve a equipe nao ganha os
      botoes de cadastrar, editar e excluir (nem os de setor e cargo) */
   const podeUsuarios = pode('editar_usuario')
+  /* o botao Historico do card aberto (atualizacao 86) */
+  const podeHistorico = pode('ver_historico_usuarios')
   const podeCargos = pode('editar_cargo')
   /* atribuir cargo tem permissao propria: sem ela ninguem escolhe o
      cargo de ninguem — nem o proprio, em Configuracoes */
@@ -139,6 +148,8 @@ export default function Usuarios() {
   const [modalColab, setModalColab] = useState(false)
   const [editando, setEditando] = useState(null)
   const [apagando, setApagando] = useState(null)
+  /* a pessoa cujo historico esta aberto ({ id, nome }) */
+  const [historicoDe, setHistoricoDe] = useState(null)
   const [recado, setRecado] = useState('')
   /* o Fotos do Outlook: 'confirmar' (a pergunta aberta) ou 'buscando' */
   const [fotosOutlook, setFotosOutlook] = useState(null)
@@ -523,20 +534,34 @@ export default function Usuarios() {
                       {/* so aparecem com o card aberto pelo "v". Sem a
                           permissao, cada um so mexe no proprio cadastro —
                           e isso e em Configuracoes. */}
-                      {podeUsuarios && (
+                      {(podeUsuarios || podeHistorico) && (
                         <div className="pessoa__botoes">
-                          <button type="button" className="pessoa__botao" onClick={() => abrirEdicao(pessoa)}>
-                            <Icone.lapis />
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            className="pessoa__botao pessoa__botao--perigo"
-                            onClick={() => setApagando(pessoa)}
-                          >
-                            <Icone.lixo />
-                            Excluir
-                          </button>
+                          {podeHistorico && (
+                            <button
+                              type="button"
+                              className="pessoa__botao"
+                              onClick={() => setHistoricoDe({ id: pessoa.id, nome: pessoa.nome })}
+                            >
+                              <Icone.historico />
+                              Histórico
+                            </button>
+                          )}
+                          {podeUsuarios && (
+                            <>
+                              <button type="button" className="pessoa__botao" onClick={() => abrirEdicao(pessoa)}>
+                                <Icone.lapis />
+                                Editar
+                              </button>
+                              <button
+                                type="button"
+                                className="pessoa__botao pessoa__botao--perigo"
+                                onClick={() => setApagando(pessoa)}
+                              >
+                                <Icone.lixo />
+                                Excluir
+                              </button>
+                            </>
+                          )}
                         </div>
                       )}
                     </div>
@@ -549,6 +574,7 @@ export default function Usuarios() {
       </section>
 
       <ModalCargos aberto={modalCargos} aoFechar={() => setModalCargos(false)} />
+      <ModalHistorico pessoa={historicoDe} aoFechar={() => setHistoricoDe(null)} />
 
       <ModalTitulos aberto={modalTitulos} aoFechar={() => setModalTitulos(false)} />
 

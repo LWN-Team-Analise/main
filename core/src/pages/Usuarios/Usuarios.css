@@ -265,6 +265,7 @@
    linha do que ele guarda. Antes apareciam ao passar o mouse pelo card */
 .pessoa__botoes {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   padding-top: 11px;

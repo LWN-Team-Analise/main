@@ -1,30 +1,24 @@
-/* O envio com o app FECHADO.
+/* O envio com o app FECHADO, da versao 1.0.0 — DESLIGADO.
 
-   O Android acorda o app de tempos em tempos (15 minutos ou mais, ele e que
-   escolhe) e so quando ha internet. Se ficou alguma coisa na fila, ela sobe
-   ali mesmo. Com o app aberto isto nao faz falta: a fila sai assim que a
-   conexao volta (ver App.js). */
+   A 1.0.0 mandava sozinha, de tempos em tempos, o que a pessoa fazia sem
+   internet nas obras. Desde a 1.1.0 o site inteiro funciona sem internet
+   (core/src/services/semInternet.js), e o que foi feito sem ela so vai
+   para o sistema quando a pessoa confirma, no aviso de tela cheia.
+
+   O Android ainda guarda a tarefa de quem instalou a 1.0.0: ela continua
+   definida (sem fazer nada) para nao dar erro, e sai do aparelho na
+   primeira abertura da versao nova. */
 import * as BackgroundTask from 'expo-background-task'
 import * as TaskManager from 'expo-task-manager'
-import { esperando, iniciar, sincronizar } from './loja'
 
 const TAREFA = 'atmosfera-enviar-fila'
 
-TaskManager.defineTask(TAREFA, async () => {
-  try {
-    await iniciar()
-    if (esperando().length > 0) await sincronizar()
-    return BackgroundTask.BackgroundTaskResult.Success
-  } catch {
-    return BackgroundTask.BackgroundTaskResult.Failed
-  }
-})
+TaskManager.defineTask(TAREFA, async () => BackgroundTask.BackgroundTaskResult.Success)
 
-export async function ligarEnvioComAppFechado() {
+export async function desligarEnvioComAppFechado() {
   try {
-    if (await TaskManager.isTaskRegisteredAsync(TAREFA)) return
-    await BackgroundTask.registerTaskAsync(TAREFA, { minimumInterval: 15 })
+    if (await TaskManager.isTaskRegisteredAsync(TAREFA)) await BackgroundTask.unregisterTaskAsync(TAREFA)
   } catch {
-    /* aparelho com economia de bateria que proibe: a fila sai ao abrir o app */
+    /* nada registrado: nada a desligar */
   }
 }

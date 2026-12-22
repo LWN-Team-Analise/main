@@ -9136,3 +9136,42 @@ SELECT e.ordem AS etapa,
  WHERE k.nas_antigas
  GROUP BY e.ordem, c.ordem, k.ordem, k.titulo
  ORDER BY e.ordem, c.ordem, k.ordem;
+-- @@@ db/atualizacao-86.sql.txt @@@
+
+-- ============================================================
+--  ATUALIZACAO 86 — O HISTORICO DE CADA USUARIO
+--
+--  A permissao nova ver_historico_usuarios: em Usuarios, o card aberto
+--  ganha o botao Historico, com TUDO o que a pessoa fez no site (o que
+--  ficou registrado em public.atividade), inclusive o que ela fez sem
+--  internet no app e se mandou ou nao para o sistema.
+--
+--  Vai, uma vez, para os setores que ja adicionam e editam usuarios
+--  (editar_usuario); o acesso total ja ve tudo. Depois, e marcar ou
+--  desmarcar em Gerenciar permissoes.
+--
+--  Nao muda tabela nenhuma: o historico ja e a public.atividade.
+--
+--  Roda de novo sem estragar nada.
+-- ============================================================
+
+BEGIN;
+
+UPDATE public.cargo
+   SET permissoes = permissoes || ARRAY['ver_historico_usuarios']
+ WHERE NOT ('ver_historico_usuarios' = ANY (permissoes))
+   AND 'editar_usuario' = ANY (permissoes)
+   AND NOT EXISTS (SELECT 1 FROM public.configuracao WHERE chave = 'marco_atualizacao_86');
+
+INSERT INTO public.configuracao (chave, valor)
+VALUES ('marco_atualizacao_86', 'ver_historico_usuarios dada a quem edita usuarios')
+ON CONFLICT (chave) DO NOTHING;
+
+COMMIT;
+
+-- ============================================================
+--  CONFERENCIA
+-- ============================================================
+
+SELECT 'setores com ver_historico_usuarios: ' || coalesce(string_agg(nome, ', '), '(nenhum)') AS item, true AS ok
+  FROM public.cargo WHERE 'ver_historico_usuarios' = ANY (permissoes);

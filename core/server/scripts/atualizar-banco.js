@@ -173,6 +173,8 @@ const ARQUIVOS = [
   'db/atualizacao-84.sql.txt',
   /* os checks novos do modelo nas obras antigas: vazios, sem segurar etapa */
   'db/atualizacao-85.sql.txt',
+  /* quem ve o historico inteiro de cada usuario (ver_historico_usuarios) */
+  'db/atualizacao-86.sql.txt',
 ]
 
 /**

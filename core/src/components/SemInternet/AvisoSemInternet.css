@@ -1,0 +1,145 @@
+/* ============================================================
+   O QUE FOI FEITO SEM INTERNET (so no app do celular)
+
+   O selo embaixo, enquanto esta sem internet, e o aviso de tela
+   cheia quando ela volta. Fica na frente de tudo, ate dos pop-ups.
+   ============================================================ */
+
+.semnet-selo {
+  position: fixed;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 2100;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--text-strong);
+  color: var(--page-bg, #fff);
+  font-size: 0.8rem;
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.semnet-selo__ponto {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pri-media, #e0a100);
+}
+
+.semnet {
+  position: fixed;
+  inset: 0;
+  z-index: 2200;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  overflow-y: auto;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  background: var(--page-bg, #f6f8fb);
+}
+
+.semnet__caixa {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 560px;
+  margin: auto 0;
+}
+
+.semnet__caixa h2 {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--text-strong);
+}
+
+.semnet__texto {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: var(--text-base);
+}
+
+.semnet__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 52vh;
+  margin: 0;
+  padding: 12px 14px 12px 34px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface, #fff);
+}
+
+.semnet__lista li,
+.semnet__recusadas li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.88rem;
+  color: var(--text-strong);
+}
+
+.semnet__lista em {
+  font-size: 0.78rem;
+  font-style: normal;
+  color: var(--text-muted);
+}
+
+.semnet__recusadas p {
+  margin: 0 0 6px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.semnet__recusadas ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.semnet__recusadas b,
+.semnet__erro {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.semnet__erro {
+  margin: 0;
+}
+
+.semnet__botoes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.semnet__botoes .acao {
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  font-size: 1rem;
+  white-space: normal;
+}
+
+/* "Sim, não enviar": o botao forte, na cor de perigo */
+.semnet__botoes .semnet__perigo {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #fff;
+}

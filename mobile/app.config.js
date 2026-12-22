@@ -14,7 +14,7 @@ module.exports = {
     name: teste ? 'Atmosfera teste' : 'Atmosfera',
     slug: 'atmosfera',
     scheme: 'atmosfera',
-    version: '1.0.0',
+    version: '1.1.0',
     orientation: 'default',
     icon: './assets/icone.png',
     userInterfaceStyle: 'automatic',
@@ -22,7 +22,7 @@ module.exports = {
     platforms: ['android', 'ios'],
     android: {
       package: teste ? 'br.com.lwnengenharia.atmosfera.teste' : 'br.com.lwnengenharia.atmosfera',
-      versionCode: 1,
+      versionCode: 2,
       /* os dados guardados para o modo sem internet nao vao para o backup do Google */
       allowBackup: false,
       softwareKeyboardLayoutMode: 'resize',

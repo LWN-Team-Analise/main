@@ -6,6 +6,7 @@ import Barreira from '@/components/Barreira/Barreira'
 import LiquidGlassDefs from '@/components/LiquidGlass/LiquidGlassDefs'
 import NovoEndereco from '@/components/NovoEndereco/NovoEndereco'
 import VersaoNova from '@/components/VersaoNova/VersaoNova'
+import AvisoSemInternet from '@/components/SemInternet/AvisoSemInternet'
 import AppRoutes from '@/routes/AppRoutes'
 import usePresenca from '@/hooks/usePresenca'
 import { BASE } from '@/base'
@@ -39,6 +40,9 @@ export default function App() {
             <Presenca />
             {/* saiu versao nova no servidor: o balao do "Recarregar" */}
             <VersaoNova />
+            {/* no app do celular: o selo "sem internet" e, quando ela volta, o
+                aviso de tela cheia com o que foi feito sem ela */}
+            <AvisoSemInternet />
             <DadosProvider>
               <LiquidGlassDefs />
               <Barreira>

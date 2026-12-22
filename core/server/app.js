@@ -36,6 +36,7 @@ import almoxarifeRouter, { notificacoesDiarias } from './almoxarife/index.js'
 import cargaRouter, { cargaJunto } from './carga.js'
 import { receberAvisosDoTeams } from './respostasTeams.js'
 import { logger } from './logger.js'
+import { historicoDoPedido } from './atividade.js'
 import { donoDoToken, exige, exigeSessao, meuCargo, PRODUCAO, tokenAssinado, tokenDo } from './sessao.js'
 
 /**
@@ -173,6 +174,10 @@ app.get('/api/health', async (_req, res) => {
 /* a gravacao que pede (X-Carga: leve) volta com a carga junto — ver
    server/carga.js. Fica antes das rotas para valer em todas elas. */
 app.use(cargaJunto)
+
+/* o historico de cada pessoa: toda alteracao feita no site entra, a que a
+   rota nao registrou do jeito dela ganha uma linha no fim (server/atividade.js) */
+app.use('/api', historicoDoPedido)
 
 app.use('/api/carga', cargaRouter)
 app.use('/api/auth', authRouter)

@@ -219,6 +219,9 @@ export const ALTERACAO = [
   { chave: 'editar_cpf', rotulo: 'Incluir / editar / excluir CPF', dependeDe: 'ver_usuarios' },
   /* o "!" nos cards de Usuarios: quem ainda nao trocou a senha padrao */
   { chave: 'ver_senha_padrao', rotulo: 'Ver quem não alterou a senha padrão', dependeDe: 'ver_usuarios' },
+  /* o botao Historico no card aberto: tudo o que a pessoa fez no site,
+     inclusive o que fez sem internet no app (atualizacao 86) */
+  { chave: 'ver_historico_usuarios', rotulo: 'Ver o histórico de cada usuário', dependeDe: 'ver_usuarios' },
   /* o ORGANOGRAMA (atualizacao 59): muda a que setor cada um responde e quem
      lidera */
   { chave: 'editar_organograma', rotulo: 'Atualizar o organograma', dependeDe: 'ver_organograma' },

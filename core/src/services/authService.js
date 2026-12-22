@@ -1,3 +1,4 @@
+import { esquecerRespostas, noApp } from './semInternet'
 /**
  * Camada de autenticacao — fala com a API em /api/auth (server/routes/auth.js),
  * que por sua vez consulta o PostgreSQL. Em desenvolvimento o Vite faz o proxy
@@ -107,6 +108,8 @@ export async function fetchMe() {
 
 /** Encerra a sessao no servidor: o cookie sai e o token deixa de valer. */
 export async function signOut() {
+  /* no app, o que a pessoa leu sai do aparelho junto (services/semInternet.js) */
+  if (noApp) await esquecerRespostas().catch(() => {})
   await fetch('/api/auth/sair', { method: 'POST' }).catch(() => {})
 }
 

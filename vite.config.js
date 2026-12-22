@@ -37,11 +37,40 @@ const coreApp = {
   },
 }
 
+// The phone app (mobile/) works offline: its service worker
+// (public/core/sw.js) keeps every file of LWN Core on the device. This
+// writes the list of those files (core/telas.json) on each build: the
+// entry and everything it loads, now or later (the lazy pages too).
+const offlineList = {
+  name: 'lwn-core-offline-list',
+  apply: 'build',
+  generateBundle(_options, bundle) {
+    const entry = Object.values(bundle).find((c) => c.type === 'chunk' && c.isEntry && c.name === 'core')
+    if (!entry) return
+    const files = new Set()
+    const visit = (fileName) => {
+      if (!fileName || files.has(fileName)) return
+      const item = bundle[fileName]
+      if (!item) return
+      files.add(fileName)
+      if (item.type !== 'chunk') return
+      for (const next of [...item.imports, ...item.dynamicImports]) visit(next)
+      for (const extra of [...(item.viteMetadata?.importedCss ?? []), ...(item.viteMetadata?.importedAssets ?? [])]) visit(extra)
+    }
+    visit(entry.fileName)
+    this.emitFile({
+      type: 'asset',
+      fileName: 'core/telas.json',
+      source: JSON.stringify({ arquivos: [...files].map((f) => `/${f}`).sort() }),
+    })
+  },
+}
+
 // The LWN Core API runs locally on port 3001 (npm run api:dev).
 const api = { '/api': { target: 'http://localhost:3001', changeOrigin: true } }
 
 export default defineConfig({
-  plugins: [react(), coreApp],
+  plugins: [react(), coreApp, offlineList],
   resolve: {
     alias: {
       // the LWN Core code imports its own files as '@/...'
