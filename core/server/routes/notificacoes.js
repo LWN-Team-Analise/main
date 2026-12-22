@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { query } from '../db.js'
 import { exigeSessao, tratar } from '../sessao.js'
 import { demandasNoMenu } from '../demandasNoMenu.js'
+import { eventosNoMenu } from '../eventosNoMenu.js'
 
 /* ============================================================
    /api/notificacoes — o sino do menu lateral e o pop-up do
@@ -11,7 +12,8 @@ import { demandasNoMenu } from '../demandasNoMenu.js'
                         pendentes (concluida_em NULL), da mais nova a
                         mais velha; `total` e o numero do selo, e
                         `abas`, os numeros do menu que nao saem das
-                        notificacoes (demandasNoMenu.js). Os pontos de
+                        notificacoes (demandasNoMenu.js e
+                        eventosNoMenu.js). Os pontos de
                         encontro cuja data ja passou sao concluidos
                         aqui, na leitura.
      GET    /novas     { itens, vistoEm } — o que chegou desde o
@@ -82,13 +84,15 @@ router.get('/', exigeSessao, async (req, res) => {
     )
     /* quantas pendentes de cada tipo: o total vai no sino, e a dos
        treinamentos acende o numero vermelho na aba Treinamentos do menu */
-    const [{ rows: conta }, abas] = await Promise.all([
+    const [{ rows: conta }, demandas, eventos] = await Promise.all([
       query(
         'SELECT tipo, count(*)::int AS n FROM notificacao WHERE usuario_id = $1 AND concluida_em IS NULL GROUP BY tipo',
         [req.dono.sub],
       ),
       demandasNoMenu(req.dono.sub),
+      eventosNoMenu(req.dono.sub),
     ])
+    const abas = { ...demandas, ...eventos }
     const porTipo = Object.fromEntries(conta.map((l) => [l.tipo ?? 'outro', l.n]))
     const total = conta.reduce((soma, l) => soma + l.n, 0)
     return res.json({ total, porTipo, abas, notificacoes: rows.map(paraNotificacao) })

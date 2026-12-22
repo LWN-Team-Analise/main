@@ -91,7 +91,14 @@ const GRUPOS = [
       { id: 'calendario-editorial', rotulo: 'Calendário Editorial' },
       { id: 'comunicacao', rotulo: 'Comunicação' },
       { id: 'campanhas', rotulo: 'Campanhas' },
-      { id: 'eventos-e-lwn-cast', rotulo: 'Eventos e LWN Cast' },
+      /* os eventos e o LWN Cast (atualizacao 87): a caixa e a mesma de
+         quando a tela era em branco; criar e editar e `editar_eventos` */
+      {
+        id: 'eventos-e-lwn-cast',
+        rotulo: 'Eventos e LWN Cast',
+        rota: '/app/excelencia/eventos-e-lwn-cast',
+        permissao: 'ver_exc_eventos_e_lwn_cast',
+      },
     ],
   },
   {
