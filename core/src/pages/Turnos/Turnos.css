@@ -343,32 +343,138 @@
   background: #1d6f42;
 }
 
-/* o Filtrar: o campo aparece embaixo da barra */
-.turnos__filtro {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 420px;
-  height: 38px;
-  padding: 0 14px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-pill);
-  background: var(--control-bg);
-  color: var(--text-muted);
+/* o Filtrar: o menu de setores e pessoas, como no Teams (marca mais de um) */
+.turnos__painel--filtro {
+  width: min(300px, calc(100vw - 32px));
+  max-height: min(460px, calc(100vh - 220px));
+  overflow-y: auto;
+  gap: 2px;
 }
 
-.turnos__filtro input {
-  flex: 1;
-  min-width: 0;
+.turnos__filtrotopo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.turnos__filtrotopo .turnos__paineltitulo {
+  margin: 0;
+}
+
+.turnos__limpar {
+  padding: 3px 8px;
   border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.turnos__limpar:hover {
+  background: var(--control-bg-hover);
+}
+
+.turnos__filtrosecao + .turnos__filtrosecao {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.turnos__filtroabrir {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 7px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.turnos__filtroabrir:hover {
+  background: var(--control-bg-hover);
+}
+
+.turnos__caret.is-aberto {
+  transform: rotate(90deg);
+}
+
+.turnos__filtroitem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
   background: none;
   color: var(--text-strong);
   font: inherit;
-  font-size: 0.86rem;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
 }
 
-.turnos__filtro input:focus {
-  outline: none;
+.turnos__filtroitem:hover {
+  background: var(--control-bg-hover);
+}
+
+.turnos__filtroitem.is-marcado {
+  font-weight: 600;
+}
+
+.turnos__filtroitem svg {
+  flex: none;
+  margin-left: auto;
+  color: var(--accent);
+}
+
+.turnos__filtronome {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turnos__filtrocor {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin: 0 7px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+.turnos__filtrovazio {
+  margin: 0;
+  padding: 4px 8px 8px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* quantos estao marcados, ao lado de "Filtrar" */
+.turnos__contagem {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
 }
 
 .turnos__aviso {
@@ -1300,7 +1406,6 @@ button.turnos__celula:hover {
   body:has(.turnos) .shell__erro,
   .turnos__acoes,
   .turnos__barra > :not(.turnos__periodo),
-  .turnos__filtro,
   .turnos__aviso,
   .turnos__escolha,
   .turnos__editar {

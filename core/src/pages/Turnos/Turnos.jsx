@@ -134,6 +134,7 @@ const PARTES = [
 const CHAVE_VISAO = 'atmosfera.turnos.visao'
 const CHAVE_FECHADOS = 'atmosfera.turnos.fechados'
 const CHAVE_EXIBIR = 'atmosfera.turnos.exibir'
+const CHAVE_FILTRO = 'atmosfera.turnos.filtro'
 
 function ler(chave, padrao) {
   try {
@@ -175,13 +176,6 @@ const emHoras = (minutos) => `${(minutos / 60).toLocaleString('pt-BR', { maximum
 const curta = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
 
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`
-
-/** Para procurar sem acento e sem caixa: "Anápolis" acha "anapolis". */
-const simples = (texto) =>
-  String(texto ?? '')
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase()
 
 /** O turno feito aqui: so ele se exclui e se compartilha (o das obras muda pela obra). */
 const ehManual = (turno) => !turno.origem || turno.origem === 'manual'
@@ -407,6 +401,7 @@ const IconeAlerta = () => <Icone d="M12 4 2.8 19.5h18.4L12 4ZM12 10v4.5M12 17.2v
 const IconeImprimir = () => <Icone d="M7 9V4h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6H7Z" />
 const IconeExportar = () => <Icone d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14" />
 const IconeFiltrar = () => <Icone d="M4 5h16l-6 7.5V19l-4-2v-4.5L4 5Z" />
+const IconeCerto = () => <Icone d="M5 12.5 9.5 17 19 7.5" />
 const IconeExibir = () => (
   <Icone>
     <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
@@ -608,9 +603,17 @@ export default function Turnos() {
   const [aviso, setAviso] = useState('')
   const [fechados, setFechados] = useState(() => new Set(ler(CHAVE_FECHADOS, [])))
   const [exibir, setExibir] = useState(() => ({ notas: true, obras: true, abertos: true, ...ler(CHAVE_EXIBIR, {}) }))
-  const [filtro, setFiltro] = useState('')
-  const [filtrando, setFiltrando] = useState(false)
-  const [menu, setMenu] = useState(null) // 'conflitos' | 'exibir' | 'exportar'
+  /* o Filtrar (como no Teams): os setores e as pessoas marcados, e quais
+     secoes do menu estao abertas; nada marcado, aparecem todos */
+  const [filtro, setFiltro] = useState(() => {
+    const salvo = ler(CHAVE_FILTRO, {})
+    return {
+      setores: new Set((salvo.setores ?? []).map(String)),
+      pessoas: new Set((salvo.pessoas ?? []).map(String)),
+    }
+  })
+  const [secoesDoFiltro, setSecoesDoFiltro] = useState({ setores: true, pessoas: true })
+  const [menu, setMenu] = useState(null) // 'conflitos' | 'exibir' | 'exportar' | 'filtrar'
   /* os pop-ups: o turno ({ turno } ou { base }), a anotacao (o dia) e o cronograma ('novo' ou ele) */
   const [editando, setEditando] = useState(null)
   const [anotando, setAnotando] = useState(null)
@@ -698,6 +701,30 @@ export default function Turnos() {
   const fecharMenu = useCallback(() => setMenu(null), [])
   const refConflitos = useFechaFora(menu === 'conflitos', fecharMenu)
   const refExibir = useFechaFora(menu === 'exibir', fecharMenu)
+  const refFiltrar = useFechaFora(menu === 'filtrar', fecharMenu)
+
+  /* o que o Filtrar oferece: quem esta nos cronogramas e os setores dessas pessoas */
+  const opcoesDoFiltro = useMemo(() => {
+    const ids = new Set()
+    for (const c of dados?.cronogramas ?? []) for (const id of c.membros ?? []) ids.add(String(id))
+    const pessoas = [...ids]
+      .map((id) => pessoaPorId(id))
+      .filter((p) => p && !p.excluido)
+      .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'))
+    const setores = new Map()
+    for (const p of pessoas) if (p.cargo) setores.set(String(p.cargo), { id: String(p.cargo), nome: p.cargoNome || String(p.cargo), cor: p.cargoCor })
+    return { pessoas, setores: [...setores.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) }
+  }, [dados, pessoaPorId])
+  const mudarFiltro = (novo) => {
+    setFiltro(novo)
+    guardar(CHAVE_FILTRO, { setores: [...novo.setores], pessoas: [...novo.pessoas] })
+  }
+  const alternarNoFiltro = (tipo, id) => {
+    const marcados = new Set(filtro[tipo])
+    if (marcados.has(id)) marcados.delete(id)
+    else marcados.add(id)
+    mudarFiltro({ ...filtro, [tipo]: marcados })
+  }
   const refExportar = useFechaFora(menu === 'exportar', fecharMenu)
   /* o painel do Exportar abre para o lado que tem espaco: com a barra quebrada
      (tela estreita) o botao fica na esquerda e o painel, encostado a direita
@@ -1008,10 +1035,22 @@ export default function Turnos() {
     return () => document.removeEventListener('keydown', ouvir)
   }, [])
 
-  /* ---- o filtro: pessoa pelo nome, ou pelo titulo de um turno dela ---- */
-  const procura = simples(filtro.trim())
-  const passa = (usuarioId, turnos) =>
-    !procura || simples(nomeDe(usuarioId)).includes(procura) || turnos.some((t) => simples(t.titulo).includes(procura))
+  /* ---- o filtro: a pessoa marcada ou do setor marcado (nada marcado: todos).
+     Com o filtro ligado, os turnos abertos e as tarefas das obras saem. ---- */
+  const filtrado = filtro.setores.size > 0 || filtro.pessoas.size > 0
+  const passa = (usuarioId) => {
+    if (!filtrado) return true
+    if (!usuarioId) return false
+    if (filtro.pessoas.has(String(usuarioId))) return true
+    const setor = pessoaPorId(usuarioId)?.cargo
+    return Boolean(setor) && filtro.setores.has(String(setor))
+  }
+  const descricaoDoFiltro = filtrado
+    ? [
+        ...opcoesDoFiltro.setores.filter((x) => filtro.setores.has(x.id)).map((x) => x.nome),
+        ...opcoesDoFiltro.pessoas.filter((p) => filtro.pessoas.has(String(p.id))).map((p) => p.nome),
+      ].join(', ')
+    : ''
 
   /* ---- a ordem das pessoas: arrastar pela alca (ou as setas do teclado nela) ----
      A tela muda na hora e grava no servidor; se a gravacao falhar, volta o
@@ -1056,7 +1095,7 @@ export default function Turnos() {
   })
   /* arrastar as pessoas e permissao propria (atualizacao 54), e nao a de
      editar turnos; com a busca ligada a lista nao e a inteira e a alca some */
-  const arrastaPessoas = pode('ordenar_turnos') && !procura
+  const arrastaPessoas = pode('ordenar_turnos') && !filtrado
 
   /* ---- o Exportar: a grade como esta na tela (o Exibir e o Filtrar valem),
      numa planilha do Excel com as mesmas cores (planilhaTurnos.js) ---- */
@@ -1065,7 +1104,7 @@ export default function Turnos() {
     if (!contas) return
     try {
       const secoes = []
-      if (exibir.obras && !procura) {
+      if (exibir.obras && !filtrado) {
         secoes.push({
           titulo: 'Obras',
           detalhe: `${contas.emExecucao} em execução · ${plural(contas.prazos.length, 'prazo', 'prazos')}`,
@@ -1102,7 +1141,7 @@ export default function Turnos() {
       const aba = abaDosTurnos({
         periodo: rotuloDoPeriodo(de, ate),
         visao,
-        filtro: filtro.trim(),
+        filtro: descricaoDoFiltro,
         total: { rotulo: visaoAtual?.rotulo ?? 'Período', valor: emHoras(contas.total) },
         dias: dias.map((d) => ({
           iso: d,
@@ -1343,18 +1382,75 @@ export default function Turnos() {
               </div>
             )}
           </div>
-          <button
-            type="button"
-            className={`turnos__ferramenta ${filtrando || filtro ? 'is-ligada' : ''}`.trim()}
-            onClick={() => {
-              if (filtrando) setFiltro('')
-              setFiltrando(!filtrando)
-            }}
-            aria-expanded={filtrando}
-          >
-            <IconeFiltrar />
-            Filtrar
-          </button>
+          <div className="turnos__menu" ref={refFiltrar}>
+            <button
+              type="button"
+              className={`turnos__ferramenta ${filtrado ? 'is-ligada' : ''}`.trim()}
+              onClick={() => setMenu(menu === 'filtrar' ? null : 'filtrar')}
+              aria-expanded={menu === 'filtrar'}
+            >
+              <IconeFiltrar />
+              Filtrar
+              {filtrado && <span className="turnos__contagem">{filtro.setores.size + filtro.pessoas.size}</span>}
+            </button>
+            {menu === 'filtrar' && (
+              <div className="turnos__painel turnos__painel--filtro" role="dialog" aria-label="Filtrar">
+                <div className="turnos__filtrotopo">
+                  <p className="turnos__paineltitulo">Filtrar a escala</p>
+                  {filtrado && (
+                    <button type="button" className="turnos__limpar" onClick={() => mudarFiltro({ setores: new Set(), pessoas: new Set() })}>
+                      Limpar
+                    </button>
+                  )}
+                </div>
+                {[
+                  { tipo: 'setores', titulo: 'Setores', itens: opcoesDoFiltro.setores },
+                  { tipo: 'pessoas', titulo: 'Pessoas', itens: opcoesDoFiltro.pessoas },
+                ].map(({ tipo, titulo, itens }) => (
+                  <div key={tipo} className="turnos__filtrosecao">
+                    <button
+                      type="button"
+                      className="turnos__filtroabrir"
+                      onClick={() => setSecoesDoFiltro((x) => ({ ...x, [tipo]: !x[tipo] }))}
+                      aria-expanded={secoesDoFiltro[tipo]}
+                    >
+                      <span className={`turnos__caret ${secoesDoFiltro[tipo] ? 'is-aberto' : ''}`.trim()} aria-hidden="true">
+                        ▸
+                      </span>
+                      {titulo} ({filtro[tipo].size})
+                    </button>
+                    {secoesDoFiltro[tipo] &&
+                      (itens.length === 0 ? (
+                        <p className="turnos__filtrovazio">Ninguém nos cronogramas.</p>
+                      ) : (
+                        itens.map((item) => {
+                          const id = String(item.id)
+                          const marcado = filtro[tipo].has(id)
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              className={`turnos__filtroitem ${marcado ? 'is-marcado' : ''}`.trim()}
+                              aria-pressed={marcado}
+                              onClick={() => alternarNoFiltro(tipo, id)}
+                              title={item.nome}
+                            >
+                              {tipo === 'pessoas' ? (
+                                <Avatar nome={item.nome} foto={item.foto} tamanho={26} />
+                              ) : (
+                                <span className="turnos__filtrocor" style={item.cor ? { background: item.cor } : undefined} aria-hidden="true" />
+                              )}
+                              <span className="turnos__filtronome">{item.nome}</span>
+                              {marcado && <IconeCerto />}
+                            </button>
+                          )
+                        })
+                      ))}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
           <div className="turnos__menu" ref={refExibir}>
             <button
               type="button"
@@ -1384,20 +1480,6 @@ export default function Turnos() {
             </button>
           )}
         </div>
-
-        {filtrando && (
-          <div className="turnos__filtro">
-            <IconeFiltrar />
-            <input
-              type="search"
-              value={filtro}
-              onChange={(e) => setFiltro(e.target.value)}
-              placeholder="Filtrar por pessoa ou título do turno"
-              aria-label="Filtrar por pessoa ou título do turno"
-              autoFocus
-            />
-          </div>
-        )}
 
         {erro && (
           <p className="formdesp__erro" role="alert">
@@ -1472,7 +1554,7 @@ export default function Turnos() {
 
               {/* as tarefas das obras, direto das obras: os dias da execucao
                   (com o carro reservado) e os checks com prazo ainda abertos */}
-              {exibir.obras && !procura && (
+              {exibir.obras && !filtrado && (
                 <div className={`turnos__grupo ${fechados.has('obras') ? '' : 'is-aberto'}`.trim()}>
                   <div className="turnos__grupotopo">
                     <button

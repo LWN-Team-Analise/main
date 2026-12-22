@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { query } from '../db.js'
 import { anotar, estourou, ipDe } from '../limite.js'
 import { logger } from '../logger.js'
 import { SEGREDO } from '../sessao.js'
@@ -16,9 +17,8 @@ import { PROCESSO_VALIDO, processoDigitado } from '../../src/domain/jornada.js'
      POST /api/rastreio           { numero, prova } -> a jornada
 
    O "Nao sou um robo" e o reCAPTCHA v2 do Google (a caixinha que, quando
-   desconfia, abre as imagens para selecionar), com as chaves do servidor:
-   RECAPTCHA_SITE_KEY (a publica, que vai para a pagina) e
-   RECAPTCHA_SECRET_KEY (a secreta, so aqui). O token que a pagina manda e
+   desconfia, abre as imagens para selecionar). A chave publica vai para a
+   pagina; a secreta fica so no servidor (veja chaveDoRecaptcha). O token que a pagina manda e
    conferido no Google (siteverify) a cada consulta, e o Google so aceita
    cada um uma vez.
 
@@ -90,17 +90,39 @@ export function conferirProva(prova, agora = Date.now()) {
 
 /* ---------------- o reCAPTCHA do Google ---------------- */
 
-const chaveDoRecaptcha = () => {
+/* As chaves ficam fora do repositorio (que e publico): nas variaveis
+   RECAPTCHA_SITE_KEY e RECAPTCHA_SECRET_KEY do servidor ou, sem elas, no
+   banco, em configuracao.recaptcha ({"publica": "...", "secreta": "..."}).
+   O banco e lido no maximo a cada 5 minutos. */
+const CHAVE_NO_BANCO = 'recaptcha'
+let guardada = { em: 0, chave: null }
+
+export async function chaveDoRecaptcha(agora = Date.now()) {
   const publica = process.env.RECAPTCHA_SITE_KEY?.trim()
   const secreta = process.env.RECAPTCHA_SECRET_KEY?.trim()
-  return publica && secreta ? { publica, secreta } : null
+  if (publica && secreta) return { publica, secreta }
+  if (agora - guardada.em < 5 * 60_000) return guardada.chave
+  let chave = null
+  try {
+    const { rows } = await query('SELECT valor FROM configuracao WHERE chave = $1', [CHAVE_NO_BANCO])
+    const valor = rows[0] ? JSON.parse(rows[0].valor) : null
+    const p = String(valor?.publica ?? '').trim()
+    const s = String(valor?.secreta ?? '').trim()
+    chave = p && s ? { publica: p, secreta: s } : null
+  } catch (erro) {
+    logger.error('rastreio/recaptcha', `nao li a chave do banco: ${erro.message}`)
+    return guardada.chave
+  }
+  guardada = { em: agora, chave }
+  return chave
 }
 
 /**
  * O token do reCAPTCHA confere? Pergunta ao Google. Devolve o motivo do
  * erro ou null. `buscar` e o fetch (troca nos testes).
  */
-export async function conferirRecaptcha(token, ip, { chave = chaveDoRecaptcha(), buscar = fetch } = {}) {
+export async function conferirRecaptcha(token, ip, { chave, buscar = fetch } = {}) {
+  if (chave === undefined) chave = await chaveDoRecaptcha()
   if (!chave) return 'O "Não sou um robô" não está configurado no servidor.'
   const texto = String(token ?? '')
   if (!texto || texto.length > 4000) return 'Marque o "Não sou um robô".'
@@ -127,8 +149,8 @@ export async function conferirRecaptcha(token, ip, { chave = chaveDoRecaptcha(),
 }
 
 /** GET /api/rastreio/config: a chave publica do reCAPTCHA, ou null (a confirmacao propria). */
-export function configDoRastreio(_req, res) {
-  res.json({ recaptcha: chaveDoRecaptcha()?.publica ?? null })
+export async function configDoRastreio(_req, res) {
+  res.json({ recaptcha: (await chaveDoRecaptcha())?.publica ?? null })
 }
 
 const chaveDoIp = (req, tipo) => `rastreio:${tipo}:${ipDe(req) ?? 'sem-ip'}`
@@ -157,8 +179,9 @@ export async function consultarRastreio(req, res) {
       return res.status(429).json({ erro: 'Muitas consultas seguidas. Espere alguns minutos e tente de novo.' })
     }
     /* com as chaves no servidor, so o reCAPTCHA vale; sem elas, a confirmacao propria */
-    const recusa = chaveDoRecaptcha()
-      ? await conferirRecaptcha(req.body?.prova?.recaptcha, ipDe(req))
+    const chave = await chaveDoRecaptcha()
+    const recusa = chave
+      ? await conferirRecaptcha(req.body?.prova?.recaptcha, ipDe(req), { chave })
       : conferirProva(req.body?.prova)
     if (recusa) return res.status(400).json({ erro: recusa, robo: true })
     await anotar(consultas)
