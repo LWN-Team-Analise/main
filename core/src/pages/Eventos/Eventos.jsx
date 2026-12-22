@@ -391,11 +391,18 @@ function CardEvento({ evento: e, hoje, aoAbrir, aoEditar }) {
    O evento aberto, com as fotos
    ------------------------------------------------------------ */
 
+/**
+ * Aberto, o evento usa duas colunas: o texto (descricao e fotos) a
+ * esquerda e, a direita, o banner, a data, o local e os links, parados
+ * no alto enquanto o texto rola: os links ficam a vista sem descer a tela.
+ */
 function ModalDoEvento({ evento: e, hoje, aoFechar, aoEditar }) {
   const [vendo, setVendo] = useState(null)
   useEffect(() => setVendo(null), [e?.id])
   if (!e) return null
   const endereco = e.local?.tipo === 'filial' ? enderecoDaFilial(e.local) : ''
+  /* sem descricao nem fotos, nao ha o que por na coluna do texto */
+  const temTexto = Boolean(e.descricao) || e.fotos.length > 0
 
   return (
     <>
@@ -404,7 +411,7 @@ function ModalDoEvento({ evento: e, hoje, aoFechar, aoEditar }) {
         aoFechar={aoFechar}
         titulo={e.titulo}
         subtitulo={ROTULO_DO_TIPO[e.tipo]}
-        largura={900}
+        largura={temTexto ? 1240 : 720}
         acoes={
           aoEditar ? (
             <Button variant="ghost" onClick={aoEditar}>
@@ -413,19 +420,19 @@ function ModalDoEvento({ evento: e, hoje, aoFechar, aoEditar }) {
           ) : null
         }
       >
-        <div className="evver">
-          {e.banner && (
-            <div className="evver__banner">
-              <img src={e.banner} alt={`Banner de ${e.titulo}`} />
-            </div>
-          )}
-          <div className="evver__meta">
-            <SeloDoTipo tipo={e.tipo} />
-            <span className="evver__item">
-              <CalendarDays size={16} aria-hidden="true" />
-              {quando(e, hoje)}
-            </span>
-            {(
+        <div className={`evver ${temTexto ? 'evver--duas' : ''}`.trim()}>
+          <aside className="evver__lado">
+            {e.banner && (
+              <div className="evver__banner">
+                <img src={e.banner} alt={`Banner de ${e.titulo}`} />
+              </div>
+            )}
+            <div className="evver__meta">
+              <SeloDoTipo tipo={e.tipo} />
+              <span className="evver__item">
+                <CalendarDays size={16} aria-hidden="true" />
+                {quando(e, hoje)}
+              </span>
               <span className="evver__item">
                 <MapPin size={16} aria-hidden="true" />
                 <span>
@@ -433,33 +440,38 @@ function ModalDoEvento({ evento: e, hoje, aoFechar, aoEditar }) {
                   {endereco && <em className="evver__endereco">{endereco}</em>}
                 </span>
               </span>
+            </div>
+            {e.links.length > 0 && (
+              <section className="evver__parte">
+                <h3 className="evver__titulo">Links</h3>
+                <Links links={e.links} grandes />
+              </section>
             )}
-          </div>
-          {e.descricao && <p className="evver__descricao">{e.descricao}</p>}
-          {e.links.length > 0 && (
-            <section className="evver__parte">
-              <h3 className="evver__titulo">Links</h3>
-              <Links links={e.links} grandes />
-            </section>
+            {!e.banner && !temTexto && e.links.length === 0 && (
+              <p className="ev__nota">Este evento ainda não tem banner, descrição, links nem fotos.</p>
+            )}
+            {!temTexto && e.criadoPorNome && <p className="ev__nota">Lançado por {e.criadoPorNome}.</p>}
+          </aside>
+          {temTexto && (
+            <div className="evver__texto">
+              {e.descricao && <p className="evver__descricao">{e.descricao}</p>}
+              {e.fotos.length > 0 && (
+                <section className="evver__parte">
+                  <h3 className="evver__titulo">Fotos ({e.fotos.length})</h3>
+                  <ul className="evver__fotos">
+                    {e.fotos.map((f, i) => (
+                      <li key={f.id}>
+                        <button type="button" onClick={() => setVendo(i)} aria-label={`Ver a foto ${i + 1} de ${e.fotos.length}`}>
+                          <img src={f.url} alt="" loading="lazy" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {e.criadoPorNome && <p className="ev__nota">Lançado por {e.criadoPorNome}.</p>}
+            </div>
           )}
-          {e.fotos.length > 0 && (
-            <section className="evver__parte">
-              <h3 className="evver__titulo">Fotos ({e.fotos.length})</h3>
-              <ul className="evver__fotos">
-                {e.fotos.map((f, i) => (
-                  <li key={f.id}>
-                    <button type="button" onClick={() => setVendo(i)} aria-label={`Ver a foto ${i + 1} de ${e.fotos.length}`}>
-                      <img src={f.url} alt="" loading="lazy" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {!e.banner && !e.descricao && e.links.length === 0 && e.fotos.length === 0 && (
-            <p className="ev__nota">Este evento ainda não tem banner, descrição, links nem fotos.</p>
-          )}
-          {e.criadoPorNome && <p className="ev__nota">Lançado por {e.criadoPorNome}.</p>}
         </div>
       </Modal>
       <VerFoto fotos={e.fotos} indice={vendo} aoMudar={setVendo} titulo={e.titulo} />

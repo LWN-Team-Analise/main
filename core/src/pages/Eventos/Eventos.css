@@ -328,6 +328,56 @@
   gap: 16px;
 }
 
+.evver__lado,
+.evver__texto {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* duas colunas: o texto a esquerda, o resto a direita, parado no alto
+   enquanto o texto rola (os links a vista sem descer a tela) */
+.evver--duas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  align-items: start;
+  gap: 24px;
+}
+
+.evver--duas .evver__lado {
+  position: sticky;
+  top: 0;
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.evver--duas .evver__texto {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.evver--duas .evver__banner img {
+  max-height: 300px;
+}
+
+.evver--duas .evver__meta {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+@media (max-width: 860px) {
+  .evver--duas {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .evver--duas .evver__lado {
+    position: static;
+  }
+}
+
 .evver__banner {
   display: flex;
   justify-content: center;
