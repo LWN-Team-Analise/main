@@ -413,3 +413,11 @@ button.pcartao__pct svg {
     flex: 1 1 100%;
   }
 }
+
+/* ---------------- a largura toda da tela (22/12) ----------------
+   A Central de Demandas, de onde vem a base (.demandas), fica com o
+   limite dela; os Projetos ocupam a tela inteira, como as outras telas
+   novas da Excelencia */
+.demandas.projetos {
+  max-width: none;
+}

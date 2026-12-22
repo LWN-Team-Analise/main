@@ -12,8 +12,7 @@
 }
 
 .tr--lista {
-  max-width: 1080px;
-  margin: 0 auto;
+  max-width: none;
 }
 
 .tr__topo {
