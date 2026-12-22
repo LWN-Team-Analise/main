@@ -53,6 +53,7 @@ import {
   enderecoDaFilial,
   jaPassou,
   linkValido,
+  redeDoLink,
   textoDoLocal,
 } from '@/domain/eventos'
 import {
@@ -454,7 +455,11 @@ function ModalDoEvento({ evento: e, hoje, aoFechar, aoEditar }) {
           </aside>
           {temTexto && (
             <div className="evver__texto">
-              {e.descricao && <p className="evver__descricao">{e.descricao}</p>}
+              {e.descricao && (
+                <p className="evver__descricao">
+                  <TextoComLinks texto={e.descricao} />
+                </p>
+              )}
               {e.fotos.length > 0 && (
                 <section className="evver__parte">
                   <h3 className="evver__titulo">Fotos ({e.fotos.length})</h3>
@@ -477,6 +482,57 @@ function ModalDoEvento({ evento: e, hoje, aoFechar, aoEditar }) {
       <VerFoto fotos={e.fotos} indice={vendo} aoMudar={setVendo} titulo={e.titulo} />
     </>
   )
+}
+
+/* um endereco no meio do texto: com http(s):// ou comecando por www. */
+const LINK_NO_TEXTO = /\b(?:https?:\/\/|www\.)[^\s<>"]+/gi
+/* a pontuacao colada no fim ("acesse o site.") nao faz parte do link */
+const PONTA_SOLTA = /[.,;:!?'")\]}]+$/
+
+/** "https://www.instagram.com/lwn/" -> "instagram.com/lwn" (o endereco inteiro fica no title). */
+const enderecoCurto = (url) => url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '')
+
+/**
+ * O texto da descricao com os enderecos clicaveis (abrem em outra aba).
+ * O link de uma rede (Instagram, LinkedIn, YouTube...) leva o icone dela
+ * a esquerda, na cor da rede; site comum fica so o link.
+ */
+function TextoComLinks({ texto }) {
+  const partes = []
+  let ultimo = 0
+  for (const achado of texto.matchAll(LINK_NO_TEXTO)) {
+    let bruto = achado[0]
+    const sobra = bruto.match(PONTA_SOLTA)?.[0] ?? ''
+    /* o ")" de fecho so sai quando nao ha "(" aberto dentro do link (wikipedia/X_(Y)) */
+    if (sobra) {
+      let corte = sobra.length
+      if (sobra.startsWith(')') && (bruto.match(/\(/g)?.length ?? 0) >= (bruto.match(/\)/g)?.length ?? 0)) corte = 0
+      bruto = corte ? bruto.slice(0, -corte) : bruto
+    }
+    if (!bruto) continue
+    const url = /^https?:\/\//i.test(bruto) ? bruto : `https://${bruto}`
+    if (!linkValido(url)) continue
+    if (achado.index > ultimo) partes.push(texto.slice(ultimo, achado.index))
+    const rede = redeDoLink(url)
+    const daRede = rede && rede !== 'site'
+    partes.push(
+      <a
+        key={achado.index}
+        className={`evtexto__link ${daRede ? 'evtexto__link--rede' : ''}`.trim()}
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={url}
+        data-rede={daRede ? rede : undefined}
+      >
+        {daRede && <IconeDaRede rede={rede} tamanho={13} />}
+        {enderecoCurto(bruto)}
+      </a>,
+    )
+    ultimo = achado.index + bruto.length
+  }
+  if (ultimo < texto.length) partes.push(texto.slice(ultimo))
+  return partes
 }
 
 /** A foto grande, com as setas (e as do teclado) para a anterior e a proxima. */
