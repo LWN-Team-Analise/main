@@ -11,14 +11,21 @@ import { PROCESSO_VALIDO, processoDigitado } from '../../src/domain/jornada.js'
    A pagina /core/rastreio, sem login: o cliente digita o numero do
    processo da obra (XXXX-XXXX, sorteado na criacao) e ve a jornada dela.
 
-     GET  /api/rastreio/desafio   o desafio do "Nao sou um robo"
+     GET  /api/rastreio/config    qual "Nao sou um robo" a pagina mostra
+     GET  /api/rastreio/desafio   o desafio da confirmacao propria
      POST /api/rastreio           { numero, prova } -> a jornada
 
-   O "Nao sou um robo" e uma prova de trabalho, sem servico de fora (nada
-   do visitante sai para o Google ou a Cloudflare): o servidor sorteia um
-   numero secreto e manda so o hash dele (SHA-256 do sal + numero) e o
-   tamanho da faixa; o navegador acha o numero tentando um a um, o que leva
-   um ou dois segundos. Um robo pagaria esse tempo a CADA consulta. O
+   O "Nao sou um robo" e o reCAPTCHA v2 do Google (a caixinha que, quando
+   desconfia, abre as imagens para selecionar), com as chaves do servidor:
+   RECAPTCHA_SITE_KEY (a publica, que vai para a pagina) e
+   RECAPTCHA_SECRET_KEY (a secreta, so aqui). O token que a pagina manda e
+   conferido no Google (siteverify) a cada consulta, e o Google so aceita
+   cada um uma vez.
+
+   Sem as duas chaves no servidor, a pagina usa a confirmacao propria: uma
+   prova de trabalho. O servidor sorteia um numero secreto e manda so o
+   hash dele (SHA-256 do sal + numero) e o tamanho da faixa; o navegador
+   acha o numero tentando um a um, o que leva um ou dois segundos. O
    desafio vem assinado (HMAC com um segredo derivado do JWT_SECRET), vale
    10 minutos e so serve uma vez.
 
@@ -27,8 +34,9 @@ import { PROCESSO_VALIDO, processoDigitado } from '../../src/domain/jornada.js'
    (mais de um trilhao) e meia duzia de tentativas por hora, adivinhar o
    numero de uma obra nao e caminho.
 
-   A resposta e so o que o cliente precisa: o cliente, a proposta, a etapa,
-   o % e as datas das etapas. Nome de pessoa e check interno nao saem.
+   A resposta e so o que o cliente precisa: o cliente e a logo dele, a
+   proposta, a etapa, o % e as datas das etapas. Nome de pessoa e check
+   interno nao saem.
    ============================================================ */
 
 const FAIXA = 60_000
@@ -80,6 +88,49 @@ export function conferirProva(prova, agora = Date.now()) {
   return null
 }
 
+/* ---------------- o reCAPTCHA do Google ---------------- */
+
+const chaveDoRecaptcha = () => {
+  const publica = process.env.RECAPTCHA_SITE_KEY?.trim()
+  const secreta = process.env.RECAPTCHA_SECRET_KEY?.trim()
+  return publica && secreta ? { publica, secreta } : null
+}
+
+/**
+ * O token do reCAPTCHA confere? Pergunta ao Google. Devolve o motivo do
+ * erro ou null. `buscar` e o fetch (troca nos testes).
+ */
+export async function conferirRecaptcha(token, ip, { chave = chaveDoRecaptcha(), buscar = fetch } = {}) {
+  if (!chave) return 'O "Não sou um robô" não está configurado no servidor.'
+  const texto = String(token ?? '')
+  if (!texto || texto.length > 4000) return 'Marque o "Não sou um robô".'
+  let resposta
+  try {
+    const corpo = new URLSearchParams({ secret: chave.secreta, response: texto })
+    if (ip) corpo.set('remoteip', ip)
+    const r = await buscar('https://www.google.com/recaptcha/api/siteverify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: corpo,
+      signal: AbortSignal.timeout(8000),
+    })
+    resposta = await r.json()
+  } catch (erro) {
+    logger.error('rastreio/recaptcha', erro.message)
+    return 'Não foi possível confirmar o "Não sou um robô" agora. Tente de novo em instantes.'
+  }
+  if (resposta?.success === true) return null
+  const codigos = resposta?.['error-codes'] ?? []
+  if (codigos.includes('timeout-or-duplicate')) return 'A confirmação venceu. Marque de novo o "Não sou um robô".'
+  if (codigos.some((c) => /secret/.test(c))) logger.error('rastreio/recaptcha', `chave recusada pelo Google: ${codigos.join(', ')}`)
+  return 'Marque de novo o "Não sou um robô".'
+}
+
+/** GET /api/rastreio/config: a chave publica do reCAPTCHA, ou null (a confirmacao propria). */
+export function configDoRastreio(_req, res) {
+  res.json({ recaptcha: chaveDoRecaptcha()?.publica ?? null })
+}
+
 const chaveDoIp = (req, tipo) => `rastreio:${tipo}:${ipDe(req) ?? 'sem-ip'}`
 
 /** GET /api/rastreio/desafio */
@@ -105,7 +156,10 @@ export async function consultarRastreio(req, res) {
     if (await estourou([{ chave: consultas, ...LIMITE_CONSULTAS }, { chave: erros, ...LIMITE_ERROS }])) {
       return res.status(429).json({ erro: 'Muitas consultas seguidas. Espere alguns minutos e tente de novo.' })
     }
-    const recusa = conferirProva(req.body?.prova)
+    /* com as chaves no servidor, so o reCAPTCHA vale; sem elas, a confirmacao propria */
+    const recusa = chaveDoRecaptcha()
+      ? await conferirRecaptcha(req.body?.prova?.recaptcha, ipDe(req))
+      : conferirProva(req.body?.prova)
     if (recusa) return res.status(400).json({ erro: recusa, robo: true })
     await anotar(consultas)
 
@@ -121,6 +175,7 @@ export async function consultarRastreio(req, res) {
     return res.json({
       processo: obra.processo,
       cliente: obra.cliente,
+      logo: obra.logo,
       proposta: obra.proposta,
       situacao: obra.situacao,
       pct: obra.pct,

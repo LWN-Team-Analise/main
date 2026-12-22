@@ -53,10 +53,15 @@ export const CONTATOS_DA_LWN = {
 
 const maior = (datas) => datas.filter(Boolean).sort().at(-1) ?? null
 
+/** "2° Etapa · Planejamento" (sem subtitulo, so o nome). */
+export const rotuloDaEtapa = (e) => (e ? [e.nome, e.descricao].filter(Boolean).join(' · ') : '')
+
 /**
  * A jornada de uma obra. `obra`: { criadoEm, concluidaEm, cancelada };
- * `etapas`: [{ nome, ordem, checks: [{ conta, feitoEm }] }] na ordem do
- * roteiro. Devolve { situacao, pct, etapaAtual, etapas, eventos }.
+ * `etapas`: [{ nome, descricao, ordem, checks: [{ conta, feitoEm }] }] na
+ * ordem do roteiro. A descricao e o subtitulo que a etapa tem no roteiro
+ * ("Comercial", "Planejamento"...). Devolve { situacao, pct, etapaAtual,
+ * etapas, eventos }.
  */
 export function montarJornada(obra, etapas) {
   const comTrabalho = (etapas ?? [])
@@ -80,6 +85,7 @@ export function montarJornada(obra, etapas) {
     return {
       numero: i + 1,
       nome: e.nome,
+      descricao: String(e.descricao ?? '').trim(),
       estado,
       pct: Math.round((marcados.length / e.contados.length) * 100),
       concluidaEm: completa ? maior(marcados.map((k) => k.feitoEm)) : null,
@@ -92,7 +98,7 @@ export function montarJornada(obra, etapas) {
   const eventos = []
   if (obra.criadoEm) eventos.push({ quando: obra.criadoEm, texto: 'Obra cadastrada na LWN', tipo: 'inicio' })
   for (const e of lista) {
-    if (e.concluidaEm) eventos.push({ quando: e.concluidaEm, texto: `${e.numero}ª etapa concluída: ${e.nome}`, tipo: 'etapa' })
+    if (e.concluidaEm) eventos.push({ quando: e.concluidaEm, texto: `${e.nome} concluída`, detalhe: e.descricao, tipo: 'etapa' })
   }
   if (situacao === 'concluida') eventos.push({ quando: obra.concluidaEm, texto: 'Obra concluída', tipo: 'fim' })
   if (situacao === 'descontinuada') eventos.push({ quando: obra.concluidaEm, texto: 'Obra descontinuada', tipo: 'fim' })
@@ -105,7 +111,7 @@ export function montarJornada(obra, etapas) {
   return {
     situacao,
     pct,
-    etapaAtual: atual ? { numero: atual.numero, nome: atual.nome, pct: atual.pct } : null,
+    etapaAtual: atual ? { numero: atual.numero, nome: atual.nome, descricao: atual.descricao, pct: atual.pct } : null,
     etapas: lista,
     eventos: ordenados,
     atualizadaEm: maior(eventos.map((ev) => ev.quando)),
