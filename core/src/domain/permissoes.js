@@ -182,6 +182,9 @@ export const VISUALIZACAO = [
   /* a Central de Demandas (atualizacao 82): com a aba, a pessoa ve as
      demandas dela; o resto sao as alteracoes de baixo */
   { chave: 'ver_exc_demandas', rotulo: 'Central de Demandas', rota: '/app/excelencia/demandas' },
+  /* os eventos e o LWN Cast (atualizacao 87): a caixa de quando a tela era
+     em branco; criar, editar e excluir e `editar_eventos`, embaixo */
+  { chave: 'ver_exc_eventos_e_lwn_cast', rotulo: 'Eventos e LWN Cast', rota: '/app/excelencia/eventos-e-lwn-cast' },
   /* as telas da Area da excelencia ainda em branco, uma caixa para cada */
   ...TELAS_EM_BRANCO.map((t) => ({ chave: t.permissao, rotulo: t.rotulo, rota: t.rota })),
 ]
@@ -266,6 +269,8 @@ export const ALTERACAO = [
     dependeDe: 'ver_treinamentos',
   },
   notificacao('aviso_treinamento_novo', 'Treinamento novo (para quem deve assistir)', 'ver_treinamentos', ['site', 'teams']),
+  /* os eventos e o LWN Cast (atualizacao 87: a Excelencia e o acesso total) */
+  { chave: 'editar_eventos', rotulo: 'Criar, editar e excluir eventos', dependeDe: 'ver_exc_eventos_e_lwn_cast' },
   { chave: 'editar_equipamentos', rotulo: 'Adicionar / editar o inventário', dependeDe: 'ver_equipamentos' },
   /* a PLANTA do escritorio, dentro do Inventario (atualizacao 65): as salas,
      as mesas e cadeiras, os postos, quem senta em cada um e os itens que
@@ -647,6 +652,14 @@ const TELAS_PRONTAS_EXCELENCIA = {
     { id: 'planta', rotulo: 'Planta do escritório', chave: 'ver_planta', alteracoes: ['editar_planta'] },
   ],
   demandas: [{ id: 'demandas', rotulo: 'Central de Demandas', chave: 'ver_exc_demandas', alteracoes: dentroDe('ver_exc_demandas') }],
+  'eventos-e-lwn-cast': [
+    {
+      id: 'eventos-e-lwn-cast',
+      rotulo: 'Eventos e LWN Cast',
+      chave: 'ver_exc_eventos_e_lwn_cast',
+      alteracoes: dentroDe('ver_exc_eventos_e_lwn_cast'),
+    },
+  ],
 }
 
 const AREAS_DO_MENU = [

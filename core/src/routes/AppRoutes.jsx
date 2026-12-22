@@ -28,6 +28,7 @@ import ChatEquipe from '@/pages/Chat/ChatEquipe'
 import Dashboard from '@/pages/Diretoria/Dashboard'
 import Insumos from '@/pages/Insumos/Insumos'
 import Treinamentos from '@/pages/Treinamentos/Treinamentos'
+import Eventos from '@/pages/Eventos/Eventos'
 import ObrasCanceladas from '@/pages/Concluidas/ObrasCanceladas'
 import Equipamentos from '@/pages/Equipamentos/Equipamentos'
 import Organograma from '@/pages/Usuarios/Organograma'
@@ -310,6 +311,16 @@ export default function AppRoutes() {
         element={
           <Interna permissao="ver_exc_demandas">
             <Demanda />
+          </Interna>
+        }
+      />
+      {/* os eventos e o LWN Cast (atualizacao 87): ver e a caixa da tela;
+          criar, editar e excluir e `editar_eventos` */}
+      <Route
+        path="/app/excelencia/eventos-e-lwn-cast"
+        element={
+          <Interna permissao="ver_exc_eventos_e_lwn_cast">
+            <Eventos />
           </Interna>
         }
       />

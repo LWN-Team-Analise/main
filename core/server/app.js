@@ -29,6 +29,7 @@ import qualidadeRouter from './routes/qualidade.js'
 import enviosRouter from './routes/envios.js'
 import formulariosRouter from './routes/formularios.js'
 import treinamentosRouter from './routes/treinamentos.js'
+import eventosRouter from './routes/eventos.js'
 import lembretesRouter from './routes/lembretes.js'
 import { apagarArquivo, conferirLinkDoArquivo, lerPesquisa, receberArquivo, responderPesquisa } from './routes/pesquisa.js'
 import { LIMITES } from '../src/domain/formularioEquipe.js'
@@ -215,6 +216,8 @@ app.use('/api/envios', enviosRouter)
 app.use('/api/formularios', formulariosRouter)
 /* Seu espaco > Treinamentos (atualizacao 67) */
 app.use('/api/treinamentos', treinamentosRouter)
+/* Excelência > Eventos e LWN Cast (atualizacao 87) */
+app.use('/api/eventos', eventosRouter)
 /* o lembrete individual da pagina inicial (14/12) */
 app.use('/api/lembretes', lembretesRouter)
 

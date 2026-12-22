@@ -148,6 +148,16 @@ const ATALHOS = [
     permissao: 'gerenciar_treinamentos',
     termos: 'treinamento treinamentos acompanhamento quem assistiu cadastrar video excelencia',
   },
+  /* os eventos e o LWN Cast (atualizacao 87) */
+  {
+    id: 'tela-eventos',
+    grupo: 'Telas',
+    titulo: 'Eventos e LWN Cast',
+    detalhe: 'Os eventos internos e externos e os episódios do LWN Cast (Área da excelência)',
+    rota: '/app/excelencia/eventos-e-lwn-cast',
+    permissao: 'ver_exc_eventos_e_lwn_cast',
+    termos: 'eventos evento lwn cast podcast episodio palestra festa confraternizacao feira congresso fotos instagram spotify youtube',
+  },
   /* o organograma (atualizacao 59) */
   {
     id: 'tela-organograma',

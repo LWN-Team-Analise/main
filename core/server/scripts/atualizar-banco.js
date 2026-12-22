@@ -173,6 +173,8 @@ const ARQUIVOS = [
   'db/atualizacao-84.sql.txt',
   /* os checks novos do modelo nas obras antigas: vazios, sem segurar etapa */
   'db/atualizacao-85.sql.txt',
+  /* os eventos e o LWN Cast da Excelencia (com as fotos e o "ja vi" do menu) */
+  'db/atualizacao-87.sql.txt',
 ]
 
 /**
@@ -440,6 +442,10 @@ const CONFERENCIA = [
   ['etapa_check.nas_antigas', col('etapa_check', 'nas_antigas')],
   ['ver_obras_canceladas no acesso total', permissaoNoAcessoTotal('ver_obras_canceladas')],
   ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
+  ['tabela evento (os eventos e o LWN Cast)', "SELECT to_regclass('public.evento') IS NOT NULL AS ok"],
+  ['tabela evento_foto', "SELECT to_regclass('public.evento_foto') IS NOT NULL AS ok"],
+  ['tabela evento_visto (o numero da aba Eventos)', "SELECT to_regclass('public.evento_visto') IS NOT NULL AS ok"],
+  ['editar_eventos no acesso total', permissaoNoAcessoTotal('editar_eventos')],
 ]
 
 function col(tabela, coluna) {
