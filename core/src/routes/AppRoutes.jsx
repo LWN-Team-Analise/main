@@ -39,6 +39,7 @@ import Solicitacoes, { NovaSolicitacao } from '@/pages/Demandas/Solicitacoes'
 import Solicitacao from '@/pages/Demandas/Solicitacao'
 import Central from '@/pages/Demandas/Central'
 import Demanda from '@/pages/Demandas/Demanda'
+import Integracao from '@/pages/Integracao/Integracao'
 import AlmoxarifeNaArea from '@/pages/Almoxarife/AlmoxarifeNaArea'
 import ProtectedRoute from './ProtectedRoute'
 
@@ -310,6 +311,15 @@ export default function AppRoutes() {
         element={
           <Interna permissao="ver_exc_demandas">
             <Demanda />
+          </Interna>
+        }
+      />
+      {/* a integracao dos novos colaboradores e quem saiu (atualizacao 90) */}
+      <Route
+        path="/app/excelencia/integracao-e-desligamento"
+        element={
+          <Interna permissao="ver_exc_integracao_e_desligamento">
+            <Integracao />
           </Interna>
         }
       />

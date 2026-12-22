@@ -182,6 +182,14 @@ export const VISUALIZACAO = [
   /* a Central de Demandas (atualizacao 82): com a aba, a pessoa ve as
      demandas dela; o resto sao as alteracoes de baixo */
   { chave: 'ver_exc_demandas', rotulo: 'Central de Demandas', rota: '/app/excelencia/demandas' },
+  /* a integracao dos novos colaboradores (atualizacao 90): com a aba, a
+     pessoa ve as etapas de cada um, abre o POP e ve quem saiu. Mudar a
+     etapa e trocar o POP sao as alteracoes de baixo */
+  {
+    chave: 'ver_exc_integracao_e_desligamento',
+    rotulo: 'Integração e Desligamento',
+    rota: '/app/excelencia/integracao-e-desligamento',
+  },
   /* as telas da Area da excelencia ainda em branco, uma caixa para cada */
   ...TELAS_EM_BRANCO.map((t) => ({ chave: t.permissao, rotulo: t.rotulo, rota: t.rota })),
 ]
@@ -557,6 +565,13 @@ export const ALTERACAO = [
     'site',
     'teams',
   ]),
+  /* a INTEGRACAO (atualizacao 90): a 90 deu as duas a Excelencia e a diretoria */
+  {
+    chave: 'integracao_etapas',
+    rotulo: 'Mudar a etapa de cada pessoa, o primeiro dia, e incluir ou tirar da lista',
+    dependeDe: 'ver_exc_integracao_e_desligamento',
+  },
+  { chave: 'integracao_pop', rotulo: 'Excluir e enviar o POP da integração', dependeDe: 'ver_exc_integracao_e_desligamento' },
 ]
 
 /**
@@ -647,6 +662,14 @@ const TELAS_PRONTAS_EXCELENCIA = {
     { id: 'planta', rotulo: 'Planta do escritório', chave: 'ver_planta', alteracoes: ['editar_planta'] },
   ],
   demandas: [{ id: 'demandas', rotulo: 'Central de Demandas', chave: 'ver_exc_demandas', alteracoes: dentroDe('ver_exc_demandas') }],
+  'integracao-e-desligamento': [
+    {
+      id: 'integracao-e-desligamento',
+      rotulo: 'Integração e Desligamento',
+      chave: 'ver_exc_integracao_e_desligamento',
+      alteracoes: dentroDe('ver_exc_integracao_e_desligamento'),
+    },
+  ],
 }
 
 const AREAS_DO_MENU = [

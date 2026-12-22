@@ -173,6 +173,9 @@ const ARQUIVOS = [
   'db/atualizacao-84.sql.txt',
   /* os checks novos do modelo nas obras antigas: vazios, sem segurar etapa */
   'db/atualizacao-85.sql.txt',
+  /* a integracao dos novos colaboradores: a entrada automatica, as etapas
+     do POP e o PDF do POP */
+  'db/atualizacao-90.sql.txt',
 ]
 
 /**
@@ -438,6 +441,9 @@ const CONFERENCIA = [
   ['demanda_mensagem.de_quem_pediu (o lado de cada mensagem)', col('demanda_mensagem', 'de_quem_pediu')],
   ['ver_tarefas no acesso total', permissaoNoAcessoTotal('ver_tarefas')],
   ['etapa_check.nas_antigas', col('etapa_check', 'nas_antigas')],
+  ['tabela integracao (a integracao dos novos colaboradores)', "SELECT to_regclass('public.integracao') IS NOT NULL AS ok"],
+  ['tabela integracao_pop (o POP da integracao)', "SELECT to_regclass('public.integracao_pop') IS NOT NULL AS ok"],
+  ['gatilho integracao_entra_tg (o usuario novo entra sozinho)', "SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'integracao_entra_tg') AS ok"],
   ['ver_obras_canceladas no acesso total', permissaoNoAcessoTotal('ver_obras_canceladas')],
   ['ver_respostas_cliente na Excelencia', "SELECT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia' AND 'ver_respostas_cliente' = ANY (permissoes)) OR NOT EXISTS (SELECT 1 FROM cargo WHERE chave = 'excelencia') AS ok"],
 ]

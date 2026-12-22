@@ -30,6 +30,7 @@ import enviosRouter from './routes/envios.js'
 import formulariosRouter from './routes/formularios.js'
 import treinamentosRouter from './routes/treinamentos.js'
 import lembretesRouter from './routes/lembretes.js'
+import integracaoRouter from './routes/integracao.js'
 import { apagarArquivo, conferirLinkDoArquivo, lerPesquisa, receberArquivo, responderPesquisa } from './routes/pesquisa.js'
 import { LIMITES } from '../src/domain/formularioEquipe.js'
 import almoxarifeRouter, { notificacoesDiarias } from './almoxarife/index.js'
@@ -217,6 +218,9 @@ app.use('/api/formularios', formulariosRouter)
 app.use('/api/treinamentos', treinamentosRouter)
 /* o lembrete individual da pagina inicial (14/12) */
 app.use('/api/lembretes', lembretesRouter)
+/* Excelencia > Integracao e Desligamento: as etapas de quem chegou e o POP
+   (atualizacao 90) */
+app.use('/api/integracao', integracaoRouter)
 
 /* O ALMOXARIFE (o antigo lwncontrol, server/almoxarife). Os avisos do dia
    (ultimo dia da obra, certificado vencendo) nao tem clique que os

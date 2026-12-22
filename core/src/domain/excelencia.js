@@ -70,7 +70,13 @@ const GRUPOS = [
     permissao: 'grupo_exc_pessoas',
     icone: 'usuarios',
     telas: [
-      { id: 'integracao-e-desligamento', rotulo: 'Integração e Desligamento' },
+      /* as etapas de quem chegou, o POP e quem saiu (atualizacao 90) */
+      {
+        id: 'integracao-e-desligamento',
+        rotulo: 'Integração e Desligamento',
+        rota: '/app/excelencia/integracao-e-desligamento',
+        permissao: 'ver_exc_integracao_e_desligamento',
+      },
       /* quem nao iniciou, quem esta assistindo e quem terminou (atualizacao 67) */
       {
         id: 'acompanhar-treinamentos',

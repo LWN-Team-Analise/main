@@ -1,0 +1,683 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { AlertTriangle, CalendarDays, Check, ChevronDown, ExternalLink, FileText, Search, Trash2, Upload, UserPlus } from 'lucide-react'
+import AppShell from '@/components/AppShell/AppShell'
+import Avatar from '@/components/Avatar/Avatar'
+import Button from '@/components/Button/Button'
+import Confirma from '@/components/Confirma/Confirma'
+import Modal from '@/components/Modal/Modal'
+import { CampoSelecao } from '@/components/Campo/Campo'
+import { CampoData } from '@/components/CampoData/CampoData'
+import { useDados } from '@/context/DadosContext'
+import { simples } from '@/domain/demandas'
+import { CONCLUIDA, ETAPAS, ETAPA_POR_ID, LIMITE_POP, situacaoDaEtapa } from '@/domain/integracao'
+import { dataBR, dataHora } from '@/utils/formato'
+import {
+  ENDERECO_DO_POP,
+  carregarDesligamentos,
+  carregarIntegracao,
+  enviarPop,
+  excluirPop,
+  incluirPessoa,
+  mudarEtapa,
+  mudarInicio,
+  tirarPessoa,
+} from '@/services/integracaoService'
+import './Integracao.css'
+
+/* ============================================================
+   INTEGRACAO E DESLIGAMENTO (/app/excelencia/integracao-e-desligamento),
+   em Pessoas e Cultura. Atualizacao 90.
+
+   Em integracao   quem chegou: todo usuario novo entra sozinho. Cada um
+                   mostra as etapas do POP em sequencia, com o prazo, a
+                   data e quem marcou; `integracao_etapas` escolhe a etapa
+                   em que a pessoa esta (as de antes ficam marcadas).
+   Concluídas      quem ja passou por todas.
+   Desligamento    quem saiu do Atmosfera (o "Excluir" da aba Usuarios).
+
+   O botao do POP abre o PDF numa aba nova; `integracao_pop` exclui o atual
+   e envia outro.
+   ============================================================ */
+
+const ABAS = [
+  { id: 'andamento', rotulo: 'Em integração' },
+  { id: 'concluidas', rotulo: 'Concluídas' },
+  { id: 'desligamento', rotulo: 'Desligamento' },
+]
+
+const OPCOES_ETAPA = [
+  ...ETAPAS.map((e, i) => ({ valor: e.id, rotulo: `${i + 1}. ${e.rotulo}` })),
+  { valor: CONCLUIDA, rotulo: 'Integração concluída' },
+]
+
+const posicaoDe = (etapa) => (etapa === CONCLUIDA ? ETAPAS.length : ETAPAS.findIndex((e) => e.id === etapa))
+
+const tamanhoLegivel = (bytes) =>
+  !bytes ? '' : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+
+const umaOuVarias = (n, uma, varias) => `${n} ${n === 1 ? uma : varias}`
+
+/* o dia (AAAA-MM-DD) de um carimbo do banco, no fuso de Sao Paulo */
+const DIA_SP = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' })
+const diaDe = (carimbo) => (carimbo ? DIA_SP.format(new Date(carimbo)) : '')
+
+export default function Integracao() {
+  const { pode } = useDados()
+  const [parametros, setParametros] = useSearchParams()
+  const aba = ABAS.find((a) => a.id === parametros.get('aba'))?.id ?? 'andamento'
+  const [dados, setDados] = useState(null)
+  const [erro, setErro] = useState('')
+  const [vendoPop, setVendoPop] = useState(false)
+  const [incluindo, setIncluindo] = useState(false)
+  const podeMudar = pode('integracao_etapas')
+
+  const ler = useCallback(() => {
+    carregarIntegracao()
+      .then((d) => {
+        setDados(d)
+        setErro('')
+      })
+      .catch((falha) => setErro(falha.message))
+  }, [])
+  /* ao abrir e ao voltar para a janela: outra pessoa pode ter marcado */
+  useEffect(() => {
+    ler()
+    window.addEventListener('focus', ler)
+    return () => window.removeEventListener('focus', ler)
+  }, [ler])
+
+  const trocarPessoa = useCallback(
+    (pessoa) =>
+      setDados((d) =>
+        d && {
+          ...d,
+          pessoas: d.pessoas.some((p) => p.id === pessoa.id)
+            ? d.pessoas.map((p) => (p.id === pessoa.id ? pessoa : p))
+            : [pessoa, ...d.pessoas],
+        },
+      ),
+    [],
+  )
+  const tirarDaLista = useCallback((id) => setDados((d) => d && { ...d, pessoas: d.pessoas.filter((p) => p.id !== id) }), [])
+
+  /* no celular as abas rolam de lado: a aberta fica a vista */
+  const barra = useRef(null)
+  useEffect(() => {
+    const atual = barra.current?.querySelector('.is-atual')
+    if (atual) barra.current.scrollLeft = atual.offsetLeft - barra.current.offsetLeft - 24
+  }, [aba])
+
+  const pessoas = dados?.pessoas ?? []
+  const emAndamento = pessoas.filter((p) => p.atual !== CONCLUIDA)
+  const concluidas = pessoas
+    .filter((p) => p.atual === CONCLUIDA)
+    .sort((a, b) => String(b.concluidaEm ?? '').localeCompare(String(a.concluidaEm ?? '')))
+  const contagem = { andamento: emAndamento.length, concluidas: concluidas.length }
+
+  return (
+    <AppShell>
+      <section className="integ">
+        <header className="integ__topo">
+          <div>
+            <h1 className="tela__titulo">Integração e Desligamento</h1>
+            <p className="tela__lead">Pessoas e Cultura</p>
+          </div>
+          {dados && (
+            <div className="integ__pop">
+              {dados.pop ? (
+                <a className="acao acao--padrao integ__abrir-pop" href={ENDERECO_DO_POP} target="_blank" rel="noopener noreferrer">
+                  <FileText size={16} aria-hidden="true" />
+                  <span>POP da integração</span>
+                </a>
+              ) : (
+                <span className="integ__sem-pop">POP ainda não enviado</span>
+              )}
+              {pode('integracao_pop') && (
+                <button type="button" className="acao acao--fraca" onClick={() => setVendoPop(true)}>
+                  {dados.pop ? 'Trocar o POP' : (
+                    <>
+                      <Upload size={15} aria-hidden="true" />
+                      Enviar o POP
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          )}
+        </header>
+
+        <nav ref={barra} className="integ__abas" aria-label="Integração e Desligamento">
+          {ABAS.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              className={`integ__aba ${aba === a.id ? 'is-atual' : ''}`.trim()}
+              aria-current={aba === a.id ? 'page' : undefined}
+              onClick={() => setParametros(a.id === 'andamento' ? {} : { aba: a.id }, { replace: true })}
+            >
+              {a.rotulo}
+              {dados && a.id in contagem && <span className="integ__aba-numero">{contagem[a.id]}</span>}
+            </button>
+          ))}
+        </nav>
+
+        {aba === 'desligamento' ? (
+          <Desligamentos />
+        ) : erro ? (
+          <p className="integ__erro" role="alert">
+            {erro}
+          </p>
+        ) : !dados ? (
+          <p className="integ__vazio">Carregando...</p>
+        ) : (
+          <Lista
+            key={aba}
+            concluidas={aba === 'concluidas'}
+            pessoas={aba === 'concluidas' ? concluidas : emAndamento}
+            hoje={dados.hoje}
+            podeMudar={podeMudar}
+            aoTrocar={trocarPessoa}
+            aoTirar={tirarDaLista}
+            aoIncluir={() => setIncluindo(true)}
+          />
+        )}
+      </section>
+
+      {vendoPop && dados && (
+        <ModalPop pop={dados.pop} aoMudar={(pop) => setDados((d) => ({ ...d, pop }))} aoFechar={() => setVendoPop(false)} />
+      )}
+      {incluindo && dados && (
+        <ModalIncluir
+          jaNaLista={new Set(pessoas.map((p) => p.id))}
+          aoIncluir={(pessoa) => {
+            trocarPessoa(pessoa)
+            setParametros({}, { replace: true })
+          }}
+          aoFechar={() => setIncluindo(false)}
+        />
+      )}
+    </AppShell>
+  )
+}
+
+/* ---------------- a lista ---------------- */
+
+function Lista({ concluidas, pessoas, hoje, podeMudar, aoTrocar, aoTirar, aoIncluir }) {
+  const [busca, setBusca] = useState('')
+  const visiveis = useMemo(() => {
+    const termos = simples(busca).split(/\s+/).filter(Boolean)
+    return pessoas.filter((p) => {
+      const texto = simples(`${p.nome} ${p.setor ?? ''} ${p.cargo ?? ''}`)
+      return termos.every((t) => texto.includes(t))
+    })
+  }, [pessoas, busca])
+
+  return (
+    <>
+      <div className="integ__barra">
+        <label className="integ__busca">
+          <Search size={17} aria-hidden="true" />
+          <input
+            type="search"
+            placeholder="Pesquisar pessoa..."
+            aria-label="Pesquisar pessoa"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+        </label>
+        {podeMudar && !concluidas && (
+          <button type="button" className="acao acao--fraca" onClick={aoIncluir}>
+            <UserPlus size={15} aria-hidden="true" />
+            Incluir pessoa
+          </button>
+        )}
+      </div>
+
+      {visiveis.length === 0 ? (
+        <p className="integ__vazio">
+          {pessoas.length
+            ? 'Ninguém com esse nome.'
+            : concluidas
+              ? 'Ninguém concluiu a integração ainda.'
+              : 'Ninguém em integração agora. Quem for cadastrado no Atmosfera aparece aqui sozinho.'}
+        </p>
+      ) : (
+        <ul className="integ__lista">
+          {visiveis.map((p) => (
+            <li key={p.id}>
+              <CartaoPessoa pessoa={p} hoje={hoje} podeMudar={podeMudar} aoTrocar={aoTrocar} aoTirar={aoTirar} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
+
+/** O prazo da etapa que falta: a data, "hoje" ou atrasada. */
+function Prazo({ etapa, hoje }) {
+  if (!etapa?.prazo || etapa.feita) return null
+  const situacao = situacaoDaEtapa(etapa, hoje)
+  return (
+    <span className="integ__prazo" data-situacao={situacao}>
+      {situacao === 'atrasada' && <AlertTriangle size={13} aria-hidden="true" />}
+      {situacao === 'hoje' ? 'Prazo: hoje' : `Prazo: ${dataBR(etapa.prazo)}`}
+      {situacao === 'atrasada' && ' · atrasada'}
+    </span>
+  )
+}
+
+function CartaoPessoa({ pessoa: p, hoje, podeMudar, aoTrocar, aoTirar }) {
+  const { pessoaPorId } = useDados()
+  const foto = pessoaPorId(p.id)?.foto ?? null
+  const [aberto, setAberto] = useState(false)
+  const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState('')
+  const [voltar, setVoltar] = useState(null)
+  const [mudandoInicio, setMudandoInicio] = useState(false)
+  const [tirando, setTirando] = useState(false)
+
+  const concluida = p.atual === CONCLUIDA
+  const feitas = p.etapas.filter((e) => e.feita).length
+  const atual = p.etapas.find((e) => e.id === p.atual) ?? null
+  const atrasadas = p.etapas.filter((e) => situacaoDaEtapa(e, hoje) === 'atrasada').length
+  const proxima = concluida ? null : (ETAPAS[posicaoDe(p.atual) + 1]?.id ?? CONCLUIDA)
+
+  const irPara = (etapa) => {
+    setSalvando(true)
+    setErro('')
+    return mudarEtapa(p.id, etapa)
+      .then(aoTrocar)
+      .catch((falha) => setErro(falha.message))
+      .finally(() => setSalvando(false))
+  }
+
+  /* voltar desmarca: pede confirmacao quando alguma marcada vai sair */
+  const escolher = (etapa) => {
+    if (etapa === p.atual) return
+    const sairiam = p.etapas.slice(posicaoDe(etapa)).filter((e) => e.feita).length
+    if (sairiam > 0) setVoltar({ etapa, sairiam })
+    else irPara(etapa)
+  }
+
+  return (
+    <article className="integ__pessoa" data-situacao={concluida ? 'concluida' : atrasadas ? 'atrasada' : 'ok'}>
+      <div className="integ__cabeca">
+        <Avatar nome={p.nome} foto={foto} tamanho={44} />
+        <div className="integ__quem">
+          <strong>{p.nome}</strong>
+          <span>{[p.setor, p.cargo].filter(Boolean).join(' · ') || 'Sem setor'}</span>
+        </div>
+        <div className="integ__datas">
+          {podeMudar ? (
+            <button type="button" className="integ__inicio" onClick={() => setMudandoInicio(true)} title="Mudar o primeiro dia">
+              <CalendarDays size={14} aria-hidden="true" />
+              Início {dataBR(p.inicio)}
+            </button>
+          ) : (
+            <span className="integ__inicio">
+              <CalendarDays size={14} aria-hidden="true" />
+              Início {dataBR(p.inicio)}
+            </span>
+          )}
+          {concluida && p.concluidaEm && <span className="integ__concluida">Concluída em {dataBR(diaDe(p.concluidaEm))}</span>}
+        </div>
+        {podeMudar && (
+          <button
+            type="button"
+            className="integ__icone integ__icone--perigo"
+            onClick={() => setTirando(true)}
+            title="Tirar da integração"
+            aria-label={`Tirar ${p.nome} da integração`}
+          >
+            <Trash2 size={16} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      <div className="integ__progresso">
+        <ol
+          className="integ__trilha"
+          aria-label={`${feitas} de ${p.etapas.length} etapas feitas`}
+          style={{ '--feito': Math.min(posicaoDe(p.atual), p.etapas.length - 1) / Math.max(1, p.etapas.length - 1) }}
+        >
+          {p.etapas.map((e, i) => {
+            const etapa = ETAPA_POR_ID.get(e.id)
+            const situacao = situacaoDaEtapa(e, hoje)
+            return (
+              <li
+                key={e.id}
+                className="integ__ponto"
+                data-situacao={situacao}
+                data-atual={e.id === p.atual || undefined}
+                title={`${i + 1}. ${etapa.rotulo}${e.feita ? ` · feita em ${dataBR(diaDe(e.feita.em))}` : ''}`}
+              >
+                {e.feita ? <Check size={12} strokeWidth={3} aria-hidden="true" /> : i + 1}
+              </li>
+            )
+          })}
+        </ol>
+        <span className="integ__contagem">
+          {feitas} de {p.etapas.length}
+        </span>
+      </div>
+
+      {!concluida && atual && (
+        <p className="integ__agora">
+          <span>Agora:</span> <strong>{ETAPA_POR_ID.get(atual.id).rotulo}</strong>
+          <span className="integ__resp">{ETAPA_POR_ID.get(atual.id).responsavel}</span>
+          <Prazo etapa={atual} hoje={hoje} />
+          {atrasadas > 1 && <span className="integ__prazo" data-situacao="atrasada">{umaOuVarias(atrasadas, 'etapa atrasada', 'etapas atrasadas')}</span>}
+        </p>
+      )}
+
+      {podeMudar && (
+        <div className="integ__mudar">
+          <CampoSelecao
+            rotulo="Etapa atual"
+            opcoes={OPCOES_ETAPA}
+            value={p.atual}
+            onChange={(e) => escolher(e.target.value)}
+            disabled={salvando}
+          />
+          {!concluida && (
+            <button type="button" className="acao acao--padrao" disabled={salvando} onClick={() => irPara(proxima)}>
+              <Check size={15} aria-hidden="true" />
+              <span>{proxima === CONCLUIDA ? 'Concluir a integração' : 'Concluir esta etapa'}</span>
+            </button>
+          )}
+        </div>
+      )}
+      {erro && (
+        <p className="integ__erro" role="alert">
+          {erro}
+        </p>
+      )}
+
+      <button type="button" className="integ__ver" aria-expanded={aberto} onClick={() => setAberto((v) => !v)}>
+        {aberto ? 'Esconder as etapas' : 'Ver as etapas'}
+        <ChevronDown size={15} aria-hidden="true" />
+      </button>
+      {aberto && <Etapas pessoa={p} hoje={hoje} />}
+
+      <Confirma
+        aberto={Boolean(voltar)}
+        tom="acao"
+        titulo="Voltar a etapa"
+        mensagem={
+          voltar
+            ? `${p.nome} volta para "${voltar.etapa === CONCLUIDA ? 'Integração concluída' : ETAPA_POR_ID.get(voltar.etapa)?.rotulo}" e ${umaOuVarias(voltar.sairiam, 'etapa marcada fica', 'etapas marcadas ficam')} desmarcada${voltar.sairiam === 1 ? '' : 's'}, sem a data e quem marcou.`
+            : ''
+        }
+        rotuloConfirmar="Voltar"
+        aoConfirmar={() => irPara(voltar.etapa)}
+        aoFechar={() => setVoltar(null)}
+      />
+      <Confirma
+        aberto={tirando}
+        titulo="Tirar da integração"
+        mensagem={`${p.nome} sai desta lista, com as etapas marcadas. O cadastro no Atmosfera não muda.`}
+        rotuloConfirmar="Tirar"
+        aoConfirmar={() =>
+          tirarPessoa(p.id)
+            .then(() => aoTirar(p.id))
+            .catch((falha) => setErro(falha.message))
+        }
+        aoFechar={() => setTirando(false)}
+      />
+      {mudandoInicio && <ModalInicio pessoa={p} aoTrocar={aoTrocar} aoFechar={() => setMudandoInicio(false)} />}
+    </article>
+  )
+}
+
+/** As etapas em sequencia: o que e, de quem, o prazo e quem marcou. */
+function Etapas({ pessoa: p, hoje }) {
+  return (
+    <ol className="integ__etapas">
+      {p.etapas.map((e, i) => {
+        const etapa = ETAPA_POR_ID.get(e.id)
+        return (
+          <li key={e.id} className="integ__etapa" data-situacao={situacaoDaEtapa(e, hoje)} data-atual={e.id === p.atual || undefined}>
+            <span className="integ__marca" aria-hidden="true">
+              {e.feita ? <Check size={14} strokeWidth={3} /> : i + 1}
+            </span>
+            <div className="integ__etapa-texto">
+              <strong>{etapa.rotulo}</strong>
+              <span className="integ__resp">{etapa.responsavel}</span>
+              <span className="integ__resumo">{etapa.resumo}</span>
+              {e.feita ? (
+                <span className="integ__feita">
+                  Marcada em {dataHora(e.feita.em)}
+                  {e.feita.por ? ` por ${e.feita.por}` : ''}
+                </span>
+              ) : (
+                <Prazo etapa={e} hoje={hoje} />
+              )}
+            </div>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/* ---------------- os pop-ups ---------------- */
+
+function ModalInicio({ pessoa: p, aoTrocar, aoFechar }) {
+  const [inicio, setInicio] = useState(p.inicio)
+  const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState('')
+  const salvar = (e) => {
+    e.preventDefault()
+    setSalvando(true)
+    setErro('')
+    mudarInicio(p.id, inicio)
+      .then((pessoa) => {
+        aoTrocar(pessoa)
+        aoFechar()
+      })
+      .catch((falha) => {
+        setErro(falha.message)
+        setSalvando(false)
+      })
+  }
+  return (
+    <Modal aberto aoFechar={aoFechar} titulo="Primeiro dia" subtitulo={p.nome} largura={420}>
+      <form className="integ__form" onSubmit={salvar} noValidate>
+        <CampoData rotulo="Primeiro dia na empresa" valor={inicio} aoMudar={setInicio} dica="Os prazos das etapas contam deste dia." />
+        {erro && (
+          <p className="integ__erro" role="alert">
+            {erro}
+          </p>
+        )}
+        <footer className="integ__rodape">
+          <Button type="submit" loading={salvando} disabled={!inicio || inicio === p.inicio}>
+            Salvar
+          </Button>
+        </footer>
+      </form>
+    </Modal>
+  )
+}
+
+function ModalIncluir({ jaNaLista, aoIncluir, aoFechar }) {
+  const { equipe } = useDados()
+  const [usuarioId, setUsuarioId] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState('')
+  const opcoes = useMemo(
+    () =>
+      equipe
+        .filter((u) => u.ativo !== false && !jaNaLista.has(String(u.id)))
+        .map((u) => ({ valor: String(u.id), rotulo: u.nome }))
+        .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR')),
+    [equipe, jaNaLista],
+  )
+  const incluir = (e) => {
+    e.preventDefault()
+    setSalvando(true)
+    setErro('')
+    incluirPessoa(usuarioId)
+      .then((pessoa) => {
+        aoIncluir(pessoa)
+        aoFechar()
+      })
+      .catch((falha) => {
+        setErro(falha.message)
+        setSalvando(false)
+      })
+  }
+  return (
+    <Modal aberto aoFechar={aoFechar} titulo="Incluir pessoa" largura={440}>
+      <form className="integ__form" onSubmit={incluir} noValidate>
+        <CampoSelecao
+          rotulo="Pessoa"
+          vazio={opcoes.length ? 'Escolha a pessoa' : 'Todos já estão na lista'}
+          opcoes={opcoes}
+          busca="Procurar colaborador"
+          value={usuarioId}
+          onChange={(e) => setUsuarioId(e.target.value)}
+        />
+        {erro && (
+          <p className="integ__erro" role="alert">
+            {erro}
+          </p>
+        )}
+        <footer className="integ__rodape">
+          <Button type="submit" loading={salvando} disabled={!usuarioId}>
+            Incluir
+          </Button>
+        </footer>
+      </form>
+    </Modal>
+  )
+}
+
+/** O POP de agora: abrir, excluir e enviar outro (PDF). */
+function ModalPop({ pop, aoMudar, aoFechar }) {
+  const campo = useRef(null)
+  const [enviando, setEnviando] = useState(false)
+  const [excluindo, setExcluindo] = useState(false)
+  const [erro, setErro] = useState('')
+
+  const escolher = (e) => {
+    const arquivo = e.target.files?.[0]
+    e.target.value = ''
+    if (!arquivo) return
+    if (arquivo.type !== 'application/pdf' && !/\.pdf$/i.test(arquivo.name)) {
+      setErro('O POP precisa ser um arquivo PDF.')
+      return
+    }
+    if (arquivo.size > LIMITE_POP) {
+      setErro(`O PDF passa de ${tamanhoLegivel(LIMITE_POP)}.`)
+      return
+    }
+    setEnviando(true)
+    setErro('')
+    enviarPop(arquivo)
+      .then(aoMudar)
+      .catch((falha) => setErro(falha.message))
+      .finally(() => setEnviando(false))
+  }
+
+  return (
+    <Modal aberto aoFechar={aoFechar} titulo="POP da integração" largura={480}>
+      <div className="integ__form">
+        {pop ? (
+          <div className="integ__arquivo">
+            <FileText size={28} aria-hidden="true" />
+            <div className="integ__arquivo-nome">
+              <strong>{pop.nome}</strong>
+              <small>
+                {[tamanhoLegivel(pop.tamanho), pop.enviadoEm && `enviado em ${dataHora(pop.enviadoEm)}`, pop.enviadoPor && `por ${pop.enviadoPor}`]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            </div>
+            <a className="integ__icone" href={ENDERECO_DO_POP} target="_blank" rel="noopener noreferrer" title="Abrir" aria-label="Abrir o POP">
+              <ExternalLink size={16} aria-hidden="true" />
+            </a>
+            <button
+              type="button"
+              className="integ__icone integ__icone--perigo"
+              onClick={() => setExcluindo(true)}
+              title="Excluir"
+              aria-label="Excluir o POP"
+            >
+              <Trash2 size={16} aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
+          <p className="integ__vazio">Nenhum POP enviado.</p>
+        )}
+
+        <input ref={campo} type="file" accept="application/pdf,.pdf" hidden onChange={escolher} />
+        {erro && (
+          <p className="integ__erro" role="alert">
+            {erro}
+          </p>
+        )}
+        <footer className="integ__rodape">
+          <Button type="button" loading={enviando} onClick={() => campo.current?.click()}>
+            <Upload size={16} aria-hidden="true" />
+            {pop ? 'Enviar outro PDF' : 'Enviar o PDF'}
+          </Button>
+        </footer>
+      </div>
+
+      <Confirma
+        aberto={excluindo}
+        nivel={1}
+        titulo="Excluir o POP"
+        mensagem={`"${pop?.nome}" sai da tela${pop?.noSharePoint ? ' e vai para a lixeira do SharePoint' : ''}. Até um novo ser enviado, o botão do POP fica sem arquivo.`}
+        rotuloConfirmar="Excluir"
+        aoConfirmar={() =>
+          excluirPop()
+            .then(() => aoMudar(null))
+            .catch((falha) => setErro(falha.message))
+        }
+        aoFechar={() => setExcluindo(false)}
+      />
+    </Modal>
+  )
+}
+
+/* ---------------- quem saiu ---------------- */
+
+function Desligamentos() {
+  const [lista, setLista] = useState(null)
+  const [erro, setErro] = useState('')
+  useEffect(() => {
+    carregarDesligamentos()
+      .then(setLista)
+      .catch((falha) => setErro(falha.message))
+  }, [])
+
+  if (erro) {
+    return (
+      <p className="integ__erro" role="alert">
+        {erro}
+      </p>
+    )
+  }
+  if (!lista) return <p className="integ__vazio">Carregando...</p>
+  if (!lista.length) return <p className="integ__vazio">Ninguém saiu do Atmosfera no último ano.</p>
+  return (
+    <ul className="integ__saidas">
+      {lista.map((d) => (
+        <li key={d.id} className="integ__saida">
+          <Avatar nome={d.pessoa} tamanho={36} />
+          <div className="integ__quem">
+            <strong>{d.pessoa}</strong>
+            <span>{d.setor || 'Sem setor'}</span>
+          </div>
+          <div className="integ__saida-quando">
+            <span>Saiu em {dataBR(diaDe(d.em))}</span>
+            <small>{d.proprio ? 'Excluiu o próprio cadastro' : d.quem ? `Excluído por ${d.quem}` : ''}</small>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
