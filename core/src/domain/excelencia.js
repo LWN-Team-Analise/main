@@ -22,7 +22,13 @@ const GRUPOS = [
     permissao: 'grupo_exc_cliente',
     icone: 'avaliacoes',
     telas: [
-      { id: 'jornada-do-cliente', rotulo: 'Jornada do Cliente' },
+      /* a jornada de cada obra e o rastreio publico (atualizacao 92) */
+      {
+        id: 'jornada-do-cliente',
+        rotulo: 'Jornada do Cliente',
+        rota: '/app/excelencia/jornada-do-cliente',
+        permissao: 'ver_exc_jornada_do_cliente',
+      },
       { id: 'avaliacoes', rotulo: 'Avaliações e NPS', rota: '/app/avaliacoes', permissao: 'ver_avaliacoes' },
       { id: 'relacionamento', rotulo: 'Relacionamento' },
       { id: 'reclamacoes-e-sugestoes', rotulo: 'Reclamações e Sugestões' },

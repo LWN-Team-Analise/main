@@ -21,7 +21,8 @@ import { dataBR, dataHora } from '@/utils/formato'
 import { ListaDeArquivos } from '../Demandas/Arquivos'
 import { AreaDeArquivos, EscreverMensagem, SeloStatus, prepararArquivo } from '../Demandas/pecas'
 import { ModalAvanco, ModalProjeto } from './ModaisProjeto'
-import { BarraAvanco, SeloAtrasado, SeloSituacao, SeloTipo } from './pecas'
+import { PRIORIDADE_PROJETO_POR_ID } from '@/domain/projetos'
+import { BarraAvanco, SeloAtrasado, SeloPrioridade, SeloSituacao, SeloTipo, enderecoDoLink } from './pecas'
 import '../Demandas/Demandas.css'
 import './Projetos.css'
 
@@ -139,6 +140,7 @@ export default function Projeto() {
         <header className="dcaixa ddetalhe__topo">
           <div className="ddetalhe__linha">
             <SeloTipo p={p} />
+            <SeloPrioridade p={p} />
             <SeloSituacao p={p} />
             <SeloAtrasado p={p} />
           </div>
@@ -195,9 +197,41 @@ export default function Projeto() {
         <div className="dcolunas">
           <div className="dcolunas__principal">
             <section className="dcaixa">
-              <h2>Descrição</h2>
+              <h2>Descrição da atividade</h2>
               {p.descricao ? <p className="ddetalhe__texto">{p.descricao}</p> : <p className="dvazio">Sem descrição.</p>}
+              {p.resultado && (
+                <>
+                  <h3 className="psubtitulo">Resultado esperado</h3>
+                  <p className="ddetalhe__texto">{p.resultado}</p>
+                </>
+              )}
             </section>
+
+            {(p.validacao || p.feedback || p.observacoes) && (
+              <section className="dcaixa">
+                <h2>Validação e feedback</h2>
+                <dl className="ddados">
+                  {p.validacao && (
+                    <>
+                      <dt>Validação</dt>
+                      <dd>{p.validacao}</dd>
+                    </>
+                  )}
+                  {p.feedback && (
+                    <>
+                      <dt>Feedback</dt>
+                      <dd className="ddetalhe__texto">{p.feedback}</dd>
+                    </>
+                  )}
+                  {p.observacoes && (
+                    <>
+                      <dt>Observações</dt>
+                      <dd className="ddetalhe__texto">{p.observacoes}</dd>
+                    </>
+                  )}
+                </dl>
+              </section>
+            )}
 
             <section className="dcaixa">
               <h2>Acompanhamento</h2>
@@ -262,7 +296,12 @@ export default function Projeto() {
               </header>
               <dl className="ddados">
                 <dt>Tipo</dt>
-                <dd>{p.tipo || 'Sem tipo'}</dd>
+                <dd>
+                  {p.tipo || 'Sem tipo'}
+                  {p.tipoExcluido ? <small>excluído da lista</small> : p.tipo && !p.tipoAtivo ? <small>desativado</small> : null}
+                </dd>
+                <dt>Prioridade</dt>
+                <dd>{PRIORIDADE_PROJETO_POR_ID[p.prioridade]?.rotulo ?? 'Sem prioridade'}</dd>
                 <dt>Responsável</dt>
                 <dd>
                   {p.responsavel ? (
@@ -274,10 +313,34 @@ export default function Projeto() {
                     'Sem responsável'
                   )}
                 </dd>
+                <dt>Solicitação</dt>
+                <dd>{p.solicitadoEm ? dataBR(p.solicitadoEm) : 'Sem data'}</dd>
                 <dt>Início</dt>
                 <dd>{p.inicio ? dataBR(p.inicio) : 'Sem data'}</dd>
-                <dt>Previsão</dt>
+                <dt>Prazo</dt>
                 <dd>{p.previsao ? dataBR(p.previsao) : 'Sem data'}</dd>
+                {p.novoPrazo && (
+                  <>
+                    <dt>Novo prazo</dt>
+                    <dd>{dataBR(p.novoPrazo)}</dd>
+                  </>
+                )}
+                <dt>Entrega</dt>
+                <dd>{p.entregueEm ? dataBR(p.entregueEm) : 'Ainda não entregue'}</dd>
+                {p.linkEntrega && (
+                  <>
+                    <dt>Link da entrega</dt>
+                    <dd className="plink">
+                      {enderecoDoLink(p.linkEntrega) ? (
+                        <a href={enderecoDoLink(p.linkEntrega)} target="_blank" rel="noopener noreferrer">
+                          {p.linkEntrega}
+                        </a>
+                      ) : (
+                        p.linkEntrega
+                      )}
+                    </dd>
+                  </>
+                )}
                 <dt>Criado</dt>
                 <dd>
                   {diaDe(p.criadoEm)}
@@ -316,7 +379,13 @@ export default function Projeto() {
         <ModalAvanco p={p} aoFechar={() => setModal(null)} aoEnviar={async (campos) => guardar(await mudarAvanco(p.id, campos))} />
       )}
       {modal === 'dados' && (
-        <ModalProjeto p={p} tipos={dados.tipos} aoFechar={() => setModal(null)} aoEnviar={async (campos) => guardar(await editarProjeto(p.id, campos))} />
+        <ModalProjeto
+          p={p}
+          tipos={dados.tipos}
+          aoMudarTipos={editar ? (tipos) => guardar({ ...dados, tipos }) : undefined}
+          aoFechar={() => setModal(null)}
+          aoEnviar={async (campos) => guardar(await editarProjeto(p.id, campos))}
+        />
       )}
       <Confirma
         aberto={Boolean(apagando)}

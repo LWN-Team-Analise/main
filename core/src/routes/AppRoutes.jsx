@@ -45,6 +45,7 @@ import Demanda from '@/pages/Demandas/Demanda'
 import Projetos from '@/pages/Projetos/Projetos'
 import Projeto from '@/pages/Projetos/Projeto'
 import Integracao from '@/pages/Integracao/Integracao'
+import Jornada from '@/pages/Jornada/Jornada'
 import AlmoxarifeNaArea from '@/pages/Almoxarife/AlmoxarifeNaArea'
 import ProtectedRoute from './ProtectedRoute'
 
@@ -370,6 +371,15 @@ export default function AppRoutes() {
         element={
           <Interna permissao="ver_exc_integracao_e_desligamento">
             <Integracao />
+          </Interna>
+        }
+      />
+      {/* a jornada de cada obra, como num rastreio (atualizacao 92) */}
+      <Route
+        path="/app/excelencia/jornada-do-cliente"
+        element={
+          <Interna permissao="ver_exc_jornada_do_cliente">
+            <Jornada />
           </Interna>
         }
       />

@@ -1,0 +1,300 @@
+/* A pagina publica do rastreio da obra (/core/rastreio, atualizacao 92).
+   O fundo e a letra vem de pesquisa/pagina.css; a linha do tempo, de
+   LinhaDaJornada.css. Sempre clara: o cliente abre de qualquer lugar. */
+
+.rs {
+  --rs-azul: #1d4ed8;
+  --surface: #ffffff;
+  --text-strong: #0f172a;
+  --text-muted: #64748b;
+  --border-subtle: #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.rs__topo {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: min(1100px, 100% - 32px);
+  margin: 0 auto;
+  padding: 32px 0 18px;
+}
+
+.rs__logo {
+  width: 118px;
+  height: auto;
+}
+
+.rs__topo h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.rs__topo p {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+}
+
+.rs__corpo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 20px;
+  width: min(1100px, 100% - 32px);
+  margin: 0 auto;
+  padding-bottom: 40px;
+}
+
+/* ---------------- a busca ---------------- */
+
+.rs__busca,
+.rs__resultado {
+  padding: 22px 24px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 18px 40px -30px rgba(15, 23, 42, 0.35);
+}
+
+.rs__rotulo {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.rs__linha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.rs__numero {
+  flex: 1 1 220px;
+  height: 50px;
+  padding: 0 16px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--text-strong);
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.rs__numero:focus {
+  border-color: var(--rs-azul);
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(29, 78, 216, 0.12);
+}
+
+/* a caixinha do "Nao sou um robo" */
+.rs__robo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 50px;
+  padding: 0 16px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rs__robo[data-estado='ok'] {
+  border-color: #16a34a;
+  background: #f0fdf4;
+  cursor: default;
+}
+
+.rs__caixa {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #94a3b8;
+  border-radius: 6px;
+  background: #fff;
+  color: #fff;
+}
+
+.rs__robo[data-estado='ok'] .rs__caixa {
+  border-color: #16a34a;
+  background: #16a34a;
+}
+
+.rs__robo[data-estado='conferindo'] .rs__caixa {
+  border-color: var(--rs-azul);
+  color: var(--rs-azul);
+}
+
+.rs__consultar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 50px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--rs-azul);
+  color: #fff;
+  font: inherit;
+  font-size: 0.96rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rs__consultar:hover:not(:disabled) {
+  background: #1e40af;
+}
+
+.rs__consultar:disabled,
+.rs__robo:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.rs__gira {
+  animation: rsgira 0.9s linear infinite;
+}
+
+@keyframes rsgira {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.rs__dica {
+  margin: 10px 0 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.rs__erro {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+/* ---------------- o resultado ---------------- */
+
+.rs__resultado {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  scroll-margin-top: 16px;
+}
+
+.rs__obra h2 {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+.rs__obra p {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+/* ---------------- o rodape: os contatos ---------------- */
+
+.rs__rodape {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 30px 16px 26px;
+  background: #0f172a;
+  color: #e2e8f0;
+  text-align: center;
+}
+
+.rs__rodape h2 {
+  margin: 0;
+  color: #fff;
+  font-size: 1.1rem;
+}
+
+.rs__rodape p {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 0.9rem;
+}
+
+.rs__contatos,
+.rs__redes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 22px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rs__contatos a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #fff;
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.rs__contatos a:hover,
+.rs__redes a:hover {
+  color: #93c5fd;
+}
+
+.rs__redes {
+  gap: 16px;
+}
+
+.rs__redes a {
+  display: grid;
+  place-items: center;
+  color: #cbd5e1;
+  font-size: 1.3rem;
+}
+
+.rs__rodape small {
+  margin-top: 6px;
+  color: #64748b;
+  font-size: 0.76rem;
+}
+
+@media (max-width: 640px) {
+  .rs__topo {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding-top: 22px;
+  }
+
+  .rs__busca,
+  .rs__resultado {
+    padding: 18px 16px;
+  }
+
+  .rs__robo,
+  .rs__consultar {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}

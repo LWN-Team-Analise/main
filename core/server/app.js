@@ -33,6 +33,8 @@ import treinamentosRouter from './routes/treinamentos.js'
 import eventosRouter from './routes/eventos.js'
 import lembretesRouter from './routes/lembretes.js'
 import integracaoRouter from './routes/integracao.js'
+import jornadaRouter from './routes/jornada.js'
+import { consultarRastreio, desafioDoRastreio } from './routes/rastreio.js'
 import { apagarArquivo, conferirLinkDoArquivo, lerPesquisa, receberArquivo, responderPesquisa } from './routes/pesquisa.js'
 import { LIMITES } from '../src/domain/formularioEquipe.js'
 import almoxarifeRouter, { notificacoesDiarias } from './almoxarife/index.js'
@@ -129,6 +131,13 @@ app.post('/api/teams/notificacoes', express.json({ limit: '256kb' }), receberAvi
 /* a imagem do chat da obra no cartao do aviso: quem busca e o Teams, sem
    sessao — so abre com a assinatura (server/chatObra.js) */
 app.get('/api/teams/imagem/:id/:assinatura', servirImagemDoChat)
+
+/* O RASTREIO PUBLICO DA OBRA (atualizacao 92, routes/rastreio.js): o
+   cliente consulta a jornada da obra pelo numero do processo, sem sessao.
+   O "Nao sou um robo" (prova de trabalho) e o limite por IP seguram quem
+   tentaria adivinhar numeros. */
+app.get('/api/rastreio/desafio', desafioDoRastreio)
+app.post('/api/rastreio', express.json({ limit: '8kb' }), consultarRastreio)
 
 /* O FORMULARIO PUBLICO (atualizacao 67, routes/pesquisa.js): quem responde
    e o cliente, pelo link que recebeu — sem sessao. O token e a chave, o
@@ -232,6 +241,8 @@ app.use('/api/lembretes', lembretesRouter)
 /* Excelencia > Integracao e Desligamento: as etapas de quem chegou e o POP
    (atualizacao 90) */
 app.use('/api/integracao', integracaoRouter)
+/* a Jornada do Cliente (atualizacao 92) */
+app.use('/api/jornada', jornadaRouter)
 
 /* O ALMOXARIFE (o antigo lwncontrol, server/almoxarife). Os avisos do dia
    (ultimo dia da obra, certificado vencendo) nao tem clique que os

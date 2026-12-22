@@ -193,6 +193,9 @@ export const VISUALIZACAO = [
      89). Mandar para a manutencao e marcar a volta e `editar_equipamentos` */
   { chave: 'ver_exc_movimentacoes', rotulo: 'Movimentações', rota: '/app/excelencia/movimentacoes' },
   { chave: 'ver_exc_manutencoes', rotulo: 'Manutenções', rota: '/app/excelencia/manutencoes' },
+  /* a Jornada do Cliente (atualizacao 92): a jornada de cada obra, como num
+     rastreio. A chave e a mesma de quando a tela era em branco */
+  { chave: 'ver_exc_jornada_do_cliente', rotulo: 'Jornada do Cliente', rota: '/app/excelencia/jornada-do-cliente' },
   /* a integracao dos novos colaboradores (atualizacao 90): com a aba, a
      pessoa ve as etapas de cada um, abre o POP e ve quem saiu. Mudar a
      etapa e trocar o POP sao as alteracoes de baixo */
@@ -696,6 +699,9 @@ const TELAS_PRONTAS_EXCELENCIA = {
     },
   ],
   projetos: [{ id: 'projetos', rotulo: 'Projetos', chave: 'ver_exc_projetos', alteracoes: dentroDe('ver_exc_projetos') }],
+  'jornada-do-cliente': [
+    { id: 'jornada-do-cliente', rotulo: 'Jornada do Cliente', chave: 'ver_exc_jornada_do_cliente', alteracoes: [] },
+  ],
   'integracao-e-desligamento': [
     {
       id: 'integracao-e-desligamento',

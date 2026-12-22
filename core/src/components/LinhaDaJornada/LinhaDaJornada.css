@@ -1,0 +1,305 @@
+/* ============================================================
+   A LINHA DA JORNADA (atualizacao 92): o rastreio da obra, na Excelencia
+   e na pagina publica (/core/rastreio). So usa os tokens de tokens.css,
+   que as duas paginas carregam.
+   ============================================================ */
+
+.jlinha {
+  --j-azul: #2563eb;
+  --j-verde: #16a34a;
+  --j-cinza: #94a3b8;
+  --j-linha: var(--border-subtle, rgba(100, 116, 139, 0.25));
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  color: var(--text-strong, #0f172a);
+}
+
+.jlinha[data-situacao='concluida'] {
+  --j-azul: var(--j-verde);
+}
+
+.jlinha[data-situacao='descontinuada'] {
+  --j-azul: var(--j-cinza);
+}
+
+/* ---------------- o resumo ---------------- */
+
+.jlinha__resumo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(200px, 320px);
+  align-items: center;
+  gap: 10px 18px;
+}
+
+.jlinha__situacao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--j-azul) 14%, transparent);
+  color: var(--j-azul);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.jlinha__agora {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+
+.jlinha__pct {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.jlinha__pct strong {
+  min-width: 3.2ch;
+  color: var(--j-azul);
+  font-size: 1.5rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.jlinha__barra {
+  position: relative;
+  flex: 1;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--j-cinza) 25%, transparent);
+}
+
+.jlinha__barra span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--j-azul);
+  transition: width 0.4s ease;
+}
+
+/* ---------------- as etapas, lado a lado ---------------- */
+
+.jlinha__etapas {
+  display: grid;
+  grid-template-columns: repeat(var(--etapas), minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jetapa {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 6px;
+  text-align: center;
+}
+
+/* o traco ate a proxima etapa: cheio ate onde ja foi */
+.jetapa:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 17px;
+  left: calc(50% + 22px);
+  right: calc(-50% + 22px);
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--j-cinza) 35%, transparent);
+}
+
+.jetapa[data-estado='concluida']:not(:last-child)::after {
+  background: var(--j-azul);
+}
+
+.jetapa__bola {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 2px solid color-mix(in srgb, var(--j-cinza) 60%, transparent);
+  border-radius: 50%;
+  background: var(--surface, #fff);
+  color: var(--text-muted, #64748b);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.jetapa[data-estado='concluida'] .jetapa__bola {
+  border-color: var(--j-azul);
+  background: var(--j-azul);
+  color: #fff;
+}
+
+.jetapa[data-estado='atual'] .jetapa__bola {
+  border-color: var(--j-azul);
+  color: var(--j-azul);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--j-azul) 18%, transparent);
+  animation: jpulso 2s ease-in-out infinite;
+}
+
+@keyframes jpulso {
+  50% {
+    box-shadow: 0 0 0 9px color-mix(in srgb, var(--j-azul) 6%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jetapa[data-estado='atual'] .jetapa__bola {
+    animation: none;
+  }
+}
+
+.jetapa__nome {
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.jetapa[data-estado='a_seguir'] .jetapa__nome {
+  color: var(--text-muted, #64748b);
+}
+
+.jetapa__quando {
+  color: var(--text-muted, #64748b);
+  font-size: 0.74rem;
+}
+
+.jetapa[data-estado='atual'] .jetapa__quando {
+  color: var(--j-azul);
+  font-weight: 600;
+}
+
+/* ---------------- o historico ---------------- */
+
+.jlinha__eventos h3 {
+  margin: 0 0 10px;
+  color: var(--text-muted, #64748b);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.jlinha__eventos ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jevento {
+  position: relative;
+  display: grid;
+  grid-template-columns: 110px 26px minmax(0, 1fr);
+  align-items: start;
+  gap: 0 14px;
+  padding-bottom: 18px;
+}
+
+/* o fio que liga um acontecimento ao outro */
+.jevento:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 24px;
+  bottom: -2px;
+  left: calc(110px + 14px + 12px);
+  width: 2px;
+  background: var(--j-linha);
+}
+
+.jevento__quando {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.jevento__quando strong {
+  font-size: 0.86rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.jevento__quando span {
+  color: var(--text-muted, #64748b);
+  font-size: 0.74rem;
+}
+
+.jevento__marca {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--j-cinza) 30%, var(--surface, #fff));
+  color: var(--text-muted, #64748b);
+}
+
+.jevento[data-primeiro='true'] .jevento__marca {
+  background: var(--j-azul);
+  color: #fff;
+}
+
+.jevento__texto {
+  padding-top: 3px;
+  font-size: 0.92rem;
+  line-height: 1.35;
+}
+
+.jevento[data-primeiro='true'] .jevento__texto {
+  font-weight: 700;
+}
+
+@media (max-width: 760px) {
+  .jlinha__resumo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* no celular as etapas ficam uma embaixo da outra */
+  .jlinha__etapas {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .jetapa {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 0 12px;
+    align-items: center;
+    padding: 0;
+    text-align: left;
+  }
+
+  .jetapa__bola {
+    grid-row: span 2;
+  }
+
+  .jetapa:not(:last-child)::after {
+    top: 38px;
+    bottom: -12px;
+    left: 17px;
+    right: auto;
+    width: 3px;
+    height: auto;
+  }
+
+  .jevento {
+    grid-template-columns: 84px 26px minmax(0, 1fr);
+    gap: 0 10px;
+  }
+
+  .jevento:not(:last-child)::before {
+    left: calc(84px + 10px + 12px);
+  }
+}
