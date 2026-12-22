@@ -1,0 +1,415 @@
+/* ============================================================
+   OS PROJETOS DA EXCELENCIA (atualizacao 88)
+
+   A tela usa a base da Central de Demandas (Demandas.css: .demandas,
+   .dcaixa, .dselo, .dcards, as cores por data-tom...). Aqui fica so o que e
+   dela: a barra do %, o cartao do projeto, os filtros e o acompanhamento.
+   ============================================================ */
+
+/* ---------------- a barra do % ---------------- */
+
+.pbarra {
+  position: relative;
+  display: block;
+  flex: 1;
+  min-width: 60px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--control-bg-hover);
+}
+
+.pbarra--grande {
+  height: 12px;
+}
+
+.pbarra__feito {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--tom, var(--accent));
+  transition: width var(--dur-fast) var(--ease-out);
+}
+
+/* o projeto nao iniciado tem a barra vazia; o andamento, na cor do sistema */
+.pbarra[data-tom='azul'] .pbarra__feito {
+  background: var(--accent);
+}
+
+/* ---------------- a lista ---------------- */
+
+.pfiltros {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.pfiltros .campo {
+  margin: 0;
+}
+
+.pcontagem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: -4px 0 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.pvazio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.pvazio p {
+  margin: 0;
+}
+
+.plista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pcartao {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-base);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.pcartao:hover,
+.pcartao:focus-within {
+  border-color: var(--line-strong);
+}
+
+.pcartao__topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pcartao__selos {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.ptipo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* o nome abre o projeto, e o cartao inteiro tambem (o ::after cobre o cartao) */
+.pcartao__nome {
+  color: var(--text-strong);
+  font-size: 0.98rem;
+  font-weight: 700;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.pcartao__nome::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.pcartao__nome:focus-visible {
+  outline: none;
+}
+
+.pcartao__nome:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pcartao__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.pcartao__quem {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.pcartao__avanco {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.pcartao__pct {
+  flex: none;
+  min-width: 52px;
+  color: var(--text-strong);
+  font-size: 0.92rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* o botao do % fica por cima do link do cartao */
+button.pcartao__pct {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button.pcartao__pct:hover {
+  border-color: var(--accent);
+}
+
+button.pcartao__pct svg {
+  color: var(--text-muted);
+}
+
+.pcartao__quando {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+/* ---------------- o projeto ---------------- */
+
+.pdestaque {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 4px;
+}
+
+.pdestaque__pct {
+  flex: none;
+  min-width: 70px;
+  color: var(--text-strong);
+  font-size: 1.9rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.pdestaque .acao {
+  flex: none;
+}
+
+.projetos .pperigo:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.pacomp {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pacomp li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.pacomp li:first-child {
+  border-top: 0;
+}
+
+.pacomp__icone {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--control-bg-hover);
+  color: var(--text-muted);
+}
+
+.pacomp li[data-tipo='avanco'] .pacomp__icone {
+  background: var(--quadro-emerg-bg);
+  color: var(--quadro-emerg-acento);
+}
+
+.pacomp li[data-tipo='observacao'] .pacomp__icone {
+  background: var(--quadro-laranja-bg);
+  color: var(--quadro-laranja-acento);
+}
+
+.pacomp__corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pacomp__titulo,
+.pacomp__texto {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 0.85rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.pacomp__texto {
+  color: var(--text-base);
+  white-space: pre-wrap;
+}
+
+.pacomp small {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+/* ---------------- o pop-up do % ---------------- */
+
+.pavanco {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pavanco__numero {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--text-strong);
+  font-size: 2.2rem;
+  font-weight: 700;
+}
+
+.pavanco__numero input {
+  width: 3.2ch;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid var(--control-border);
+  outline: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  -moz-appearance: textfield;
+}
+
+.pavanco__numero input::-webkit-outer-spin-button,
+.pavanco__numero input::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+.pavanco__numero input:focus {
+  border-color: var(--accent);
+}
+
+.pavanco__de {
+  margin-top: -8px;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.pavanco__deslizar {
+  width: 100%;
+  margin: 4px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.pavanco__atalhos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pavanco__atalhos button {
+  flex: 1;
+  min-width: 52px;
+  padding: 7px 0;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  color: var(--text-base);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pavanco__atalhos button:hover {
+  border-color: var(--line-strong);
+}
+
+.pavanco__atalhos button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--text-strong);
+}
+
+/* ---------------- o celular ---------------- */
+
+@media (max-width: 720px) {
+  .pfiltros {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .pfiltros .dbusca {
+    grid-column: 1 / -1;
+  }
+
+  .plista {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pdestaque {
+    flex-wrap: wrap;
+  }
+
+  .pdestaque .pbarra {
+    flex-basis: calc(100% - 90px);
+  }
+
+  .pdestaque .acao {
+    flex: 1 1 100%;
+  }
+}

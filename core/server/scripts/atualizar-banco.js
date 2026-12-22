@@ -177,6 +177,8 @@ const ARQUIVOS = [
   'db/atualizacao-86.sql.txt',
   /* os eventos e o LWN Cast da Excelencia (com as fotos e o "ja vi" do menu) */
   'db/atualizacao-87.sql.txt',
+  /* os Projetos da Excelencia: os tipos, o % de avanco e o acompanhamento */
+  'db/atualizacao-88.sql.txt',
 ]
 
 /**
@@ -448,6 +450,10 @@ const CONFERENCIA = [
   ['tabela evento_foto', "SELECT to_regclass('public.evento_foto') IS NOT NULL AS ok"],
   ['tabela evento_visto (o numero da aba Eventos)', "SELECT to_regclass('public.evento_visto') IS NOT NULL AS ok"],
   ['editar_eventos no acesso total', permissaoNoAcessoTotal('editar_eventos')],
+  ['projeto_tipo (os tipos de projeto)', "SELECT to_regclass('public.projeto_tipo') IS NOT NULL AS ok"],
+  ['demanda_projeto.avanco (o % do projeto)', col('demanda_projeto', 'avanco')],
+  ['projeto_registro', "SELECT to_regclass('public.projeto_registro') IS NOT NULL AS ok"],
+  ['projeto_anexo', "SELECT to_regclass('public.projeto_anexo') IS NOT NULL AS ok"],
 ]
 
 function col(tabela, coluna) {

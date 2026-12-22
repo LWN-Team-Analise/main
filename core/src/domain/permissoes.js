@@ -185,6 +185,10 @@ export const VISUALIZACAO = [
   /* os eventos e o LWN Cast (atualizacao 87): a caixa de quando a tela era
      em branco; criar, editar e excluir e `editar_eventos`, embaixo */
   { chave: 'ver_exc_eventos_e_lwn_cast', rotulo: 'Eventos e LWN Cast', rota: '/app/excelencia/eventos-e-lwn-cast' },
+  /* os Projetos (atualizacao 88): com a aba, a pessoa ve os projetos e
+     escreve observacoes; mexer neles e `projetos_editar`, embaixo. A chave
+     e a mesma de quando a tela era em branco */
+  { chave: 'ver_exc_projetos', rotulo: 'Projetos', rota: '/app/excelencia/projetos' },
   /* as telas da Area da excelencia ainda em branco, uma caixa para cada */
   ...TELAS_EM_BRANCO.map((t) => ({ chave: t.permissao, rotulo: t.rotulo, rota: t.rota })),
 ]
@@ -565,6 +569,13 @@ export const ALTERACAO = [
     'site',
     'teams',
   ]),
+  /* os PROJETOS (atualizacao 88): quem so ve a aba acompanha e escreve
+     observacoes; esta cadastra os tipos e os projetos, muda o % e anexa */
+  {
+    chave: 'projetos_editar',
+    rotulo: 'Cadastrar tipos e projetos, mudar o % de avanço e anexar arquivos',
+    dependeDe: 'ver_exc_projetos',
+  },
 ]
 
 /**
@@ -663,6 +674,7 @@ const TELAS_PRONTAS_EXCELENCIA = {
       alteracoes: dentroDe('ver_exc_eventos_e_lwn_cast'),
     },
   ],
+  projetos: [{ id: 'projetos', rotulo: 'Projetos', chave: 'ver_exc_projetos', alteracoes: dentroDe('ver_exc_projetos') }],
 }
 
 const AREAS_DO_MENU = [

@@ -134,7 +134,8 @@ const GRUPOS = [
     telas: [
       /* as solicitacoes da empresa a Excelencia (atualizacao 82) */
       { id: 'demandas', rotulo: 'Central de Demandas', rota: '/app/excelencia/demandas', permissao: 'ver_exc_demandas' },
-      { id: 'projetos', rotulo: 'Projetos' },
+      /* os tipos de projeto, os projetos e o % de avanco (atualizacao 88) */
+      { id: 'projetos', rotulo: 'Projetos', rota: '/app/excelencia/projetos', permissao: 'ver_exc_projetos' },
       { id: 'equipe', rotulo: 'Equipe' },
       { id: 'planejamento', rotulo: 'Planejamento' },
       { id: 'orcamento', rotulo: 'Orçamento' },
