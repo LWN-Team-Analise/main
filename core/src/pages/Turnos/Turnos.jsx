@@ -5,8 +5,6 @@ import Avatar from '@/components/Avatar/Avatar'
 import Confirma from '@/components/Confirma/Confirma'
 import Seletor from '@/components/Seletor/Seletor'
 import { useDados } from '@/context/DadosContext'
-import { useAuth } from '@/context/AuthContext'
-import { podeReservarCarro } from '@/domain/obras'
 import {
   SUBTITULO_MAXIMO,
   TITULO_MAXIMO,
@@ -28,7 +26,6 @@ import { abaDosTurnos } from './planilhaTurnos'
 import ModalTurno from './ModalTurno'
 import ModalCronograma from './ModalCronograma'
 import ModalAnotacao from './ModalAnotacao'
-import ReservarCarro from '@/pages/Frotas/ReservarCarro'
 import './Turnos.css'
 
 /* ============================================================
@@ -47,7 +44,6 @@ import './Turnos.css'
 
      a linha dos dias     o dia, quantas pessoas trabalham e as horas;
      Anotacoes do dia     um recado por dia (quem edita escreve);
-     Obras                a execucao e os prazos, direto das obras;
      os CRONOGRAMAS       Cronograma LWN, Cronograma Anapolis... (e os
                           que vierem), cada um abre e fecha. Dentro, os
                           "Turnos abertos" (ainda sem pessoa) e uma
@@ -69,8 +65,7 @@ import './Turnos.css'
      clicar num dia         escolhe o dia (a celula); clicar de novo cria
                             o turno ali;
      Copiar / Ctrl+C        guarda os cards escolhidos — os turnos e
-                            tambem as tarefas das obras (ponto de
-                            encontro, execucao, prazo);
+                            tambem o ponto de encontro das obras;
      Colar / Ctrl+V         poe os copiados no dia escolhido, ou no dia
                             do card escolhido (a linha dele);
      Delete                 exclui os escolhidos; Esc desfaz a escolha.
@@ -127,7 +122,6 @@ function diasDaVisao(visao, inicio) {
 /* o "Exibir": o que aparece na grade */
 const PARTES = [
   { id: 'notas', rotulo: 'Anotações do dia' },
-  { id: 'obras', rotulo: 'Obras (execução e prazos)' },
   { id: 'abertos', rotulo: 'Turnos abertos' },
 ]
 
@@ -181,8 +175,8 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`
 const ehManual = (turno) => !turno.origem || turno.origem === 'manual'
 
 /**
- * A copia de um card que vem das obras (ponto de encontro, execucao,
- * prazo de tarefa): os campos dele, para colar como turno feito aqui.
+ * A copia de um card que vem das obras (o ponto de encontro): os campos
+ * dele, para colar como turno feito aqui.
  * O ponto de encontro so tem a hora de chegada — ela vai na linha de
  * baixo e o turno colado fica de dia inteiro.
  */
@@ -462,7 +456,7 @@ const IconeMais = () => (
  * com os turnos por cima.
  *
  * `linha` e a chave dela ("cronograma|pessoa"): com ela a celula sabe
- * se e a escolhida. Sem `aoCelula` (a secao Obras, ou quem so ve) os
+ * se e a escolhida. Sem `aoCelula` (quem so ve) os
  * dias nao se clicam.
  */
 function Linha({
@@ -580,14 +574,9 @@ function Linha({
 }
 
 export default function Turnos() {
-  const { pode, pessoaPorId, equipe } = useDados()
-  const { user } = useAuth()
+  const { pode, pessoaPorId } = useDados()
   const edita = pode('editar_turnos')
   const hoje = hojeISO()
-  /* o carro da execucao reservado ou trocado pelo cronograma (atualizacao
-     59): o pop-up da obra, para quem reserva carro */
-  const reservaCarro = podeReservarCarro(user, equipe.find((p) => p.souEu)?.cargoTitulo ?? user?.cargoTitulo)
-  const [reservandoObra, setReservandoObra] = useState(null)
 
   const [visao, setVisao] = useState(() => {
     const guardada = ler(CHAVE_VISAO, 'duas')
@@ -602,7 +591,7 @@ export default function Turnos() {
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
   const [fechados, setFechados] = useState(() => new Set(ler(CHAVE_FECHADOS, [])))
-  const [exibir, setExibir] = useState(() => ({ notas: true, obras: true, abertos: true, ...ler(CHAVE_EXIBIR, {}) }))
+  const [exibir, setExibir] = useState(() => ({ notas: true, abertos: true, ...ler(CHAVE_EXIBIR, {}) }))
   /* o Filtrar (como no Teams): os setores e as pessoas marcados, e quais
      secoes do menu estao abertas; nada marcado, aparecem todos */
   const [filtro, setFiltro] = useState(() => {
@@ -641,7 +630,7 @@ export default function Turnos() {
       setDados(novos)
       setErro('')
       /* o escolhido que sumiu (excluido, ou fora do periodo) sai da escolha */
-      const existem = new Set([...(novos.turnos ?? []), ...(novos.obras ?? [])].map((t) => t.id))
+      const existem = new Set((novos.turnos ?? []).map((t) => t.id))
       setSelecao((atual) => (Array.from(atual).every((id) => existem.has(id)) ? atual : new Set(Array.from(atual).filter((id) => existem.has(id)))))
     } catch (e) {
       if (!silencioso) setErro(e.message)
@@ -815,19 +804,14 @@ export default function Turnos() {
       }
     })
 
-    /* a secao Obras: a execucao (em trechos) e os prazos das tarefas */
-    const execucao = (dados.obras ?? []).filter((t) => t.linha === 'execucao')
     return {
       porDia,
       grupos,
-      execucao,
-      emExecucao: new Set(execucao.map((t) => t.obraId)).size,
-      prazos: (dados.obras ?? []).filter((t) => t.linha === 'prazo'),
       total: Object.values(porDia).reduce((s, d) => s + d.minutos, 0),
       conflitos: acharConflitos(turnos, dias),
       /* os que a equipe ainda nao ve */
       rascunhos: turnos.filter((t) => t.compartilhado === false),
-      porId: new Map([...turnos, ...(dados.obras ?? [])].map((t) => [t.id, t])),
+      porId: new Map(turnos.map((t) => [t.id, t])),
     }
   }, [dados, dias])
 
@@ -910,13 +894,11 @@ export default function Turnos() {
   /**
    * Onde o Ctrl+V cola: o dia escolhido; sem ele, o dia do card escolhido,
    * na linha dele (a pessoa ou os turnos abertos daquele cronograma).
-   * Nas linhas da secao Obras nao se cola.
    */
   const destino = (() => {
     if (celula) return celula
     if (!ultimo || !selecao.has(ultimo.id) || !contas) return null
     const [cronogramaId, usuarioId] = ultimo.linha.split('|')
-    if (cronogramaId === 'obras') return null
     const turno = contas.porId.get(ultimo.id)
     if (!turno) return null
     return { cronogramaId, usuarioId: usuarioId || null, dia: turno.dataInicio < de ? de : turno.dataInicio }
@@ -1020,8 +1002,7 @@ export default function Turnos() {
       colar()
     } else if ((evento.key === 'Delete' || evento.key === 'Backspace') && escolhidos.length > 0) {
       evento.preventDefault()
-      /* o card da obra (execucao, prazo, ponto de encontro) vem da obra:
-         some de la, e nao daqui */
+      /* o ponto de encontro vem da obra: some de la, e nao daqui */
       if (manuaisEscolhidos.length > 0) setConfirmando('excluir')
       else if (escolhidos.some((t) => t.origem === 'teams')) setAviso('Este turno vem do Teams: exclua por lá, e ele sai daqui sozinho.')
       else setAviso('Os cards das obras vêm da própria obra: eles não se excluem nos Turnos.')
@@ -1036,7 +1017,7 @@ export default function Turnos() {
   }, [])
 
   /* ---- o filtro: a pessoa marcada ou do setor marcado (nada marcado: todos).
-     Com o filtro ligado, os turnos abertos e as tarefas das obras saem. ---- */
+     Com o filtro ligado, os turnos abertos saem. ---- */
   const filtrado = filtro.setores.size > 0 || filtro.pessoas.size > 0
   const passa = (usuarioId) => {
     if (!filtrado) return true
@@ -1104,17 +1085,6 @@ export default function Turnos() {
     if (!contas) return
     try {
       const secoes = []
-      if (exibir.obras && !filtrado) {
-        secoes.push({
-          titulo: 'Obras',
-          detalhe: `${contas.emExecucao} em execução · ${plural(contas.prazos.length, 'prazo', 'prazos')}`,
-          fechada: fechados.has('obras'),
-          linhas: [
-            { nome: 'Execução', detalhe: plural(contas.emExecucao, 'obra', 'obras'), turnos: contas.execucao },
-            { nome: 'Prazos de tarefas', detalhe: plural(contas.prazos.length, 'aberto', 'abertos'), turnos: contas.prazos },
-          ],
-        })
-      }
       contas.grupos.forEach((g) => {
         const pessoas = g.pessoas.filter((p) => passa(p.id, p.turnos))
         const linhas = []
@@ -1552,67 +1522,6 @@ export default function Turnos() {
                 </div>
               )}
 
-              {/* as tarefas das obras, direto das obras: os dias da execucao
-                  (com o carro reservado) e os checks com prazo ainda abertos */}
-              {exibir.obras && !filtrado && (
-                <div className={`turnos__grupo ${fechados.has('obras') ? '' : 'is-aberto'}`.trim()}>
-                  <div className="turnos__grupotopo">
-                    <button
-                      type="button"
-                      className="turnos__abrir"
-                      onClick={() => alternar('obras')}
-                      aria-expanded={!fechados.has('obras')}
-                    >
-                      <span className="turnos__caret" aria-hidden="true">
-                        ▸
-                      </span>
-                      <strong>Obras</strong>
-                      <span className="turnos__info">{contas.emExecucao} em execução</span>
-                      <span className="turnos__info">{plural(contas.prazos.length, 'prazo', 'prazos')}</span>
-                    </button>
-                  </div>
-                  {!fechados.has('obras') && (
-                    <>
-                      <Linha
-                        {...daGrade}
-                        quem={
-                          <span className="turnos__quem">
-                            <span className="turnos__aberto" aria-hidden="true">
-                              <Icone tamanho={17} d="M4 20V9l8-5 8 5v11M4 20h16M10 20v-5h4v5" />
-                            </span>
-                            <span className="turnos__nome">
-                              <strong>Execução</strong>
-                              <em>{plural(contas.emExecucao, 'obra', 'obras')}</em>
-                            </span>
-                          </span>
-                        }
-                        linha="obras|execucao"
-                        turnos={contas.execucao}
-                      />
-                      <Linha
-                        {...daGrade}
-                        quem={
-                          <span className="turnos__quem">
-                            <span className="turnos__aberto" aria-hidden="true">
-                              <Icone tamanho={17}>
-                                <circle cx="12" cy="13" r="7.5" />
-                                <path d="M12 9.5V13l2.5 1.5M9.5 3h5" />
-                              </Icone>
-                            </span>
-                            <span className="turnos__nome">
-                              <strong>Prazos de tarefas</strong>
-                              <em>{plural(contas.prazos.length, 'aberto', 'abertos')}</em>
-                            </span>
-                          </span>
-                        }
-                        linha="obras|prazo"
-                        turnos={contas.prazos}
-                      />
-                    </>
-                  )}
-                </div>
-              )}
-
               {contas.grupos.length === 0 && (
                 <p className="turnos__vazio">Nenhum cronograma ainda.{edita ? ' Crie o primeiro no "Adicionar cronograma".' : ''}</p>
               )}
@@ -1840,17 +1749,7 @@ export default function Turnos() {
         teamsGrava={teamsGrava}
         aoFechar={() => setEditando(null)}
         aoSalvo={recarregar}
-        aoReservarCarro={
-          reservaCarro
-            ? (obraId) => {
-                setEditando(null)
-                setReservandoObra(obraId)
-              }
-            : null
-        }
       />
-
-      <ReservarCarro obraId={reservandoObra} aoFechar={() => setReservandoObra(null)} aoMudou={recarregar} />
 
       <ModalAnotacao
         aberto={Boolean(anotando)}

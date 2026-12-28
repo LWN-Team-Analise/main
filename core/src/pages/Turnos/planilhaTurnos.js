@@ -11,7 +11,7 @@ import { colocarTurnos, corDoTurno, ehAusencia, tipoPorId } from '@/domain/turno
      os dias      o numero, o dia da semana, as pessoas e as horas; o
                   de hoje em azul, o nao operacional hachurado;
      Anotacoes    o recado de cada dia;
-     as secoes    Obras e cada cronograma, com a linha de cada pessoa
+     as secoes    cada cronograma, com a linha de cada pessoa
                   (e os Turnos abertos). A secao fechada na tela vem
                   fechada no "+" do Excel, e abre ali.
 
@@ -192,7 +192,7 @@ export function abaDosTurnos(tela) {
     }
   }
 
-  /** Uma linha da grade (a pessoa, os turnos abertos, a execucao...): uma linha do Excel por faixa. */
+  /** Uma linha da grade (a pessoa, os turnos abertos): uma linha do Excel por faixa. */
   const desenharLinha = (linha, parados, dentro) => {
     const { colocados, faixas } = colocarTurnos(linha.turnos, isoDosDias)
     const primeira = l
