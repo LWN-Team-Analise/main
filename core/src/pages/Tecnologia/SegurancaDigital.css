@@ -1,0 +1,110 @@
+/* ============================================================
+   SEGURANCA DIGITAL (atualizacao 93), por cima de Quadro.css
+
+   Cada card ocupa duas linhas da grade: a de cima, da mesma altura nos
+   vizinhos, e a do motivo, que so existe no card aberto. Assim um card abre
+   para baixo sem esticar os do lado.
+   ============================================================ */
+
+.seg__grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  column-gap: 12px;
+  row-gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seg__grade > li {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  min-width: 0;
+  padding-bottom: 12px;
+}
+
+.seg__card {
+  display: grid;
+  grid-row: 1;
+  min-width: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-base);
+}
+
+.seg__card.is-aberto {
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+}
+
+.seg__corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  padding: 15px 17px 0;
+}
+
+/* o desativado fica mais apagado; o selo e o "v", nao */
+.seg__card[data-desativada] .qmarca,
+.seg__card[data-desativada] .qcartao__texto {
+  opacity: 0.62;
+}
+
+/* vai de ponta a ponta do card: o "v" encosta na borda direita */
+.seg__situacao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 46px;
+  margin: auto -17px 0;
+  padding: 0 12px 0 17px;
+}
+
+button.seg__situacao {
+  border: 0;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  background: none;
+  color: var(--text-base);
+  font: inherit;
+  cursor: pointer;
+}
+
+button.seg__situacao:hover {
+  background: var(--control-bg);
+}
+
+.seg__card.is-aberto button.seg__situacao {
+  border-radius: 0;
+}
+
+.seg__situacao > svg {
+  flex: none;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.seg__situacao[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+
+.seg__motivo {
+  margin: 0;
+  padding: 12px 17px 15px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.seg__motivo[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seg__situacao > svg {
+    transition: none;
+  }
+}

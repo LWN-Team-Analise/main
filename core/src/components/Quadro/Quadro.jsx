@@ -77,7 +77,7 @@ export function Tela({ titulo, lead, acoes, dados = true, erro = '', estreita = 
         <header className="demandas__topo">
           <div>
             <h1 className="tela__titulo">{titulo}</h1>
-            <p className="tela__lead">{lead}</p>
+            {lead && <p className="tela__lead">{lead}</p>}
           </div>
           {acoes && <div className="quadro__acoes">{acoes}</div>}
         </header>

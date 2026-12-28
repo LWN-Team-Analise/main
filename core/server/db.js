@@ -62,11 +62,14 @@ export function semTls(endereco) {
   )
 }
 
+/** O banco fica na internet (e a conexao vai com TLS)? */
+export const bancoNaNuvem = Boolean(url) && !semTls(url)
+
 export const pool = new Pool(
   url
     ? {
         connectionString: url,
-        ssl: semTls(url) ? false : { rejectUnauthorized: true },
+        ssl: bancoNaNuvem ? { rejectUnauthorized: true } : false,
         max: naVercel ? 4 : 10,
         idleTimeoutMillis: 30_000,
         /* o compute do Neon dorme quando ninguem usa e leva alguns

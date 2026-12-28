@@ -1,7 +1,11 @@
+import { useId, useState } from 'react'
 import {
+  Bot,
+  ChevronDown,
   Clock,
   CodeXml,
   Cookie,
+  DoorOpen,
   FileCheck2,
   Fingerprint,
   History,
@@ -14,15 +18,18 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { FaMicrosoft } from 'react-icons/fa6'
-import { SiCloudflare, SiGoogle, SiJsonwebtokens, SiPostgresql } from 'react-icons/si'
+import { SiCloudflare, SiGoogle, SiJsonwebtokens, SiNeon, SiPostgresql, SiVercel } from 'react-icons/si'
 import { Selo, Tela, useCarregar } from '@/components/Quadro/Quadro'
 import { NIVEIS_SEGURANCA } from '@/domain/segurancaDigital'
 import { carregarSeguranca } from '@/services/tecnologiaService'
+import './SegurancaDigital.css'
 
 /* ============================================================
    SEGURANCA DIGITAL (/app/excelencia/seguranca-digital), em Tecnologia e
-   Segurança. Atualizacao 93. O que protege o site, do mais basico ao mais
-   avancado: a logo, o nome e para que serve (domain/segurancaDigital.js).
+   Segurança. Atualizacao 93. O que protege o site, do mais avancado ao mais
+   basico: a logo, o nome e para que serve (domain/segurancaDigital.js). A que
+   nao esta em uso fica como desativada, no fim do grupo dela, e o card abre
+   para baixo com o motivo.
    ============================================================ */
 
 /* a marca de quem faz, na cor dela; o que e do proprio site leva um desenho */
@@ -32,6 +39,8 @@ const LOGOS = {
   cloudflare: [SiCloudflare, '#f38020'],
   postgres: [SiPostgresql, '#4169e1'],
   jwt: [SiJsonwebtokens, '#111111'],
+  neon: [SiNeon, '#0f9f6e'],
+  vercel: [SiVercel, '#111111'],
   senha: [KeyRound],
   https: [Lock],
   relogio: [Clock],
@@ -45,47 +54,78 @@ const LOGOS = {
   escudo: [ShieldCheck],
   codigo: [CodeXml],
   cifra: [LockKeyhole],
+  robo: [Bot],
+  porta: [DoorOpen],
 }
 
 export default function SegurancaDigital() {
   const { dados, erro } = useCarregar(carregarSeguranca)
+  /* true, false, ou null enquanto o servidor nao respondeu */
+  const ativa = (i) => (i.desativada ? false : !i.depende ? true : dados ? Boolean(dados.ligados[i.depende]) : null)
   return (
-    <Tela titulo="Segurança Digital" lead="O que protege o site e para que serve cada proteção" erro={erro}>
+    <Tela titulo="Segurança Digital" erro={erro}>
       {NIVEIS_SEGURANCA.map((n) => (
         <section key={n.id} className="qnivel">
           <header>
             <h2>{n.rotulo}</h2>
-            <p>{n.descricao}</p>
           </header>
-          <ul className="quadro__grade">
-            {n.itens.map((i) => {
-              const [Logo, cor] = LOGOS[i.logo]
-              const ligado = !i.depende || dados?.ligados[i.depende]
-              return (
+          <ul className="seg__grade">
+            {n.itens
+              .toSorted((a, b) => (ativa(a) === false) - (ativa(b) === false))
+              .map((i) => (
                 <li key={i.id}>
-                  <article className="qcartao">
-                    <div className="qmarca">
-                      <span className="qlogo" style={cor ? { color: cor } : undefined} aria-hidden="true">
-                        <Logo size={24} />
-                      </span>
-                      <div>
-                        <strong className="qcartao__titulo">{i.nome}</strong>
-                        <small>{i.fornecedor}</small>
-                      </div>
-                    </div>
-                    <p className="qcartao__texto">{i.faz}</p>
-                    {(!i.depende || dados) && (
-                      <div className="qcartao__rodape">
-                        <Selo tom={ligado ? 'verde' : 'laranja'}>{ligado ? 'Ativo' : 'Falta configurar no servidor'}</Selo>
-                      </div>
-                    )}
-                  </article>
+                  <Protecao item={i} ativa={ativa(i)} />
                 </li>
-              )
-            })}
+              ))}
           </ul>
         </section>
       ))}
     </Tela>
+  )
+}
+
+function Protecao({ item, ativa }) {
+  const [aberta, setAberta] = useState(false)
+  const idMotivo = useId()
+  const [Logo, cor] = LOGOS[item.logo]
+  const mostra = aberta && ativa === false
+  return (
+    <article className={`seg__card ${mostra ? 'is-aberto' : ''}`.trim()} data-desativada={ativa === false || undefined}>
+      <div className="seg__corpo">
+        <div className="qmarca">
+          <span className="qlogo" style={cor ? { color: cor } : undefined} aria-hidden="true">
+            <Logo size={24} />
+          </span>
+          <div>
+            <strong className="qcartao__titulo">{item.nome}</strong>
+            <small>{item.fornecedor}</small>
+          </div>
+        </div>
+        <p className="qcartao__texto">{item.faz}</p>
+        {ativa === true && (
+          <div className="seg__situacao">
+            <Selo tom="verde">Ativo</Selo>
+          </div>
+        )}
+        {ativa === false && (
+          <button
+            type="button"
+            className="seg__situacao"
+            aria-expanded={mostra}
+            aria-controls={idMotivo}
+            aria-label={`Desativado: ver o motivo de ${item.nome}`}
+            onClick={() => setAberta((v) => !v)}
+          >
+            <Selo>Desativado</Selo>
+            <ChevronDown size={20} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {ativa === false && (
+        <p id={idMotivo} className="seg__motivo" hidden={!mostra}>
+          {item.motivo}
+        </p>
+      )}
+    </article>
   )
 }
