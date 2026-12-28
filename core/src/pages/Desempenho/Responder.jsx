@@ -3,12 +3,12 @@ import { Link, useParams } from 'react-router-dom'
 import { ChevronLeft, Clock } from 'lucide-react'
 import Button from '@/components/Button/Button'
 import Confirma from '@/components/Confirma/Confirma'
-import { CampoTexto } from '@/components/Campo/Campo'
 import { Erro, Tela, useCarregar, useEnvio } from '@/components/Quadro/Quadro'
 import { pedirNovidades } from '@/components/AppShell/novidades'
-import { LIMITES_PROVA, opcoesDe, respondida } from '@/domain/desempenho'
+import { respondida } from '@/domain/desempenho'
 import { carregarMinha, enviarProva, guardarRespostas, iniciarProva } from '@/services/desempenhoService'
 import Correcao from './Correcao'
+import { Questao } from './Perguntas'
 import './Desempenho.css'
 
 /* ============================================================
@@ -188,48 +188,7 @@ function Prova({ id, prova, aoTerminar }) {
       )}
       <div className="prova__folha" data-escondida={escondida || undefined}>
         {prova.perguntas.map((p, n) => (
-          <fieldset key={p.id} className="dcaixa prova__campo" disabled={enviando}>
-            <legend className="sr-only">Pergunta {n + 1}</legend>
-            <strong className="prova__enunciado">
-              {n + 1}. {p.titulo}
-            </strong>
-            {p.tipo === 'curta' ? (
-              <CampoTexto
-                aria-label={`Resposta da pergunta ${n + 1}`}
-                placeholder="Escreva a resposta"
-                value={respostas[p.id] ?? ''}
-                maxLength={LIMITES_PROVA.texto}
-                autoComplete="off"
-                onPaste={impedir}
-                onDrop={impedir}
-                onChange={(e) => responder(p, e.target.value)}
-              />
-            ) : (
-              <>
-                {p.tipo === 'multipla' && <span className="quadro-form__aviso">Pode ter mais de uma certa.</span>}
-                <ul className="prova__opcoes">
-                  {opcoesDe(p).map((o) => {
-                    const marcadas = respostas[p.id] ?? []
-                    const marcada = marcadas.includes(o.id)
-                    const varias = p.tipo === 'multipla'
-                    return (
-                      <li key={o.id} data-marcada={marcada || undefined}>
-                        <label>
-                          <input
-                            type={varias ? 'checkbox' : 'radio'}
-                            name={`resposta-${p.id}`}
-                            checked={marcada}
-                            onChange={() => responder(p, varias ? (marcada ? marcadas.filter((x) => x !== o.id) : [...marcadas, o.id]) : [o.id])}
-                          />
-                          <span>{o.texto}</span>
-                        </label>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </>
-            )}
-          </fieldset>
+          <Questao key={p.id} pergunta={p} n={n} valor={respostas[p.id]} aoMudar={(v) => responder(p, v)} desligada={enviando} />
         ))}
       </div>
       {escondida && <p className="prova__fora">Volte para esta janela para continuar.</p>}

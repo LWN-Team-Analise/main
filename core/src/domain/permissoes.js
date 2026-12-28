@@ -299,10 +299,10 @@ export const ALTERACAO = [
      a Excelencia e o acesso total) */
   {
     chave: 'gerenciar_treinamentos',
-    rotulo: 'Cadastrar treinamentos e acompanhar quem assistiu',
+    rotulo: 'Cadastrar treinamentos e trilhas, e acompanhar quem assistiu',
     dependeDe: 'ver_treinamentos',
   },
-  notificacao('aviso_treinamento_novo', 'Treinamento novo (para quem deve assistir)', 'ver_treinamentos', ['site', 'teams']),
+  notificacao('aviso_treinamento_novo', 'Treinamento ou trilha nova, e o prazo chegando (para quem deve assistir)', 'ver_treinamentos', ['site', 'teams']),
   /* os eventos e o LWN Cast (atualizacao 87: a Excelencia e o acesso total) */
   { chave: 'editar_eventos', rotulo: 'Criar, editar e excluir eventos', dependeDe: 'ver_exc_eventos_e_lwn_cast' },
   { chave: 'editar_equipamentos', rotulo: 'Adicionar / editar o inventário', dependeDe: 'ver_equipamentos' },

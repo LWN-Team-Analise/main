@@ -148,6 +148,18 @@ export const ASSUNTOS = [
       'como "Meu painel" no menu da sua foto, logo acima de Configurações.',
   },
   {
+    id: 'trilhas',
+    titulo: 'Treinamentos e trilhas',
+    gatilhos: ['treinamento', 'treinamentos', 'trilha', 'trilhas', 'curso', 'video', 'certificado', 'questionario', 'bloqueado'],
+    resposta:
+      'Em Seu espaço > Treinamentos ficam os seus vídeos. A trilha junta vários na ordem: "Bloqueado" abre depois que ' +
+      'você conclui o anterior, e a barra mostra quanto da trilha já foi. O site guarda sozinho até onde você ' +
+      'assistiu. Se o treinamento tem questionário, ele abre no fim do vídeo e a nota mínima é o que conclui; dá ' +
+      'para tentar de novo. No fim da trilha aparece o botão "Certificado". Quem tem a permissão de cadastrar ' +
+      'treinamentos monta as trilhas em Acompanhamento > Trilhas: os treinamentos, a ordem, quem faz (a equipe, ' +
+      'setores, pessoas ou quem entrar na empresa) e o prazo, e vê o andamento de cada pessoa.',
+  },
+  {
     id: 'insumos',
     titulo: 'Pedir insumos',
     gatilhos: ['insumo', 'insumos', 'material', 'pedido', 'pedir', 'escritorio', 'limpeza'],

@@ -94,3 +94,59 @@ export function tempo(segundos) {
   const r = String(s % 60).padStart(2, '0')
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`
 }
+
+/* ============================================================
+   AS TRILHAS (atualizacao 94)
+
+   Um conjunto de treinamentos na ordem de quem montou. O progresso e o de
+   cada treinamento: o que a pessoa ja concluiu antes conta na trilha.
+
+     concluido    terminou (e passou no questionario, se houver);
+     pendente     comecou e nao terminou, ou o prazo ja passou;
+     disponivel   pode comecar;
+     bloqueado    a trilha segue a ordem, e falta um obrigatorio de antes.
+   ============================================================ */
+
+export const SITUACAO_NA_TRILHA = {
+  concluido: 'Concluído',
+  pendente: 'Pendente',
+  disponivel: 'Disponível',
+  bloqueado: 'Bloqueado',
+}
+
+export const LIMITES_TRILHA = { itens: 60, titulo: 150, descricao: 2000, assunto: 80, dias: 365 }
+
+/**
+ * A trilha do ponto de vista de uma pessoa.
+ *
+ *   itens         [{ treinamentoId, obrigatorio, prazo }] na ordem
+ *   progressoDe   (treinamentoId) => o progresso dela, ou null
+ *   prazo         o da trilha para ela (AAAA-MM-DD ou null)
+ *   hoje          AAAA-MM-DD
+ *
+ * A conclusao e a porcentagem contam os obrigatorios; numa trilha so de
+ * opcionais, contam todos.
+ */
+export function situarTrilha({ itens, sequencial, prazo = null }, progressoDe, hoje) {
+  let livre = true
+  const situados = itens.map((item) => {
+    const progresso = progressoDe(item.treinamentoId) ?? null
+    const feito = Boolean(progresso?.concluidoEm)
+    const doItem = item.prazo ?? prazo
+    const atrasado = !feito && Boolean(doItem) && doItem < hoje
+    const situacao = feito ? 'concluido' : !livre ? 'bloqueado' : progresso || atrasado ? 'pendente' : 'disponivel'
+    if (sequencial && item.obrigatorio && !feito) livre = false
+    return { ...item, prazo: doItem, situacao, atrasado }
+  })
+  const obrigatorios = situados.filter((i) => i.obrigatorio)
+  const base = obrigatorios.length ? obrigatorios : situados
+  const feitos = base.filter((i) => i.situacao === 'concluido').length
+  return {
+    itens: situados,
+    feitos,
+    total: base.length,
+    percentual: base.length ? Math.floor((feitos * 100) / base.length) : 0,
+    concluida: base.length > 0 && feitos === base.length,
+    atrasada: situados.some((i) => i.atrasado && i.obrigatorio),
+  }
+}

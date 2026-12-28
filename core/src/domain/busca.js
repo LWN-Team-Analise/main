@@ -157,7 +157,7 @@ const ATALHOS = [
     detalhe: 'Os vídeos de treinamento para assistir (Seu espaço)',
     rota: '/app/treinamentos',
     permissao: 'ver_treinamentos',
-    termos: 'treinamento treinamentos video videos curso aula assistir capacitacao',
+    termos: 'treinamento treinamentos trilha trilhas certificado questionario video videos curso aula assistir capacitacao',
   },
   {
     id: 'tela-acompanhar-treinamentos',
@@ -166,7 +166,7 @@ const ATALHOS = [
     detalhe: 'Cadastrar vídeos e ver quem assistiu (Área da excelência)',
     rota: '/app/treinamentos/acompanhamento',
     permissao: 'gerenciar_treinamentos',
-    termos: 'treinamento treinamentos acompanhamento quem assistiu cadastrar video excelencia',
+    termos: 'treinamento treinamentos trilha trilhas aprendizagem montar acompanhamento andamento quem assistiu cadastrar video excelencia',
   },
   /* os eventos e o LWN Cast (atualizacao 87) */
   {

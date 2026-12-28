@@ -188,6 +188,9 @@ const ARQUIVOS = [
   /* licencas, chamados, desenvolvimento, avaliacao de desempenho,
      desenvolvimento e cultura, e o desligamento com motivo */
   'db/atualizacao-93.sql.txt',
+  /* as trilhas de aprendizagem, o questionario dos treinamentos e o
+     estoque de insumos */
+  'db/atualizacao-94.sql.txt',
 ]
 
 /**
@@ -478,6 +481,13 @@ const CONFERENCIA = [
   ['pdi', "SELECT to_regclass('public.pdi') IS NOT NULL AS ok"],
   ['reconhecimento', "SELECT to_regclass('public.reconhecimento') IS NOT NULL AS ok"],
   ['desligamento', "SELECT to_regclass('public.desligamento') IS NOT NULL AS ok"],
+  /* atualizacao 94 */
+  ['treinamento_trilha', "SELECT to_regclass('public.treinamento_trilha') IS NOT NULL AS ok"],
+  ['treinamento_trilha_conclusao', "SELECT to_regclass('public.treinamento_trilha_conclusao') IS NOT NULL AS ok"],
+  ['treinamento.perguntas (o questionario)', col('treinamento', 'perguntas')],
+  ['insumo_item', "SELECT to_regclass('public.insumo_item') IS NOT NULL AS ok"],
+  ['insumo_movimento', "SELECT to_regclass('public.insumo_movimento') IS NOT NULL AS ok"],
+  ['insumo_pedido.entregue_em', col('insumo_pedido', 'entregue_em')],
 ]
 
 function col(tabela, coluna) {

@@ -85,7 +85,8 @@ async function fonte(nome, fazer) {
 async function deTreinamentos(usuarioId, hoje) {
   const lista = await treinamentosDe(usuarioId)
   return lista
-    .filter((t) => !t.progresso?.concluidoEm)
+    /* o bloqueado da trilha ainda nao e com a pessoa: abre depois do anterior */
+    .filter((t) => !t.progresso?.concluidoEm && !t.bloqueado)
     .map((t) => ({
       id: `treinamento-${t.id}`,
       tipo: 'treinamento',

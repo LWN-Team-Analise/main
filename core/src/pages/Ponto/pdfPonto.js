@@ -28,7 +28,8 @@ function carregarScript(src) {
   })
 }
 
-function carregarBiblioteca() {
+/** O jsPDF em window.jspdf (o certificado das trilhas tambem usa). */
+export function carregarBiblioteca() {
   if (window.jspdf?.jsPDF) return Promise.resolve()
   if (!carregando) {
     carregando = (async () => {
@@ -42,7 +43,7 @@ function carregarBiblioteca() {
   return carregando
 }
 
-async function carregarLogo() {
+export async function carregarLogo() {
   try {
     const resposta = await fetch(LOGO)
     if (!resposta.ok) return null

@@ -220,8 +220,22 @@ async function dosOutros(eu, hoje, desde, pode) {
     provas,
     pendentes: [
       ...treinamentos
-        .filter((t) => !t.progresso?.concluidoEm)
-        .map((t) => item('treinamento', { ...t, contexto: t.progresso ? 'Começado, falta terminar' : '' }, '/app/treinamentos')),
+        .filter((t) => !t.progresso?.concluidoEm && !t.bloqueado)
+        .map((t) =>
+          item(
+            'treinamento',
+            {
+              ...t,
+              contexto: [
+                t.trilhas?.[0] ? `Trilha ${t.trilhas[0].titulo}` : '',
+                t.progresso?.assistidoEm ? 'Falta o questionário' : t.progresso ? 'Começado, falta terminar' : '',
+              ]
+                .filter(Boolean)
+                .join(' · '),
+            },
+            '/app/treinamentos',
+          ),
+        ),
       ...provas
         .filter((p) => !p.feitaEm)
         .map((p) => item('avaliacao', { ...p, contexto: p.comecou ? 'Começada, falta terminar' : '' }, `/app/minhas-avaliacoes/${p.id}`)),

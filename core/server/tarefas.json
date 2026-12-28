@@ -22,5 +22,9 @@
   {
     "path": "/api/equipe/planilha/cron",
     "schedule": "15 10 * * *"
+  },
+  {
+    "path": "/api/treinamentos/trilhas/cron",
+    "schedule": "0 11 * * *"
   }
 ]

@@ -30,6 +30,7 @@ import qualidadeRouter from './routes/qualidade.js'
 import enviosRouter from './routes/envios.js'
 import formulariosRouter from './routes/formularios.js'
 import treinamentosRouter from './routes/treinamentos.js'
+import trilhasRouter from './routes/trilhas.js'
 import eventosRouter from './routes/eventos.js'
 import lembretesRouter from './routes/lembretes.js'
 import meuPainelRouter from './routes/meuPainel.js'
@@ -241,6 +242,7 @@ app.use('/api/envios', enviosRouter)
 /* os questionarios que a equipe monta e responde (atualizacao 75) */
 app.use('/api/formularios', formulariosRouter)
 /* Seu espaco > Treinamentos (atualizacao 67) */
+app.use('/api/treinamentos/trilhas', trilhasRouter)
 app.use('/api/treinamentos', treinamentosRouter)
 /* Excelência > Eventos e LWN Cast (atualizacao 87) */
 app.use('/api/eventos', eventosRouter)
