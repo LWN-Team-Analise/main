@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
 import api from './app.js'
+import { aplicarPendentes } from './atualizacoes.js'
 import { checarConexao } from './db.js'
 import { agendarTarefas } from './tarefas.js'
 import { processarAvisosDoChat } from './avisosObra.js'
@@ -37,7 +38,9 @@ const contar = (modulo, texto) => console.log(`[${new Date().toISOString()}] [${
  *     (e com uma copia de teste do banco, avisos que ja sairam);
  *   - com ATUALIZAR_A_CADA_MIN, olha o GitHub de tempos em tempos e, se o
  *     ramo (RAMO) tiver commit novo, sai — o container sobe de novo, e o
- *     nas/iniciar.sh traz o codigo novo, monta e liga. E o "deploy".
+ *     nas/iniciar.sh traz o codigo novo, monta e liga. E o "deploy";
+ *   - antes de abrir a porta, aplica no banco as atualizacoes que faltam
+ *     (server/atualizacoes.js): o banco so e alcancado daqui de dentro.
  *
  * So o Atmosfera mora aqui (/core, /almoxarife e /api). A vitrine continua
  * na Vercel: endereco dela que chegar aqui vai para o SITE_PRINCIPAL.
@@ -176,6 +179,33 @@ async function vigiarAtualizacoes() {
     }
   }
   setInterval(olhar, minutos * 60_000).unref()
+}
+
+/* ------------------------------------------------------------
+   O banco na versao do codigo
+
+   Antes de abrir a porta: a tela nova ja encontra as tabelas dela. Se uma
+   atualizacao falhar, o site liga assim mesmo (as telas que dependem dela
+   avisam) e ela e tentada de novo na proxima vez que o servidor ligar.
+   ------------------------------------------------------------ */
+async function atualizarBanco() {
+  try {
+    const { aplicadas, erro } = await aplicarPendentes()
+    if (aplicadas.length) contar('banco', `atualizacoes aplicadas: ${aplicadas.join(', ')}`)
+    if (erro) logger.error('banco', `a atualizacao ${erro.numero} NAO entrou: ${erro.message}`)
+    return true
+  } catch (erro) {
+    logger.error('banco', `sem falar com o banco para atualizar: ${erro.message}`)
+    return false
+  }
+}
+
+if (!(await atualizarBanco())) {
+  /* o NAS acabou de ligar e o banco ainda esta subindo: tenta a cada 30 s */
+  const deNovo = setInterval(async () => {
+    if (await atualizarBanco()) clearInterval(deNovo)
+  }, 30_000)
+  deNovo.unref()
 }
 
 const servidor = site.listen(PORTA, async () => {

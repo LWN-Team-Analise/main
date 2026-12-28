@@ -22,15 +22,12 @@
  *   npm run db:atualizar -- 38 39
  *
  * A conferencia do fim continua olhando tudo.
+ *
+ * No NAS nao precisa: da 91 em diante, o servidor aplica sozinho as que
+ * faltam quando liga (server/atualizacoes.js).
  */
-import fs from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { numeroDe, sqlDe } from '../atualizacoes.js'
 import { pool, query } from '../db.js'
-
-/* Os caminhos de ARQUIVOS sao relativos a core/: resolvidos a partir
-   deste arquivo, o script funciona rodando da raiz do site ou de dentro
-   de core. */
-const naPasta = (arquivo) => fileURLToPath(new URL(`../../${arquivo}`, import.meta.url))
 
 const ARQUIVOS = [
   'db/atualizacao.sql.txt',
@@ -499,27 +496,8 @@ function nulavel(tabela, coluna) {
             WHERE table_schema='public' AND table_name='${tabela}' AND column_name='${coluna}'), false) AS ok`
 }
 
-/* Todas as atualizacoes moram num arquivo so, db/atualizacoes.sql.txt, uma
-   depois da outra; cada uma comeca na linha "-- @@@ db/atualizacao-N.sql.txt @@@"
-   (o nome que ela tinha quando era um arquivo separado — e o nome usado em
-   ARQUIVOS). Um arquivo separado com esse nome, se existir, tambem vale: e o
-   que acontece se alguem criar a proxima do jeito antigo. */
-const TODAS = naPasta('db/atualizacoes.sql.txt')
-const PARTES = new Map()
-if (fs.existsSync(TODAS)) {
-  const texto = fs.readFileSync(TODAS, 'utf8')
-  const marcas = [...texto.matchAll(/^-- @@@ (\S+) @@@[ \t]*\r?$/gm)]
-  marcas.forEach((marca, i) => {
-    const fim = i + 1 < marcas.length ? marcas[i + 1].index : texto.length
-    PARTES.set(marca[1], texto.slice(marca.index + marca[0].length, fim))
-  })
-}
-const sqlDe = (arquivo) =>
-  PARTES.get(arquivo) ?? (fs.existsSync(naPasta(arquivo)) ? fs.readFileSync(naPasta(arquivo), 'utf8') : null)
-
 /* os numeros pedidos na linha de comando (nenhum = todos) */
 const PEDIDOS = process.argv.slice(2).filter((a) => /^\d+$/.test(a))
-const numeroDe = (arquivo) => (arquivo.match(/atualizacao-(\d+)\.sql\.txt$/) || [])[1]
 const AQUI = PEDIDOS.length ? ARQUIVOS.filter((a) => PEDIDOS.includes(numeroDe(a))) : ARQUIVOS
 if (AQUI.length < PEDIDOS.length) {
   const faltam = PEDIDOS.filter((n) => !AQUI.some((a) => numeroDe(a) === n))
