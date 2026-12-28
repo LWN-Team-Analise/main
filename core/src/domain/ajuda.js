@@ -148,15 +148,29 @@ export const ASSUNTOS = [
       'como "Meu painel" no menu da sua foto, logo acima de Configurações.',
   },
   {
-    id: 'insumos',
-    titulo: 'Pedir insumos',
-    gatilhos: ['insumo', 'insumos', 'material', 'pedido', 'pedir', 'escritorio', 'limpeza'],
+    id: 'trilhas',
+    titulo: 'Treinamentos e trilhas',
+    gatilhos: ['treinamento', 'treinamentos', 'trilha', 'trilhas', 'curso', 'video', 'certificado', 'questionario', 'bloqueado'],
     resposta:
-      'Em Seu espaço > Pedir insumos, use "Novo pedido": diga o que você precisa, a quantidade e, se quiser, ' +
-      'uma observação. A situação aparece no canto de cada pedido: pendente até alguém aprovar ou reprovar, e ' +
-      'depois o resultado. Enquanto estiver pendente, dá para cancelar; depois da resposta, não. Quem tem a ' +
-      'permissão "Aprovar / reprovar pedidos de insumos" vê, em Área admin > Insumos, os pedidos da equipe, ' +
-      'aprova ou reprova cada um (a reprovação pede o motivo) e é o único que pode excluir um pedido.',
+      'Em Seu espaço > Treinamentos ficam os seus vídeos. A trilha junta vários na ordem: "Bloqueado" abre depois que ' +
+      'você conclui o anterior, e a barra mostra quanto da trilha já foi. O site guarda sozinho até onde você ' +
+      'assistiu. Se o treinamento tem questionário, ele abre no fim do vídeo e a nota mínima é o que conclui; dá ' +
+      'para tentar de novo. No fim da trilha aparece o botão "Certificado". Quem tem a permissão de cadastrar ' +
+      'treinamentos monta as trilhas em Acompanhamento > Trilhas: os treinamentos, a ordem, quem faz (a equipe, ' +
+      'setores, pessoas ou quem entrar na empresa) e o prazo, e vê o andamento de cada pessoa.',
+  },
+  {
+    id: 'insumos',
+    titulo: 'Insumos e estoque',
+    gatilhos: ['insumo', 'insumos', 'material', 'pedido', 'pedir', 'escritorio', 'limpeza', 'estoque', 'reposicao', 'repor', 'consumo'],
+    resposta:
+      'Em Seu espaço > Pedir insumos, use "Novo pedido": diga o que você precisa, a quantidade e, se quiser, a ' +
+      'obra e uma observação. A situação aparece no canto de cada pedido: pendente, aprovado ou reprovado e, ' +
+      'depois, entregue. Quem tem a permissão "Aprovar pedidos de insumos e cuidar do estoque" responde em Área ' +
+      'admin > Insumos e, quando entrega o material, usa "Confirmar entrega": é aí que o estoque baixa. Em ' +
+      'Estoque ficam o saldo, o mínimo, o consumo médio e a data em que cada item deve acabar; em "Registrar ' +
+      'movimento" entram as compras, perdas, descartes e ajustes. Movimentações guarda o histórico, e Consumo ' +
+      'mostra o que saiu por item, setor, pessoa e obra. Os três exportam para o Excel.',
   },
   {
     id: 'solicitacoes',

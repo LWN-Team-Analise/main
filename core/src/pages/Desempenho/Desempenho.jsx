@@ -103,12 +103,12 @@ export default function Desempenho() {
                 const s = SITUACOES.find((x) => x.id === p.situacao)
                 return (
                   <li key={p.id}>
-                    <article className="qcartao">
-                      <div className="qcartao__topo">
-                        <strong className="qcartao__titulo">{p.titulo}</strong>
+                    <article className="cartaoq">
+                      <div className="cartaoq__topo">
+                        <strong className="cartaoq__titulo">{p.titulo}</strong>
                         <Selo tom={s.tom}>{s.um}</Selo>
                       </div>
-                      <div className="qcartao__meta">
+                      <div className="cartaoq__meta">
                         <span>
                           <ListChecks size={14} aria-hidden="true" />
                           {p.perguntas} pergunta{p.perguntas === 1 ? '' : 's'}
@@ -135,7 +135,7 @@ export default function Desempenho() {
                         {p.media !== null && <Selo tom={tomDaNota(p.media)}>Média {notaBR(p.media)}</Selo>}
                       </div>
                       {editar && (
-                        <div className="qcartao__rodape">
+                        <div className="cartaoq__rodape">
                           {p.situacao === 'rascunho' ? (
                             <>
                               <Link className="acao acao--fraca" to={`${BASE}/${p.id}`}>

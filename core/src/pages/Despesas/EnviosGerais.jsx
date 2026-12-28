@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
 import Avatar from '@/components/Avatar/Avatar'
 import Seletor from '@/components/Seletor/Seletor'
@@ -7,6 +7,15 @@ import { useDados } from '@/context/DadosContext'
 import { CATEGORIAS, CHAVES_CATEGORIA, MESES } from '@/domain/despesas'
 import * as despesasApi from '@/services/despesasService'
 import { dataBR, hojeISO, reais } from '@/utils/formato'
+import PainelFiltros, {
+  BotaoFiltros,
+  CHAVES_DOS_FILTROS,
+  FiltrosLigados,
+  descreverFiltros,
+  lerFiltros,
+  paraApi,
+  useOpcoesDosFiltros,
+} from './FiltrosEnvios'
 import ModalExportar from './ModalExportar'
 import PainelEnvios from './PainelEnvios'
 import { IconePlanilha, IconeVoltar } from './icones'
@@ -24,9 +33,15 @@ import './Despesas.css'
  *
  * `todos` no lugar da pessoa abre a equipe inteira junta.
  *
- * "Exportar para o Excel" mora nas duas: na lista, ele abre a escolha de
- * quem, periodo e tipo (ModalExportar); dentro de uma pessoa (ou de
- * todos), ele baixa o que esta na tela (PainelEnvios).
+ * Na lista, "Filtros" abre os avancados (FiltrosEnvios.jsx): colaborador,
+ * departamento, periodo livre, faixa de valor, situacao, cliente e obra.
+ * Eles se somam, valem para os totais, para a ordem e para a planilha, e
+ * vao junto no clique em uma pessoa.
+ *
+ * "Exportar para o Excel" mora nas duas: na lista, ele abre a escolha
+ * (ModalExportar): o que esta filtrado, a base completa ou outro recorte;
+ * dentro de uma pessoa (ou de todos), ele baixa o que esta na tela
+ * (PainelEnvios).
  *
  * A rota exige `revisar_despesa_geral` na tela (ProtectedRoute) e a
  * API exige de novo em cada chamada — a lista de pessoas volta 403 e
@@ -64,8 +79,31 @@ function opcoesDePeriodo(hoje) {
   return [{ valor: '', rotulo: 'Todo o período' }, ...meses, ...anos]
 }
 
-/** O que a tela da pessoa recebe no endereco para abrir no mesmo recorte. */
-function buscaDaPessoa(tipo, periodo) {
+/* a ordem da lista. A de sempre (o nome) nao vai para o endereco */
+const ORDENS = [
+  { valor: '', rotulo: 'Ordem alfabética' },
+  { valor: 'maior_valor', rotulo: 'Maior valor acumulado' },
+  { valor: 'menor_valor', rotulo: 'Menor valor acumulado' },
+  { valor: 'mais_envios', rotulo: 'Mais envios' },
+  { valor: 'menos_envios', rotulo: 'Menos envios' },
+  { valor: 'ultimo', rotulo: 'Último envio mais recente' },
+]
+
+const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR')
+/* empatou, vale o nome: a lista nao troca de lugar sozinha */
+const COMPARAR = {
+  maior_valor: (a, b) => b.total - a.total || porNome(a, b),
+  menor_valor: (a, b) => a.total - b.total || porNome(a, b),
+  mais_envios: (a, b) => b.quantidade - a.quantidade || porNome(a, b),
+  menos_envios: (a, b) => a.quantidade - b.quantidade || porNome(a, b),
+  ultimo: (a, b) => String(b.ultimoEnvio ?? '').localeCompare(String(a.ultimoEnvio ?? '')) || porNome(a, b),
+}
+
+/**
+ * O que a tela da pessoa recebe no endereco para abrir no mesmo recorte.
+ * Os filtros de quem (pessoas e setores) so servem para "Todos".
+ */
+function buscaDaPessoa(tipo, periodo, filtros, deTodos = false) {
   const busca = new URLSearchParams()
   if (periodo.mes) busca.set('mes', periodo.mes)
   if (periodo.ano) {
@@ -73,32 +111,44 @@ function buscaDaPessoa(tipo, periodo) {
     busca.set('ano', periodo.ano)
   }
   if (tipo !== 'todos') busca.set('tipo', tipo)
+  CHAVES_DOS_FILTROS.forEach((chave) => {
+    if (!deTodos && (chave === 'pessoas' || chave === 'setores')) return
+    const valor = Array.isArray(filtros[chave]) ? filtros[chave].join(',') : filtros[chave]
+    if (valor) busca.set(chave, valor)
+  })
+  if (filtros.de || filtros.ate) busca.set('visao', 'periodo')
   const texto = busca.toString()
   return texto ? `?${texto}` : ''
 }
 
-function useQuemEnviou(periodo = {}) {
+function useQuemEnviou(periodo = {}, filtros = null) {
   const [pessoas, setPessoas] = useState(null)
   const [erro, setErro] = useState('')
+  const [carregando, setCarregando] = useState(true)
   const { mes, ano } = periodo
+  /* os filtros sao recriados a cada render: como texto, so mudam quando mudam */
+  const chave = filtros ? JSON.stringify(filtros) : ''
 
   useEffect(() => {
     let vivo = true
     setErro('')
+    setCarregando(true)
+    const pedidos = chave ? JSON.parse(chave) : null
     despesasApi
-      .carregarPessoas({ mes, ano })
+      .carregarPessoas({ mes, ano }, pedidos && { usuarios: pedidos.pessoas, avancados: paraApi(pedidos) })
       .then((lista) => vivo && setPessoas(lista))
       .catch((e) => {
         if (!vivo) return
         setErro(e.message)
         setPessoas([])
       })
+      .finally(() => vivo && setCarregando(false))
     return () => {
       vivo = false
     }
-  }, [mes, ano])
+  }, [mes, ano, chave])
 
-  return { pessoas, erro }
+  return { pessoas, erro, carregando }
 }
 
 export default function EnviosGerais() {
@@ -106,8 +156,15 @@ export default function EnviosGerais() {
   /* o filtro mora no endereco: o voltar da tela da pessoa volta nele */
   const [busca, setBusca] = useSearchParams()
   const tipo = CHAVES_CATEGORIA.includes(busca.get('tipo')) ? busca.get('tipo') : 'todos'
-  const periodo = lerPeriodo(busca.get('periodo'))
-  const { pessoas, erro } = useQuemEnviou(periodo)
+  const filtros = lerFiltros(busca)
+  /* as datas escolhidas a mao valem no lugar do mes ou do ano */
+  const datas = Boolean(filtros.de || filtros.ate)
+  const periodo = datas ? { valor: '' } : lerPeriodo(busca.get('periodo'))
+  const ordem = COMPARAR[busca.get('ordem')] ? busca.get('ordem') : ''
+  const { pessoas, erro, carregando } = useQuemEnviou(periodo, filtros)
+  const opcoes = useOpcoesDosFiltros()
+  const ligados = descreverFiltros(filtros, opcoes)
+  const [painel, setPainel] = useState(false)
   const [procura, setProcura] = useState('')
   const [exportando, setExportando] = useState(false)
   const [recado, setRecado] = useState('')
@@ -115,11 +172,20 @@ export default function EnviosGerais() {
 
   const filtrar = (mudancas) => {
     const proxima = new URLSearchParams(busca)
-    Object.entries(mudancas).forEach(([chave, valor]) => {
+    Object.entries(mudancas).forEach(([chave, bruto]) => {
+      const valor = Array.isArray(bruto) ? bruto.join(',') : bruto
       if (!valor || valor === 'todos') proxima.delete(chave)
       else proxima.set(chave, valor)
     })
+    /* o mes e as datas nao valem juntos: fica o ultimo que se escolheu */
+    if (mudancas.periodo !== undefined) ['de', 'ate'].forEach((c) => proxima.delete(c))
+    if (mudancas.de || mudancas.ate) proxima.delete('periodo')
     setBusca(proxima, { replace: true })
+  }
+  const tirar = (chaves) => filtrar(Object.fromEntries(chaves.map((c) => [c, ''])))
+  const limpar = () => {
+    setProcura('')
+    setBusca(ordem ? { ordem } : {}, { replace: true })
   }
 
   /* o total e a quantidade de cada pessoa NO TIPO escolhido: trocar o tipo
@@ -137,18 +203,35 @@ export default function EnviosGerais() {
 
   const lista = useMemo(() => {
     const termo = procura.trim().toLowerCase()
-    if (!termo) return noTipo
-    return noTipo.filter((p) =>
-      [p.nome, p.email, p.setor, p.cargo].some((v) => String(v ?? '').toLowerCase().includes(termo)),
-    )
-  }, [noTipo, procura])
+    const achadas = termo
+      ? noTipo.filter((p) =>
+          [p.nome, p.email, p.setor, p.cargo].some((v) => String(v ?? '').toLowerCase().includes(termo)),
+        )
+      : [...noTipo]
+    return achadas.sort(COMPARAR[ordem] ?? porNome)
+  }, [noTipo, procura, ordem])
 
   const somaDaLista = lista.reduce((conta, p) => ({ total: conta.total + p.total, quantidade: conta.quantidade + p.quantidade }), {
     total: 0,
     quantidade: 0,
   })
-  const filtrado = tipo !== 'todos' || Boolean(periodo.valor)
-  const sufixo = buscaDaPessoa(tipo, periodo)
+  const filtrado = tipo !== 'todos' || Boolean(periodo.valor) || ligados.length > 0
+  const sufixo = buscaDaPessoa(tipo, periodo, filtros)
+  /* a tela da pessoa volta para a lista com o mesmo recorte */
+  const deVolta = { gerais: busca.toString() }
+
+  /* o que o "Exportar" baixa quando segue a tela: o recorte inteiro, e so
+     as pessoas que a procura deixou */
+  const daTela = {
+    usuarios: procura.trim() ? lista.map((p) => p.usuarioId) : filtros.pessoas.length ? filtros.pessoas : 'todos',
+    categoria: tipo === 'todos' ? undefined : tipo,
+    periodo,
+    avancados: paraApi(filtros),
+    quem: lista.length === 1 ? lista[0].nome : undefined,
+    pessoas: lista.length,
+    envios: somaDaLista.quantidade,
+    total: somaDaLista.total,
+  }
 
   return (
     <AppShell>
@@ -191,11 +274,12 @@ export default function EnviosGerais() {
         {(pessoas?.length > 0 || filtrado) && (
           <div className="envios__filtros gerais__filtros">
             <Seletor
-              valor={periodo.valor}
-              aoMudar={(valor) => filtrar({ periodo: valor })}
-              opcoes={opcoesPeriodo}
+              valor={datas ? 'livre' : periodo.valor}
+              aoMudar={(valor) => valor !== 'livre' && filtrar({ periodo: valor })}
+              opcoes={datas ? [{ valor: 'livre', rotulo: 'Datas escolhidas' }, ...opcoesPeriodo] : opcoesPeriodo}
               aria-label="Período"
             />
+            <BotaoFiltros aberto={painel} quantos={ligados.length} aoClicar={() => setPainel((a) => !a)} />
             <div className="envios__tipos gerais__tipos" role="group" aria-label="Tipo de envio">
               {TIPOS.map((t) => (
                 <button
@@ -213,12 +297,17 @@ export default function EnviosGerais() {
           </div>
         )}
 
+        {painel && <PainelFiltros filtros={filtros} opcoes={opcoes} aoMudar={filtrar} />}
+        <FiltrosLigados filtros={filtros} opcoes={opcoes} aoTirar={tirar} aoLimpar={limpar} />
+
         {pessoas === null ? (
           <p className="envios__vazio">Carregando...</p>
         ) : noTipo.length === 0 ? (
           !erro && (
             <p className="envios__vazio">
-              {filtrado
+              {ligados.length > 0
+                ? 'Nenhum envio com esses filtros.'
+                : filtrado
                 ? `Ninguém enviou ${tipo === 'todos' ? 'nada' : CATEGORIAS[tipo].rotulo.toLowerCase()} ${
                     periodo.valor ? `em ${opcoesPeriodo.find((o) => o.valor === periodo.valor)?.rotulo.toLowerCase() ?? 'este período'}` : 'ainda'
                   }.`
@@ -237,27 +326,41 @@ export default function EnviosGerais() {
                   aria-label="Procurar pessoa"
                 />
               </label>
-              <span className="envios__contagem">
+              <Seletor
+                valor={ordem}
+                aoMudar={(valor) => filtrar({ ordem: valor })}
+                opcoes={ORDENS}
+                aria-label="Ordenar por"
+              />
+              <span className="envios__contagem" aria-live="polite">
                 {plural(lista.length, 'pessoa', 'pessoas')} · {reais(somaDaLista.total)} em{' '}
                 {plural(somaDaLista.quantidade, 'envio', 'envios')}
               </span>
             </div>
 
-            <ul className="gerais">
+            <ul className={`gerais ${carregando ? 'is-carregando' : ''}`.trim()} aria-busy={carregando}>
               <li>
-                <Link to={`/app/despesas/gerais/todos${sufixo}`} className="gerais__pessoa gerais__pessoa--todos">
+                <Link
+                  to={`/app/despesas/gerais/todos${buscaDaPessoa(tipo, periodo, filtros, true)}`}
+                  state={deVolta}
+                  className="gerais__pessoa gerais__pessoa--todos"
+                >
                   <span className="gerais__todosicone" aria-hidden="true">
                     {noTipo.length}
                   </span>
                   <span className="gerais__quem">
-                    <strong>Todos os usuários</strong>
-                    <span>Os envios da equipe inteira, juntos</span>
+                    <strong>{ligados.length > 0 ? 'Todos do filtro' : 'Todos os usuários'}</strong>
+                    <span>{ligados.length > 0 ? 'Os envios deste filtro, juntos' : 'Os envios da equipe inteira, juntos'}</span>
                   </span>
                 </Link>
               </li>
               {lista.map((p) => (
                 <li key={p.usuarioId}>
-                  <Link to={`/app/despesas/gerais/${p.usuarioId}${sufixo}`} className="gerais__pessoa">
+                  <Link
+                    to={`/app/despesas/gerais/${p.usuarioId}${sufixo}`}
+                    state={deVolta}
+                    className="gerais__pessoa"
+                  >
                     <Avatar nome={p.nome} foto={pessoaPorId(p.usuarioId)?.foto} tamanho={44} />
                     <span className="gerais__quem">
                       <strong>
@@ -291,7 +394,9 @@ export default function EnviosGerais() {
       <ModalExportar
         aberto={exportando}
         aoFechar={() => setExportando(false)}
-        pessoas={pessoas ?? []}
+        pessoas={opcoes?.pessoas ?? []}
+        daTela={daTela}
+        filtrado={filtrado || Boolean(procura.trim())}
         aoExportado={setRecado}
       />
     </AppShell>
@@ -304,6 +409,21 @@ export function EnviosDaPessoa() {
   const { pessoaPorId } = useDados()
   const { pessoas } = useQuemEnviou()
   const todos = usuarioId === 'todos'
+  const [busca, setBusca] = useSearchParams()
+  const filtros = lerFiltros(busca)
+  const temFiltro = CHAVES_DOS_FILTROS.some((c) => filtros[c].length > 0)
+  const opcoes = useOpcoesDosFiltros(temFiltro)
+
+  /* guardado na entrada: andar pelos meses troca o endereco e perde o state */
+  const { state } = useLocation()
+  const [volta] = useState(() => (state?.gerais ? `?${state.gerais}` : ''))
+
+  const tirar = (chaves) => {
+    const proxima = new URLSearchParams(busca)
+    chaves.forEach((c) => proxima.delete(c))
+    if (!proxima.get('de') && !proxima.get('ate') && proxima.get('visao') === 'periodo') proxima.delete('visao')
+    setBusca(proxima, { replace: true })
+  }
 
   /* nome e setor saem da lista de quem enviou (que inclui quem ja foi
      desligado); a foto, do cadastro da equipe */
@@ -314,7 +434,7 @@ export function EnviosDaPessoa() {
     <AppShell>
       <section className="envios">
         <header className="envios__topo">
-          <Link to="/app/despesas/gerais" className="envios__voltar">
+          <Link to={`/app/despesas/gerais${volta}`} className="envios__voltar">
             <IconeVoltar />
             Envios gerais
           </Link>
@@ -322,7 +442,11 @@ export function EnviosDaPessoa() {
           {todos ? (
             <>
               <h1 className="tela__titulo">Todos os usuários</h1>
-              <p className="tela__lead">Os envios da equipe inteira. Cada um mostra quem enviou.</p>
+              <p className="tela__lead">
+                {temFiltro
+                  ? 'Os envios do filtro abaixo. Cada um mostra quem enviou.'
+                  : 'Os envios da equipe inteira. Cada um mostra quem enviou.'}
+              </p>
             </>
           ) : (
             <div className="gerais__cabeca">
@@ -338,8 +462,16 @@ export function EnviosDaPessoa() {
           )}
         </header>
 
+        <FiltrosLigados
+          filtros={filtros}
+          opcoes={opcoes}
+          aoTirar={tirar}
+          aoLimpar={() => tirar(CHAVES_DOS_FILTROS)}
+        />
+
         <PainelEnvios
-          usuarios={todos ? 'todos' : [String(usuarioId)]}
+          usuarios={todos ? (filtros.pessoas.length ? filtros.pessoas : 'todos') : [String(usuarioId)]}
+          avancados={temFiltro ? paraApi(filtros) : undefined}
           mostraPessoa={todos}
           quem={todos ? 'Todos os usuários' : pessoa?.nome}
         />

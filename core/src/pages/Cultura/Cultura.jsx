@@ -125,12 +125,12 @@ function Planos({ dados, editar, setDados, aoEditar }) {
             const s = SITUACOES_PLANO.find((x) => x.id === p.andamento.situacao)
             return (
               <li key={p.id}>
-                <article className="qcartao quadro-tom" data-tom={s.tom}>
-                  <div className="qcartao__topo">
+                <article className="cartaoq quadro-tom" data-tom={s.tom}>
+                  <div className="cartaoq__topo">
                     <div className="qmarca">
                       <Avatar nome={p.pessoa} foto={pessoaPorId(p.usuarioId)?.foto ?? null} tamanho={36} />
                       <div>
-                        <strong className="qcartao__titulo">{p.pessoa}</strong>
+                        <strong className="cartaoq__titulo">{p.pessoa}</strong>
                         <small>{COMPETENCIA_POR_ID[p.competencia]?.rotulo}</small>
                       </div>
                     </div>
@@ -141,11 +141,11 @@ function Planos({ dados, editar, setDados, aoEditar }) {
                       </span>
                     )}
                   </div>
-                  <p className="qcartao__texto">{p.objetivo}</p>
+                  <p className="cartaoq__texto">{p.objetivo}</p>
                   <div className="qbarra" role="img" aria-label={`${p.andamento.pct}% feito`}>
                     <span style={{ width: `${p.andamento.pct}%` }} />
                   </div>
-                  <span className="qcartao__meta">
+                  <span className="cartaoq__meta">
                     {p.andamento.feitas} de {p.andamento.total} ações ({p.andamento.pct}%)
                   </span>
                   <ul className="qacoes">
@@ -158,9 +158,9 @@ function Planos({ dados, editar, setDados, aoEditar }) {
                       </li>
                     ))}
                   </ul>
-                  {p.observacao && <p className="qcartao__texto">{p.observacao}</p>}
+                  {p.observacao && <p className="cartaoq__texto">{p.observacao}</p>}
                   {editar && (
-                    <div className="qcartao__rodape">
+                    <div className="cartaoq__rodape">
                       <button type="button" className="dlink" onClick={() => aoEditar(p)}>
                         Editar
                       </button>
@@ -193,19 +193,19 @@ function Mural({ dados, editar, aoMudar }) {
         <ul className="quadro__grade">
           {visiveis.map((r) => (
             <li key={r.id}>
-              <article className="qcartao">
-                <div className="qcartao__topo">
+              <article className="cartaoq">
+                <div className="cartaoq__topo">
                   <div className="qmarca">
                     <Avatar nome={r.para} foto={pessoaPorId(r.paraId)?.foto ?? null} tamanho={36} />
                     <div>
-                      <strong className="qcartao__titulo">{r.para}</strong>
+                      <strong className="cartaoq__titulo">{r.para}</strong>
                       <small>por {r.de}</small>
                     </div>
                   </div>
                   <Selo tom={VALOR_POR_ID[r.valor]?.tom}>{VALOR_POR_ID[r.valor]?.rotulo}</Selo>
                 </div>
-                <p className="qcartao__texto">{r.mensagem}</p>
-                <div className="qcartao__meta">
+                <p className="cartaoq__texto">{r.mensagem}</p>
+                <div className="cartaoq__meta">
                   <span>{dataHora(r.em)}</span>
                   {(editar || r.deId === String(user?.id)) && (
                     <button type="button" className="dlink" onClick={() => setApagando(r)}>

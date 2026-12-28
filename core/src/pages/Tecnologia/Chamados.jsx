@@ -115,12 +115,12 @@ export default function Chamados({ meus = false }) {
             <ul className="quadro__lista">
               {visiveis.map((c) => (
                 <li key={c.id}>
-                  <button type="button" className="qcartao" onClick={() => mostrar(c.id)}>
-                    <span className="qcartao__topo">
-                      <span className="qcartao__titulo">{c.titulo}</span>
+                  <button type="button" className="cartaoq" onClick={() => mostrar(c.id)}>
+                    <span className="cartaoq__topo">
+                      <span className="cartaoq__titulo">{c.titulo}</span>
                       <Selo tom={SITUACAO_CHAMADO_POR_ID[c.situacao].tom}>{SITUACAO_CHAMADO_POR_ID[c.situacao].rotulo}</Selo>
                     </span>
-                    <span className="qcartao__meta">
+                    <span className="cartaoq__meta">
                       <span>{numeroDoChamado(c.id)}</span>
                       <Selo tom={PRIORIDADE_TI_POR_ID[c.prioridade].tom}>{PRIORIDADE_TI_POR_ID[c.prioridade].rotulo}</Selo>
                       <span>{CATEGORIA_POR_ID[c.categoria]?.rotulo}</span>
@@ -232,13 +232,13 @@ function ModalChamado({ id, atende, aoMudar, aoFechar }) {
   return (
     <Modal aberto aoFechar={aoFechar} titulo={chamado.titulo} subtitulo={`${numeroDoChamado(id)} · ${chamado.solicitante} · ${dataHora(chamado.criadoEm)}`} largura={680}>
       <div className="quadro-form">
-        <div className="qcartao__meta">
+        <div className="cartaoq__meta">
           <Selo tom={situacao.tom}>{situacao.rotulo}</Selo>
           <Selo tom={PRIORIDADE_TI_POR_ID[chamado.prioridade].tom}>Urgência {PRIORIDADE_TI_POR_ID[chamado.prioridade].rotulo.toLowerCase()}</Selo>
           <span>{CATEGORIA_POR_ID[chamado.categoria]?.rotulo}</span>
           <span>{chamado.responsavel ? `Com ${chamado.responsavel}` : 'Ainda sem responsável'}</span>
         </div>
-        <p className="qcartao__texto">{chamado.descricao}</p>
+        <p className="cartaoq__texto">{chamado.descricao}</p>
 
         {atende && (
           <div className="quadro-form__dupla">
@@ -278,8 +278,8 @@ function ModalChamado({ id, atende, aoMudar, aoFechar }) {
         )}
         {chamado.situacao === 'resolvido' && chamado.solucao && (
           <div>
-            <strong className="qcartao__titulo">Como foi resolvido</strong>
-            <p className="qcartao__texto">{chamado.solucao}</p>
+            <strong className="cartaoq__titulo">Como foi resolvido</strong>
+            <p className="cartaoq__texto">{chamado.solucao}</p>
           </div>
         )}
 

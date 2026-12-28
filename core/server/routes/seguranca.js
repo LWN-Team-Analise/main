@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { bancoNaNuvem } from '../db.js'
 import { exige, exigeSessao } from '../sessao.js'
 import { chaveDoRecaptcha } from '../recaptcha.js'
 import { sharepointConfigurado } from '../sharepoint.js'
@@ -15,17 +16,22 @@ router.get(
   '/',
   exigeSessao,
   exige('ver_exc_seguranca_digital'),
-  rota('seguranca/ler', async (_req, res) =>
+  rota('seguranca/ler', async (_req, res) => {
+    const recaptcha = Boolean(await chaveDoRecaptcha())
     res.json({
       ligados: {
-        recaptcha: Boolean(await chaveDoRecaptcha()),
+        recaptcha,
+        /* a do rastreio so vale sem a chave do Google (routes/rastreio.js) */
+        confirmacaoPropria: !recaptcha,
+        vercel: Boolean(process.env.VERCEL),
+        bancoNuvem: bancoNaNuvem,
         cloudflare: Boolean(process.env.CABECALHO_DO_IP?.trim()),
         sharepoint: sharepointConfigurado(),
         outlook: Boolean(temOutlook()),
         email: Boolean(temEmail()),
       },
-    }),
-  ),
+    })
+  }),
 )
 
 export default router

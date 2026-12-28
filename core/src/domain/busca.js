@@ -44,6 +44,16 @@ const ATALHOS = [
     permissao: 'ver_inicio',
     termos: 'inicio home principal tarefas do dia quadro panorama grade agenda avisos',
   },
+  /* a aba "Atualizações" da pagina inicial (28/12) */
+  {
+    id: 'tela-atualizacoes',
+    grupo: 'Telas',
+    titulo: 'Atualizações',
+    detalhe: 'As suas tarefas pendentes, em atraso e concluídas, e as notas recebidas (Página inicial)',
+    rota: '/app?aba=atualizacoes',
+    permissao: 'ver_inicio',
+    termos: 'atualizacoes meu desempenho minhas tarefas pendentes atraso atrasadas concluidas media avaliacao nota prazos meu painel',
+  },
   /* o Dashboard saiu da pagina inicial: e a tela da Area da diretoria */
   {
     id: 'tela-dashboard',
@@ -147,7 +157,7 @@ const ATALHOS = [
     detalhe: 'Os vídeos de treinamento para assistir (Seu espaço)',
     rota: '/app/treinamentos',
     permissao: 'ver_treinamentos',
-    termos: 'treinamento treinamentos video videos curso aula assistir capacitacao',
+    termos: 'treinamento treinamentos trilha trilhas certificado questionario video videos curso aula assistir capacitacao',
   },
   {
     id: 'tela-acompanhar-treinamentos',
@@ -156,7 +166,7 @@ const ATALHOS = [
     detalhe: 'Cadastrar vídeos e ver quem assistiu (Área da excelência)',
     rota: '/app/treinamentos/acompanhamento',
     permissao: 'gerenciar_treinamentos',
-    termos: 'treinamento treinamentos acompanhamento quem assistiu cadastrar video excelencia',
+    termos: 'treinamento treinamentos trilha trilhas aprendizagem montar acompanhamento andamento quem assistiu cadastrar video excelencia',
   },
   /* os eventos e o LWN Cast (atualizacao 87) */
   {
@@ -221,10 +231,10 @@ const ATALHOS = [
     id: 'tela-insumos-pedidos',
     grupo: 'Telas',
     titulo: 'Insumos',
-    detalhe: 'Os pedidos de material da equipe, para aprovar ou reprovar (Área admin)',
+    detalhe: 'Os pedidos da equipe, o estoque, as movimentações e o consumo (Área admin)',
     rota: '/app/insumos/pedidos',
     permissao: 'gerenciar_insumos',
-    termos: 'insumos pedidos da equipe aprovar reprovar atender recusar excluir material',
+    termos: 'insumos pedidos da equipe aprovar reprovar entregar entrega material estoque saldo minimo mínimo reposicao reposição previsao previsão consumo perda descarte ajuste movimentacoes movimentações',
   },
   /* a Area da qualidade (atualizacao 58) */
   {

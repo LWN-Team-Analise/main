@@ -5,19 +5,26 @@ import { registrarAtividade } from '../atividade.js'
 import { avisar } from '../notificacoes.js'
 import { logger } from '../logger.js'
 import { avisarPessoas, celularDoSino, linkDoSite } from '../avisosSetor.js'
+import { equipe, guardarConclusao, lerTrilhas, noPublico, quemFaz, trilhasDaPessoa } from '../trilhas.js'
 import { IMAGEM_INVALIDA, imagemValida } from '../utils/imagem.js'
 import { acompanhado, concluiu, tipoDoVideo } from '../../src/domain/treinamentos.js'
+import { acertou, corrigir, erroParaPublicar, limparPerguntas, limparRespostas, semGabarito } from '../../src/domain/desempenho.js'
 
 /* ============================================================
    /api/treinamentos — Seu espaco > Treinamentos (atualizacao 67)
 
-     GET    /meus              { treinamentos } — os da pessoa, com o
-                               progresso dela (`ver_treinamentos`)
+     GET    /meus              { treinamentos, trilhas } — os da pessoa, com
+                               o progresso dela (`ver_treinamentos`)
      PUT    /:id/progresso     { assistidoSeg, duracaoSeg, concluir? } — ate
                                onde ela assistiu sem pular. O progresso so
                                anda para a frente; 95% conclui. O
                                `concluir` (o "Concluí") so vale no video que
-                               o site nao acompanha (o link solto)
+                               o site nao acompanha (o link solto). Com
+                               questionario, o fim do video so o libera
+     GET    /:id/prova         o questionario, sem o gabarito, para quem ja
+                               assistiu o video
+     POST   /:id/prova         { respostas } — a nota; com a minima, conclui.
+                               Pode refazer. A correcao so vem na aprovacao
      GET    /                  { treinamentos, pessoas } — todos, com quem
                                deve assistir cada um e a situacao de cada
                                pessoa (`gerenciar_treinamentos`)
@@ -33,6 +40,10 @@ import { acompanhado, concluiu, tipoDoVideo } from '../../src/domain/treinamento
    essas pessoas no sino (e no celular) e no Teams; concluir tira o aviso
    do sino. O aviso pendente do sino e tambem o que acende o numero
    vermelho na aba Treinamentos do menu.
+
+   As TRILHAS (server/trilhas.js, atualizacao 94) tambem dao treinamento a
+   quem as faz. Na trilha com ordem obrigatoria, o proximo so abre depois
+   do anterior — e quem confere e daqui, nao so a tela.
 
    A thumbnail (`miniatura`, data URL) nao vem nas listas: elas trazem so
    o endereco dela, e o navegador guarda a imagem.
@@ -54,7 +65,9 @@ const MINIATURA_MAXIMA = 1_500_000
    atualizacao 72 cai no t.* de antes (ver `consultar`) */
 const COLUNAS = `t.id, t.titulo, t.descricao, t.video_url, t.publico, t.setores, t.pessoas, t.prazo,
                  t.ativo, t.criado_por, t.criado_em, t.atualizado_em,
-                 (t.miniatura IS NOT NULL) AS tem_miniatura, t.miniatura_em`
+                 (t.miniatura IS NOT NULL) AS tem_miniatura, t.miniatura_em, t.perguntas, t.nota_minima`
+
+/* a 72 trouxe a thumbnail, e a 94 o questionario: sem uma, o t.* de antes */
 
 /** Roda `sql` com as colunas novas; sem a atualizacao 72, com o t.* de antes. */
 async function consultar(sql, parametros) {
@@ -69,7 +82,7 @@ async function consultar(sql, parametros) {
 function falhou(erro, res, onde) {
   if (erro.code === '42P01' || erro.code === '42703') {
     return res.status(503).json({
-      erro: 'O banco ainda não tem os treinamentos (atualização 67 em core/db). Rode npm run db:atualizar.',
+      erro: 'Esta tela ainda está sendo ativada no banco. Tente de novo em alguns minutos.',
     })
   }
   return tratar(erro, res, onde)
@@ -90,6 +103,9 @@ const paraTreinamento = (l) => ({
     l.tem_miniatura && l.miniatura_em
       ? `/api/treinamentos/${l.id}/miniatura?v=${new Date(l.miniatura_em).getTime()}`
       : null,
+  /* quantas perguntas tem o questionario de depois do video (0 = nenhum) */
+  questionario: Array.isArray(l.perguntas) ? l.perguntas.length : 0,
+  notaMinima: Number(l.nota_minima ?? 7),
   criadoPorNome: l.criado_por_nome ?? null,
   criadoEm: l.criado_em,
 })
@@ -102,28 +118,15 @@ const paraProgresso = (l) =>
         iniciadoEm: l.iniciado_em,
         ultimoEm: l.ultimo_em,
         concluidoEm: l.concluido_em ?? null,
+        /* o video acabou; com questionario, falta passar nele */
+        assistidoEm: l.assistido_em ?? null,
+        nota: l.nota === null || l.nota === undefined ? null : Number(l.nota),
+        tentativas: Number(l.tentativas ?? 0),
       }
     : null
 
-/** A equipe que pode receber treinamento: ativa, menos o Painel TV. */
-async function equipe() {
-  const { rows } = await query(
-    `SELECT u.id, c.chave AS setor
-       FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id
-      WHERE coalesce(u.ativo, true) AND NOT coalesce(c.painel_tv, false)`,
-  )
-  return rows.map((l) => ({ id: String(l.id), setor: l.setor ?? null }))
-}
-
-/** Os ids de quem deve assistir o treinamento. */
-function quemAssiste(treinamento, pessoas) {
-  if (treinamento.publico === 'setores') return pessoas.filter((p) => treinamento.setores.includes(p.setor)).map((p) => p.id)
-  if (treinamento.publico === 'pessoas') {
-    const ids = new Set(treinamento.pessoas.map(String))
-    return pessoas.filter((p) => ids.has(p.id)).map((p) => p.id)
-  }
-  return pessoas.map((p) => p.id)
-}
+/** Os ids de quem deve assistir o treinamento por ele mesmo (sem as trilhas). */
+const quemAssiste = (treinamento, pessoas) => pessoas.filter((p) => noPublico(treinamento, p)).map((p) => p.id)
 
 /** O corpo conferido: { campos } ou { erro }. */
 function lerCampos(corpo, { parcial = false } = {}) {
@@ -146,7 +149,7 @@ function lerCampos(corpo, { parcial = false } = {}) {
     campos.video_url = url || null
   }
   if (!parcial || 'publico' in corpo) {
-    const publico = ['todos', 'setores', 'pessoas'].includes(corpo.publico) ? corpo.publico : 'todos'
+    const publico = ['todos', 'setores', 'pessoas', 'trilha'].includes(corpo.publico) ? corpo.publico : 'todos'
     const setores = (Array.isArray(corpo.setores) ? corpo.setores : []).map(texto).filter(Boolean).slice(0, 50)
     const pessoas = (Array.isArray(corpo.pessoas) ? corpo.pessoas : []).filter(idValido).map(String).slice(0, 500)
     if (publico === 'setores' && setores.length === 0) return { erro: 'Escolha ao menos um setor.' }
@@ -167,6 +170,18 @@ function lerCampos(corpo, { parcial = false } = {}) {
     if (String(miniatura).length > MINIATURA_MAXIMA) return { erro: 'A thumbnail ficou grande demais. Use outra imagem.' }
     campos.miniatura = miniatura || null
     campos.miniatura_em = miniatura ? new Date() : null
+  }
+  /* o questionario: vazio tira; com perguntas, precisa estar pronto */
+  if ('perguntas' in corpo) {
+    const perguntas = limparPerguntas(corpo.perguntas)
+    if (perguntas.length > 0) {
+      const falta = erroParaPublicar(perguntas)
+      if (falta) return { erro: `Questionário — ${falta}` }
+    }
+    campos.perguntas = perguntas.length > 0 ? JSON.stringify(perguntas) : null
+    const nota = Number(corpo.notaMinima ?? 7)
+    if (!Number.isFinite(nota) || nota < 0 || nota > 10) return { erro: 'A nota mínima vai de 0 a 10.' }
+    campos.nota_minima = Math.round(nota * 10) / 10
   }
   if ('ativo' in corpo) campos.ativo = corpo.ativo !== false
   return { campos }
@@ -272,48 +287,144 @@ async function avisarQuemAssiste(treinamento, { soNovos = false, quem = null } =
 
 /**
  * Os treinamentos de uma pessoa, com o progresso dela: os que faltam
- * primeiro, pelo prazo. Tambem e o que alimenta os lembretes da pagina
- * inicial (server/routes/lembretes.js).
+ * primeiro, pelo prazo. Entram os dela e os das trilhas que ela faz, e cada
+ * um diz em quais esta (`trilhas`). `bloqueado`: toda trilha dela com esse
+ * treinamento ainda pede um anterior.
  */
-export async function treinamentosDe(usuarioId) {
-  const { rows: eu } = await query(
-    'SELECT c.chave AS setor FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id WHERE u.id = $1',
-    [usuarioId],
-  )
-  const meu = { id: String(usuarioId), setor: eu[0]?.setor ?? null }
+async function carregarDe(usuarioId) {
+  const [eu] = await equipe(usuarioId)
+  if (!eu) return { treinamentos: [], trilhas: [] }
+  /* p.*: o progresso com as colunas que o banco tiver (a 94 trouxe a nota) */
   const { rows } = await consultar(
-    `SELECT {COLUNAS}, p.assistido_seg, p.duracao_seg, p.iniciado_em, p.ultimo_em, p.concluido_em
+    `SELECT p.*, {COLUNAS}
        FROM treinamento t
        LEFT JOIN treinamento_progresso p ON p.treinamento_id = t.id AND p.usuario_id = $1
       WHERE t.ativo
       ORDER BY (p.concluido_em IS NOT NULL), t.prazo NULLS LAST, t.criado_em DESC`,
     [usuarioId],
   )
-  return rows
-    .map((l) => ({ ...paraTreinamento(l), progresso: paraProgresso(l) }))
-    .filter((t) => quemAssiste(t, [meu]).length > 0)
+  const todos = new Map(rows.map((l) => [String(l.id), { ...paraTreinamento(l), progresso: paraProgresso(l) }]))
+  const trilhas = await trilhasDaPessoa(eu, (id) => todos.get(id)?.progresso)
+
+  const nas = new Map()
+  trilhas.forEach((r) =>
+    r.itens.forEach((i) => nas.set(i.treinamentoId, [...(nas.get(i.treinamentoId) ?? []), { id: r.id, titulo: r.titulo, prazo: i.prazo, situacao: i.situacao }])),
+  )
+  const treinamentos = [...todos.values()]
+    .map((t) => {
+      const dele = nas.get(t.id) ?? []
+      const proprio = noPublico(t, eu)
+      if (!proprio && dele.length === 0) return null
+      /* o prazo que vale e o mais perto */
+      const prazo = [proprio ? t.prazo : null, ...dele.map((d) => d.prazo)].filter(Boolean).sort()[0] ?? null
+      return {
+        ...t,
+        prazo,
+        trilhas: dele.map(({ id, titulo }) => ({ id, titulo })),
+        bloqueado: dele.length > 0 && dele.every((d) => d.situacao === 'bloqueado'),
+      }
+    })
+    .filter(Boolean)
+  return { treinamentos, trilhas }
+}
+
+/** So os treinamentos (os lembretes e o painel da pagina inicial). */
+export const treinamentosDe = async (usuarioId) => (await carregarDe(usuarioId)).treinamentos
+
+const paraMinhaTrilha = (r) => ({
+  id: r.id,
+  titulo: r.titulo,
+  descricao: r.descricao,
+  assunto: r.assunto,
+  sequencial: r.sequencial,
+  prazo: r.prazo,
+  itens: r.itens,
+  feitos: r.feitos,
+  total: r.total,
+  percentual: r.percentual,
+  concluida: r.concluida,
+  atrasada: r.atrasada,
+  certificado: r.certificado && Boolean(r.conclusao),
+  concluidaEm: r.conclusao?.em ?? null,
+})
+
+/** Guarda a conclusao das trilhas que terminaram agora; devolve as novas. */
+async function fecharTrilhas(req, trilhas) {
+  const novas = []
+  for (const r of trilhas.filter((x) => x.concluida && !x.conclusao)) {
+    r.conclusao = await guardarConclusao(r, req.dono.sub)
+    if (!r.conclusao.nova) continue
+    novas.push({ id: r.id, titulo: r.titulo, certificado: r.certificado })
+    await registrarAtividade(req, {
+      acao: 'trilha.concluida',
+      categoria: 'treinamento',
+      entidade: ['treinamento_trilha', r.id],
+      descricao: 'Trilha de treinamentos concluída',
+      detalhes: { trilha: r.titulo },
+    })
+  }
+  return novas
 }
 
 router.get('/meus', exigeSessao, exige(VER), async (req, res) => {
   try {
-    return res.json({ treinamentos: await treinamentosDe(req.dono.sub) })
+    const { treinamentos, trilhas } = await carregarDe(req.dono.sub)
+    /* a trilha que ja nasceu terminada (tudo assistido antes) fecha aqui */
+    await fecharTrilhas(req, trilhas)
+    return res.json({ treinamentos, trilhas: trilhas.map(paraMinhaTrilha) })
   } catch (erro) {
     return falhou(erro, res, 'treinamentos/meus')
   }
 })
 
+/** O treinamento da pessoa, liberado para ela, ou null com a recusa ja dada. */
+async function oMeu(req, res) {
+  const recusar = (status, erro) => {
+    res.status(status).json({ erro })
+    return null
+  }
+  if (!idValido(req.params.id)) return recusar(404, 'Treinamento não encontrado.')
+  const { treinamentos } = await carregarDe(req.dono.sub)
+  const meu = treinamentos.find((t) => t.id === String(req.params.id))
+  if (!meu) {
+    const existe = await lerUm(req.params.id)
+    return existe?.ativo ? recusar(403, 'Este treinamento não é seu.') : recusar(404, 'Treinamento não encontrado.')
+  }
+  if (meu.bloqueado && !meu.progresso?.concluidoEm) {
+    return recusar(403, 'Este treinamento abre depois que você concluir o anterior da trilha.')
+  }
+  return meu
+}
+
+/** Terminou o treinamento: a hora, o sino, o historico e as trilhas dele. */
+async function concluirTreinamento(req, treinamento) {
+  const { rows } = await query(
+    `UPDATE treinamento_progresso SET concluido_em = now()
+      WHERE treinamento_id = $1 AND usuario_id = $2 AND concluido_em IS NULL
+      RETURNING *`,
+    [treinamento.id, req.dono.sub],
+  )
+  if (!rows[0]) return { progresso: null, trilhas: [] }
+  await query(
+    `UPDATE notificacao SET concluida_em = now()
+      WHERE usuario_id = $1 AND chave = $2 AND concluida_em IS NULL`,
+    [req.dono.sub, `treinamento:${treinamento.id}`],
+  ).catch((erro) => logger.warn('treinamentos', erro.message))
+  await registrarAtividade(req, {
+    acao: 'treinamento.concluido',
+    categoria: 'treinamento',
+    entidade: ['treinamento', treinamento.id],
+    descricao: 'Treinamento concluído',
+    detalhes: { treinamento: treinamento.titulo },
+  })
+  const { trilhas } = await carregarDe(req.dono.sub)
+  return { progresso: rows[0], trilhas: await fecharTrilhas(req, trilhas) }
+}
+
 router.put('/:id/progresso', exigeSessao, exige(VER), async (req, res) => {
-  if (!idValido(req.params.id)) return res.status(404).json({ erro: 'Treinamento não encontrado.' })
   try {
-    const treinamento = await lerUm(req.params.id)
-    if (!treinamento || !treinamento.ativo) return res.status(404).json({ erro: 'Treinamento não encontrado.' })
-    const { rows: eu } = await query(
-      'SELECT c.chave AS setor FROM usuario u LEFT JOIN cargo c ON c.id = u.cargo_id WHERE u.id = $1',
-      [req.dono.sub],
-    )
-    if (quemAssiste(treinamento, [{ id: String(req.dono.sub), setor: eu[0]?.setor ?? null }]).length === 0) {
-      return res.status(403).json({ erro: 'Este treinamento não é seu.' })
-    }
+    const treinamento = await oMeu(req, res)
+    if (!treinamento) return undefined
 
     const duracao = Number.isFinite(Number(req.body?.duracaoSeg)) && Number(req.body.duracaoSeg) > 0
       ? Math.min(Math.round(Number(req.body.duracaoSeg)), 86400)
@@ -330,36 +441,102 @@ router.put('/:id/progresso', exigeSessao, exige(VER), async (req, res) => {
           SET assistido_seg = greatest(p.assistido_seg, EXCLUDED.assistido_seg),
               duracao_seg   = coalesce(EXCLUDED.duracao_seg, p.duracao_seg),
               ultimo_em     = now()
-       RETURNING assistido_seg, duracao_seg, iniciado_em, ultimo_em, concluido_em`,
+       RETURNING *`,
       [treinamento.id, req.dono.sub, assistido, duracao],
     )
     let progresso = rows[0]
-    if (!progresso.concluido_em && (naMao || concluiu(progresso.assistido_seg, progresso.duracao_seg))) {
-      const fim = await query(
-        `UPDATE treinamento_progresso SET concluido_em = now()
-          WHERE treinamento_id = $1 AND usuario_id = $2 AND concluido_em IS NULL
-          RETURNING assistido_seg, duracao_seg, iniciado_em, ultimo_em, concluido_em`,
-        [treinamento.id, req.dono.sub],
-      )
-      if (fim.rows[0]) {
-        progresso = fim.rows[0]
-        await query(
-          `UPDATE notificacao SET concluida_em = now()
-            WHERE usuario_id = $1 AND chave = $2 AND concluida_em IS NULL`,
-          [req.dono.sub, `treinamento:${treinamento.id}`],
-        ).catch((erro) => logger.warn('treinamentos', erro.message))
-        await registrarAtividade(req, {
-          acao: 'treinamento.concluido',
-          categoria: 'treinamento',
-          entidade: ['treinamento', treinamento.id],
-          descricao: 'Treinamento concluído',
-          detalhes: { treinamento: treinamento.titulo },
-        })
+    let trilhas = []
+    const acabou = naMao || concluiu(progresso.assistido_seg, progresso.duracao_seg)
+    if (!progresso.concluido_em && acabou) {
+      if (treinamento.questionario) {
+        /* o video acabou: agora e o questionario que conclui */
+        if (!progresso.assistido_em) {
+          const visto = await query(
+            `UPDATE treinamento_progresso SET assistido_em = now()
+              WHERE treinamento_id = $1 AND usuario_id = $2 RETURNING *`,
+            [treinamento.id, req.dono.sub],
+          )
+          progresso = visto.rows[0]
+        }
+      } else {
+        const fim = await concluirTreinamento(req, treinamento)
+        progresso = fim.progresso ?? progresso
+        trilhas = fim.trilhas
       }
     }
-    return res.json({ progresso: paraProgresso(progresso) })
+    return res.json({ progresso: paraProgresso(progresso), trilhas })
   } catch (erro) {
     return falhou(erro, res, 'treinamentos/progresso')
+  }
+})
+
+/* ---------------- o questionario ---------------- */
+
+/** As perguntas, com o gabarito, de um treinamento cujo video a pessoa ja viu. */
+async function perguntasPara(req, res) {
+  const treinamento = await oMeu(req, res)
+  if (!treinamento) return null
+  if (!treinamento.questionario) {
+    res.status(404).json({ erro: 'Este treinamento não tem questionário.' })
+    return null
+  }
+  if (!treinamento.progresso?.assistidoEm && !treinamento.progresso?.concluidoEm) {
+    res.status(403).json({ erro: 'Assista o vídeo até o fim para abrir o questionário.' })
+    return null
+  }
+  const { rows } = await query('SELECT perguntas FROM treinamento WHERE id = $1', [treinamento.id])
+  return { treinamento, perguntas: rows[0].perguntas }
+}
+
+router.get('/:id/prova', exigeSessao, exige(VER), async (req, res) => {
+  try {
+    const achado = await perguntasPara(req, res)
+    if (!achado) return undefined
+    return res.json({ perguntas: semGabarito(achado.perguntas), notaMinima: achado.treinamento.notaMinima })
+  } catch (erro) {
+    return falhou(erro, res, 'treinamentos/questionario')
+  }
+})
+
+router.post('/:id/prova', exigeSessao, exige(VER), async (req, res) => {
+  try {
+    const achado = await perguntasPara(req, res)
+    if (!achado) return undefined
+    const { treinamento, perguntas } = achado
+    const respostas = limparRespostas(perguntas, req.body?.respostas)
+    const resultado = corrigir(perguntas, respostas)
+    const aprovado = resultado.nota >= treinamento.notaMinima
+    const { rows } = await query(
+      `UPDATE treinamento_progresso
+          SET nota = greatest(coalesce(nota, 0), $3::numeric), tentativas = tentativas + 1, ultimo_em = now()
+        WHERE treinamento_id = $1 AND usuario_id = $2 RETURNING *`,
+      [treinamento.id, req.dono.sub, resultado.nota],
+    )
+    let progresso = rows[0]
+    let trilhas = []
+    if (aprovado && !progresso.concluido_em) {
+      const fim = await concluirTreinamento(req, treinamento)
+      progresso = fim.progresso ?? progresso
+      trilhas = fim.trilhas
+    }
+    return res.json({
+      ...resultado,
+      aprovado,
+      progresso: paraProgresso(progresso),
+      trilhas,
+      /* reprovado, so quais errou: com o gabarito na mao, refazer nao diria
+         nada */
+      erradas: perguntas.filter((p) => !acertou(p, respostas[p.id])).map((p) => p.id),
+      perguntas: aprovado
+        ? perguntas.map((p) => ({
+            ...p,
+            marcada: respostas[p.id] ?? (p.tipo === 'curta' ? '' : []),
+            acertou: acertou(p, respostas[p.id]),
+          }))
+        : null,
+    })
+  } catch (erro) {
+    return falhou(erro, res, 'treinamentos/responder')
   }
 })
 
@@ -367,7 +544,7 @@ router.put('/:id/progresso', exigeSessao, exige(VER), async (req, res) => {
 
 router.get('/', exigeSessao, exige(GERENCIAR), async (_req, res) => {
   try {
-    const [lista, progressos, pessoas] = await Promise.all([
+    const [lista, progressos, pessoas, trilhas] = await Promise.all([
       consultar(
         `SELECT {COLUNAS}, u.name AS criado_por_nome FROM treinamento t
            LEFT JOIN usuario u ON u.id = t.criado_por
@@ -375,7 +552,14 @@ router.get('/', exigeSessao, exige(GERENCIAR), async (_req, res) => {
       ),
       query('SELECT * FROM treinamento_progresso'),
       equipe(),
+      lerTrilhas(),
     ])
+    /* quem deve por uma trilha entra nas estatisticas do treinamento */
+    const pelasTrilhas = new Map()
+    trilhas.forEach((r) => {
+      const ids = quemFaz(r, pessoas).map((p) => p.id)
+      r.itens.forEach((i) => pelasTrilhas.set(i.treinamentoId, [...(pelasTrilhas.get(i.treinamentoId) ?? []), ...ids]))
+    })
     const porTreinamento = new Map()
     progressos.rows.forEach((l) => {
       const chave = String(l.treinamento_id)
@@ -387,7 +571,9 @@ router.get('/', exigeSessao, exige(GERENCIAR), async (_req, res) => {
       const deles = porTreinamento.get(t.id) ?? new Map()
       return {
         ...t,
-        participantes: quemAssiste(t, pessoas).map((id) => ({ usuarioId: id, progresso: deles.get(id) ?? null })),
+        /* com o gabarito: quem chega aqui e quem monta */
+        perguntas: l.perguntas ?? [],
+        participantes: [...new Set([...quemAssiste(t, pessoas), ...(pelasTrilhas.get(t.id) ?? [])])].map((id) => ({ usuarioId: id, progresso: deles.get(id) ?? null })),
       }
     })
     return res.json({ treinamentos })
@@ -400,19 +586,16 @@ router.post('/', exigeSessao, exige(GERENCIAR), async (req, res) => {
   const { erro, campos } = lerCampos(req.body ?? {})
   if (erro) return res.status(400).json({ erro })
   try {
-    const { rows } = campos.miniatura
-      ? await query(
-          `INSERT INTO treinamento (titulo, descricao, video_url, publico, setores, pessoas, prazo, criado_por,
-                                    miniatura, miniatura_em)
-           VALUES ($1, $2, $3, $4, $5, $6::bigint[], $7, $8, $9, $10) RETURNING id`,
-          [campos.titulo, campos.descricao, campos.video_url, campos.publico, campos.setores, campos.pessoas, campos.prazo,
-            req.dono.sub, campos.miniatura, campos.miniatura_em],
-        )
-      : await query(
-          `INSERT INTO treinamento (titulo, descricao, video_url, publico, setores, pessoas, prazo, criado_por)
-           VALUES ($1, $2, $3, $4, $5, $6::bigint[], $7, $8) RETURNING id`,
-          [campos.titulo, campos.descricao, campos.video_url, campos.publico, campos.setores, campos.pessoas, campos.prazo, req.dono.sub],
-        )
+    /* so as colunas que vieram: sem thumbnail nem questionario, o cadastro
+       continua valendo num banco de antes deles */
+    const colunas = Object.entries(campos).filter(([c, v]) => v !== null || !['miniatura', 'miniatura_em', 'perguntas'].includes(c))
+      .filter(([c]) => c !== 'nota_minima' || campos.perguntas)
+    const { rows } = await query(
+      `INSERT INTO treinamento (${colunas.map(([c]) => c).join(', ')}, criado_por)
+       VALUES (${colunas.map(([c], i) => `$${i + 1}${c === 'pessoas' ? '::bigint[]' : ''}`).join(', ')}, $${colunas.length + 1})
+       RETURNING id`,
+      [...colunas.map(([, v]) => v), req.dono.sub],
+    )
     const treinamento = await lerUm(rows[0].id)
     await registrarAtividade(req, {
       acao: 'treinamento.criado',
@@ -441,6 +624,13 @@ router.patch('/:id', exigeSessao, exige(GERENCIAR), async (req, res) => {
       [req.params.id, ...colunas.map((c) => campos[c])],
     )
     if (rowCount === 0) return res.status(404).json({ erro: 'Treinamento não encontrado.' })
+    /* o questionario saiu: quem so esperava por ele terminou */
+    if ('perguntas' in campos && !campos.perguntas) {
+      await query(
+        'UPDATE treinamento_progresso SET concluido_em = assistido_em WHERE treinamento_id = $1 AND concluido_em IS NULL AND assistido_em IS NOT NULL',
+        [req.params.id],
+      )
+    }
     const treinamento = await lerUm(req.params.id)
     /* quem passou a dever o treinamento (ou ele voltou a valer) e avisado; o
        aviso de quem ja tinha e so atualizado */

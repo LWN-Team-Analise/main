@@ -25,7 +25,7 @@ export default function Correcao({ correcao: c, vazio = 'Você não respondeu' }
             </strong>
           </div>
           {p.tipo === 'curta' ? (
-            <p className="qcartao__texto">
+            <p className="cartaoq__texto">
               Resposta: {respondida(p.marcada) ? p.marcada : vazio.toLowerCase()}
               {!p.acertou && `\nCerto: ${p.aceitas.join(' ou ')}`}
             </p>

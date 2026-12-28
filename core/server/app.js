@@ -23,6 +23,7 @@ import avisosRouter from './routes/avisos.js'
 import sharepointRouter from './routes/sharepoint.js'
 import pontoRouter from './routes/ponto.js'
 import insumosRouter from './routes/insumos.js'
+import estoqueRouter from './routes/estoque.js'
 import demandasRouter from './routes/demandas.js'
 import projetosRouter from './routes/projetos.js'
 import notificacoesRouter from './routes/notificacoes.js'
@@ -30,8 +31,10 @@ import qualidadeRouter from './routes/qualidade.js'
 import enviosRouter from './routes/envios.js'
 import formulariosRouter from './routes/formularios.js'
 import treinamentosRouter from './routes/treinamentos.js'
+import trilhasRouter from './routes/trilhas.js'
 import eventosRouter from './routes/eventos.js'
 import lembretesRouter from './routes/lembretes.js'
+import meuPainelRouter from './routes/meuPainel.js'
 import integracaoRouter from './routes/integracao.js'
 import licencasRouter from './routes/licencas.js'
 import chamadosRouter from './routes/chamados.js'
@@ -225,6 +228,7 @@ app.use('/api/sharepoint', sharepointRouter)
 /* a folha de ponto, a aba Ponto (atualizacao 51) */
 app.use('/api/ponto', pontoRouter)
 /* os pedidos de insumos (atualizacao 57) */
+app.use('/api/insumos/estoque', estoqueRouter)
 app.use('/api/insumos', insumosRouter)
 /* as solicitacoes a Excelencia e a Central de Demandas (atualizacao 82) */
 app.use('/api/demandas', demandasRouter)
@@ -240,11 +244,15 @@ app.use('/api/envios', enviosRouter)
 /* os questionarios que a equipe monta e responde (atualizacao 75) */
 app.use('/api/formularios', formulariosRouter)
 /* Seu espaco > Treinamentos (atualizacao 67) */
+app.use('/api/treinamentos/trilhas', trilhasRouter)
 app.use('/api/treinamentos', treinamentosRouter)
 /* Excelência > Eventos e LWN Cast (atualizacao 87) */
 app.use('/api/eventos', eventosRouter)
 /* o lembrete individual da pagina inicial (14/12) */
 app.use('/api/lembretes', lembretesRouter)
+/* a aba "Atualizações" da pagina inicial: as tarefas e as notas de quem esta
+   logado (28/12) */
+app.use('/api/meu-painel', meuPainelRouter)
 /* Excelencia > Integracao e Desligamento: as etapas de quem chegou e o POP
    (atualizacao 90) */
 app.use('/api/integracao', integracaoRouter)

@@ -823,7 +823,91 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ---- envios gerais: os filtros avancados ---- */
+
+.filtrosbotao b {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.filtrosbotao.is-aberto {
+  border-color: var(--accent);
+}
+
+.painelfiltros {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  align-items: start;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.filtrosligados {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.filtrosligados__um {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 4px 10px 4px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--text-strong);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.filtrosligados__um:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.filtrosligados__um svg {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.filtrosligados__limpar {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.filtrosligados__limpar:hover {
+  color: var(--text-strong);
+}
+
 /* ---- envios gerais: quem ja enviou ---- */
+
+.gerais.is-carregando {
+  opacity: 0.55;
+}
 
 .gerais {
   display: grid;

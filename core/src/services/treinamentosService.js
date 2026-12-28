@@ -7,10 +7,13 @@
 
 import { del, get, patch, post, put } from './api'
 
-/** Os treinamentos da pessoa, cada um com o seu progresso. */
+/**
+ * Os da pessoa: { treinamentos, trilhas }. Cada treinamento com o seu
+ * progresso; cada trilha com a situacao de cada um nela.
+ */
 export async function carregarMeusTreinamentos() {
-  const { treinamentos } = await get('/treinamentos/meus')
-  return treinamentos ?? []
+  const { treinamentos, trilhas } = await get('/treinamentos/meus')
+  return { treinamentos: treinamentos ?? [], trilhas: trilhas ?? [] }
 }
 
 /**
@@ -41,4 +44,31 @@ export async function alterarTreinamento(id, campos) {
 
 export function excluirTreinamento(id) {
   return del(`/treinamentos/${encodeURIComponent(id)}`)
+}
+
+/* ---------------- o questionario (atualizacao 94) ---------------- */
+
+/** { perguntas, notaMinima }, sem o gabarito: so depois do video. */
+export const carregarQuestionario = (id) => get(`/treinamentos/${encodeURIComponent(id)}/prova`)
+
+/** { nota, acertos, total, aprovado, erradas, progresso, perguntas } */
+export const enviarQuestionario = (id, respostas) => post(`/treinamentos/${encodeURIComponent(id)}/prova`, { respostas })
+
+/* ---------------- as trilhas (server/routes/trilhas.js) ---------------- */
+
+/** Todas, com o andamento de cada pessoa (`gerenciar_treinamentos`). */
+export async function carregarTrilhas() {
+  const { trilhas } = await get('/treinamentos/trilhas')
+  return trilhas ?? []
+}
+
+export const salvarTrilha = (id, campos) =>
+  id ? patch(`/treinamentos/trilhas/${encodeURIComponent(id)}`, campos) : post('/treinamentos/trilhas', campos)
+
+export const excluirTrilha = (id) => del(`/treinamentos/trilhas/${encodeURIComponent(id)}`)
+
+/** { nome, trilha, treinamentos, codigo, concluidaEm }: o da propria pessoa. */
+export async function carregarCertificado(id) {
+  const { certificado } = await get(`/treinamentos/trilhas/${encodeURIComponent(id)}/certificado`)
+  return certificado
 }

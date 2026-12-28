@@ -85,7 +85,8 @@ async function fonte(nome, fazer) {
 async function deTreinamentos(usuarioId, hoje) {
   const lista = await treinamentosDe(usuarioId)
   return lista
-    .filter((t) => !t.progresso?.concluidoEm)
+    /* o bloqueado da trilha ainda nao e com a pessoa: abre depois do anterior */
+    .filter((t) => !t.progresso?.concluidoEm && !t.bloqueado)
     .map((t) => ({
       id: `treinamento-${t.id}`,
       tipo: 'treinamento',
@@ -123,7 +124,8 @@ async function deDocumentos(usuarioId, hoje, tarefas) {
   }))
 }
 
-async function dePonto(usuarioId, hoje) {
+/** As folhas de ponto fechadas e ainda sem a assinatura da pessoa (tambem em meuPainel.js). */
+export async function folhasPorAssinar(usuarioId, hoje) {
   const { rows: eu } = await query("SELECT nullif(btrim(cpf), '') AS cpf FROM usuario WHERE id = $1", [usuarioId])
   const cpf = eu[0]?.cpf
   if (!cpf) return []
@@ -167,7 +169,7 @@ router.get('/', exigeSessao, async (req, res) => {
       cargoPode(cargo, 'ver_treinamentos') ? fonte('treinamentos', () => deTreinamentos(eu, hoje)) : [],
       cargoPode(cargo, 'ver_documentos') ? fonte('documentos', () => deDocumentos(eu, hoje, false)) : [],
       cargoPode(cargo, 'ver_tarefas') ? fonte('tarefas da qualidade', () => deDocumentos(eu, hoje, true)) : [],
-      cargoPode(cargo, 'ver_ponto') ? fonte('ponto', () => dePonto(eu, hoje)) : [],
+      cargoPode(cargo, 'ver_ponto') ? fonte('ponto', () => folhasPorAssinar(eu, hoje)) : [],
     ])
     return res.json({ itens: partes.flat(), hoje })
   } catch (erro) {

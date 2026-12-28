@@ -9,6 +9,10 @@
  *   categoria  undefined        todas
  *              'despesa' | 'refeicao' | 'bonus'
  *
+ * E os filtros avancados de Envios gerais, em `avancados`:
+ *   { setores, clientes, obras: [ids], de, ate: 'AAAA-MM-DD',
+ *     min, max: '10.50', situacao }  (ver SITUACOES_DO_ENVIO)
+ *
  * Quem decide se pode e a API: sem a permissao, pedir outra pessoa
  * volta erro, e a tela mostra o recado.
  */
@@ -16,12 +20,16 @@
 import { del, get, post, put } from './api'
 
 /** '/despesas/envios' + ['mes=2026-10'] + os filtros -> '/despesas/envios?mes=2026-10&categoria=bonus' */
-function consulta(base, { usuarios, categoria } = {}, partes = []) {
+function consulta(base, { usuarios, categoria, avancados } = {}, partes = []) {
   if (usuarios === 'todos') partes.push('usuarios=todos')
   else if (Array.isArray(usuarios) && usuarios.length > 0) {
     partes.push(`usuarios=${encodeURIComponent(usuarios.join(','))}`)
   }
   if (categoria) partes.push(`categoria=${encodeURIComponent(categoria)}`)
+  Object.entries(avancados ?? {}).forEach(([chave, valor]) => {
+    const escrito = Array.isArray(valor) ? valor.join(',') : valor
+    if (escrito) partes.push(`${chave}=${encodeURIComponent(escrito)}`)
+  })
   return partes.length ? `${base}?${partes.join('&')}` : base
 }
 
@@ -63,6 +71,9 @@ export const carregarClientesDoBonus = () => get('/despesas/bonus/clientes')
 export const carregarMes = (mes, filtros) =>
   get(consulta('/despesas/envios', filtros, mes ? [`mes=${encodeURIComponent(mes)}`] : []))
 
+/** Um periodo livre, dia a dia: de/ate vao em `filtros.avancados`. */
+export const carregarPeriodo = (filtros) => get(consulta('/despesas/envios', filtros))
+
 /** O ano mes a mes, com o total anual. */
 export const carregarAno = (ano, filtros) =>
   get(consulta('/despesas/resumo', filtros, [`ano=${encodeURIComponent(ano)}`]))
@@ -71,12 +82,16 @@ export const carregarAno = (ano, filtros) =>
  * Quem ja enviou alguma coisa — a lista do Reembolso da area Administrativo
  * (so revisor), com o total de cada tipo em `porCategoria`. `mes`
  * ('AAAA-MM') ou `ano` recortam o periodo; nenhum = desde sempre.
+ * `filtros`: { usuarios, avancados } (ver o topo).
  */
-export async function carregarPessoas({ mes, ano } = {}) {
-  const filtro = mes ? `?mes=${encodeURIComponent(mes)}` : ano ? `?ano=${encodeURIComponent(ano)}` : ''
-  const { pessoas } = await get(`/despesas/pessoas${filtro}`)
+export async function carregarPessoas({ mes, ano } = {}, filtros) {
+  const partes = mes ? [`mes=${encodeURIComponent(mes)}`] : ano ? [`ano=${encodeURIComponent(ano)}`] : []
+  const { pessoas } = await get(consulta('/despesas/pessoas', filtros, partes))
   return pessoas ?? []
 }
+
+/** As opcoes dos filtros de Envios gerais: { pessoas, setores, clientes, obras }. */
+export const carregarOpcoesDosFiltros = () => get('/despesas/filtros')
 
 /** O comprovante: { nome, tipo, conteudo } (data URL). */
 export const baixarAnexo = (id) => get(`/despesas/anexos/${id}`)

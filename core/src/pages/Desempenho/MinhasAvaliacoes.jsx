@@ -22,9 +22,9 @@ export default function MinhasAvaliacoes() {
         <ul className="quadro__lista">
           {lista.map((a) => (
             <li key={a.id}>
-              <article className="qcartao">
-                <div className="qcartao__topo">
-                  <strong className="qcartao__titulo">
+              <article className="cartaoq">
+                <div className="cartaoq__topo">
+                  <strong className="cartaoq__titulo">
                     {!a.feitaEm && (
                       <span className="prova__alerta" role="img" aria-label="Pendente">
                         !
@@ -34,8 +34,8 @@ export default function MinhasAvaliacoes() {
                   </strong>
                   {a.feitaEm ? <Selo tom={tomDaNota(a.nota)}>Nota {notaBR(a.nota)}</Selo> : <Selo tom="vermelho">{a.comecou ? 'Em andamento' : 'Para responder'}</Selo>}
                 </div>
-                {a.descricao && !a.feitaEm && <p className="qcartao__texto">{a.descricao}</p>}
-                <div className="qcartao__meta">
+                {a.descricao && !a.feitaEm && <p className="cartaoq__texto">{a.descricao}</p>}
+                <div className="cartaoq__meta">
                   <span>
                     <ListChecks size={14} aria-hidden="true" />
                     {a.feitaEm ? `${a.acertos} de ${a.perguntas} certas` : `${a.perguntas} pergunta${a.perguntas === 1 ? '' : 's'}`}
@@ -57,7 +57,7 @@ export default function MinhasAvaliacoes() {
                     )
                   )}
                 </div>
-                <div className="qcartao__rodape">
+                <div className="cartaoq__rodape">
                   <Link className={`acao ${a.feitaEm ? 'acao--fraca' : 'acao--padrao'}`} to={`/app/minhas-avaliacoes/${a.id}`}>
                     <span>{a.feitaEm ? 'Ver erros e acertos' : a.comecou ? 'Continuar' : 'Responder'}</span>
                   </Link>

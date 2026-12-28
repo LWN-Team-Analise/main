@@ -1,12 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
 import { useAcoesDoMais } from '@/components/AppShell/acoesDoMais'
 import Modal from '@/components/Modal/Modal'
 import Button from '@/components/Button/Button'
-import { CampoArea } from '@/components/Campo/Campo'
+import { CampoArea, CampoSelecao, CampoTexto } from '@/components/Campo/Campo'
 import { useDados } from '@/context/DadosContext'
 import { dataHora } from '@/utils/formato'
-import { carregarPedidos, pedirInsumos, responderPedido } from '@/services/insumosService'
+import { simples } from '@/domain/demandas'
+import { comUnidade } from '@/domain/insumos'
+import {
+  carregarCatalogo,
+  carregarEstoque,
+  carregarPedidos,
+  confirmarEntrega,
+  desfazerEntrega,
+  pedirInsumos,
+  responderPedido,
+} from '@/services/insumosService'
+import Consumo from './Consumo'
+import Estoque from './Estoque'
+import Movimentos from './Movimentos'
+import { useOpcoesDeObra } from './obras'
 import './Insumos.css'
 
 /* no banco a situacao continua 'atendido' e 'recusado'; a tela diz
@@ -14,15 +29,27 @@ import './Insumos.css'
 const SITUACAO = {
   pendente: 'Pendente',
   atendido: 'Aprovado',
+  entregue: 'Entregue',
   recusado: 'Reprovado',
 }
+/* o aprovado que ja chegou na mao de quem pediu (atualizacao 94) */
+const situacaoDe = (p) => (p.situacao === 'atendido' && p.entregueEm ? 'entregue' : p.situacao)
 
 /* os filtros da lista de todos: os pendentes primeiro, que sao o trabalho */
 const FILTROS = [
   { id: 'pendente', rotulo: 'Pendentes' },
-  { id: 'atendido', rotulo: 'Aprovados' },
+  { id: 'atendido', rotulo: 'Falta entregar' },
+  { id: 'entregue', rotulo: 'Entregues' },
   { id: 'recusado', rotulo: 'Reprovados' },
   { id: 'todos', rotulo: 'Todos' },
+]
+
+/* as partes da tela de quem cuida dos insumos (?ver=) */
+const PARTES = [
+  { id: 'pedidos', rotulo: 'Pedidos', lead: 'Os pedidos de material da equipe. O estoque baixa quando você confirma a entrega.' },
+  { id: 'estoque', rotulo: 'Estoque', lead: 'Quanto há de cada item, quando deve acabar e o que precisa repor.' },
+  { id: 'movimentos', rotulo: 'Movimentações', lead: 'O histórico das entradas, saídas, perdas, descartes e ajustes.' },
+  { id: 'consumo', rotulo: 'Consumo', lead: 'O que foi entregue no período, por item, setor, pessoa e obra.' },
 ]
 
 const Mais = () => (
@@ -44,9 +71,50 @@ const Mais = () => (
  *   "Insumos" (/app/insumos/pedidos, `equipe`, na Area admin): os pedidos
  *   de todo mundo, para quem tem `gerenciar_insumos` aprovar ou reprovar
  *   com o motivo — e reabrir. Nao ha excluir nem cancelar: o pedido
- *   respondido fica no historico do que foi pedido.
+ *   respondido fica no historico do que foi pedido. O aprovado espera em
+ *   "Falta entregar" ate a entrega ser confirmada: e so ai que o estoque
+ *   baixa (atualizacao 94). Ao lado, o Estoque, as Movimentacoes e o Consumo.
  */
 export default function Insumos({ equipe = false }) {
+  const [busca, setBusca] = useSearchParams()
+  const parte = PARTES.find((p) => equipe && p.id === busca.get('ver')) ?? PARTES[0]
+  const partes = equipe && (
+    <div className="insumos__filtros" role="group" aria-label="Partes dos insumos">
+      {PARTES.map((p) => (
+        <button
+          key={p.id}
+          type="button"
+          className={`chip ${parte.id === p.id ? 'is-atual' : ''}`.trim()}
+          aria-pressed={parte.id === p.id}
+          onClick={() => setBusca(p.id === 'pedidos' ? {} : { ver: p.id })}
+        >
+          {p.rotulo}
+        </button>
+      ))}
+    </div>
+  )
+  if (parte.id === 'pedidos') return <Pedidos equipe={equipe} partes={partes} />
+  return (
+    <AppShell>
+      <section className="insumos insumos--largo">
+        <header className="insumos__topo">
+          <div>
+            <h1 className="tela__titulo">Insumos</h1>
+            <p className="tela__lead">{parte.lead}</p>
+          </div>
+        </header>
+        {partes}
+        <div className="demandas qtela">
+          {parte.id === 'estoque' && <Estoque aoVerHistorico={(item) => setBusca({ ver: 'movimentos', item })} />}
+          {parte.id === 'movimentos' && <Movimentos itemInicial={busca.get('item') ?? ''} />}
+          {parte.id === 'consumo' && <Consumo />}
+        </div>
+      </section>
+    </AppShell>
+  )
+}
+
+function Pedidos({ equipe, partes }) {
   const { pode } = useDados()
   const podeDecidir = pode('gerenciar_insumos')
   const [pedidos, setPedidos] = useState(null)
@@ -55,6 +123,7 @@ export default function Insumos({ equipe = false }) {
   const [novo, setNovo] = useState(false)
   /* o pedido sendo respondido: { pedido, situacao } */
   const [respondendo, setRespondendo] = useState(null)
+  const [entregando, setEntregando] = useState(null)
   const [aviso, setAviso] = useState('')
 
   const ler = useCallback(async () => {
@@ -81,16 +150,16 @@ export default function Insumos({ equipe = false }) {
   const trocar = (atualizado) => setPedidos((lista) => (lista ?? []).map((p) => (p.id === atualizado.id ? atualizado : p)))
 
   const contagem = useMemo(() => {
-    const c = { pendente: 0, atendido: 0, recusado: 0, todos: 0 }
+    const c = { pendente: 0, atendido: 0, entregue: 0, recusado: 0, todos: 0 }
     for (const p of pedidos ?? []) {
-      c[p.situacao] += 1
+      c[situacaoDe(p)] += 1
       c.todos += 1
     }
     return c
   }, [pedidos])
 
   const visiveis = useMemo(
-    () => (!equipe || filtro === 'todos' ? pedidos ?? [] : (pedidos ?? []).filter((p) => p.situacao === filtro)),
+    () => (!equipe || filtro === 'todos' ? pedidos ?? [] : (pedidos ?? []).filter((p) => situacaoDe(p) === filtro)),
     [pedidos, filtro, equipe],
   )
 
@@ -98,6 +167,15 @@ export default function Insumos({ equipe = false }) {
     try {
       trocar(await responderPedido(pedido.id, { situacao: 'pendente' }))
       setAviso(`O pedido de ${pedido.usuarioNome} voltou para os pendentes.`)
+    } catch (falha) {
+      setAviso(falha.message)
+    }
+  }
+
+  const desfazer = async (pedido) => {
+    try {
+      trocar(await desfazerEntrega(pedido.id))
+      setAviso(`A entrega para ${pedido.usuarioNome} foi desfeita${pedido.entregue ? ', e o estoque voltou' : ''}.`)
     } catch (falha) {
       setAviso(falha.message)
     }
@@ -113,7 +191,7 @@ export default function Insumos({ equipe = false }) {
             <h1 className="tela__titulo">{equipe ? 'Insumos' : 'Pedir insumos'}</h1>
             <p className="tela__lead">
               {equipe
-                ? 'Os pedidos de material da equipe. Aprove ou reprove cada um; a reprovação pede o motivo.'
+                ? PARTES[0].lead
                 : 'Peça o material de que precisa e acompanhe aqui a resposta.'}
             </p>
           </div>
@@ -125,6 +203,7 @@ export default function Insumos({ equipe = false }) {
           )}
         </header>
 
+        {partes}
         {equipe && (
           <div className="insumos__filtros" role="group" aria-label="Quais pedidos mostrar">
             {FILTROS.map((f) => (
@@ -171,30 +250,39 @@ export default function Insumos({ equipe = false }) {
         ) : (
           <ul className="insumos__lista">
             {visiveis.map((p) => {
-              const pendente = p.situacao === 'pendente'
+              const situacao = situacaoDe(p)
+              const pendente = situacao === 'pendente'
               const decide = equipe && podeDecidir
               return (
-                <li key={p.id} className="pedido" data-situacao={p.situacao}>
+                <li key={p.id} className="pedinsumo" data-situacao={situacao}>
                   {/* a situacao no canto de cima, a direita: Pendente ate a
                       decisao, e depois o resultado */}
-                  <div className="pedido__cabeca">
-                    <p className="pedido__item">
+                  <div className="pedinsumo__cabeca">
+                    <p className="pedinsumo__item">
                       <strong>{p.item}</strong>
-                      <span className="pedido__qtd">
+                      <span className="pedinsumo__qtd">
                         {p.quantidade} {p.quantidade === 1 ? 'unidade' : 'unidades'}
                       </span>
                     </p>
-                    <span className="pedido__situacao" data-situacao={p.situacao}>
-                      {SITUACAO[p.situacao]}
+                    <span className="pedinsumo__situacao" data-situacao={situacao}>
+                      {equipe && situacao === 'atendido' ? 'Falta entregar' : SITUACAO[situacao]}
                     </span>
                   </div>
-                  <p className="pedido__meta">
-                    {equipe && <span className="pedido__quem">{p.usuarioNome}</span>}
+                  <p className="pedinsumo__meta">
+                    {equipe && <span className="pedinsumo__quem">{p.usuarioNome}</span>}
                     <span>Pedido em {dataHora(p.criadoEm)}</span>
+                    {p.obra && <span>Obra: {p.obra}</span>}
+                    {p.entregueEm && (
+                      <span>
+                        Entregue em {dataHora(p.entregueEm)}
+                        {p.entreguePorNome ? ` por ${p.entreguePorNome}` : ''}
+                        {p.entregue && p.entregue !== p.quantidade ? ` (${p.entregue} de ${p.quantidade})` : ''}
+                      </span>
+                    )}
                   </p>
-                  {p.observacao && <p className="pedido__obs">{p.observacao}</p>}
+                  {p.observacao && <p className="pedinsumo__obs">{p.observacao}</p>}
                   {!pendente && (
-                    <p className="pedido__resposta">
+                    <p className="pedinsumo__resposta">
                       {p.respondidoPorNome ? `Por ${p.respondidoPorNome}` : 'Respondido'}
                       {p.respondidoEm ? ` em ${dataHora(p.respondidoEm)}` : ''}
                       {p.resposta ? ` — ${p.resposta}` : ''}
@@ -202,7 +290,7 @@ export default function Insumos({ equipe = false }) {
                   )}
 
                   {decide && (
-                    <div className="pedido__acoes">
+                    <div className="pedinsumo__acoes">
                       {pendente && (
                         <>
                           <button
@@ -221,10 +309,21 @@ export default function Insumos({ equipe = false }) {
                           </button>
                         </>
                       )}
-                      {!pendente && (
-                        <button type="button" className="acao acao--fraca" onClick={() => reabrir(p)}>
-                          Reabrir
+                      {situacao === 'atendido' && (
+                        <button type="button" className="acao acao--padrao" onClick={() => setEntregando(p)}>
+                          Confirmar entrega
                         </button>
+                      )}
+                      {situacao === 'entregue' ? (
+                        <button type="button" className="acao acao--fraca" onClick={() => desfazer(p)}>
+                          Desfazer entrega
+                        </button>
+                      ) : (
+                        !pendente && (
+                          <button type="button" className="acao acao--fraca" onClick={() => reabrir(p)}>
+                            Reabrir
+                          </button>
+                        )
                       )}
                     </div>
                   )}
@@ -254,9 +353,24 @@ export default function Insumos({ equipe = false }) {
         aoFechar={() => setRespondendo(null)}
         aoResponder={(pedido) => {
           trocar(pedido)
-          setAviso(`Pedido de ${pedido.usuarioNome} ${pedido.situacao === 'atendido' ? 'aprovado' : 'reprovado'}.`)
+          setAviso(
+            pedido.situacao === 'atendido'
+              ? `Pedido de ${pedido.usuarioNome} aprovado. Ele espera em "Falta entregar".`
+              : `Pedido de ${pedido.usuarioNome} reprovado.`,
+          )
         }}
       />
+
+      {entregando && (
+        <ModalEntrega
+          pedido={entregando}
+          aoFechar={() => setEntregando(null)}
+          aoEntregar={(pedido) => {
+            trocar(pedido)
+            setAviso(`Entrega para ${pedido.usuarioNome} confirmada${pedido.entregue ? ', e o estoque baixou' : ''}.`)
+          }}
+        />
+      )}
 
     </AppShell>
   )
@@ -280,6 +394,9 @@ const linhaNova = () => ({ id: `l${++ultimaLinha}`, item: '', quantidade: '1' })
 function ModalNovoPedido({ aberto, aoFechar, aoPedir }) {
   const [linhas, setLinhas] = useState(() => [linhaNova()])
   const [observacao, setObservacao] = useState('')
+  const [obraId, setObraId] = useState('')
+  const [catalogo, setCatalogo] = useState([])
+  const obras = useOpcoesDeObra()
   /* { [idDaLinha]: { item, quantidade }, observacao, geral } */
   const [erro, setErro] = useState({})
   const [salvando, setSalvando] = useState(false)
@@ -291,7 +408,12 @@ function ModalNovoPedido({ aberto, aoFechar, aoPedir }) {
     const primeira = linhaNova()
     setLinhas([primeira])
     setObservacao('')
+    setObraId('')
     setErro({})
+    /* os nomes do estoque, para completar o que a pessoa escreve */
+    carregarCatalogo()
+      .then(setCatalogo)
+      .catch(() => {})
     focarEm.current = primeira.id
   }, [aberto])
 
@@ -351,6 +473,7 @@ function ModalNovoPedido({ aberto, aoFechar, aoPedir }) {
       const pedidos = await pedirInsumos({
         itens: linhas.map((l) => ({ item: l.item.trim(), quantidade: Number(l.quantidade) || 1 })),
         observacao: observacao.trim(),
+        obraId: obraId || null,
       })
       aoPedir(pedidos)
       aoFechar()
@@ -392,6 +515,7 @@ function ModalNovoPedido({ aberto, aoFechar, aoPedir }) {
                     className="campo__controle"
                     placeholder={i === 0 ? 'Ex.: Caixa de luvas nitrílicas' : 'Outro item'}
                     maxLength={120}
+                    list="insumos-catalogo"
                     value={l.item}
                     onChange={(ev) => mudar(l.id, 'item', ev.target.value)}
                     onKeyDown={(ev) => noEnter(ev, i)}
@@ -439,6 +563,21 @@ function ModalNovoPedido({ aberto, aoFechar, aoPedir }) {
           )}
         </div>
 
+        <datalist id="insumos-catalogo">
+          {catalogo.map((i) => (
+            <option key={i.id} value={i.nome} />
+          ))}
+        </datalist>
+        {obras.length > 0 && (
+          <CampoSelecao
+            rotulo="Obra (opcional)"
+            vazio="Nenhuma"
+            opcoes={[{ valor: '', rotulo: 'Nenhuma' }, ...obras]}
+            busca="Procurar obra"
+            value={obraId}
+            onChange={(e) => setObraId(e.target.value)}
+          />
+        )}
         <CampoArea
           rotulo="Observação (opcional, vale para todos os itens)"
           placeholder="Ex.: Tamanho M, para a obra da semana que vem"
@@ -518,6 +657,90 @@ function ModalResposta({ alvo, aoFechar, aoResponder }) {
         <footer className="insumos__rodape">
           <Button type="submit" loading={salvando}>
             {recusa ? 'Reprovar' : 'Aprovar'}
+          </Button>
+        </footer>
+      </form>
+    </Modal>
+  )
+}
+
+/**
+ * Entregou: escolher de qual item do estoque saiu. O que nao se controla no
+ * estoque so marca a entrega. O item com o mesmo nome ja vem escolhido.
+ */
+function ModalEntrega({ pedido: p, aoFechar, aoEntregar }) {
+  const [itens, setItens] = useState(null)
+  const [itemId, setItemId] = useState('')
+  const [quantidade, setQuantidade] = useState(String(p.quantidade))
+  const [erro, setErro] = useState('')
+  const [salvando, setSalvando] = useState(false)
+
+  useEffect(() => {
+    carregarEstoque()
+      .then((lista) => {
+        const ativos = lista.filter((i) => i.ativo)
+        setItens(ativos)
+        setItemId((ativos.find((i) => i.id === p.itemId) ?? ativos.find((i) => simples(i.nome) === simples(p.item)))?.id ?? '')
+      })
+      .catch((falha) => {
+        setErro(falha.message)
+        setItens([])
+      })
+  }, [p])
+
+  const item = itens?.find((i) => i.id === itemId) ?? null
+  const enviar = async (e) => {
+    e.preventDefault()
+    setSalvando(true)
+    setErro('')
+    try {
+      aoEntregar(await confirmarEntrega(p.id, { itemId: itemId || null, quantidade: Number(quantidade) }))
+      aoFechar()
+    } catch (falha) {
+      setErro(falha.message)
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  return (
+    <Modal aberto aoFechar={aoFechar} titulo="Confirmar entrega" subtitulo={`${p.item} · ${p.usuarioNome}`} largura={480}>
+      <form className="insumos__form" onSubmit={enviar} noValidate>
+        <CampoSelecao
+          rotulo="Item do estoque"
+          vazio={itens === null ? 'Carregando...' : 'Não controlar no estoque'}
+          opcoes={[
+            { valor: '', rotulo: 'Não controlar no estoque' },
+            ...(itens ?? []).map((i) => ({ valor: i.id, rotulo: `${i.nome} (há ${i.estoque})` })),
+          ]}
+          busca="Procurar item"
+          value={itemId}
+          onChange={(e) => {
+            setItemId(e.target.value)
+            setErro('')
+          }}
+          dica={item ? undefined : 'Sem item escolhido, a entrega fica marcada e nenhum estoque baixa.'}
+        />
+        {item && (
+          <CampoTexto
+            rotulo={`Quantidade entregue (${item.unidade})`}
+            inputMode="numeric"
+            value={quantidade}
+            onChange={(e) => {
+              setQuantidade(e.target.value.replace(/\D/g, '').slice(0, 4))
+              setErro('')
+            }}
+            dica={`Ficam ${comUnidade(Math.max(0, item.estoque - Number(quantidade || 0)), item.unidade)} em estoque.`}
+          />
+        )}
+        {erro && (
+          <p className="insumos__erro" role="alert">
+            {erro}
+          </p>
+        )}
+        <footer className="insumos__rodape">
+          <Button type="submit" loading={salvando} disabled={itens === null || (item && !Number(quantidade))}>
+            Confirmar entrega
           </Button>
         </footer>
       </form>

@@ -118,12 +118,12 @@ export default function Desenvolvimento() {
                       setSobre('')
                     }}
                   >
-                    <article className="qcartao">
-                      <div className="qcartao__meta">
+                    <article className="cartaoq">
+                      <div className="cartaoq__meta">
                         <Selo tom={TIPO_DESENVOLVIMENTO_POR_ID[i.tipo].tom}>{TIPO_DESENVOLVIMENTO_POR_ID[i.tipo].rotulo}</Selo>
                       </div>
-                      <strong className="qcartao__titulo">{i.titulo}</strong>
-                      <div className="qcartao__meta">
+                      <strong className="cartaoq__titulo">{i.titulo}</strong>
+                      <div className="cartaoq__meta">
                         <span>Prioridade {PRIORIDADE_TI_POR_ID[i.prioridade].rotulo.toLowerCase()}</span>
                         {i.tela && <span>{i.tela}</span>}
                         {i.responsavel && <span>{i.responsavel}</span>}
@@ -142,7 +142,7 @@ export default function Desenvolvimento() {
                           </a>
                         )}
                       </div>
-                      <div className="qcartao__rodape">
+                      <div className="cartaoq__rodape">
                         <button type="button" className="dlink" onClick={() => setEditando(i)}>
                           {editar ? 'Editar' : 'Ver'}
                         </button>
@@ -185,7 +185,7 @@ function ModalItem({ item, editar, aoMudar, aoFechar }) {
   if (!editar) {
     return (
       <Modal aberto aoFechar={aoFechar} titulo={item.titulo} largura={560}>
-        <p className="qcartao__texto">{item.descricao || 'Sem descrição.'}</p>
+        <p className="cartaoq__texto">{item.descricao || 'Sem descrição.'}</p>
       </Modal>
     )
   }

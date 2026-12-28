@@ -71,7 +71,6 @@ export default function ModalTurno({
   teamsGrava = false,
   aoFechar,
   aoSalvo,
-  aoReservarCarro = null,
 }) {
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -86,8 +85,8 @@ export default function ModalTurno({
   /* o apagar() da vez, para o Enter da confirmacao (ver o efeito das teclas) */
   const apagarRef = useRef(null)
 
-  /* ponto de encontro, execucao ou prazo: vem da obra e muda por la */
-  const daObra = ['obra', 'execucao', 'prazo'].includes(turno?.origem)
+  /* o ponto de encontro: vem da obra e muda por la */
+  const daObra = turno?.origem === 'obra'
   /* o que tambem esta no Teams (atualizacao 59) muda nos dois — se o site
      tiver a permissao de gravar la; sem ela, so se muda no Teams */
   const doTeams = turno?.origem === 'teams'
@@ -315,67 +314,36 @@ export default function ModalTurno({
   }
   apagarRef.current = apagar
 
-  /* o que vem das obras (o ponto de encontro, a execucao e os prazos):
-     so a leitura e o caminho ate a obra, que e onde ele muda */
+  /* o que vem das obras (o ponto de encontro): so a leitura e o caminho
+     ate a obra, que e onde ele muda */
   if (daObra) {
     const pessoa = pessoaPorId(turno.usuarioId)
     const dias =
       turno.dataInicio === turno.dataFim
         ? dataBR(turno.dataInicio)
         : `${dataBR(turno.dataInicio)} a ${dataBR(turno.dataFim)}`
-    const leitura = {
-      obra: {
-        subtitulo: 'Turno do ponto de encontro da obra',
-        linhas: [
-          ['Pessoa', pessoa?.nome ?? '—'],
-          ['Dia', dias],
-          ['Horário', turno.horaInicio],
-          ['Obra', turno.subtitulo || turno.titulo],
-        ],
-        nota: 'Ele vem do check com horário da obra: o dia, o horário e quem vai mudam por lá.',
-      },
-      execucao: {
-        subtitulo: 'Execução da obra',
-        linhas: [
-          ['Obra', turno.obraNome],
-          ['Dias', dias],
-          ['Carro', turno.veiculo ?? 'nenhum reservado'],
-        ],
-        nota: 'Os dias da execução mudam na própria obra, no período de execução.',
-      },
-      prazo: {
-        subtitulo: 'Prazo de tarefa da obra',
-        linhas: [
-          ['Tarefa', turno.titulo],
-          ['Obra', turno.obraNome],
-          ['Prazo', dias],
-        ],
-        nota: 'A tarefa sai daqui quando o check for marcado na obra.',
-      },
-    }[turno.origem]
+    const linhas = [
+      ['Pessoa', pessoa?.nome ?? '—'],
+      ['Dia', dias],
+      ['Horário', turno.horaInicio],
+      ['Obra', turno.subtitulo || turno.titulo],
+    ]
     return (
-      <Modal aberto={aberto} aoFechar={aoFechar} titulo={turno.titulo} subtitulo={leitura.subtitulo} largura={440}>
+      <Modal aberto={aberto} aoFechar={aoFechar} titulo={turno.titulo} subtitulo="Turno do ponto de encontro da obra" largura={440}>
         <div className="turnoform__obra">
           <dl>
-            {leitura.linhas.map(([rotulo, valor]) => (
+            {linhas.map(([rotulo, valor]) => (
               <div key={rotulo} className="turnoform__dado">
                 <dt>{rotulo}</dt>
                 <dd>{valor}</dd>
               </div>
             ))}
           </dl>
-          <p>{leitura.nota}</p>
+          <p>Ele vem do check com horário da obra: o dia, o horário e quem vai mudam por lá.</p>
           <footer className="formobra__acoes">
             <button type="button" className="formobra__cancelar" onClick={aoFechar}>
               Fechar
             </button>
-            {/* o carro da execucao muda daqui mesmo, no pop-up da obra
-                (atualizacao 59) — so para quem reserva carro */}
-            {turno.origem === 'execucao' && aoReservarCarro && (
-              <button type="button" className="formobra__cancelar" onClick={() => aoReservarCarro(turno.obraId)}>
-                {turno.veiculo ? 'Trocar carro' : 'Reservar carro'}
-              </button>
-            )}
             <Button type="button" onClick={() => navigate(`/app/obras/${turno.obraId}`)}>
               Abrir a obra
             </Button>

@@ -16,7 +16,7 @@ import {
 } from '@/domain/despesas'
 import * as despesasApi from '@/services/despesasService'
 import { dataBR, dataHora, hojeISO, reais } from '@/utils/formato'
-import { exportarEnvios } from './planilhaDespesas'
+import { exportarEnvios, rotuloDoPeriodo } from './planilhaDespesas'
 import { IconeBaixar, IconeCategoria, IconeLixo, IconePlanilha, IconeSeta } from './icones'
 
 /**
@@ -44,6 +44,11 @@ import { IconeBaixar, IconeCategoria, IconeLixo, IconePlanilha, IconeSeta } from
  * (?visao=ano&ano=2026&tipo=bonus): o "voltar" do navegador desfaz o
  * clique num mes da visao anual, e o link copiado abre no mesmo lugar.
  *
+ * `avancados` sao os filtros que vieram de Envios gerais (FiltrosEnvios).
+ * Com as datas de um periodo livre, aparece a terceira visao, com o nome
+ * delas: os envios dia a dia, de uma data a outra. No mensal e no anual as
+ * datas nao valem — quem manda e o mes ou o ano escolhido.
+ *
  * "Exportar para o Excel" baixa EXATAMENTE o que esta na tela: o mesmo
  * periodo, o mesmo tipo e as mesmas pessoas, no formato das listas do
  * SharePoint (ver planilhaDespesas.js). `quem` e o nome que vai no
@@ -68,7 +73,7 @@ const TIPOS = [
   ...CHAVES_CATEGORIA.map((c) => ({ valor: c, rotulo: CATEGORIAS[c].rotulo })),
 ]
 
-export default function PainelEnvios({ usuarios, mostraPessoa = false, quem }) {
+export default function PainelEnvios({ usuarios, avancados, mostraPessoa = false, quem }) {
   const { pessoaPorId, pode } = useDados()
   const podeExcluir = pode('excluir_despesas')
 
@@ -77,7 +82,8 @@ export default function PainelEnvios({ usuarios, mostraPessoa = false, quem }) {
   const anoAtual = Number(hoje.slice(0, 4))
 
   const [busca, setBusca] = useSearchParams()
-  const visao = busca.get('visao') === 'ano' ? 'ano' : 'mes'
+  const livre = Boolean(avancados?.de || avancados?.ate)
+  const visao = busca.get('visao') === 'ano' ? 'ano' : livre && busca.get('visao') === 'periodo' ? 'periodo' : 'mes'
   /* sem mes no endereco, quem escolhe e a API (o de hoje, no periodo) */
   const mesPedido = /^\d{4}-(0[1-9]|1[0-2])$/.test(busca.get('mes') ?? '') ? busca.get('mes') : null
   const tipo = CHAVES_CATEGORIA.includes(busca.get('tipo')) ? busca.get('tipo') : 'todos'
@@ -92,6 +98,9 @@ export default function PainelEnvios({ usuarios, mostraPessoa = false, quem }) {
   /* `usuarios` entra pela chave (texto): a lista em si e recriada a
      cada render, e como dependencia recarregaria sem parar */
   const chaveUsuarios = Array.isArray(usuarios) ? usuarios.join(',') : usuarios ?? ''
+  const filtrosDaVisao =
+    avancados && visao !== 'periodo' ? { ...avancados, de: undefined, ate: undefined } : avancados
+  const chaveFiltros = JSON.stringify(filtrosDaVisao ?? null)
 
   /* ---- a carga ---- */
   const [dados, setDados] = useState(null)
@@ -112,9 +121,13 @@ export default function PainelEnvios({ usuarios, mostraPessoa = false, quem }) {
     const minha = (carga.current += 1)
     setCarregando(true)
     setErro('')
-    const filtros = { usuarios, categoria }
+    const filtros = { usuarios, categoria, avancados: filtrosDaVisao }
     const pedido =
-      visao === 'ano' ? despesasApi.carregarAno(ano, filtros) : despesasApi.carregarMes(mesPedido, filtros)
+      visao === 'ano'
+        ? despesasApi.carregarAno(ano, filtros)
+        : visao === 'periodo'
+          ? despesasApi.carregarPeriodo(filtros)
+          : despesasApi.carregarMes(mesPedido, filtros)
     pedido
       .then((resposta) => {
         if (minha === carga.current) setDados({ ...resposta, visao, tipo })
@@ -128,7 +141,7 @@ export default function PainelEnvios({ usuarios, mostraPessoa = false, quem }) {
       .finally(() => {
         if (minha === carga.current) setCarregando(false)
       })
-  }, [visao, mesPedido, anoPedido, categoria, chaveUsuarios, versao])
+  }, [visao, mesPedido, anoPedido, categoria, chaveUsuarios, chaveFiltros, versao])
 
   const [anos] = useState(() => Array.from({ length: 7 }, (_, i) => anoAtual - 6 + i))
   const opcoesAno = (anos.includes(ano) ? anos : [...anos, ano].sort()).map((a) => ({
@@ -170,7 +183,8 @@ export default function PainelEnvios({ usuarios, mostraPessoa = false, quem }) {
       const { envios, total } = await exportarEnvios({
         usuarios,
         categoria,
-        periodo: visao === 'ano' ? { ano } : { mes },
+        periodo: visao === 'ano' ? { ano } : visao === 'periodo' ? {} : { mes },
+        avancados: filtrosDaVisao,
         quem,
       })
       setRecado(`Planilha gerada: ${plural(envios, 'envio', 'envios')}, ${reais(total)}.`)
@@ -182,7 +196,9 @@ export default function PainelEnvios({ usuarios, mostraPessoa = false, quem }) {
   }
 
   const [anoDoMes, numeroDoMes] = mes.split('-').map(Number)
-  const periodo = visao === 'ano' ? String(ano) : `${MESES[numeroDoMes - 1]} de ${anoDoMes}`
+  const nomeDoLivre = livre ? rotuloDoPeriodo(avancados) : ''
+  const periodo =
+    visao === 'ano' ? String(ano) : visao === 'periodo' ? nomeDoLivre : `${MESES[numeroDoMes - 1]} de ${anoDoMes}`
   /* da para andar ate o periodo que ja comecou: em 28/10, com a refeicao
      comecando no dia 26, ate novembro */
   const ultimoMes = dados?.ultimoMes ?? mesAtual
@@ -208,8 +224,18 @@ export default function PainelEnvios({ usuarios, mostraPessoa = false, quem }) {
           >
             Anual
           </button>
+          {livre && (
+            <button
+              type="button"
+              className={`chip ${visao === 'periodo' ? 'is-atual' : ''}`.trim()}
+              onClick={() => ir({ visao: 'periodo' })}
+            >
+              {nomeDoLivre}
+            </button>
+          )}
         </div>
 
+        {visao !== 'periodo' && (
         <div className="envios__periodo">
           <button
             type="button"
@@ -247,6 +273,7 @@ export default function PainelEnvios({ usuarios, mostraPessoa = false, quem }) {
             <IconeSeta lado="direita" />
           </button>
         </div>
+        )}
 
         <div className="envios__tipos" role="group" aria-label="Tipo de envio">
           {TIPOS.map((t) => (
@@ -300,7 +327,7 @@ export default function PainelEnvios({ usuarios, mostraPessoa = false, quem }) {
             <PorPessoa pessoas={dados.pessoas} pessoaPorId={pessoaPorId} visao={visao} />
           )}
 
-          {visao === 'mes' ? (
+          {visao !== 'ano' ? (
             <Mes
               dados={dados}
               periodo={periodo}
@@ -316,7 +343,7 @@ export default function PainelEnvios({ usuarios, mostraPessoa = false, quem }) {
 
           <footer className="envios__rodape">
             <span>
-              {visao === 'ano' ? 'Total anual' : 'Total do mês'}
+              {{ ano: 'Total anual', mes: 'Total do mês', periodo: 'Total do período' }[visao]}
               {dados.tipo !== 'todos' && ` — ${CATEGORIAS[dados.tipo].plural}`}
             </span>
             <strong>{reais(dados.total)}</strong>
@@ -355,7 +382,7 @@ export default function PainelEnvios({ usuarios, mostraPessoa = false, quem }) {
  */
 function datasDoPeriodo(dados, categoria) {
   const dia = inicioDoPeriodo(categoria, dados.periodos)
-  if (dia <= 1) return null
+  if (dia <= 1 || dados.visao === 'periodo') return null
   const [primeiro, ultimo] = dados.visao === 'ano' ? [`${dados.ano}-01`, `${dados.ano}-12`] : [dados.mes, dados.mes]
   const datas = [periodoDoMes(primeiro, dia).de, periodoDoMes(ultimo, dia).ate].map(dataBR)
   return (dados.visao === 'ano' ? datas : datas.map((d) => d.slice(0, 5))).join(' a ')
@@ -402,7 +429,7 @@ function Resumo({ dados, periodo, visao, tipo }) {
 function PorPessoa({ pessoas, pessoaPorId, visao }) {
   return (
     <section className="envios__porpessoa" aria-label="Total por pessoa">
-      <h2 className="envios__subtitulo">Por pessoa {visao === 'ano' ? 'no ano' : 'no mês'}</h2>
+      <h2 className="envios__subtitulo">Por pessoa {{ ano: 'no ano', mes: 'no mês', periodo: 'no período' }[visao]}</h2>
       <ul>
         {pessoas.map((p) => (
           <li key={p.usuarioId}>
@@ -436,7 +463,12 @@ function Mes({ dados, periodo, tipo, mostraPessoa, pessoaPorId, aoBaixar, aoExcl
       refeicao: 'Nenhuma refeição',
       bonus: 'Nenhum bônus',
     }[tipo]
-    return <p className="envios__vazio">{nenhum} em {periodo.toLowerCase()}.</p>
+    return (
+      <p className="envios__vazio">
+        {nenhum} {dados.visao === 'periodo' ? '' : 'em '}
+        {periodo.toLowerCase()}.
+      </p>
+    )
   }
 
   return (

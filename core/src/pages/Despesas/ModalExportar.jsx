@@ -10,18 +10,25 @@ import { exportarEnvios, rotuloDoPeriodo } from './planilhaDespesas'
 /**
  * "Exportar para o Excel" da lista de Envios gerais.
  *
- * Ali ainda nao ha recorte nenhum na tela — e a lista de pessoas —,
- * entao o recorte e escolhido aqui:
+ * Tres jeitos de dizer o que entra na planilha:
  *
- *   De quem   todos os usuarios ou um usuario so;
- *   Periodo   um mes, um ano ou tudo o que ja foi enviado;
- *   Tipo      todos, ou so despesa, refeicao ou bonus.
+ *   O que esta na tela   os filtros de Envios gerais, a procura e o tipo;
+ *   Base completa        todos os envios de todos, desde sempre;
+ *   Escolher             de quem, qual periodo e qual tipo, aqui mesmo.
  *
- * Abre no mes corrente, com todos e todos os tipos: o pedido mais comum
- * e "a planilha do mes da equipe".
+ * Com filtro na tela, abre no primeiro. Sem filtro, abre em Escolher, no
+ * mes corrente, com todos: o pedido mais comum e "a planilha do mes".
  */
 
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`
+
+const ORIGENS = [
+  { valor: 'tela', rotulo: 'O que está filtrado', tom: 'neutro' },
+  { valor: 'tudo', rotulo: 'Base completa', tom: 'neutro' },
+  { valor: 'escolher', rotulo: 'Escolher', tom: 'neutro' },
+]
+
+const FORMATO = 'No formato das listas do SharePoint: as abas Refeicoes, Bonus e Despesas.'
 
 const QUEM = [
   { valor: 'todos', rotulo: 'Todos os usuários', tom: 'neutro' },
@@ -39,11 +46,12 @@ const TIPOS = [
   ...CHAVES_CATEGORIA.map((c) => ({ valor: c, rotulo: CATEGORIAS[c].rotulo, tom: 'neutro' })),
 ]
 
-function inicial(pessoaInicial) {
+function inicial(filtrado) {
   const hoje = hojeISO()
   return {
-    quem: pessoaInicial ? 'um' : 'todos',
-    pessoa: pessoaInicial ?? '',
+    origem: filtrado ? 'tela' : 'escolher',
+    quem: 'todos',
+    pessoa: '',
     periodo: 'mes',
     mes: Number(hoje.slice(5, 7)),
     ano: Number(hoje.slice(0, 4)),
@@ -51,17 +59,24 @@ function inicial(pessoaInicial) {
   }
 }
 
-export default function ModalExportar({ aberto, aoFechar, pessoas = [], aoExportado }) {
-  const [form, setForm] = useState(() => inicial())
+/**
+ *   pessoas   [{ id, nome }] quem tem envio
+ *   daTela    o pedido de exportarEnvios que repete a tela, com `pessoas`,
+ *             `envios` e `total` para dizer o que vai sair
+ *   filtrado  a tela tem algum filtro ligado
+ */
+export default function ModalExportar({ aberto, aoFechar, pessoas = [], daTela, filtrado = false, aoExportado }) {
+  const [form, setForm] = useState(() => inicial(filtrado))
   const [erro, setErro] = useState('')
   const [gerando, setGerando] = useState(false)
 
   /* toda vez que abre, volta ao pedido mais comum */
   useEffect(() => {
     if (aberto) {
-      setForm(inicial())
+      setForm(inicial(filtrado))
       setErro('')
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aberto])
 
   const mudar = (campo) => (valor) => {
@@ -82,28 +97,36 @@ export default function ModalExportar({ aberto, aoFechar, pessoas = [], aoExport
         ? { ano: form.ano }
         : {}
 
-  const pessoa = pessoas.find((p) => p.usuarioId === String(form.pessoa))
+  const pessoa = pessoas.find((p) => p.id === String(form.pessoa))
+  const escolher = form.origem === 'escolher'
+
+  /* o pedido e o nome dele no recado, conforme a origem */
+  const pedido = () => {
+    if (form.origem === 'tela') return { recorte: daTela, nome: 'o que está filtrado' }
+    if (form.origem === 'tudo') return { recorte: { usuarios: 'todos' }, nome: 'a base completa' }
+    return {
+      recorte: {
+        usuarios: form.quem === 'todos' ? 'todos' : [pessoa.id],
+        categoria: form.tipo === 'todos' ? undefined : form.tipo,
+        periodo,
+        quem: pessoa?.nome,
+      },
+      nome: `${form.quem === 'todos' ? 'todos os usuários' : pessoa.nome}, ${rotuloDoPeriodo(periodo).toLowerCase()}`,
+    }
+  }
 
   const exportar = async (evento) => {
     evento.preventDefault()
-    if (form.quem === 'um' && !pessoa) {
+    if (escolher && form.quem === 'um' && !pessoa) {
       setErro('Escolha o usuário.')
       return
     }
     setGerando(true)
     setErro('')
     try {
-      const { envios, total } = await exportarEnvios({
-        usuarios: form.quem === 'todos' ? 'todos' : [pessoa.usuarioId],
-        categoria: form.tipo === 'todos' ? undefined : form.tipo,
-        periodo,
-        quem: pessoa?.nome,
-      })
-      aoExportado?.(
-        `Planilha gerada — ${form.quem === 'todos' ? 'todos os usuários' : pessoa.nome}, ${rotuloDoPeriodo(
-          periodo,
-        ).toLowerCase()}: ${plural(envios, 'envio', 'envios')}, ${reais(total)}.`,
-      )
+      const { recorte, nome } = pedido()
+      const { envios, total } = await exportarEnvios(recorte)
+      aoExportado?.(`Planilha gerada — ${nome}: ${plural(envios, 'envio', 'envios')}, ${reais(total)}.`)
       aoFechar()
     } catch (e) {
       setErro(e.message)
@@ -116,26 +139,42 @@ export default function ModalExportar({ aberto, aoFechar, pessoas = [], aoExport
     <Modal aberto={aberto} aoFechar={aoFechar} titulo="Exportar para o Excel" largura={500}>
       <form className="formdesp" onSubmit={exportar} noValidate>
         <CampoPastilhas
-          rotulo="De quem"
-          valor={form.quem}
-          aoMudar={mudar('quem')}
-          opcoes={QUEM}
-          dica="No formato das listas do SharePoint: as abas Refeicoes, Bonus e Despesas."
+          rotulo="O que vai na planilha"
+          valor={form.origem}
+          aoMudar={mudar('origem')}
+          opcoes={filtrado ? ORIGENS : ORIGENS.slice(1)}
+          dica={
+            form.origem === 'tela'
+              ? `${plural(daTela?.envios ?? 0, 'envio', 'envios')} de ${plural(
+                  daTela?.pessoas ?? 0,
+                  'pessoa',
+                  'pessoas',
+                )}, ${reais(daTela?.total ?? 0)}. ${FORMATO}`
+              : form.origem === 'tudo'
+                ? `Todos os envios, de todas as pessoas, desde o começo. ${FORMATO}`
+                : FORMATO
+          }
         />
 
-        {form.quem === 'um' && (
+        {escolher && (
+          <CampoPastilhas rotulo="De quem" valor={form.quem} aoMudar={mudar('quem')} opcoes={QUEM} />
+        )}
+
+        {escolher && form.quem === 'um' && (
           <CampoSelecao
             rotulo="Usuário"
             value={form.pessoa}
             onChange={(e) => mudar('pessoa')(e.target.value)}
-            opcoes={pessoas.map((p) => ({ valor: p.usuarioId, rotulo: p.nome }))}
+            opcoes={pessoas.map((p) => ({ valor: p.id, rotulo: p.nome }))}
             vazio="Escolha quem..."
           />
         )}
 
-        <CampoPastilhas rotulo="Período" valor={form.periodo} aoMudar={mudar('periodo')} opcoes={PERIODOS} />
+        {escolher && (
+          <CampoPastilhas rotulo="Período" valor={form.periodo} aoMudar={mudar('periodo')} opcoes={PERIODOS} />
+        )}
 
-        {form.periodo !== 'tudo' && (
+        {escolher && form.periodo !== 'tudo' && (
           <div className="formdesp__par">
             {form.periodo === 'mes' && (
               <Seletor
@@ -156,7 +195,7 @@ export default function ModalExportar({ aberto, aoFechar, pessoas = [], aoExport
           </div>
         )}
 
-        <CampoPastilhas rotulo="Tipo" valor={form.tipo} aoMudar={mudar('tipo')} opcoes={TIPOS} />
+        {escolher && <CampoPastilhas rotulo="Tipo" valor={form.tipo} aoMudar={mudar('tipo')} opcoes={TIPOS} />}
 
         {erro && (
           <p className="formdesp__erro" role="alert">

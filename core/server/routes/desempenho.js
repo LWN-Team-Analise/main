@@ -139,8 +139,8 @@ const correcao = (prova, r) => ({
 
 /* ---------------- quem responde ---------------- */
 
-/** As provas da pessoa (as publicadas para ela e as que ja fez). */
-async function provasDe(usuarioId) {
+/** As provas da pessoa (as publicadas para ela e as que ja fez). Tambem em meuPainel.js. */
+export async function provasDe(usuarioId) {
   const [eu] = await equipe(usuarioId)
   if (!eu) return []
   const { rows } = await query(
