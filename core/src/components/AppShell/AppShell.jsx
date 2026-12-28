@@ -29,7 +29,7 @@ import logoModoClaro from '@/assets/firstLogoWhite.png'
 import logoModoEscuro from '@/assets/firstLogoBlack.webp'
 import { useAcoesDaTela } from './acoesDoMais'
 import { ICONE_EXCELENCIA } from './iconesExcelencia'
-import { definirRecarga, publicarNovidades, useSeloDaAba, useSeloDaArea, useTemPendencia } from './novidades'
+import { ABAS_URGENTES, definirRecarga, publicarNovidades, useSeloDaAba, useSeloDaArea, useTemPendencia } from './novidades'
 import './AppShell.css'
 
 const traco = {
@@ -266,6 +266,15 @@ const Icone = {
     <svg viewBox="0 0 24 24" width="21" height="21" {...traco}>
       <rect x="3" y="4.5" width="18" height="12.5" rx="2.2" />
       <path d="m10.3 8.3 4.4 2.5-4.4 2.5zM8 20.5h8" />
+    </svg>
+  ),
+  /* o Suporte de TI: o fone de quem atende */
+  suporte: () => (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 14v-2a8 8 0 0 1 16 0v2" />
+      <rect x="3" y="13" width="4.5" height="6.5" rx="1.8" />
+      <rect x="16.5" y="13" width="4.5" height="6.5" rx="1.8" />
+      <path d="M19 19.5c0 1.4-1.6 2-4 2h-1.5" />
     </svg>
   ),
   /* Minhas tarefas: a prancheta com o feito */
@@ -541,8 +550,12 @@ const AREAS = [
       { id: 'pedir-insumos', icone: 'insumos', rotulo: 'Pedir insumos', rota: '/app/insumos', exato: true, permissao: 'ver_insumos', semTv: true },
       /* o que a pessoa pede a Excelencia (atualizacao 82) */
       { id: 'solicitacoes', icone: 'solicitar', rotulo: 'Solicitações à Excelência', rota: '/app/solicitacoes', permissao: 'ver_solicitacoes', semTv: true },
+      /* os chamados de TI de cada um (atualizacao 93) */
+      { id: 'suporte', icone: 'suporte', rotulo: 'Suporte de TI', rota: '/app/suporte', exato: true, permissao: 'ver_suporte', semTv: true },
       /* os videos de treinamento de cada um (atualizacao 67) */
       { id: 'treinamentos', icone: 'treinamentos', rotulo: 'Treinamentos', rota: '/app/treinamentos', exato: true, permissao: 'ver_treinamentos', semTv: true },
+      /* a avaliacao de desempenho de cada um: o "!" pisca ate ela responder (atualizacao 93) */
+      { id: 'minhas-avaliacoes', icone: 'avaliacoes', rotulo: 'Minhas avaliações', rota: '/app/minhas-avaliacoes', permissao: 'ver_minhas_avaliacoes', semTv: true },
       /* as tarefas da Qualidade dadas a pessoa (atualizacao 78): com a caixa
          dela, aparece para quem ve os documentos e para quem, de outro setor,
          tem alguma aberta */
@@ -771,11 +784,12 @@ const glifoDo = (item) =>
 function SeloDaAba({ item, emLinha = false }) {
   const quantos = useSeloDaAba(item.id)
   if (quantos <= 0) return null
+  const urgente = ABAS_URGENTES.has(item.id)
   /* o numero e so para ver; o leitor de tela ouve o nome da aba e ", 2 pendentes" */
   return (
     <>
-      <span className={`menu-selo ${emLinha ? 'menu-selo--linha' : ''}`.trim()} aria-hidden="true">
-        {quantos > 99 ? '99+' : quantos}
+      <span className={`menu-selo ${urgente ? 'menu-selo--urgente' : ''} ${emLinha ? 'menu-selo--linha' : ''}`.trim()} aria-hidden="true">
+        {urgente ? '!' : quantos > 99 ? '99+' : quantos}
       </span>
       <span className="sr-only">{`, ${quantos} pendente${quantos === 1 ? '' : 's'}`}</span>
     </>
@@ -785,9 +799,16 @@ function SeloDaAba({ item, emLinha = false }) {
 /** A area (ou o grupo) com alguma aba de numero: um pontinho vermelho no icone dela. */
 function PontoDaArea({ area, emLinha = false }) {
   const tem = useSeloDaArea(area.itens)
-  return tem ? (
-    <span className={`menu-selo menu-selo--ponto ${emLinha ? 'menu-selo--linha' : ''}`.trim()} aria-hidden="true" />
-  ) : null
+  const urgente = useSeloDaArea((area.itens ?? []).filter((item) => ABAS_URGENTES.has(item.id)))
+  if (!tem) return null
+  return (
+    <span
+      className={`menu-selo ${urgente ? 'menu-selo--urgente' : 'menu-selo--ponto'} ${emLinha ? 'menu-selo--linha' : ''}`.trim()}
+      aria-hidden="true"
+    >
+      {urgente ? '!' : null}
+    </span>
+  )
 }
 
 /* ------------------------------------------------------------

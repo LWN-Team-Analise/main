@@ -168,6 +168,10 @@ export async function conferirFila(usuario = quemUsa()) {
   return naFila
 }
 
+/* a prova tem relogio e a licenca pode ter senha: as duas so com internet, e a
+   senha nao fica guardada na fila do aparelho */
+const SO_COM_INTERNET = new Set(['desempenho', 'licencas'])
+
 /**
  * Pode esperar na fila? So o que e alteracao do site e vai em JSON: foto,
  * arquivo e o entrar e sair da conta precisam de internet na hora.
@@ -175,7 +179,7 @@ export async function conferirFila(usuario = quemUsa()) {
 export function podeEsperar(metodo, caminho, opcoes) {
   if (opcoes.body !== undefined && opcoes.corpo === undefined) return false
   const area = String(caminho).split('?')[0].split('/').filter(Boolean)[0]
-  if (!area || FORA_DO_HISTORICO.has(area)) return false
+  if (!area || FORA_DO_HISTORICO.has(area) || SO_COM_INTERNET.has(area)) return false
   return Boolean(descreverPedido(metodo, caminho))
 }
 

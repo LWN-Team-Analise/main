@@ -38,6 +38,16 @@ import Documentos from '@/pages/Qualidade/Documentos'
 import MinhasTarefas from '@/pages/Qualidade/MinhasTarefas'
 import Correio from '@/pages/Qualidade/Correio'
 import TelaEmBranco from '@/pages/Excelencia/TelaEmBranco'
+import Chamados from '@/pages/Tecnologia/Chamados'
+import Desenvolvimento from '@/pages/Tecnologia/Desenvolvimento'
+import Licencas from '@/pages/Tecnologia/Licencas'
+import SegurancaDigital from '@/pages/Tecnologia/SegurancaDigital'
+import Cultura from '@/pages/Cultura/Cultura'
+import Desempenho from '@/pages/Desempenho/Desempenho'
+import EditorProva from '@/pages/Desempenho/EditorProva'
+import MinhasAvaliacoes from '@/pages/Desempenho/MinhasAvaliacoes'
+import Responder from '@/pages/Desempenho/Responder'
+import Resultados from '@/pages/Desempenho/Resultados'
 import Solicitacoes, { NovaSolicitacao } from '@/pages/Demandas/Solicitacoes'
 import Solicitacao from '@/pages/Demandas/Solicitacao'
 import Central from '@/pages/Demandas/Central'
@@ -380,6 +390,105 @@ export default function AppRoutes() {
         element={
           <Interna permissao="ver_exc_jornada_do_cliente">
             <Jornada />
+          </Interna>
+        }
+      />
+      {/* a atualizacao 93: o Suporte de TI e as avaliacoes de cada um (Seu
+          espaco), Tecnologia e Seguranca, a Avaliacao de Desempenho e o
+          Desenvolvimento e Cultura */}
+      <Route
+        path="/app/suporte"
+        element={
+          <Interna permissao="ver_suporte">
+            <Chamados key="meus" meus />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/minhas-avaliacoes"
+        element={
+          <Interna permissao="ver_minhas_avaliacoes">
+            <MinhasAvaliacoes />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/minhas-avaliacoes/:id"
+        element={
+          <Interna permissao="ver_minhas_avaliacoes">
+            <Responder />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/chamados"
+        element={
+          <Interna permissao="ver_exc_chamados">
+            <Chamados />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/desenvolvimento"
+        element={
+          <Interna permissao="ver_exc_desenvolvimento">
+            <Desenvolvimento />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/licencas"
+        element={
+          <Interna permissao="ver_exc_licencas">
+            <Licencas />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/seguranca-digital"
+        element={
+          <Interna permissao="ver_exc_seguranca_digital">
+            <SegurancaDigital />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/avaliacao-de-desempenho"
+        element={
+          <Interna permissao="ver_exc_avaliacao_de_desempenho">
+            <Desempenho />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/avaliacao-de-desempenho/nova"
+        element={
+          <Interna permissao="desempenho_editar">
+            <EditorProva />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/avaliacao-de-desempenho/:id"
+        element={
+          <Interna permissao="desempenho_editar">
+            <EditorProva />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/avaliacao-de-desempenho/:id/resultados"
+        element={
+          <Interna permissao="desempenho_editar">
+            <Resultados />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/desenvolvimento-e-cultura"
+        element={
+          <Interna permissao="ver_exc_desenvolvimento_e_cultura">
+            <Cultura />
           </Interna>
         }
       />

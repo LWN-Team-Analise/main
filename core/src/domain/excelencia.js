@@ -64,10 +64,11 @@ const GRUPOS = [
     icone: 'tecnologia',
     telas: [
       { id: 'usuarios', rotulo: 'Usuários', rota: '/app/usuarios', permissao: 'ver_usuarios' },
-      { id: 'chamados', rotulo: 'Chamados' },
-      { id: 'desenvolvimento', rotulo: 'Desenvolvimento' },
-      { id: 'licencas', rotulo: 'Licenças' },
-      { id: 'seguranca-digital', rotulo: 'Segurança Digital' },
+      /* as quatro de baixo sao da atualizacao 93 */
+      { id: 'chamados', rotulo: 'Chamados', rota: '/app/excelencia/chamados', permissao: 'ver_exc_chamados' },
+      { id: 'desenvolvimento', rotulo: 'Desenvolvimento', rota: '/app/excelencia/desenvolvimento', permissao: 'ver_exc_desenvolvimento' },
+      { id: 'licencas', rotulo: 'Licenças', rota: '/app/excelencia/licencas', permissao: 'ver_exc_licencas' },
+      { id: 'seguranca-digital', rotulo: 'Segurança Digital', rota: '/app/excelencia/seguranca-digital', permissao: 'ver_exc_seguranca_digital' },
     ],
   },
   {
@@ -90,8 +91,18 @@ const GRUPOS = [
         rota: '/app/treinamentos/acompanhamento',
         permissao: 'gerenciar_treinamentos',
       },
-      { id: 'avaliacao-de-desempenho', rotulo: 'Avaliação de Desempenho' },
-      { id: 'desenvolvimento-e-cultura', rotulo: 'Desenvolvimento e Cultura' },
+      {
+        id: 'avaliacao-de-desempenho',
+        rotulo: 'Avaliação de Desempenho',
+        rota: '/app/excelencia/avaliacao-de-desempenho',
+        permissao: 'ver_exc_avaliacao_de_desempenho',
+      },
+      {
+        id: 'desenvolvimento-e-cultura',
+        rotulo: 'Desenvolvimento e Cultura',
+        rota: '/app/excelencia/desenvolvimento-e-cultura',
+        permissao: 'ver_exc_desenvolvimento_e_cultura',
+      },
     ],
   },
   {

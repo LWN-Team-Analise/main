@@ -1,11 +1,23 @@
 import express, { Router } from 'express'
 import { emTransacao, query } from '../db.js'
-import { exige, exigeSessao, tratar } from '../sessao.js'
+import { cargoPode, exige, exigeSessao, meuCargo, tratar } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { nomeDe } from '../avisosSetor.js'
 import { logger } from '../logger.js'
 import { apagarDoLink, baixarDoLink, bytesDoDataUrl, guardarArquivo, nomeLimpo, sharepointConfigurado } from '../sharepoint.js'
-import { CONCLUIDA, ETAPAS, ETAPA_POR_ID, LIMITE_POP, etapaAtual, prazoDaEtapa } from '../../src/domain/integracao.js'
+import { camposDaPlanilha, levarParaPlanilha } from '../planilhaColaboradores.js'
+import { excluirDeVez } from './equipe.js'
+import { REGIMES } from '../../src/domain/colaborador.js'
+import {
+  CONCLUIDA,
+  ETAPAS,
+  ETAPA_POR_ID,
+  LIMITE_POP,
+  MOTIVO_POR_ID,
+  ehEstagio,
+  etapaAtual,
+  prazoDaEtapa,
+} from '../../src/domain/integracao.js'
 
 /* ============================================================
    /api/integracao — Excelencia > Integracao e Desligamento
@@ -15,7 +27,9 @@ import { CONCLUIDA, ETAPAS, ETAPA_POR_ID, LIMITE_POP, etapaAtual, prazoDaEtapa }
      GET    /                     { hoje, pessoas, pop }: quem esta (ou
                                   passou) pela integracao, com as etapas
      GET    /pop                  o PDF do POP, para abrir no navegador
-     GET    /desligamentos        quem saiu do Atmosfera no ultimo ano
+     GET    /desligamentos        quem saiu do Atmosfera ou trocou de cargo
+     POST   /desligamentos        o desligamento, com o motivo (atualizacao
+                                  93); pede tambem as permissoes de Usuarios
 
    Mudar a etapa (`integracao_etapas`):
      PUT    /:usuario/etapa       { etapa }: a etapa em que a pessoa esta
@@ -62,7 +76,7 @@ const rota = (onde, fazer) => async (req, res) => {
   } catch (erro) {
     if (erro instanceof Recusa) return res.status(erro.status).json({ erro: erro.message })
     if (erro.code === '42P01') {
-      return res.status(503).json({ erro: 'A integração ainda não foi ativada no banco (falta a atualização 90).' })
+      return res.status(503).json({ erro: 'A integração ainda não foi ativada no banco (falta a atualização 90 ou a 93).' })
     }
     return tratar(erro, res, `integracao/${onde}`)
   }
@@ -184,40 +198,190 @@ router.get(
   }),
 )
 
-/* quem saiu: o "Excluir" da aba Usuarios (routes/equipe.js) fica no
+/* quem saiu ou trocou de cargo: o botao Desligamento grava em `desligamento`
+   (atualizacao 93); o "Excluir" da aba Usuarios (routes/equipe.js) fica so no
    historico, com o nome de quem saiu e de quem excluiu */
 router.get(
   '/desligamentos',
   exigeSessao,
   exige(VER),
   rota('desligamentos', async (_req, res) => {
-    const { rows } = await query(
+    const antigos = await query(
       `SELECT a.id, a.criado_em, a.entidade_id,
               coalesce(a.detalhes ->> 'pessoa', p.name) AS pessoa,
               c.nome AS setor, q.name AS quem,
-              a.usuario_id::text = a.entidade_id AS proprio,
-              i.usuario_id IS NOT NULL AS na_integracao
+              a.usuario_id::text = a.entidade_id AS proprio
          FROM atividade a
          LEFT JOIN usuario p ON p.id::text = a.entidade_id
          LEFT JOIN cargo c ON c.id = p.cargo_id
          LEFT JOIN usuario q ON q.id = a.usuario_id
-         LEFT JOIN integracao i ON i.usuario_id = p.id
         WHERE a.acao = 'usuario.excluido' AND a.criado_em >= now() - interval '1 year'
         ORDER BY a.criado_em DESC
         LIMIT 200`,
     )
-    return res.json({
-      desligamentos: rows.map((l) => ({
-        id: String(l.id),
-        em: l.criado_em,
-        pessoa: l.pessoa ?? 'Sem nome',
-        setor: l.setor ?? null,
-        quem: l.quem ?? null,
-        /* a pessoa que excluiu o proprio cadastro */
-        proprio: l.proprio === true,
-        naIntegracao: l.na_integracao,
-      })),
+    /* banco ainda sem a 93: so os do historico, como antes */
+    const { rows: novos } = await query(
+      `SELECT d.*, coalesce(u.name, d.feito_por_nome) AS quem
+         FROM desligamento d LEFT JOIN usuario u ON u.id = d.feito_por
+        ORDER BY d.id DESC LIMIT 500`,
+    ).catch((erro) => {
+      if (erro.code === '42P01') return { rows: [] }
+      throw erro
     })
+    const jaTem = new Set(novos.filter((d) => d.saiu).map((d) => String(d.usuario_id)))
+    const lista = [
+      ...novos.map((d) => ({
+        id: `d${d.id}`,
+        em: d.criado_em,
+        data: d.data,
+        pessoa: d.pessoa,
+        motivo: d.motivo,
+        saiu: d.saiu,
+        setor: d.setor_antes,
+        setorDepois: d.setor_depois,
+        cargo: d.cargo_antes,
+        cargoDepois: d.cargo_depois,
+        regime: d.regime_antes,
+        regimeDepois: d.regime_depois,
+        observacao: d.observacao,
+        quem: d.quem ?? null,
+        proprio: false,
+      })),
+      ...antigos.rows
+        .filter((l) => !jaTem.has(l.entidade_id))
+        .map((l) => ({
+          id: String(l.id),
+          em: l.criado_em,
+          data: null,
+          pessoa: l.pessoa ?? 'Sem nome',
+          motivo: null,
+          saiu: true,
+          setor: l.setor ?? null,
+          quem: l.quem ?? null,
+          /* a pessoa que excluiu o proprio cadastro */
+          proprio: l.proprio === true,
+        })),
+    ].sort((x, y) => new Date(y.em) - new Date(x.em))
+    return res.json({ desligamentos: lista })
+  }),
+)
+
+/**
+ * O DESLIGAMENTO: { usuarioId, motivo, data, observacao } e, quando a pessoa
+ * so troca de cargo, { cargoTituloId, setor, regime }.
+ *
+ * As travas sao as mesmas da aba Usuarios (routes/equipe.js): trocar o cargo
+ * pede `editar_cargo_titulo`; mudar o setor ou o regime e excluir pedem
+ * `editar_usuario`; e quem tem acesso total so e mexido por quem tambem tem.
+ */
+router.post(
+  '/desligamentos',
+  exigeSessao,
+  exige(VER),
+  rota('desligar', async (req, res) => {
+    const b = req.body ?? {}
+    const id = idDe(b.usuarioId)
+    const motivo = MOTIVO_POR_ID.get(b.motivo)
+    if (!id) throw new Recusa(400, 'Escolha a pessoa.')
+    if (!motivo) throw new Recusa(400, 'Escolha o motivo.')
+    if (id === String(req.dono.sub)) throw new Recusa(403, 'Você não pode fazer o seu próprio desligamento.')
+    const data = String(b.data ?? '')
+    if (!DIA.test(data) || Number.isNaN(Date.parse(`${data}T00:00:00Z`))) throw new Recusa(400, 'Confira a data.')
+    const observacao = String(b.observacao ?? '').trim().slice(0, 2000) || null
+
+    const meu = await meuCargo(req.dono.sub)
+    const { rows } = await query(
+      `SELECT u.name, u.protegido, coalesce(t.nome, u.cargo_titulo) AS cargo_titulo, u.cargo_titulo_id, u.cargo_id, u.regime,
+              c.nome AS setor, c.acesso_total
+         FROM usuario u
+         LEFT JOIN cargo c ON c.id = u.cargo_id
+         LEFT JOIN cargo_titulo t ON t.id = u.cargo_titulo_id
+        WHERE u.id = $1 AND u.ativo`,
+      [id],
+    )
+    const p = rows[0]
+    if (!p) throw new Recusa(404, 'Esta pessoa não está mais na equipe.')
+    if (p.acesso_total && !meu.acessoTotal) throw new Recusa(403, 'Só quem tem acesso total pode alterar o cadastro de quem tem acesso total.')
+    if (p.protegido) throw new Recusa(409, 'Este usuário está protegido no banco e não pode ser alterado pela tela.')
+    if (motivo.soEstagio && !ehEstagio({ cargo: p.cargo_titulo, regime: p.regime })) {
+      throw new Recusa(400, 'A efetivação é só para quem tem cargo ou contrato de estágio.')
+    }
+
+    const depois = { setor: p.setor, cargo: p.cargo_titulo, regime: p.regime }
+    const colunas = {}
+    if (motivo.saiu) {
+      if (!cargoPode(meu, 'editar_usuario')) throw new Recusa(403, 'Seu setor não pode excluir colaboradores.')
+      /* a conta sai na hora: marcar uma saida futura tiraria o acesso antes */
+      if (data > hojeNoBrasil()) throw new Recusa(400, 'A conta é excluída na hora. Faça o desligamento no dia da saída.')
+    } else {
+      if (!cargoPode(meu, 'editar_cargo_titulo')) throw new Recusa(403, 'Seu setor não pode definir o cargo de alguém.')
+      const tituloId = idDe(b.cargoTituloId)
+      const { rows: titulos } = await query('SELECT id, nome FROM cargo_titulo WHERE id = $1', [tituloId])
+      if (!titulos[0]) throw new Recusa(400, 'Escolha o cargo novo.')
+      if (String(titulos[0].id) === String(p.cargo_titulo_id)) throw new Recusa(400, 'O cargo novo é igual ao atual.')
+      Object.assign(colunas, { cargo_titulo_id: titulos[0].id, cargo_titulo: titulos[0].nome })
+      depois.cargo = titulos[0].nome
+      if (motivo.soEstagio && ehEstagio({ cargo: titulos[0].nome })) throw new Recusa(400, 'O cargo novo da efetivação não pode ser de estágio.')
+
+      if (b.setor) {
+        const { rows: setores } = await query('SELECT id, nome, acesso_total FROM cargo WHERE chave = $1', [String(b.setor)])
+        if (!setores[0]) throw new Recusa(400, 'Setor não encontrado.')
+        if (String(setores[0].id) !== String(p.cargo_id)) {
+          if (!cargoPode(meu, 'editar_usuario')) throw new Recusa(403, 'Seu setor não pode mudar o setor de ninguém.')
+          if (setores[0].acesso_total && !meu.acessoTotal) throw new Recusa(403, 'Só quem tem acesso total pode dar acesso total a alguém.')
+          Object.assign(colunas, { cargo_id: setores[0].id, cargo: setores[0].nome })
+          depois.setor = setores[0].nome
+        }
+      }
+      if (b.regime && b.regime !== p.regime) {
+        if (!REGIMES.includes(b.regime)) throw new Recusa(400, 'Escolha o regime de contrato da lista.')
+        if (!cargoPode(meu, 'editar_usuario')) throw new Recusa(403, 'Seu setor não pode definir o regime de contrato.')
+        colunas.regime = b.regime
+        depois.regime = b.regime
+      }
+    }
+
+    const quem = await nomeDe(req.dono.sub)
+    const registrar = (db) =>
+      db.query(
+        `INSERT INTO desligamento (usuario_id, pessoa, motivo, saiu, data, setor_antes, setor_depois, cargo_antes, cargo_depois,
+                                   regime_antes, regime_depois, observacao, feito_por, feito_por_nome)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+        [
+          id, p.name, motivo.id, motivo.saiu, data,
+          p.setor, motivo.saiu ? null : depois.setor,
+          p.cargo_titulo, motivo.saiu ? null : depois.cargo,
+          p.regime, motivo.saiu ? null : depois.regime,
+          observacao, req.dono.sub, quem || null,
+        ],
+      )
+
+    if (motivo.saiu) {
+      /* o registro vai antes: excluir nao tem volta, e o motivo nao pode se perder */
+      const { rows: gravado } = await registrar({ query })
+      try {
+        await excluirDeVez(id)
+      } catch (erro) {
+        await query('DELETE FROM desligamento WHERE id = $1', [gravado[0].id])
+        throw erro
+      }
+    } else {
+      await emTransacao(async (db) => {
+        const nomes = Object.keys(colunas)
+        await db.query(`UPDATE usuario SET ${nomes.map((n, i) => `${n} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...Object.values(colunas)])
+        await registrar(db)
+      })
+      const mudados = camposDaPlanilha(Object.keys(colunas))
+      if (mudados.length) await levarParaPlanilha(id, { mudados })
+    }
+    await registrarAtividade(req, {
+      acao: motivo.saiu ? 'usuario.excluido' : 'usuario.cargo_trocado',
+      categoria: 'equipe',
+      entidade: ['usuario', id],
+      descricao: motivo.saiu ? 'Colaborador desligado' : motivo.soEstagio ? 'Estagiário efetivado' : 'Colaborador mudou de cargo',
+      detalhes: { pessoa: p.name, motivo: motivo.rotulo, de: motivo.saiu ? null : p.cargo_titulo, para: motivo.saiu ? null : depois.cargo },
+    })
+    return res.status(201).json({ ok: true })
   }),
 )
 

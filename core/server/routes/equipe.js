@@ -2071,6 +2071,8 @@ const APAGAR_DAS_TABELAS = [
   ['cronograma_membro', 'usuario_id = $1'],
   /* o formulario da equipe que ela ainda nao respondeu (o respondido fica) */
   ['formulario_envio', 'usuario_id = $1 AND respondido_em IS NULL'],
+  /* a avaliacao de desempenho que ela nao terminou */
+  ['avaliacao_resposta', 'usuario_id = $1 AND finalizada_em IS NULL'],
   /* os turnos de AMANHA em diante; os de hoje para tras sao historico */
   ['turno', 'usuario_id = $1 AND data_inicio > $2'],
   /* o check com horario dos proximos dias */

@@ -53,6 +53,10 @@ const TIPO_DA_ABA = {
   'minhas-tarefas': 'tarefa_qualidade',
 }
 
+/* as abas que mostram um "!" piscando no lugar do numero: a avaliacao de
+   desempenho, que so para quando a pessoa responde (atualizacao 93) */
+export const ABAS_URGENTES = new Set(['minhas-avaliacoes'])
+
 const numeroDaAba = ({ porTipo, abas }, id) => Number(abas?.[id] ?? porTipo?.[TIPO_DA_ABA[id]] ?? 0)
 
 /** Ha notificacao pendente deste tipo? Muda (e redesenha) so quando a resposta muda. */
