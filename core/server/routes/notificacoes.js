@@ -3,6 +3,8 @@ import { query } from '../db.js'
 import { exigeSessao, tratar } from '../sessao.js'
 import { demandasNoMenu } from '../demandasNoMenu.js'
 import { eventosNoMenu } from '../eventosNoMenu.js'
+import { chamadosNoMenu } from '../chamadosNoMenu.js'
+import { avaliacoesNoMenu } from './desempenho.js'
 
 /* ============================================================
    /api/notificacoes — o sino do menu lateral e o pop-up do
@@ -12,8 +14,9 @@ import { eventosNoMenu } from '../eventosNoMenu.js'
                         pendentes (concluida_em NULL), da mais nova a
                         mais velha; `total` e o numero do selo, e
                         `abas`, os numeros do menu que nao saem das
-                        notificacoes (demandasNoMenu.js e
-                        eventosNoMenu.js). Os pontos de
+                        notificacoes (demandasNoMenu.js,
+                        eventosNoMenu.js, chamadosNoMenu.js e
+                        desempenho.js). Os pontos de
                         encontro cuja data ja passou sao concluidos
                         aqui, na leitura.
      GET    /novas     { itens, vistoEm } — o que chegou desde o
@@ -84,15 +87,17 @@ router.get('/', exigeSessao, async (req, res) => {
     )
     /* quantas pendentes de cada tipo: o total vai no sino, e a dos
        treinamentos acende o numero vermelho na aba Treinamentos do menu */
-    const [{ rows: conta }, demandas, eventos] = await Promise.all([
+    const [{ rows: conta }, demandas, eventos, chamados, avaliacoes] = await Promise.all([
       query(
         'SELECT tipo, count(*)::int AS n FROM notificacao WHERE usuario_id = $1 AND concluida_em IS NULL GROUP BY tipo',
         [req.dono.sub],
       ),
       demandasNoMenu(req.dono.sub),
       eventosNoMenu(req.dono.sub),
+      chamadosNoMenu(req.dono.sub),
+      avaliacoesNoMenu(req.dono.sub),
     ])
-    const abas = { ...demandas, ...eventos }
+    const abas = { ...demandas, ...eventos, ...chamados, ...avaliacoes }
     const porTipo = Object.fromEntries(conta.map((l) => [l.tipo ?? 'outro', l.n]))
     const total = conta.reduce((soma, l) => soma + l.n, 0)
     return res.json({ total, porTipo, abas, notificacoes: rows.map(paraNotificacao) })

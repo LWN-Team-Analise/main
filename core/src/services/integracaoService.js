@@ -13,7 +13,8 @@ export const carregarDesligamentos = async () => (await get('/integracao/desliga
 
 export const mudarEtapa = async (pessoa, etapa) => (await put(`/integracao/${id(pessoa)}/etapa`, { etapa })).pessoa
 export const mudarInicio = async (pessoa, inicio) => (await patch(`/integracao/${id(pessoa)}`, { inicio })).pessoa
-export const incluirPessoa = async (usuarioId) => (await post('/integracao', { usuarioId })).pessoa
+/** O desligamento, ou a troca de cargo (atualizacao 93). */
+export const desligar = (campos) => post('/integracao/desligamentos', campos)
 export const tirarPessoa = (pessoa) => del(`/integracao/${id(pessoa)}`)
 
 /** O endereco do PDF: abre numa aba nova (no app do celular, no leitor de PDF). */

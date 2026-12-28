@@ -127,3 +127,32 @@ export function situacaoDaEtapa({ feita, prazo }, hoje) {
   if (prazo < hoje) return 'atrasada'
   return prazo === hoje ? 'hoje' : 'futura'
 }
+
+/* ------------------------------------------------------------
+   O DESLIGAMENTO (atualizacao 93)
+
+   Um botao so para dois casos: a pessoa TROCA de cargo e continua na
+   empresa (`saiu: false`), ou SAI de vez. "Efetivação" so aparece para
+   quem e estagiario, pelo cargo ou pelo regime de contrato.
+   ------------------------------------------------------------ */
+export const MOTIVOS_DESLIGAMENTO = [
+  { id: 'efetivacao', rotulo: 'Efetivação', saiu: false, soEstagio: true },
+  { id: 'mudanca_cargo', rotulo: 'Mudança de cargo', saiu: false },
+  { id: 'pedido', rotulo: 'Pedido de demissão', saiu: true },
+  { id: 'sem_justa_causa', rotulo: 'Dispensa sem justa causa', saiu: true },
+  { id: 'justa_causa', rotulo: 'Dispensa por justa causa', saiu: true },
+  { id: 'fim_contrato', rotulo: 'Fim do contrato', saiu: true },
+  { id: 'outro', rotulo: 'Outro motivo de saída', saiu: true },
+]
+export const MOTIVO_POR_ID = new Map(MOTIVOS_DESLIGAMENTO.map((m) => [m.id, m]))
+
+/** Estagiario pelo cargo ("Estagiário de Engenharia") ou pelo regime ("Estágio"). */
+export const ehEstagio = ({ cargo, regime }) =>
+  [cargo, regime].some((t) =>
+    /\bestagi/.test(
+      String(t ?? '')
+        .normalize('NFD')
+        .replace(/\p{M}/gu, '')
+        .toLowerCase(),
+    ),
+  )

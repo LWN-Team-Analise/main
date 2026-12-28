@@ -1,24 +1,34 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AlertTriangle, CalendarDays, Check, ChevronDown, ExternalLink, FileText, Search, Trash2, Upload, UserPlus } from 'lucide-react'
+import { AlertTriangle, CalendarDays, Check, ChevronDown, ExternalLink, FileText, Trash2, Upload, UserMinus } from 'lucide-react'
 import AppShell from '@/components/AppShell/AppShell'
 import Avatar from '@/components/Avatar/Avatar'
 import Button from '@/components/Button/Button'
 import Confirma from '@/components/Confirma/Confirma'
 import Modal from '@/components/Modal/Modal'
-import { CampoSelecao } from '@/components/Campo/Campo'
+import { CampoArea, CampoPastilhas, CampoSelecao } from '@/components/Campo/Campo'
 import { CampoData } from '@/components/CampoData/CampoData'
+import { useAuth } from '@/context/AuthContext'
 import { useDados } from '@/context/DadosContext'
-import { simples } from '@/domain/demandas'
-import { CONCLUIDA, ETAPAS, ETAPA_POR_ID, LIMITE_POP, situacaoDaEtapa } from '@/domain/integracao'
-import { dataBR, dataHora } from '@/utils/formato'
+import { REGIMES } from '@/domain/colaborador'
+import {
+  CONCLUIDA,
+  ETAPAS,
+  ETAPA_POR_ID,
+  LIMITE_POP,
+  MOTIVOS_DESLIGAMENTO,
+  MOTIVO_POR_ID,
+  ehEstagio,
+  situacaoDaEtapa,
+} from '@/domain/integracao'
+import { dataBR, dataHora, hojeISO } from '@/utils/formato'
 import {
   ENDERECO_DO_POP,
   carregarDesligamentos,
   carregarIntegracao,
   enviarPop,
   excluirPop,
-  incluirPessoa,
+  desligar,
   mudarEtapa,
   mudarInicio,
   tirarPessoa,
@@ -34,7 +44,11 @@ import './Integracao.css'
                    data e quem marcou; `integracao_etapas` escolhe a etapa
                    em que a pessoa esta (as de antes ficam marcadas).
    Concluídas      quem ja passou por todas.
-   Desligamento    quem saiu do Atmosfera (o "Excluir" da aba Usuarios).
+   Desligamento    quem saiu do Atmosfera e quem trocou de cargo.
+
+   O botao Desligamento (atualizacao 93) serve aos dois casos: a pessoa so
+   troca de cargo (a "Efetivação", para quem e estagiario) ou sai de vez.
+   Pede as mesmas permissoes da aba Usuarios.
 
    O botao do POP abre o PDF numa janela da propria tela; ali dentro,
    `integracao_pop` troca o arquivo ou exclui.
@@ -69,8 +83,12 @@ export default function Integracao() {
   const [dados, setDados] = useState(null)
   const [erro, setErro] = useState('')
   const [vendoPop, setVendoPop] = useState(false)
-  const [incluindo, setIncluindo] = useState(false)
+  const [desligando, setDesligando] = useState(false)
+  /* muda a cada desligamento: a lista da aba le de novo */
+  const [versao, setVersao] = useState(0)
   const podeMudar = pode('integracao_etapas')
+  const podeTrocar = pode('editar_cargo_titulo')
+  const podeExcluir = pode('editar_usuario')
 
   const ler = useCallback(() => {
     carregarIntegracao()
@@ -126,6 +144,12 @@ export default function Integracao() {
           {dados && (
             /* um botao so (22/12): abre o POP, e quem pode troca ou exclui ali dentro */
             <div className="integ__pop">
+              {(podeTrocar || podeExcluir) && (
+                <button type="button" className="acao acao--fraca" onClick={() => setDesligando(true)}>
+                  <UserMinus size={16} aria-hidden="true" />
+                  <span>Desligamento</span>
+                </button>
+              )}
               <button type="button" className="acao acao--padrao integ__abrir-pop" onClick={() => setVendoPop(true)}>
                 <FileText size={16} aria-hidden="true" />
                 <span>POP da integração</span>
@@ -150,7 +174,7 @@ export default function Integracao() {
         </nav>
 
         {aba === 'desligamento' ? (
-          <Desligamentos />
+          <Desligamentos key={versao} />
         ) : erro ? (
           <p className="integ__erro" role="alert">
             {erro}
@@ -166,7 +190,6 @@ export default function Integracao() {
             podeMudar={podeMudar}
             aoTrocar={trocarPessoa}
             aoTirar={tirarDaLista}
-            aoIncluir={() => setIncluindo(true)}
           />
         )}
       </section>
@@ -179,14 +202,16 @@ export default function Integracao() {
           aoFechar={() => setVendoPop(false)}
         />
       )}
-      {incluindo && dados && (
-        <ModalIncluir
-          jaNaLista={new Set(pessoas.map((p) => p.id))}
-          aoIncluir={(pessoa) => {
-            trocarPessoa(pessoa)
-            setParametros({}, { replace: true })
+      {desligando && (
+        <ModalDesligamento
+          podeTrocar={podeTrocar}
+          podeExcluir={podeExcluir}
+          aoDesligar={() => {
+            ler()
+            setVersao((v) => v + 1)
+            setParametros({ aba: 'desligamento' }, { replace: true })
           }}
-          aoFechar={() => setIncluindo(false)}
+          aoFechar={() => setDesligando(false)}
         />
       )}
     </AppShell>
@@ -195,55 +220,24 @@ export default function Integracao() {
 
 /* ---------------- a lista ---------------- */
 
-function Lista({ concluidas, pessoas, hoje, podeMudar, aoTrocar, aoTirar, aoIncluir }) {
-  const [busca, setBusca] = useState('')
-  const visiveis = useMemo(() => {
-    const termos = simples(busca).split(/\s+/).filter(Boolean)
-    return pessoas.filter((p) => {
-      const texto = simples(`${p.nome} ${p.setor ?? ''} ${p.cargo ?? ''}`)
-      return termos.every((t) => texto.includes(t))
-    })
-  }, [pessoas, busca])
-
+function Lista({ concluidas, pessoas, hoje, podeMudar, aoTrocar, aoTirar }) {
+  if (pessoas.length === 0) {
+    return (
+      <p className="integ__vazio">
+        {concluidas
+          ? 'Ninguém concluiu a integração ainda.'
+          : 'Ninguém em integração agora. Quem for cadastrado no Atmosfera aparece aqui sozinho.'}
+      </p>
+    )
+  }
   return (
-    <>
-      <div className="integ__barra">
-        <label className="integ__busca">
-          <Search size={17} aria-hidden="true" />
-          <input
-            type="search"
-            placeholder="Pesquisar pessoa..."
-            aria-label="Pesquisar pessoa"
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-          />
-        </label>
-        {podeMudar && !concluidas && (
-          <button type="button" className="acao acao--fraca" onClick={aoIncluir}>
-            <UserPlus size={15} aria-hidden="true" />
-            Incluir pessoa
-          </button>
-        )}
-      </div>
-
-      {visiveis.length === 0 ? (
-        <p className="integ__vazio">
-          {pessoas.length
-            ? 'Ninguém com esse nome.'
-            : concluidas
-              ? 'Ninguém concluiu a integração ainda.'
-              : 'Ninguém em integração agora. Quem for cadastrado no Atmosfera aparece aqui sozinho.'}
-        </p>
-      ) : (
-        <ul className="integ__lista">
-          {visiveis.map((p) => (
-            <li key={p.id}>
-              <CartaoPessoa pessoa={p} hoje={hoje} podeMudar={podeMudar} aoTrocar={aoTrocar} aoTirar={aoTirar} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
+    <ul className="integ__lista">
+      {pessoas.map((p) => (
+        <li key={p.id}>
+          <CartaoPessoa pessoa={p} hoje={hoje} podeMudar={podeMudar} aoTrocar={aoTrocar} aoTirar={aoTirar} />
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -493,55 +487,134 @@ function ModalInicio({ pessoa: p, aoTrocar, aoFechar }) {
   )
 }
 
-function ModalIncluir({ jaNaLista, aoIncluir, aoFechar }) {
-  const { equipe } = useDados()
-  const [usuarioId, setUsuarioId] = useState('')
+/**
+ * O desligamento: o motivo decide se a pessoa continua (troca de cargo) ou
+ * sai. Sair exclui a conta na hora e nao tem volta, entao pede confirmacao.
+ */
+function ModalDesligamento({ podeTrocar, podeExcluir, aoDesligar, aoFechar }) {
+  const { equipe, titulos, cargos, recarregar } = useDados()
+  const { user } = useAuth()
+  const [form, setForm] = useState({ usuarioId: '', motivo: '', data: hojeISO(), cargoTituloId: '', setor: '', regime: '', observacao: '' })
+  const [confirmando, setConfirmando] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
+  const mudar = (campo) => (e) => {
+    setErro('')
+    setForm((f) => ({ ...f, [campo]: e?.target ? e.target.value : (e ?? '') }))
+  }
+
   const opcoes = useMemo(
     () =>
       equipe
-        .filter((u) => u.ativo !== false && !jaNaLista.has(String(u.id)))
+        .filter((u) => u.ativo !== false && String(u.id) !== String(user?.id))
         .map((u) => ({ valor: String(u.id), rotulo: u.nome }))
         .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR')),
-    [equipe, jaNaLista],
+    [equipe, user?.id],
   )
-  const incluir = (e) => {
-    e.preventDefault()
+  const pessoa = equipe.find((u) => String(u.id) === form.usuarioId) ?? null
+  const estagio = Boolean(pessoa) && ehEstagio({ cargo: pessoa.cargoTitulo, regime: pessoa.regime })
+  const motivo = MOTIVO_POR_ID.get(form.motivo) ?? null
+  const motivos = MOTIVOS_DESLIGAMENTO.filter((m) => (m.saiu ? podeExcluir : podeTrocar) && (!m.soEstagio || estagio))
+
+  const escolherPessoa = (e) => {
+    const nova = equipe.find((u) => String(u.id) === e.target.value)
+    setErro('')
+    setForm((f) => ({ ...f, usuarioId: e.target.value, motivo: '', cargoTituloId: '', regime: '', setor: nova?.cargo ?? '' }))
+  }
+  const salvar = async () => {
     setSalvando(true)
     setErro('')
-    incluirPessoa(usuarioId)
-      .then((pessoa) => {
-        aoIncluir(pessoa)
-        aoFechar()
-      })
-      .catch((falha) => {
-        setErro(falha.message)
-        setSalvando(false)
-      })
+    try {
+      await desligar(form)
+      await recarregar()
+      aoDesligar()
+      aoFechar()
+    } catch (falha) {
+      setErro(falha.message)
+      setSalvando(false)
+    }
   }
+  const pronto = pessoa && motivo && form.data && (motivo.saiu || form.cargoTituloId)
+
   return (
-    <Modal aberto aoFechar={aoFechar} titulo="Incluir pessoa" largura={440}>
-      <form className="integ__form" onSubmit={incluir} noValidate>
-        <CampoSelecao
-          rotulo="Pessoa"
-          vazio={opcoes.length ? 'Escolha a pessoa' : 'Todos já estão na lista'}
-          opcoes={opcoes}
-          busca="Procurar colaborador"
-          value={usuarioId}
-          onChange={(e) => setUsuarioId(e.target.value)}
-        />
+    <Modal aberto aoFechar={aoFechar} titulo="Desligamento" largura={560}>
+      <form
+        className="integ__form"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (motivo.saiu) setConfirmando(true)
+          else salvar()
+        }}
+      >
+        <CampoSelecao rotulo="Pessoa" vazio="Escolha a pessoa" opcoes={opcoes} busca="Procurar colaborador" value={form.usuarioId} onChange={escolherPessoa} />
+        {pessoa && (
+          <>
+            <p className="integ__cargo-atual">
+              Cargo atual: <strong>{pessoa.cargoTitulo || 'sem cargo'}</strong>
+              {pessoa.regime ? ` · ${pessoa.regime}` : ''}
+            </p>
+            <CampoPastilhas
+              rotulo="Motivo"
+              opcoes={motivos.map((m) => ({ valor: m.id, rotulo: m.rotulo }))}
+              valor={form.motivo}
+              aoMudar={(id) => setForm((f) => ({ ...f, motivo: id, regime: id === 'efetivacao' && podeExcluir ? 'CLT' : '' }))}
+            />
+          </>
+        )}
+        {motivo && !motivo.saiu && (
+          <>
+            <CampoSelecao
+              rotulo="Cargo novo"
+              vazio="Escolha o cargo"
+              busca="Procurar cargo"
+              opcoes={titulos
+                .filter((t) => String(t.id) !== String(pessoa.cargoTituloId) && !(motivo.soEstagio && ehEstagio({ cargo: t.nome })))
+                .map((t) => ({ valor: String(t.id), rotulo: t.nome }))}
+              value={form.cargoTituloId}
+              onChange={mudar('cargoTituloId')}
+            />
+            {podeExcluir && (
+              <div className="integ__dupla">
+                <CampoSelecao rotulo="Setor" opcoes={cargos.map((c) => ({ valor: c.chave, rotulo: c.nome }))} value={form.setor} onChange={mudar('setor')} />
+                <CampoSelecao
+                  rotulo="Contrato"
+                  vazio="Não mudar"
+                  opcoes={[{ valor: '', rotulo: 'Não mudar' }, ...REGIMES.map((r) => ({ valor: r, rotulo: r }))]}
+                  value={form.regime}
+                  onChange={mudar('regime')}
+                />
+              </div>
+            )}
+          </>
+        )}
+        {motivo && (
+          <>
+            <CampoData rotulo={motivo.saiu ? 'Data da saída' : 'Data da mudança'} valor={form.data} aoMudar={mudar('data')} max={motivo.saiu ? hojeISO() : undefined} />
+            <CampoArea rotulo="Observações" value={form.observacao} onChange={mudar('observacao')} maxLength={2000} linhas={2} />
+          </>
+        )}
         {erro && (
           <p className="integ__erro" role="alert">
             {erro}
           </p>
         )}
         <footer className="integ__rodape">
-          <Button type="submit" loading={salvando} disabled={!usuarioId}>
-            Incluir
+          <Button type="submit" loading={salvando} disabled={!pronto}>
+            {!motivo ? 'Continuar' : motivo.saiu ? 'Desligar' : motivo.soEstagio ? 'Efetivar' : 'Trocar o cargo'}
           </Button>
         </footer>
       </form>
+      <Confirma
+        aberto={confirmando}
+        nivel={1}
+        titulo={`Desligar ${pessoa?.nome ?? ''}`}
+        mensagem="A conta é excluída agora: a pessoa perde o acesso, e os dados pessoais dela saem do sistema. O nome continua no histórico."
+        ciencia="Entendi que não dá para desfazer"
+        rotuloConfirmar="Desligar"
+        aoConfirmar={salvar}
+        aoFechar={() => setConfirmando(false)}
+      />
     </Modal>
   )
 }
@@ -711,7 +784,7 @@ function Desligamentos() {
     )
   }
   if (!lista) return <p className="integ__vazio">Carregando...</p>
-  if (!lista.length) return <p className="integ__vazio">Ninguém saiu do Atmosfera no último ano.</p>
+  if (!lista.length) return <p className="integ__vazio">Nenhum desligamento registrado.</p>
   return (
     <ul className="integ__saidas">
       {lista.map((d) => (
@@ -719,11 +792,20 @@ function Desligamentos() {
           <Avatar nome={d.pessoa} tamanho={36} />
           <div className="integ__quem">
             <strong>{d.pessoa}</strong>
-            <span>{d.setor || 'Sem setor'}</span>
+            <span>{[d.setor || 'Sem setor', d.saiu && d.cargo].filter(Boolean).join(' · ')}</span>
+            {d.motivo && (
+              <span>
+                <b>{MOTIVO_POR_ID.get(d.motivo)?.rotulo}</b>
+                {!d.saiu && `: de ${d.cargo || 'sem cargo'} para ${d.cargoDepois}`}
+                {d.setorDepois && d.setorDepois !== d.setor && `, no setor ${d.setorDepois}`}
+                {d.regimeDepois && d.regimeDepois !== d.regime && `, contrato ${d.regimeDepois}`}
+              </span>
+            )}
+            {d.observacao && <span>{d.observacao}</span>}
           </div>
           <div className="integ__saida-quando">
-            <span>Saiu em {dataBR(diaDe(d.em))}</span>
-            <small>{d.proprio ? 'Excluiu o próprio cadastro' : d.quem ? `Excluído por ${d.quem}` : ''}</small>
+            <span>{d.saiu ? 'Saiu' : 'Mudou'} em {dataBR(d.data ?? diaDe(d.em))}</span>
+            <small>{d.proprio ? 'Excluiu o próprio cadastro' : d.quem ? `${d.motivo ? 'Feito' : 'Excluído'} por ${d.quem}` : ''}</small>
           </div>
         </li>
       ))}

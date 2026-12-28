@@ -153,6 +153,10 @@ export const VISUALIZACAO = [
      tarefas). A 84 deu a todo setor, e a aba so aparece no menu de quem tem
      alguma tarefa ou ve os documentos */
   { chave: 'ver_tarefas', rotulo: 'Minhas tarefas', rota: '/app/tarefas' },
+  /* o que cada um abre e responde (atualizacao 93); quem atende os chamados e
+     monta as avaliacoes usa as telas da Excelencia, embaixo */
+  { chave: 'ver_suporte', rotulo: 'Suporte de TI', rota: '/app/suporte' },
+  { chave: 'ver_minhas_avaliacoes', rotulo: 'Minhas avaliações', rota: '/app/minhas-avaliacoes' },
   { chave: 'ver_frotas', rotulo: 'Frotas', rota: '/app/frotas' },
   /* o Almoxarife (o antigo lwncontrol, atualizacao 38): a aba abre a tela
      dele, em /almoxarife. As abas de dentro dele sao as almox_* de baixo */
@@ -204,6 +208,14 @@ export const VISUALIZACAO = [
     rotulo: 'Integração e Desligamento',
     rota: '/app/excelencia/integracao-e-desligamento',
   },
+  /* Tecnologia e Seguranca, Avaliacao de Desempenho e Desenvolvimento e
+     Cultura (atualizacao 93) */
+  { chave: 'ver_exc_chamados', rotulo: 'Chamados', rota: '/app/excelencia/chamados' },
+  { chave: 'ver_exc_desenvolvimento', rotulo: 'Desenvolvimento', rota: '/app/excelencia/desenvolvimento' },
+  { chave: 'ver_exc_licencas', rotulo: 'Licenças', rota: '/app/excelencia/licencas' },
+  { chave: 'ver_exc_seguranca_digital', rotulo: 'Segurança Digital', rota: '/app/excelencia/seguranca-digital' },
+  { chave: 'ver_exc_avaliacao_de_desempenho', rotulo: 'Avaliação de Desempenho', rota: '/app/excelencia/avaliacao-de-desempenho' },
+  { chave: 'ver_exc_desenvolvimento_e_cultura', rotulo: 'Desenvolvimento e Cultura', rota: '/app/excelencia/desenvolvimento-e-cultura' },
   /* as telas da Area da excelencia ainda em branco, uma caixa para cada */
   ...TELAS_EM_BRANCO.map((t) => ({ chave: t.permissao, rotulo: t.rotulo, rota: t.rota })),
 ]
@@ -594,10 +606,22 @@ export const ALTERACAO = [
   /* a INTEGRACAO (atualizacao 90): a 90 deu as duas a Excelencia e a diretoria */
   {
     chave: 'integracao_etapas',
-    rotulo: 'Mudar a etapa de cada pessoa, o primeiro dia, e incluir ou tirar da lista',
+    rotulo: 'Mudar a etapa de cada pessoa e o primeiro dia, e tirar da lista',
     dependeDe: 'ver_exc_integracao_e_desligamento',
   },
   { chave: 'integracao_pop', rotulo: 'Excluir e enviar o POP da integração', dependeDe: 'ver_exc_integracao_e_desligamento' },
+  /* a atualizacao 93 deu estas a Excelencia e a diretoria, menos a das senhas:
+     essa so vale para quem for marcado (e para o acesso total) */
+  { chave: 'chamados_atender', rotulo: 'Atender os chamados de TI', dependeDe: 'ver_exc_chamados' },
+  { chave: 'desenvolvimento_editar', rotulo: 'Criar, mover e excluir itens do quadro', dependeDe: 'ver_exc_desenvolvimento' },
+  { chave: 'licencas_editar', rotulo: 'Cadastrar, editar e excluir licenças', dependeDe: 'ver_exc_licencas' },
+  { chave: 'licencas_senhas', rotulo: 'Ver as senhas guardadas nas licenças', dependeDe: 'ver_exc_licencas' },
+  {
+    chave: 'desempenho_editar',
+    rotulo: 'Montar e publicar avaliações, e ver o gabarito e as notas',
+    dependeDe: 'ver_exc_avaliacao_de_desempenho',
+  },
+  { chave: 'cultura_editar', rotulo: 'Criar e editar os planos de desenvolvimento', dependeDe: 'ver_exc_desenvolvimento_e_cultura' },
 ]
 
 /**
@@ -710,6 +734,24 @@ const TELAS_PRONTAS_EXCELENCIA = {
       alteracoes: dentroDe('ver_exc_integracao_e_desligamento'),
     },
   ],
+  chamados: [
+    { id: 'chamados', rotulo: 'Chamados', chave: 'ver_exc_chamados', alteracoes: dentroDe('ver_exc_chamados') },
+  ],
+  desenvolvimento: [
+    { id: 'desenvolvimento', rotulo: 'Desenvolvimento', chave: 'ver_exc_desenvolvimento', alteracoes: dentroDe('ver_exc_desenvolvimento') },
+  ],
+  licencas: [
+    { id: 'licencas', rotulo: 'Licenças', chave: 'ver_exc_licencas', alteracoes: dentroDe('ver_exc_licencas') },
+  ],
+  'seguranca-digital': [
+    { id: 'seguranca-digital', rotulo: 'Segurança Digital', chave: 'ver_exc_seguranca_digital', alteracoes: dentroDe('ver_exc_seguranca_digital') },
+  ],
+  'avaliacao-de-desempenho': [
+    { id: 'avaliacao-de-desempenho', rotulo: 'Avaliação de Desempenho', chave: 'ver_exc_avaliacao_de_desempenho', alteracoes: dentroDe('ver_exc_avaliacao_de_desempenho') },
+  ],
+  'desenvolvimento-e-cultura': [
+    { id: 'desenvolvimento-e-cultura', rotulo: 'Desenvolvimento e Cultura', chave: 'ver_exc_desenvolvimento_e_cultura', alteracoes: dentroDe('ver_exc_desenvolvimento_e_cultura') },
+  ],
 }
 
 const AREAS_DO_MENU = [
@@ -751,6 +793,8 @@ const AREAS_DO_MENU = [
         alteracoes: dentroDe('ver_treinamentos', 'gerenciar_treinamentos'),
       },
       { id: 'solicitacoes', rotulo: 'Solicitações à Excelência', chave: 'ver_solicitacoes', alteracoes: dentroDe('ver_solicitacoes') },
+      { id: 'suporte', rotulo: 'Suporte de TI', chave: 'ver_suporte', alteracoes: [] },
+      { id: 'minhas-avaliacoes', rotulo: 'Minhas avaliações', chave: 'ver_minhas_avaliacoes', alteracoes: [] },
       {
         id: 'minhas-tarefas',
         rotulo: 'Minhas tarefas (aparece para quem tem tarefa da Qualidade)',

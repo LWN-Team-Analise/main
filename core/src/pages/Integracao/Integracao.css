@@ -123,46 +123,6 @@
 
 /* ---------------- a barra e os recados ---------------- */
 
-.integ__barra {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.integ__barra .acao {
-  flex: none;
-}
-
-.integ__busca {
-  display: flex;
-  align-items: center;
-  flex: 1;
-  gap: 9px;
-  min-width: 0;
-  padding: 0 13px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-sm);
-  background: var(--control-bg);
-  color: var(--text-muted);
-}
-
-.integ__busca:focus-within {
-  border-color: var(--accent);
-  background: var(--surface);
-}
-
-.integ__busca input {
-  flex: 1;
-  min-width: 0;
-  padding: 10px 0;
-  border: 0;
-  outline: none;
-  background: none;
-  color: var(--text-strong);
-  font: inherit;
-  font-size: 0.88rem;
-}
-
 .integ__vazio {
   margin: 0;
   padding: 14px 0;
@@ -667,10 +627,6 @@ button.integ__inicio:hover {
     justify-content: center;
   }
 
-  .integ__barra .acao {
-    padding: 9px 12px;
-  }
-
   .integ__saida {
     flex-wrap: wrap;
   }
@@ -790,4 +746,25 @@ button.integ__inicio:hover {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: #fff;
+}
+
+/* ---------------- o desligamento ---------------- */
+
+.integ__cargo-atual {
+  margin: 0;
+  color: var(--text-base);
+  font-size: 0.86rem;
+}
+
+.integ__dupla {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px;
+}
+
+/* o motivo e o cargo novo podem passar de uma linha */
+.integ__saida span {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }

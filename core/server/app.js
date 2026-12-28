@@ -33,6 +33,12 @@ import treinamentosRouter from './routes/treinamentos.js'
 import eventosRouter from './routes/eventos.js'
 import lembretesRouter from './routes/lembretes.js'
 import integracaoRouter from './routes/integracao.js'
+import licencasRouter from './routes/licencas.js'
+import chamadosRouter from './routes/chamados.js'
+import desenvolvimentoRouter from './routes/desenvolvimento.js'
+import segurancaRouter from './routes/seguranca.js'
+import desempenhoRouter from './routes/desempenho.js'
+import culturaRouter from './routes/cultura.js'
 import jornadaRouter from './routes/jornada.js'
 import { configDoRastreio, consultarRastreio, desafioDoRastreio } from './routes/rastreio.js'
 import { apagarArquivo, conferirLinkDoArquivo, lerPesquisa, receberArquivo, responderPesquisa } from './routes/pesquisa.js'
@@ -242,6 +248,14 @@ app.use('/api/lembretes', lembretesRouter)
 /* Excelencia > Integracao e Desligamento: as etapas de quem chegou e o POP
    (atualizacao 90) */
 app.use('/api/integracao', integracaoRouter)
+/* Tecnologia e Seguranca, Avaliacao de Desempenho e Desenvolvimento e Cultura
+   (atualizacao 93) */
+app.use('/api/licencas', licencasRouter)
+app.use('/api/chamados', chamadosRouter)
+app.use('/api/desenvolvimento', desenvolvimentoRouter)
+app.use('/api/seguranca', segurancaRouter)
+app.use('/api/desempenho', desempenhoRouter)
+app.use('/api/cultura', culturaRouter)
 /* a Jornada do Cliente (atualizacao 92) */
 app.use('/api/jornada', jornadaRouter)
 

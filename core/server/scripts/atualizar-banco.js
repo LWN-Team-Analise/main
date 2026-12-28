@@ -185,6 +185,12 @@ const ARQUIVOS = [
   /* a integracao dos novos colaboradores: a entrada automatica, as etapas
      do POP e o PDF do POP */
   'db/atualizacao-90.sql.txt',
+  'db/atualizacao-91.sql.txt',
+  /* o numero do processo de cada obra (a Jornada do Cliente) */
+  'db/atualizacao-92.sql.txt',
+  /* licencas, chamados, desenvolvimento, avaliacao de desempenho,
+     desenvolvimento e cultura, e o desligamento com motivo */
+  'db/atualizacao-93.sql.txt',
 ]
 
 /**
@@ -465,6 +471,16 @@ const CONFERENCIA = [
   ['demanda_projeto.avanco (o % do projeto)', col('demanda_projeto', 'avanco')],
   ['projeto_registro', "SELECT to_regclass('public.projeto_registro') IS NOT NULL AS ok"],
   ['projeto_anexo', "SELECT to_regclass('public.projeto_anexo') IS NOT NULL AS ok"],
+  /* atualizacao 93 */
+  ['licenca', "SELECT to_regclass('public.licenca') IS NOT NULL AS ok"],
+  ['chamado', "SELECT to_regclass('public.chamado') IS NOT NULL AS ok"],
+  ['chamado_mensagem', "SELECT to_regclass('public.chamado_mensagem') IS NOT NULL AS ok"],
+  ['desenvolvimento_item', "SELECT to_regclass('public.desenvolvimento_item') IS NOT NULL AS ok"],
+  ['avaliacao_prova', "SELECT to_regclass('public.avaliacao_prova') IS NOT NULL AS ok"],
+  ['avaliacao_resposta', "SELECT to_regclass('public.avaliacao_resposta') IS NOT NULL AS ok"],
+  ['pdi', "SELECT to_regclass('public.pdi') IS NOT NULL AS ok"],
+  ['reconhecimento', "SELECT to_regclass('public.reconhecimento') IS NOT NULL AS ok"],
+  ['desligamento', "SELECT to_regclass('public.desligamento') IS NOT NULL AS ok"],
 ]
 
 function col(tabela, coluna) {
