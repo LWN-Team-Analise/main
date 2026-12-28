@@ -23,6 +23,7 @@ import avisosRouter from './routes/avisos.js'
 import sharepointRouter from './routes/sharepoint.js'
 import pontoRouter from './routes/ponto.js'
 import insumosRouter from './routes/insumos.js'
+import estoqueRouter from './routes/estoque.js'
 import demandasRouter from './routes/demandas.js'
 import projetosRouter from './routes/projetos.js'
 import notificacoesRouter from './routes/notificacoes.js'
@@ -227,6 +228,7 @@ app.use('/api/sharepoint', sharepointRouter)
 /* a folha de ponto, a aba Ponto (atualizacao 51) */
 app.use('/api/ponto', pontoRouter)
 /* os pedidos de insumos (atualizacao 57) */
+app.use('/api/insumos/estoque', estoqueRouter)
 app.use('/api/insumos', insumosRouter)
 /* as solicitacoes a Excelencia e a Central de Demandas (atualizacao 82) */
 app.use('/api/demandas', demandasRouter)

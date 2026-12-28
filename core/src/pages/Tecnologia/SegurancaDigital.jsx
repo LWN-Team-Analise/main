@@ -97,11 +97,11 @@ function Protecao({ item, ativa }) {
             <Logo size={24} />
           </span>
           <div>
-            <strong className="qcartao__titulo">{item.nome}</strong>
+            <strong className="cartaoq__titulo">{item.nome}</strong>
             <small>{item.fornecedor}</small>
           </div>
         </div>
-        <p className="qcartao__texto">{item.faz}</p>
+        <p className="cartaoq__texto">{item.faz}</p>
         {ativa === true && (
           <div className="seg__situacao">
             <Selo tom="verde">Ativo</Selo>

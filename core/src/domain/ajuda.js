@@ -161,14 +161,16 @@ export const ASSUNTOS = [
   },
   {
     id: 'insumos',
-    titulo: 'Pedir insumos',
-    gatilhos: ['insumo', 'insumos', 'material', 'pedido', 'pedir', 'escritorio', 'limpeza'],
+    titulo: 'Insumos e estoque',
+    gatilhos: ['insumo', 'insumos', 'material', 'pedido', 'pedir', 'escritorio', 'limpeza', 'estoque', 'reposicao', 'repor', 'consumo'],
     resposta:
-      'Em Seu espaço > Pedir insumos, use "Novo pedido": diga o que você precisa, a quantidade e, se quiser, ' +
-      'uma observação. A situação aparece no canto de cada pedido: pendente até alguém aprovar ou reprovar, e ' +
-      'depois o resultado. Enquanto estiver pendente, dá para cancelar; depois da resposta, não. Quem tem a ' +
-      'permissão "Aprovar / reprovar pedidos de insumos" vê, em Área admin > Insumos, os pedidos da equipe, ' +
-      'aprova ou reprova cada um (a reprovação pede o motivo) e é o único que pode excluir um pedido.',
+      'Em Seu espaço > Pedir insumos, use "Novo pedido": diga o que você precisa, a quantidade e, se quiser, a ' +
+      'obra e uma observação. A situação aparece no canto de cada pedido: pendente, aprovado ou reprovado e, ' +
+      'depois, entregue. Quem tem a permissão "Aprovar pedidos de insumos e cuidar do estoque" responde em Área ' +
+      'admin > Insumos e, quando entrega o material, usa "Confirmar entrega": é aí que o estoque baixa. Em ' +
+      'Estoque ficam o saldo, o mínimo, o consumo médio e a data em que cada item deve acabar; em "Registrar ' +
+      'movimento" entram as compras, perdas, descartes e ajustes. Movimentações guarda o histórico, e Consumo ' +
+      'mostra o que saiu por item, setor, pessoa e obra. Os três exportam para o Excel.',
   },
   {
     id: 'solicitacoes',

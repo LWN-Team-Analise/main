@@ -231,10 +231,10 @@ const ATALHOS = [
     id: 'tela-insumos-pedidos',
     grupo: 'Telas',
     titulo: 'Insumos',
-    detalhe: 'Os pedidos de material da equipe, para aprovar ou reprovar (Área admin)',
+    detalhe: 'Os pedidos da equipe, o estoque, as movimentações e o consumo (Área admin)',
     rota: '/app/insumos/pedidos',
     permissao: 'gerenciar_insumos',
-    termos: 'insumos pedidos da equipe aprovar reprovar atender recusar excluir material',
+    termos: 'insumos pedidos da equipe aprovar reprovar entregar entrega material estoque saldo minimo mínimo reposicao reposição previsao previsão consumo perda descarte ajuste movimentacoes movimentações',
   },
   /* a Area da qualidade (atualizacao 58) */
   {

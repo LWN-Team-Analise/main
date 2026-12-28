@@ -58,7 +58,7 @@ function Avaliacao({ id }) {
       {voltar}
       {a && (
         <section className="dcaixa">
-          {a.descricao && <p className="qcartao__texto">{a.descricao}</p>}
+          {a.descricao && <p className="cartaoq__texto">{a.descricao}</p>}
           <ul className="prova__regras">
             <li>
               {a.perguntas} pergunta{a.perguntas === 1 ? '' : 's'}

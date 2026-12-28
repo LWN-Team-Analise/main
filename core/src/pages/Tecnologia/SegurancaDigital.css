@@ -49,7 +49,7 @@
 
 /* o desativado fica mais apagado; o selo e o "v", nao */
 .seg__card[data-desativada] .qmarca,
-.seg__card[data-desativada] .qcartao__texto {
+.seg__card[data-desativada] .cartaoq__texto {
   opacity: 0.62;
 }
 

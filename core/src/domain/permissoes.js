@@ -437,9 +437,11 @@ export const ALTERACAO = [
   },
   /* a lista de TODOS os pedidos de insumos (Area admin > Insumos): aprovar,
      reprovar com o motivo, reabrir e excluir (atualizacao 57) */
-  { chave: 'gerenciar_insumos', rotulo: 'Aprovar / reprovar pedidos de insumos', dependeDe: 'ver_insumos' },
+  { chave: 'gerenciar_insumos', rotulo: 'Aprovar pedidos de insumos e cuidar do estoque', dependeDe: 'ver_insumos' },
   notificacao('aviso_insumo_decidir', 'Pedido de insumo esperando decisão (para quem aprova)', 'ver_insumos', ['site']),
   notificacao('aviso_insumo_resposta', 'Pedido de insumo respondido (para quem pediu)', 'ver_insumos', ['site']),
+  /* o item que chegou perto do minimo, no minimo ou acabou (atualizacao 94) */
+  notificacao('aviso_insumo_estoque', 'Insumo para repor no estoque (para quem aprova os pedidos)', 'ver_insumos', ['site']),
   /* o pedido novo, com os itens pedidos (um envio pode ter varios) */
   {
     chave: 'aviso_insumo_pedido',

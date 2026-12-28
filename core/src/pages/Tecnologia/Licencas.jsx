@@ -126,12 +126,12 @@ export default function Licencas() {
 function Cartao({ licenca: l, hoje, pode, aoEditar }) {
   const validade = VALIDADE_POR_ID[validadeDe(l.vencimento, hoje)]
   return (
-    <article className="qcartao">
-      <div className="qcartao__topo">
-        <strong className="qcartao__titulo">{l.nome}</strong>
+    <article className="cartaoq">
+      <div className="cartaoq__topo">
+        <strong className="cartaoq__titulo">{l.nome}</strong>
         <Selo tom={validade.tom}>{validade.id === 'vencendo' ? 'Vencendo' : validade.id === 'vencida' ? 'Vencida' : validade.rotulo}</Selo>
       </div>
-      <div className="qcartao__meta">
+      <div className="cartaoq__meta">
         <span>{TIPO_LICENCA_POR_ID[l.tipo]?.rotulo}</span>
         {l.fornecedor && <span>{l.fornecedor}</span>}
         {l.vencimento && <span>{quandoVence(l, hoje)}</span>}
@@ -147,8 +147,8 @@ function Cartao({ licenca: l, hoje, pode, aoEditar }) {
         {l.login && <span>Login: {l.login}</span>}
       </div>
       {l.temSenha && <Senha licenca={l} pode={pode.senhas} />}
-      {l.observacao && <p className="qcartao__texto">{l.observacao}</p>}
-      <div className="qcartao__rodape">
+      {l.observacao && <p className="cartaoq__texto">{l.observacao}</p>}
+      <div className="cartaoq__rodape">
         {l.url && (
           <a className="acao acao--fraca" href={l.url} target="_blank" rel="noopener noreferrer">
             <ExternalLink size={15} aria-hidden="true" />
@@ -177,7 +177,7 @@ function Senha({ licenca, pode }) {
   const [senha, setSenha] = useState(null)
   const [copiada, setCopiada] = useState(false)
   const { enviando, erro, enviar } = useEnvio()
-  if (!pode) return <div className="qcartao__meta">Senha guardada (seu acesso não permite ver)</div>
+  if (!pode) return <div className="cartaoq__meta">Senha guardada (seu acesso não permite ver)</div>
   const ver = () =>
     enviar(async () => {
       setSenha(await verSenhaDaLicenca(licenca.id))
@@ -185,7 +185,7 @@ function Senha({ licenca, pode }) {
       setTimeout(() => setSenha(null), 30_000)
     })
   return (
-    <div className="qcartao__meta">
+    <div className="cartaoq__meta">
       <span>Senha: {senha ?? '••••••••'}</span>
       <button type="button" className="dlink" disabled={enviando} onClick={() => (senha === null ? ver() : setSenha(null))}>
         {senha === null ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}

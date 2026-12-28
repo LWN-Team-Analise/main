@@ -26,5 +26,9 @@
   {
     "path": "/api/treinamentos/trilhas/cron",
     "schedule": "0 11 * * *"
+  },
+  {
+    "path": "/api/insumos/estoque/cron",
+    "schedule": "5 11 * * *"
   }
 ]

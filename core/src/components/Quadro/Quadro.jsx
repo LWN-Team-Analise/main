@@ -73,7 +73,7 @@ export const emOpcoes = (lista) => lista.map((o) => ({ valor: o.id, rotulo: o.ro
 export function Tela({ titulo, lead, acoes, dados = true, erro = '', estreita = false, children }) {
   return (
     <AppShell>
-      <section className={`demandas quadro ${estreita ? 'demandas--estreita' : ''}`.trim()}>
+      <section className={`demandas qtela ${estreita ? 'demandas--estreita' : ''}`.trim()}>
         <header className="demandas__topo">
           <div>
             <h1 className="tela__titulo">{titulo}</h1>
