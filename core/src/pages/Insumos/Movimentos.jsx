@@ -34,8 +34,7 @@ export default function Movimentos({ itemInicial }) {
           {
             nome: 'Movimentações',
             titulo: 'Movimentações do estoque de insumos',
-            info: [`De ${dataBR(filtros.de)} a ${dataBR(filtros.ate)}`],
-            tabela: true,
+            info: [['Período', `${dataBR(filtros.de)} a ${dataBR(filtros.ate)}`]],
             colunas: [
               { titulo: 'Dia', tipo: 'data', largura: 12 },
               { titulo: 'Tipo', tipo: 'texto', largura: 11 },

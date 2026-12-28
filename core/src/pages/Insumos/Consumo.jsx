@@ -74,8 +74,7 @@ export default function Consumo() {
           {
             nome: 'Consumo',
             titulo: 'Consumo de insumos',
-            info: [`De ${dataBR(periodo.de)} a ${dataBR(periodo.ate)}`],
-            tabela: true,
+            info: [['Período', `${dataBR(periodo.de)} a ${dataBR(periodo.ate)}`]],
             colunas: [
               { titulo: 'Item', tipo: 'texto', largura: 32 },
               { titulo: 'Unidade', tipo: 'texto', largura: 12 },

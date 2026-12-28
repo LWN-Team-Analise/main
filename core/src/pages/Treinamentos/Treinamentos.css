@@ -1005,6 +1005,10 @@
   color: #4ade80;
 }
 
+:root[data-theme='dark'] .trilha__situacao[data-situacao='disponivel'] {
+  color: var(--quadro-emerg-acento);
+}
+
 :root[data-theme='dark'] .trilha__situacao[data-situacao='pendente'] {
   color: #fbbf24;
 }

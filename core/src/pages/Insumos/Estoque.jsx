@@ -75,8 +75,7 @@ export default function Estoque({ aoVerHistorico }) {
           {
             nome: 'Estoque',
             titulo: 'Estoque de insumos',
-            info: [`Posição em ${dataBR(hojeISO())}`],
-            tabela: true,
+            info: [['Posição em', dataBR(hojeISO())]],
             colunas: [
               { titulo: 'Item', tipo: 'texto', largura: 34 },
               { titulo: 'Categoria', tipo: 'texto', largura: 20 },
