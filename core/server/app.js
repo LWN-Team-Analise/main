@@ -32,6 +32,7 @@ import formulariosRouter from './routes/formularios.js'
 import treinamentosRouter from './routes/treinamentos.js'
 import eventosRouter from './routes/eventos.js'
 import lembretesRouter from './routes/lembretes.js'
+import meuPainelRouter from './routes/meuPainel.js'
 import integracaoRouter from './routes/integracao.js'
 import licencasRouter from './routes/licencas.js'
 import chamadosRouter from './routes/chamados.js'
@@ -245,6 +246,9 @@ app.use('/api/treinamentos', treinamentosRouter)
 app.use('/api/eventos', eventosRouter)
 /* o lembrete individual da pagina inicial (14/12) */
 app.use('/api/lembretes', lembretesRouter)
+/* a aba "Atualizações" da pagina inicial: as tarefas e as notas de quem esta
+   logado (28/12) */
+app.use('/api/meu-painel', meuPainelRouter)
 /* Excelencia > Integracao e Desligamento: as etapas de quem chegou e o POP
    (atualizacao 90) */
 app.use('/api/integracao', integracaoRouter)

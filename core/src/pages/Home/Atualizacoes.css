@@ -1,0 +1,361 @@
+/* ============================================================
+   A aba "Atualizações" da pagina inicial (Atualizacoes.jsx).
+   Os tons (laranja, vermelho, verde...) sao os de Quadro.css.
+   ============================================================ */
+
+.atu {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  container-type: inline-size;
+}
+
+.atu__bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  scroll-margin: 90px;
+}
+
+.atu__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--text-muted);
+}
+
+.atu__topo h2 {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+
+/* ---------------- os numeros ---------------- */
+
+.atu__cartoes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.atu__cartao {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 11px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+  color: var(--text-base);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+.atu__cartao:hover {
+  border-color: var(--tom);
+  transform: translateY(-1px);
+}
+
+.atu__cartao:focus-visible,
+.atu__chip:focus-visible,
+.atu__tarefa:focus-visible,
+.atu__linha:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.atu__cartao.is-atual {
+  border-color: var(--tom);
+  box-shadow: inset 0 0 0 1px var(--tom);
+}
+
+.atu__marca,
+.atu__icone {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--tom-suave);
+  color: var(--tom);
+}
+
+.atu__rotulo {
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.atu__numero {
+  grid-column: 1 / -1;
+  color: var(--text-strong);
+  font-size: 1.95rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.atu__numero em {
+  margin-left: 6px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.atu__cartao > small {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+/* ---------------- a lista e o lado ---------------- */
+
+.atu__colunas {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.atu__lado {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.atu__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.atu__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--tom-suave);
+  color: var(--tom);
+  font: inherit;
+  font-size: 0.79rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.atu__chip.is-atual {
+  border-color: var(--tom);
+}
+
+.atu__chip span {
+  font-variant-numeric: tabular-nums;
+}
+
+.atu__lista,
+.atu__curta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.atu__tarefa {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 11px 13px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  color: var(--text-base);
+  text-decoration: none;
+}
+
+a.atu__tarefa:hover,
+a.atu__linha:hover {
+  background: var(--control-bg);
+}
+
+/* a atrasada: a borda vermelha, alem do selo */
+.atu__tarefa.is-atrasada {
+  border-color: var(--quadro-vermelho-acento);
+  box-shadow: inset 4px 0 0 0 var(--quadro-vermelho-acento);
+}
+
+.atu__icone {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.atu__icone[data-tom='verde'] {
+  --tom: var(--success);
+  --tom-suave: var(--quadro-ok-bg);
+}
+
+.atu__icone[data-tom='laranja'] {
+  --tom: var(--quadro-laranja-acento);
+  --tom-suave: var(--quadro-laranja-bg);
+}
+
+.atu__icone[data-tom='vermelho'] {
+  --tom: var(--quadro-vermelho-acento);
+  --tom-suave: var(--quadro-vermelho-bg);
+}
+
+.atu__texto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.atu__texto strong {
+  overflow-wrap: anywhere;
+  color: var(--text-strong);
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.atu__texto small {
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.atu__prazo {
+  flex: none;
+  white-space: nowrap;
+}
+
+.atu__seta {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.atu__mais {
+  align-self: center;
+}
+
+.atu__linha {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--text-base);
+  text-decoration: none;
+}
+
+.atu__data {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  width: 40px;
+  padding: 5px 0;
+  border-radius: 10px;
+  background: var(--control-bg);
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  line-height: 1.2;
+}
+
+.atu__data strong {
+  color: var(--text-strong);
+  font-size: 1rem;
+}
+
+.atu__notas {
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.atu__nota {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.atu__nota strong {
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.atu__nota small {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.atu__nada {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+}
+
+@container (max-width: 900px) {
+  .atu__cartoes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .atu__colunas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 520px) {
+  .atu__bloco {
+    padding: 14px;
+  }
+
+  .atu__cartao {
+    padding: 12px;
+  }
+
+  .atu__marca {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+
+  .atu__numero {
+    font-size: 1.6rem;
+  }
+
+  /* o prazo desce para baixo do titulo */
+  .atu__tarefa {
+    flex-wrap: wrap;
+  }
+
+  .atu__tarefa .atu__texto {
+    flex-basis: calc(100% - 90px);
+  }
+
+  .atu__tarefa .atu__prazo {
+    order: 5;
+    margin-left: 48px;
+  }
+}

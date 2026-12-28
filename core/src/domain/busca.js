@@ -44,6 +44,16 @@ const ATALHOS = [
     permissao: 'ver_inicio',
     termos: 'inicio home principal tarefas do dia quadro panorama grade agenda avisos',
   },
+  /* a aba "Atualizações" da pagina inicial (28/12) */
+  {
+    id: 'tela-atualizacoes',
+    grupo: 'Telas',
+    titulo: 'Atualizações',
+    detalhe: 'As suas tarefas pendentes, em atraso e concluídas, e as notas recebidas (Página inicial)',
+    rota: '/app?aba=atualizacoes',
+    permissao: 'ver_inicio',
+    termos: 'atualizacoes meu desempenho minhas tarefas pendentes atraso atrasadas concluidas media avaliacao nota prazos meu painel',
+  },
   /* o Dashboard saiu da pagina inicial: e a tela da Area da diretoria */
   {
     id: 'tela-dashboard',

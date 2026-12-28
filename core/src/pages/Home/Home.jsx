@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import AppShell from '@/components/AppShell/AppShell'
 import Avatar from '@/components/Avatar/Avatar'
 import IconeClima from '@/components/Clima/IconeClima'
@@ -9,6 +9,7 @@ import { temAcessoTotal } from '@/domain/obras'
 import useClima, { familiaDoTempo, nomeDoTempo } from '@/hooks/useClima'
 import { dataHora, hojeISO } from '@/utils/formato'
 import useTarefas from './useTarefas'
+import Atualizacoes from './Atualizacoes'
 import Historico from './Historico'
 import Panorama from './Panorama'
 import PainelTv from './PainelTv'
@@ -29,6 +30,13 @@ const Icone = {
     <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8">
       <rect x="3.5" y="4" width="17" height="16" rx="2" />
       <path d="M9.5 4v16M15 4v16" />
+    </svg>
+  ),
+  /* a pessoa com os numeros dela: a aba Atualizações */
+  atualizacoes: () => (
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="9" cy="8" r="3.6" />
+      <path d="M3 20c.4-3.6 2.8-5.6 6-5.6 1.3 0 2.5.3 3.5 1M15.5 20v-4M19 20v-7.5" />
     </svg>
   ),
   exportar: () => (
@@ -216,6 +224,9 @@ const COLUNAS = [
  * Depois dele, o QUADRO: a lista de tarefas em tres colunas, por estado.
  * A tarefa aqui e o CHECK de uma obra (ver `useTarefas`).
  *
+ * Por fim, ATUALIZACOES: o painel de quem esta logado, com as tarefas
+ * dele de todo o sistema e as notas que recebeu (Atualizacoes.jsx).
+ *
  * A TV da empresa (setor "Painel TV") nao tem abas: e uma tela so, o
  * Panorama da TV (PainelTv) — os quatro cards do Panorama e as tarefas
  * em andamento e nao iniciadas, cada card descendo sozinho, sem o menu,
@@ -239,7 +250,10 @@ export default function Home() {
   const tv = Boolean(user?.painelTv)
   const veHistorico = pode('ver_historico') && !tv
 
-  const [abaEscolhida, setAba] = useState('panorama')
+  /* a aba mora no endereco (?aba=): voltar de uma tarefa volta nela */
+  const [parametros, setParametros] = useSearchParams()
+  const abaEscolhida = parametros.get('aba')
+  const setAba = (id) => setParametros(id === 'panorama' ? {} : { aba: id }, { replace: true })
   const [mes, setMes] = useState(() => {
     const agora = new Date()
     return mesDe(agora.getFullYear(), agora.getMonth())
@@ -258,9 +272,8 @@ export default function Home() {
   const temMinhas = useMemo(() => tarefas.some((t) => t.minha), [tarefas])
   const soMinhas = escopo === 'minhas' && temMinhas && !tv
 
-  /* a Grade saiu (so a TV a usava): quem tinha guardado outra aba volta
-     ao Panorama */
-  const aba = abaEscolhida === 'quadro' ? 'quadro' : 'panorama'
+  /* a Grade saiu (so a TV a usava): outra aba no endereco cai no Panorama */
+  const aba = ['quadro', 'atualizacoes'].includes(abaEscolhida) ? abaEscolhida : 'panorama'
   /* o Panorama nao e lista de tarefas: o mes e o escopo nao mexem nele */
   const naLista = aba === 'quadro'
 
@@ -389,6 +402,7 @@ export default function Home() {
             {[
               { id: 'panorama', rotulo: 'Panorama', Glifo: Icone.panorama },
               { id: 'quadro', rotulo: 'Quadro', Glifo: Icone.quadro },
+              { id: 'atualizacoes', rotulo: 'Atualizações', Glifo: Icone.atualizacoes },
             ].map(({ id, rotulo, Glifo }) => (
               <button
                 key={id}
@@ -442,6 +456,8 @@ export default function Home() {
 
         {/* o que ja foi feito, embaixo do retrato da empresa */}
         {aba === 'panorama' && veHistorico && <Historico />}
+
+        {aba === 'atualizacoes' && <Atualizacoes tarefas={tarefas} />}
 
         {aba === 'quadro' && (
           <Quadro
