@@ -17,6 +17,8 @@ import {
   JUSTIFICATIVA_MAXIMA,
   OBSERVACAO_MAXIMA,
   PERIODOS_PADRAO,
+  SITUACOES_DO_ENVIO,
+  TIPOS_COM_COMPROVANTE,
   VALORES_FIXOS,
   VALOR_MAXIMO,
   anexoAceito,
@@ -47,6 +49,8 @@ const reais = (valor) => REAIS.format(Number(valor) || 0)
      GET    /exportar             os envios de um mes, de um ano ou de
                                   tudo, numa lista so — a planilha do Excel
      GET    /pessoas              quem ja enviou algo (Envios gerais; so revisor)
+     GET    /filtros              os setores, clientes e obras que tem envio —
+                                  as opcoes dos filtros de Envios gerais
      GET    /painel               os totais por dia, categoria e tipo, sem
                                   ninguem — os graficos do Dashboard
      GET    /anexos/:id           o comprovante (o arquivo em si)
@@ -60,6 +64,11 @@ const reais = (valor) => REAIS.format(Number(valor) || 0)
    /envios, /resumo e /exportar aceitam os mesmos filtros, e eles se somam:
      ?usuarios=   de quem (ver escopoDaConsulta)
      ?categoria=  despesa | refeicao | bonus (vazio = todas)
+
+   E, com /pessoas junto, os filtros avancados de Envios gerais
+   (ver filtrosDaConsulta): ?setores= ?de= ?ate= ?min= ?max= ?situacao=
+   ?clientes= ?obras=. Eles so tiram linhas do que a pessoa ja podia
+   ver: nenhum deles abre envio de ninguem.
 
    Quem enxerga o que — tudo conferido AQUI, a cada chamada, a partir
    do token (a tela esconde o que a pessoa nao pode, mas esconder nao
@@ -432,6 +441,92 @@ function categoriaDaConsulta(req, res) {
     return false
   }
   return bruto
+}
+
+/* os filtros avancados, um a um, viram pedacos do WHERE. Todos leem so
+   `e` (despesa_envio) e subconsultas: as somas nao juntam outras tabelas */
+const SEM_ANEXO = 'NOT EXISTS (SELECT 1 FROM despesa_anexo x WHERE x.envio_id = e.id)'
+
+/**
+ * Os filtros avancados do pedido, conferidos. Devolve
+ *   { setores, de, ate, min, max, situacao, clientes, obras }
+ * (null no que nao veio), ou `false` se ja recusou.
+ */
+function filtrosDaConsulta(req, res) {
+  const recusar = (recado) => {
+    res.status(400).json({ erro: recado })
+    return false
+  }
+  const listaDe = (nome) => {
+    const partes = texto(req.query[nome]).split(',').map((p) => p.trim()).filter(Boolean)
+    if (partes.length === 0) return null
+    if (partes.length > 500 || partes.some((p) => !/^\d{1,15}$/.test(p))) return undefined
+    return [...new Set(partes.map(Number))]
+  }
+  const filtros = {}
+  for (const nome of ['setores', 'clientes', 'obras']) {
+    filtros[nome] = listaDe(nome)
+    if (filtros[nome] === undefined) return recusar('Filtro inválido. Limpe os filtros e tente de novo.')
+  }
+  for (const nome of ['de', 'ate']) {
+    const dia = texto(req.query[nome])
+    if (dia && !dataValida(dia)) return recusar('Data inválida. Use AAAA-MM-DD.')
+    filtros[nome] = dia || null
+  }
+  if (filtros.de && filtros.ate && filtros.de > filtros.ate) {
+    return recusar('A data inicial precisa vir antes da data final.')
+  }
+  for (const nome of ['min', 'max']) {
+    const valor = texto(req.query[nome])
+    if (valor && !/^\d{1,9}(\.\d{1,2})?$/.test(valor)) return recusar('Valor inválido no filtro.')
+    filtros[nome] = valor || null
+  }
+  if (filtros.min && filtros.max && Number(filtros.min) > Number(filtros.max)) {
+    return recusar('O valor mínimo precisa ser menor que o máximo.')
+  }
+  const situacao = texto(req.query.situacao)
+  if (situacao && !SITUACOES_DO_ENVIO.some((s) => s.valor === situacao)) return recusar('Situação inválida.')
+  filtros.situacao = situacao || null
+  return filtros
+}
+
+/** A situacao do envio em SQL (as chaves de SITUACOES_DO_ENVIO). */
+async function sqlDaSituacao(situacao, p) {
+  if (situacao === 'com_comprovante') return `NOT (${SEM_ANEXO})`
+  if (situacao === 'sem_comprovante') return SEM_ANEXO
+  if (situacao === 'falta_comprovante') return `(e.tipo = ANY(${p(TIPOS_COM_COMPROVANTE)}::text[]) AND ${SEM_ANEXO})`
+  if (situacao === 'planilha') return 'e.planilha_chave IS NOT NULL'
+  /* banco sem a coluna: nenhum envio e automatico */
+  if (situacao === 'automatico') return (await colunaAutomatica()) ? 'e.automatica' : 'false'
+  return 'true'
+}
+
+/** Acrescenta os filtros avancados ao recorte ({ onde, params }). */
+async function comFiltros({ onde, params }, filtros) {
+  if (!filtros) return { onde, params }
+  const todos = [...params]
+  const p = (valor) => {
+    todos.push(valor)
+    return `$${todos.length}`
+  }
+  const partes = []
+  if (filtros.setores) {
+    partes.push(`e.usuario_id IN (SELECT x.id FROM usuario x WHERE x.cargo_id = ANY(${p(filtros.setores)}::bigint[]))`)
+  }
+  if (filtros.de) partes.push(`e.data >= ${p(filtros.de)}::date`)
+  if (filtros.ate) partes.push(`e.data <= ${p(filtros.ate)}::date`)
+  if (filtros.min) partes.push(`e.valor >= ${p(filtros.min)}::numeric`)
+  if (filtros.max) partes.push(`e.valor <= ${p(filtros.max)}::numeric`)
+  /* o cliente do envio e o da obra quando ha obra, como em CONSULTA_ENVIOS */
+  if (filtros.clientes) {
+    partes.push(
+      `coalesce((SELECT x.cliente_id FROM obra x WHERE x.id = e.obra_id), e.cliente_id) = ANY(${p(filtros.clientes)}::bigint[])`,
+    )
+  }
+  if (filtros.obras) partes.push(`e.obra_id = ANY(${p(filtros.obras)}::bigint[])`)
+  if (filtros.situacao) partes.push(await sqlDaSituacao(filtros.situacao, p))
+  if (partes.length === 0) return { onde, params }
+  return { onde: `${onde ? `${onde} AND` : 'WHERE'} ${partes.join(' AND ')}`, params: todos }
 }
 
 /**
@@ -878,6 +973,11 @@ router.get('/envios', exigeSessao, exige(PERMISSAO_VER), async (req, res) => {
 
   const categoria = categoriaDaConsulta(req, res)
   if (categoria === false) return undefined
+  const filtros = filtrosDaConsulta(req, res)
+  if (filtros === false) return undefined
+  /* de/ate no lugar do mes: o periodo livre de Envios gerais, em datas do
+     calendario (o periodo de cada categoria so existe para o mes) */
+  const livre = Boolean(!pedido && (filtros.de || filtros.ate))
 
   try {
     const escopo = await escopoDaConsulta(req, res)
@@ -889,7 +989,10 @@ router.get('/envios', exigeSessao, exige(PERMISSAO_VER), async (req, res) => {
     const mes =
       pedido ||
       (categoria ? mesDoPeriodo(hojeNoBrasil(), inicioDoPeriodo(categoria, periodos)) : hojeNoBrasil().slice(0, 7))
-    const { onde, params } = recorte({ ids: escopo.ids, categoria, periodos, meses: [mes, mes] })
+    const { onde, params } = await comFiltros(
+      recorte({ ids: escopo.ids, categoria, periodos, meses: livre ? null : [mes, mes] }),
+      filtros,
+    )
 
     const [envios, dias, categorias, pessoas, total] = await Promise.all([
       query(`${CONSULTA_ENVIOS} ${onde} ORDER BY e.data, e.criado_em, e.id`, params),
@@ -919,7 +1022,7 @@ router.get('/envios', exigeSessao, exige(PERMISSAO_VER), async (req, res) => {
     ])
 
     return res.json({
-      mes,
+      mes: livre ? null : mes,
       ultimoMes: ultimoMes(periodos, categoria),
       periodos,
       revisor: escopo.revisor,
@@ -946,13 +1049,18 @@ router.get('/resumo', exigeSessao, exige(PERMISSAO_VER), async (req, res) => {
 
   const categoria = categoriaDaConsulta(req, res)
   if (categoria === false) return undefined
+  const filtros = filtrosDaConsulta(req, res)
+  if (filtros === false) return undefined
 
   try {
     const escopo = await escopoDaConsulta(req, res)
     if (!escopo) return undefined
 
     const periodos = await tabelaDePeriodos()
-    const { onde, params } = recorte({ ids: escopo.ids, categoria, periodos, meses: [`${ano}-01`, `${ano}-12`] })
+    const { onde, params } = await comFiltros(
+      recorte({ ids: escopo.ids, categoria, periodos, meses: [`${ano}-01`, `${ano}-12`] }),
+      filtros,
+    )
     const mesDe = mesDoEnvio(periodos, params)
 
     const [porMes, porMesCategoria, categorias, pessoas, total] = await Promise.all([
@@ -1062,13 +1170,18 @@ router.get('/exportar', exigeSessao, exige(PERMISSAO_VER), async (req, res) => {
 
   const categoria = categoriaDaConsulta(req, res)
   if (categoria === false) return undefined
+  const filtros = filtrosDaConsulta(req, res)
+  if (filtros === false) return undefined
 
   try {
     const escopo = await escopoDaConsulta(req, res)
     if (!escopo) return undefined
 
     const periodos = await tabelaDePeriodos()
-    const { onde, params } = recorte({ ids: escopo.ids, categoria, periodos, meses: periodo.meses })
+    const { onde, params } = await comFiltros(
+      recorte({ ids: escopo.ids, categoria, periodos, meses: periodo.meses }),
+      filtros,
+    )
     const { rows } = await query(
       `${CONSULTA_ENVIOS} ${onde}
         ORDER BY lower(u.name), e.data, e.criado_em, e.id`,
@@ -1151,9 +1264,22 @@ const SOMA_DA_CATEGORIA = CHAVES_CATEGORIA.map(
 router.get('/pessoas', exigeSessao, exige(PERMISSAO_REVISAR), async (req, res) => {
   const periodo = periodoDaConsulta(req, res)
   if (!periodo) return undefined
+  const filtros = filtrosDaConsulta(req, res)
+  if (filtros === false) return undefined
   try {
+    /* ?usuarios= escolhe os colaboradores; sem ele, todos (quem chega aqui
+       ja revisa, e a lista e de todo mundo) */
+    let ids = null
+    if (texto(req.query.usuarios)) {
+      const escopo = await escopoDaConsulta(req, res)
+      if (!escopo) return undefined
+      ids = escopo.ids
+    }
     const periodos = periodo.meses ? await tabelaDePeriodos() : null
-    const { onde, params } = recorte({ ids: null, categoria: undefined, periodos, meses: periodo.meses })
+    const { onde, params } = await comFiltros(
+      recorte({ ids, categoria: undefined, periodos, meses: periodo.meses }),
+      filtros,
+    )
     const { rows } = await query(
       `SELECT u.id, u.name, u.email, u.ativo,
               c.nome AS setor_nome, c.cor AS setor_cor,
@@ -1196,6 +1322,47 @@ router.get('/pessoas', exigeSessao, exige(PERMISSAO_REVISAR), async (req, res) =
     })
   } catch (erro) {
     return falhou(erro, res, 'despesas/pessoas')
+  }
+})
+
+/* O que da para escolher nos filtros de Envios gerais: so o que tem envio.
+   Setor sem reembolso nenhum, ou cliente em que ninguem gastou, na lista
+   seria um filtro que sempre volta vazio. */
+router.get('/filtros', exigeSessao, exige(PERMISSAO_REVISAR), async (_req, res) => {
+  try {
+    const [pessoas, setores, clientes, obras] = await Promise.all([
+      query(
+        `SELECT u.id, u.name FROM usuario u
+          WHERE EXISTS (SELECT 1 FROM despesa_envio e WHERE e.usuario_id = u.id) ORDER BY lower(u.name)`,
+      ),
+      query(
+        `SELECT DISTINCT c.id, c.nome, c.cor FROM despesa_envio e
+           JOIN usuario u ON u.id = e.usuario_id JOIN cargo c ON c.id = u.cargo_id ORDER BY c.nome`,
+      ),
+      query(
+        `SELECT DISTINCT c.id, c.nome FROM despesa_envio e
+           LEFT JOIN obra o ON o.id = e.obra_id
+           JOIN cliente c ON c.id = coalesce(o.cliente_id, e.cliente_id) ORDER BY c.nome`,
+      ),
+      query(
+        `SELECT o.id, o.proposta, o.descricao, o.cliente_id, c.nome AS cliente
+           FROM obra o LEFT JOIN cliente c ON c.id = o.cliente_id
+          WHERE EXISTS (SELECT 1 FROM despesa_envio e WHERE e.obra_id = o.id)
+          ORDER BY c.nome, o.proposta`,
+      ),
+    ])
+    return res.json({
+      pessoas: pessoas.rows.map((l) => ({ id: String(l.id), nome: l.name })),
+      setores: setores.rows.map((l) => ({ id: String(l.id), nome: l.nome, cor: l.cor })),
+      clientes: clientes.rows.map((l) => ({ id: String(l.id), nome: l.nome })),
+      obras: obras.rows.map((l) => ({
+        id: String(l.id),
+        clienteId: l.cliente_id === null ? null : String(l.cliente_id),
+        nome: [l.cliente, l.proposta || l.descricao].filter(Boolean).join(' · ') || `Obra ${l.id}`,
+      })),
+    })
+  } catch (erro) {
+    return falhou(erro, res, 'despesas/filtros')
   }
 })
 

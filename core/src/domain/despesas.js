@@ -202,6 +202,21 @@ export function comprovanteObrigatorio(tipo) {
   return TIPOS_COM_COMPROVANTE.includes(tipo)
 }
 
+/* ------------------------------------------------------------
+   Situacao do lancamento (o filtro de Envios gerais)
+
+   O reembolso NAO tem aprovacao: o que se sabe de um lancamento e se o
+   comprovante veio e de onde ele nasceu. A situacao e lida disso, na
+   hora — nao ha campo nenhum gravado para ela.
+   ------------------------------------------------------------ */
+export const SITUACOES_DO_ENVIO = [
+  { valor: 'com_comprovante', rotulo: 'Com comprovante' },
+  { valor: 'sem_comprovante', rotulo: 'Sem comprovante' },
+  { valor: 'falta_comprovante', rotulo: 'Falta o comprovante obrigatório' },
+  { valor: 'automatico', rotulo: 'Lançado automaticamente' },
+  { valor: 'planilha', rotulo: 'Veio da planilha antiga' },
+]
+
 /** Tamanho dos textos livres. */
 export const OBSERVACAO_MAXIMA = 1000
 export const JUSTIFICATIVA_MAXIMA = 500

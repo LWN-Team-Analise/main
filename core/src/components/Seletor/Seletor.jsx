@@ -326,6 +326,9 @@ export default function Seletor({
  *
  * `aoMudar` recebe a lista nova inteira — quem chama nao precisa saber
  * se entrou ou saiu.
+ *
+ * `busca`: igual ao Seletor, o texto do campo de procura no alto da lista.
+ * O que ja esta marcado continua marcado mesmo fora do que se procurou.
  */
 /* quantas pastilhas aparecem no botao; as outras viram o "+N" (os nomes
    delas ficam na dica). Com 30 pessoas escolhidas o botao crescia ate
@@ -340,6 +343,7 @@ export function SeletorMulti({
   largo = false,
   desabilitado = false,
   mostrarSelecionados = true,
+  busca = '',
   'aria-label': rotuloAria,
 }) {
   const id = useId()
@@ -348,6 +352,12 @@ export function SeletorMulti({
   const { caixa, posicao, emPopup } = useListaFlutuante(aberto, fechar)
 
   const marcados = useMemo(() => valores.map(String), [valores])
+
+  const [procura, setProcura] = useState('')
+  const termos = busca ? semAcento(procura).split(/\s+/).filter(Boolean) : []
+  const naLista = termos.length
+    ? opcoes.filter((o) => termos.every((t) => semAcento(o.rotulo).includes(t)))
+    : opcoes
 
   const alternar = (opcao) => {
     const chave = String(opcao.valor)
@@ -370,7 +380,10 @@ export function SeletorMulti({
         className={`sel__botao sel__botao--multi ${aberto ? 'is-aberto' : ''} ${
           escolhidas.length && mostrarSelecionados ? '' : 'is-vazio'
         }`.trim()}
-        onClick={() => setAberto((v) => !v)}
+        onClick={() => {
+          setProcura('')
+          setAberto((v) => !v)
+        }}
         disabled={desabilitado}
         aria-haspopup="listbox"
         aria-expanded={aberto}
@@ -401,8 +414,28 @@ export function SeletorMulti({
 
       {aberto && (
         <Lista posicao={posicao} emPopup={emPopup} role="listbox" aria-multiselectable="true" aria-labelledby={id}>
-          {opcoes.length === 0 && <li className="sel__nada">Nada para escolher</li>}
-          {opcoes.map((o) => {
+          {busca && opcoes.length > 0 && (
+            <li className="sel__busca" role="presentation">
+              <input
+                type="search"
+                className="campo__controle"
+                placeholder={busca}
+                aria-label={busca}
+                autoFocus
+                value={procura}
+                onChange={(e) => setProcura(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return
+                  e.preventDefault()
+                  if (termos.length && naLista[0]) alternar(naLista[0])
+                }}
+              />
+            </li>
+          )}
+          {naLista.length === 0 && (
+            <li className="sel__nada">{opcoes.length ? 'Nada com esse nome' : 'Nada para escolher'}</li>
+          )}
+          {naLista.map((o) => {
             const marcado = marcados.includes(String(o.valor))
             return (
               <li key={o.valor}>
