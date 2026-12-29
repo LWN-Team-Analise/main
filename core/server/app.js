@@ -38,6 +38,7 @@ import meuPainelRouter from './routes/meuPainel.js'
 import integracaoRouter from './routes/integracao.js'
 import licencasRouter from './routes/licencas.js'
 import chamadosRouter from './routes/chamados.js'
+import excelenciaRouter from './routes/excelencia.js'
 import desenvolvimentoRouter from './routes/desenvolvimento.js'
 import segurancaRouter from './routes/seguranca.js'
 import desempenhoRouter from './routes/desempenho.js'
@@ -260,6 +261,7 @@ app.use('/api/integracao', integracaoRouter)
    (atualizacao 93) */
 app.use('/api/licencas', licencasRouter)
 app.use('/api/chamados', chamadosRouter)
+app.use('/api/excelencia', excelenciaRouter)
 app.use('/api/desenvolvimento', desenvolvimentoRouter)
 app.use('/api/seguranca', segurancaRouter)
 app.use('/api/desempenho', desempenhoRouter)

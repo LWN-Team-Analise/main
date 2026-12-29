@@ -191,6 +191,8 @@ const ARQUIVOS = [
   /* as trilhas de aprendizagem, o questionario dos treinamentos e o
      estoque de insumos */
   'db/atualizacao-94.sql.txt',
+  /* as telas que faltavam na Area da excelencia */
+  'db/atualizacao-95.sql.txt',
 ]
 
 /**
@@ -488,6 +490,12 @@ const CONFERENCIA = [
   ['insumo_item', "SELECT to_regclass('public.insumo_item') IS NOT NULL AS ok"],
   ['insumo_movimento', "SELECT to_regclass('public.insumo_movimento') IS NOT NULL AS ok"],
   ['insumo_pedido.entregue_em', col('insumo_pedido', 'entregue_em')],
+  /* atualizacao 95 */
+  ['exc_registro', "SELECT to_regclass('public.exc_registro') IS NOT NULL AS ok"],
+  ['exc_valor', "SELECT to_regclass('public.exc_valor') IS NOT NULL AS ok"],
+  ['exc_resposta', "SELECT to_regclass('public.exc_resposta') IS NOT NULL AS ok"],
+  ['exc_nota', "SELECT to_regclass('public.exc_nota') IS NOT NULL AS ok"],
+  ['exc_arquivo', "SELECT to_regclass('public.exc_arquivo') IS NOT NULL AS ok"],
 ]
 
 function col(tabela, coluna) {

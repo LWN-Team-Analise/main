@@ -11,10 +11,12 @@ import {
   Code,
   FileText,
   Fingerprint,
+  Gavel,
   GraduationCap,
   HardHat,
   Headset,
   Inbox,
+  Sparkles,
   Star,
   Target,
 } from 'lucide-react'
@@ -59,6 +61,8 @@ const TIPOS = {
   avaliacao: { rotulo: 'Avaliação', Icone: ClipboardList },
   ponto: { rotulo: 'Ponto', Icone: Fingerprint },
   plano: { rotulo: 'Meu plano de desenvolvimento', Icone: Target },
+  excelencia: { rotulo: 'Excelência', Icone: Sparkles },
+  decisao: { rotulo: 'Decisão esperando você', Icone: Gavel },
 }
 
 const PERIODOS = [

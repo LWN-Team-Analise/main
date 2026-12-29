@@ -39,7 +39,8 @@
    (diretoria), que passa por tudo sem depender da lista.
    ============================================================ */
 
-import { GRUPOS_EXCELENCIA, TELAS_EM_BRANCO, TELAS_EXCELENCIA } from './excelencia.js'
+import { GRUPOS_EXCELENCIA, TELAS_DA_AREA, TELAS_EXCELENCIA } from './excelencia.js'
+import { MODULOS, permissaoDeEditar, permissaoDeVer } from './registrosExcelencia.js'
 
 /**
  * As abas e os poderes de dentro do Almoxarife, com a chave que o
@@ -216,8 +217,8 @@ export const VISUALIZACAO = [
   { chave: 'ver_exc_seguranca_digital', rotulo: 'Segurança Digital', rota: '/app/excelencia/seguranca-digital' },
   { chave: 'ver_exc_avaliacao_de_desempenho', rotulo: 'Avaliação de Desempenho', rota: '/app/excelencia/avaliacao-de-desempenho' },
   { chave: 'ver_exc_desenvolvimento_e_cultura', rotulo: 'Desenvolvimento e Cultura', rota: '/app/excelencia/desenvolvimento-e-cultura' },
-  /* as telas da Area da excelencia ainda em branco, uma caixa para cada */
-  ...TELAS_EM_BRANCO.map((t) => ({ chave: t.permissao, rotulo: t.rotulo, rota: t.rota })),
+  /* as outras telas da Area da excelencia (atualizacao 95), uma caixa para cada */
+  ...TELAS_DA_AREA.map((t) => ({ chave: t.permissao, rotulo: t.rotulo, rota: t.rota })),
 ]
 
 /**
@@ -624,6 +625,9 @@ export const ALTERACAO = [
     dependeDe: 'ver_exc_avaliacao_de_desempenho',
   },
   { chave: 'cultura_editar', rotulo: 'Criar e editar os planos de desenvolvimento', dependeDe: 'ver_exc_desenvolvimento_e_cultura' },
+  /* as telas de registros da Excelencia (atualizacao 95): quem so ve comenta,
+     vota quando e chamado e cuida do que e dele; esta cadastra, edita e exclui */
+  ...MODULOS.map((m) => ({ chave: permissaoDeEditar(m.id), rotulo: 'Cadastrar, editar e excluir', dependeDe: permissaoDeVer(m.id) })),
 ]
 
 /**
@@ -692,7 +696,8 @@ export const CHAVES = TODAS.map((p) => p.chave)
 const dentroDe = (aba, ...fora) =>
   ALTERACAO.filter((p) => p.dependeDe === aba && !fora.includes(p.chave)).map((p) => p.chave)
 
-/* as telas da Excelencia que ja existem: o que mora dentro de cada uma */
+/* as telas da Excelencia com rota propria: o que mora dentro de cada uma. As
+   outras tem so a caixa que abre e a de editar */
 const TELAS_PRONTAS_EXCELENCIA = {
   avaliacoes: [{ id: 'avaliacoes', rotulo: 'Avaliações e NPS', chave: 'ver_avaliacoes', alteracoes: dentroDe('ver_avaliacoes') }],
   usuarios: [{ id: 'usuarios', rotulo: 'Usuários', chave: 'ver_usuarios', alteracoes: dentroDe('ver_usuarios') }],
@@ -883,7 +888,7 @@ const AREAS_DO_MENU = [
     /* a ordem e os grupos sao os do menu (domain/excelencia.js); `grupo`
        ({ chave, rotulo }) e a aba principal, com a caixa dela */
     telas: TELAS_EXCELENCIA.flatMap((t) =>
-      (TELAS_PRONTAS_EXCELENCIA[t.id] ?? [{ id: t.id, rotulo: t.rotulo, chave: t.permissao, alteracoes: [] }]).map((tela) => ({
+      (TELAS_PRONTAS_EXCELENCIA[t.id] ?? [{ id: t.id, rotulo: t.rotulo, chave: t.permissao, alteracoes: dentroDe(t.permissao) }]).map((tela) => ({
         ...tela,
         grupo: t.grupo ? GRUPOS.find((g) => g.chave === t.grupo.permissao) : null,
       })),

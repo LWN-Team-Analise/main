@@ -1,5 +1,5 @@
 import { enderecoNasUnidades, localDoEndereco } from './clientes'
-import { TELAS_EM_BRANCO } from './excelencia'
+import { TELAS_DA_AREA } from './excelencia'
 import { tituloDaObra } from './obras'
 
 /* ============================================================
@@ -25,6 +25,31 @@ export const semAcento = (texto) =>
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
+
+/* as telas de /app/excelencia/<id>: o que cada uma faz, e com que outras
+   palavras alguem a procura */
+const NA_AREA = {
+  painel: ['O resumo de tudo o que está aberto, atrasado e por decidir', 'resumo visao geral dashboard'],
+  relacionamento: ['As conversas com cada cliente e o próximo contato', 'cliente contato visita reuniao ligacao crm'],
+  'reclamacoes-e-sugestoes': ['O que clientes e equipe falaram e a resposta', 'reclamacao sugestao elogio ouvidoria sac'],
+  processos: ['O passo a passo de cada processo e quem cuida', 'processo fluxo etapa mapa fluxograma'],
+  procedimentos: ['Os documentos vigentes, a versão e quem já leu', 'pop instrucao politica manual formulario norma'],
+  'decisoes-e-aprovacoes': ['O que precisa ser aprovado e o que já foi decidido', 'aprovar aprovacao decisao rejeitar compra'],
+  auditorias: ['As verificações marcadas e o resultado de cada item', 'auditoria verificacao checklist conformidade iso'],
+  ocorrencias: ['O que saiu do esperado, a causa e o tratamento', 'nao conformidade incidente acidente falha problema'],
+  'planos-de-acao': ['O que fazer, quem faz e até quando', '5w2h acao tarefa plano corretiva'],
+  melhorias: ['As ideias da equipe e em que pé estão', 'ideia sugestao kaizen inovacao'],
+  'calendario-editorial': ['O que vai ao ar em cada canal e em que dia', 'post publicacao instagram linkedin redes sociais marketing'],
+  comunicacao: ['Os comunicados para a equipe', 'comunicado aviso informe interno'],
+  campanhas: ['O investimento e o resultado de cada campanha', 'marketing anuncio divulgacao'],
+  indicadores: ['Os números do mês contra a meta', 'kpi indicador medicao grafico'],
+  metas: ['Onde queremos chegar e se estamos no ritmo', 'meta objetivo okr progresso'],
+  riscos: ['O que pode dar errado e o tamanho de cada risco', 'risco matriz probabilidade impacto'],
+  relatorios: ['As telas da Excelência em planilha, por período', 'relatorio excel planilha exportar'],
+  equipe: ['Quanto cada pessoa da Excelência tem na mão', 'carga trabalho pessoas time distribuicao'],
+  planejamento: ['As iniciativas do ano por trimestre', 'plano anual trimestre iniciativa estrategia'],
+  orcamento: ['Quanto foi previsto e quanto já foi gasto', 'verba gasto custo dinheiro financeiro'],
+}
 
 /**
  * Telas e ajustes.
@@ -466,15 +491,15 @@ const ATALHOS = [
     permissao: 'ver_exc_desenvolvimento_e_cultura',
     termos: 'pdi plano carreira reconhecimento elogio mural cultura excelencia',
   },
-  /* as telas novas da Area da excelencia, ainda em branco */
-  ...TELAS_EM_BRANCO.map((tela) => ({
+  /* as telas de /app/excelencia/<id> (atualizacao 95) */
+  ...TELAS_DA_AREA.map((tela) => ({
     id: `tela-excelencia-${tela.id}`,
     grupo: 'Telas',
     titulo: tela.rotulo,
-    detalhe: tela.grupo ? `${tela.grupo.rotulo} (Área da excelência)` : 'Área da excelência',
+    detalhe: `${NA_AREA[tela.id][0]} (Área da excelência)`,
     rota: tela.rota,
     permissao: tela.permissao,
-    termos: `${tela.rotulo} excelencia`,
+    termos: `${tela.rotulo} ${NA_AREA[tela.id][1]} excelencia`,
   })),
   {
     id: 'tela-config',
