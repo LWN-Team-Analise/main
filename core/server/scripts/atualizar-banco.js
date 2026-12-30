@@ -197,6 +197,8 @@ const ARQUIVOS = [
   'db/atualizacao-96.sql.txt',
   /* os erros do site */
   'db/atualizacao-97.sql.txt',
+  /* o codigo em aparelho novo */
+  'db/atualizacao-98.sql.txt',
 ]
 
 /**

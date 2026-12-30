@@ -7,6 +7,7 @@ import { query } from '../db.js'
 import { cargoPode, exige, exigeSessao, meuCargo } from '../sessao.js'
 import { registrarAtividade } from '../atividade.js'
 import { nomeDe } from '../avisosSetor.js'
+import { navegadorDe } from '../navegador.js'
 import { sharepointConfigurado } from '../sharepoint.js'
 import { chaveDeRecuperacao, comecarBackup, emAndamento } from '../backup.js'
 import { anotarErro, resolverErros } from '../erros.js'
@@ -139,14 +140,6 @@ function passou(pessoaId) {
   return n > POR_JANELA
 }
 
-/** "Chrome no Windows": o que ajuda a repetir o erro, sem guardar o user agent inteiro. */
-function navegadorDe(agente) {
-  const t = String(agente ?? '')
-  const nome = [['Edg/', 'Edge'], ['OPR/', 'Opera'], ['Firefox/', 'Firefox'], ['Chrome/', 'Chrome'], ['Safari/', 'Safari']].find(([m]) => t.includes(m))
-  const onde = [['Android', 'Android'], ['iPhone', 'iPhone'], ['iPad', 'iPad'], ['Windows', 'Windows'], ['Mac OS', 'Mac'], ['Linux', 'Linux']].find(([m]) => t.includes(m))
-  return [nome?.[1], onde?.[1]].filter(Boolean).join(' no ') || null
-}
-
 router.post(
   '/erro',
   exigeSessao,
@@ -160,7 +153,7 @@ router.post(
         mensagem,
         detalhe: corta(req.body?.detalhe, 6000),
         pessoaId: req.dono.sub,
-        navegador: navegadorDe(req.headers['user-agent']),
+        navegador: navegadorDe(req),
       })
     }
     return res.status(204).end()

@@ -649,3 +649,18 @@
     transform-origin: left top;
   }
 }
+
+/* ------------------------------------------------------------------
+   O CODIGO EM APARELHO NOVO (CodigoDeEntrada.jsx)
+   ------------------------------------------------------------------ */
+.panel__form[hidden] {
+  display: none;
+}
+
+.panel__codigo {
+  margin-top: 18px;
+}
+
+.panel__codigo > .check {
+  align-self: center;
+}

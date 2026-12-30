@@ -38,12 +38,15 @@ export const COOKIE_DA_SESSAO = PRODUCAO ? '__Host-lwn_sessao' : 'lwn_sessao'
 const OPCOES_DO_COOKIE = { httpOnly: true, secure: PRODUCAO, sameSite: 'strict', path: '/' }
 
 /** O token do cookie da sessao, ou null. */
-export function tokenDo(req) {
+export const tokenDo = (req) => lerCookie(req, COOKIE_DA_SESSAO)
+
+/** O valor de um cookie do pedido, ou null. */
+export function lerCookie(req, nome) {
   const cabecalho = req.headers.cookie
   if (!cabecalho) return null
   for (const pedaco of cabecalho.split(';')) {
     const igual = pedaco.indexOf('=')
-    if (igual > 0 && pedaco.slice(0, igual).trim() === COOKIE_DA_SESSAO) {
+    if (igual > 0 && pedaco.slice(0, igual).trim() === nome) {
       return pedaco.slice(igual + 1).trim() || null
     }
   }

@@ -2,7 +2,7 @@
  * Tecnologia e Segurança e o Suporte de TI (server/routes/licencas.js,
  * chamados.js, desenvolvimento.js e seguranca.js, atualizacao 93).
  */
-import { chamar, del, get, patch, post } from './api'
+import { chamar, del, get, patch, post, put } from './api'
 
 const id = encodeURIComponent
 
@@ -37,3 +37,5 @@ export const salvarItem = async (item, campos) =>
 export const excluirItem = (item) => del(`/desenvolvimento/${id(item)}`)
 
 export const carregarSeguranca = () => get('/seguranca')
+/** Liga ou desliga o codigo em aparelho novo: { ligado, valendo }. */
+export const ligarCodigoDeEntrada = (ligado) => put('/seguranca/codigo', { ligado })

@@ -138,6 +138,16 @@ export const NIVEIS_SEGURANCA = [
         onde: 'server/limite.js',
       },
       {
+        id: 'codigo_entrada',
+        logo: 'email',
+        nome: 'Código em aparelho novo',
+        fornecedor: 'Atmosfera',
+        faz: 'Quem entra com a senha num aparelho que o site não conhece confirma com um código de 6 números mandado para o e-mail. Uma senha que vazou não basta para entrar.',
+        onde: 'server/aparelho.js',
+        depende: 'codigoEntrada',
+        motivo: 'Foi desligado nesta tela, ou o servidor está sem uma conta de e-mail para enviar. Enquanto isso, a senha sozinha abre a conta em qualquer aparelho.',
+      },
+      {
         id: 'permissoes',
         logo: 'permissoes',
         nome: 'Permissões por setor, cargo e pessoa',

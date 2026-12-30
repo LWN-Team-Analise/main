@@ -13,6 +13,7 @@ import useVitrine from '@/hooks/useVitrine'
 import { useAuth } from '@/context/AuthContext'
 import { useTheme } from '@/context/ThemeContext'
 import { chaveDoRecaptchaDaEntrada, entrarComOutlook } from '@/services/authService'
+import CodigoDeEntrada from './CodigoDeEntrada'
 import ModalSenha from './ModalSenha'
 import logoLight from '@/assets/LogoLWN.png'
 import logoDark from '@/assets/LogoLWNWhite.png'
@@ -63,6 +64,8 @@ export default function Login() {
   const [chaveGoogle, setChaveGoogle] = useState(null)
   const [naoRobo, setNaoRobo] = useState(null)
   const google = useRef(null)
+  /* aparelho novo: a senha conferiu, e falta o codigo que foi para o e-mail */
+  const [codigo, setCodigo] = useState(null)
 
   useEffect(() => {
     let vivo = true
@@ -87,7 +90,13 @@ export default function Login() {
       return
     }
     try {
-      await login({ ...form, remember, recaptcha: naoRobo ?? undefined })
+      const resultado = await login({ ...form, remember, recaptcha: naoRobo ?? undefined })
+      if (resultado.codigo) {
+        /* o "Nao sou um robo" ja foi gasto; quem voltar marca de novo */
+        setNaoRobo(null)
+        setCodigo(resultado.codigo)
+        return
+      }
       navigate(redirectTo, { replace: true })
     } catch (err) {
       setError(err.message || 'Não foi possível entrar. Tente novamente.')
@@ -124,9 +133,13 @@ export default function Login() {
      E o mesmo bloco nos dois casos — nada de markup duplicado. */
   const head = (
     <header className="head">
-      <h2 className="head__title">Acesse sua conta</h2>
+      <h2 className="head__title">{codigo ? 'Confirme que é você' : 'Acesse sua conta'}</h2>
       <span className="head__accent" aria-hidden="true" />
-      <p className="head__lead">Entre com seu e-mail ou CPF e senha.</p>
+      <p className="head__lead">
+        {codigo
+          ? `Este aparelho é novo. Mandamos um código de 6 números para ${codigo.destino}.`
+          : 'Entre com seu e-mail ou CPF e senha.'}
+      </p>
     </header>
   )
 
@@ -172,7 +185,22 @@ export default function Login() {
         <GlassCard className="panel__card">
           {!isMobile && head}
 
-          <form className="panel__form" onSubmit={handleSubmit} noValidate>
+          {codigo && (
+            <CodigoDeEntrada
+              pedido={codigo}
+              aoTrocarPedido={setCodigo}
+              aoEntrar={(sessao) => {
+                entrarComSessao(sessao)
+                navigate(redirectTo, { replace: true })
+              }}
+              aoVoltar={(recado) => {
+                setCodigo(null)
+                setError(recado)
+              }}
+            />
+          )}
+
+          <form className="panel__form" onSubmit={handleSubmit} noValidate hidden={Boolean(codigo)}>
             <TextField
               label="Email ou CPF"
               name="identifier"

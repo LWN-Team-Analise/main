@@ -20,9 +20,10 @@ import {
 } from 'lucide-react'
 import { FaMicrosoft } from 'react-icons/fa6'
 import { SiCloudflare, SiGoogle, SiJsonwebtokens, SiNeon, SiPostgresql, SiVercel } from 'react-icons/si'
-import { Selo, Tela, useCarregar } from '@/components/Quadro/Quadro'
+import Confirma from '@/components/Confirma/Confirma'
+import { Erro, Selo, Tela, useCarregar, useEnvio } from '@/components/Quadro/Quadro'
 import { NIVEIS_SEGURANCA } from '@/domain/segurancaDigital'
-import { carregarSeguranca } from '@/services/tecnologiaService'
+import { carregarSeguranca, ligarCodigoDeEntrada } from '@/services/tecnologiaService'
 import './SegurancaDigital.css'
 
 /* ============================================================
@@ -61,7 +62,7 @@ const LOGOS = {
 }
 
 export default function SegurancaDigital() {
-  const { dados, erro } = useCarregar(carregarSeguranca)
+  const { dados, setDados, erro } = useCarregar(carregarSeguranca)
   /* true, false, ou null enquanto o servidor nao respondeu */
   const ativa = (i) => (i.desativada ? false : !i.depende ? true : dados ? Boolean(dados.ligados[i.depende]) : null)
   return (
@@ -76,7 +77,16 @@ export default function SegurancaDigital() {
               .toSorted((a, b) => (ativa(a) === false) - (ativa(b) === false))
               .map((i) => (
                 <li key={i.id}>
-                  <Protecao item={i} ativa={ativa(i)} />
+                  <Protecao item={i} ativa={ativa(i)}>
+                    {i.id === 'codigo_entrada' && dados?.codigo.pode && (
+                      <LigarCodigo
+                        ligado={dados.codigo.ligado}
+                        aoMudar={({ ligado, valendo }) =>
+                          setDados((d) => ({ ...d, codigo: { ...d.codigo, ligado }, ligados: { ...d.ligados, codigoEntrada: valendo } }))
+                        }
+                      />
+                    )}
+                  </Protecao>
                 </li>
               ))}
           </ul>
@@ -86,7 +96,36 @@ export default function SegurancaDigital() {
   )
 }
 
-function Protecao({ item, ativa }) {
+/* a unica protecao que se liga e desliga aqui: a saida para um dia de problema
+   no e-mail. Desligar pede confirmacao */
+function LigarCodigo({ ligado, aoMudar }) {
+  const envio = useEnvio()
+  const [desligando, setDesligando] = useState(false)
+  const mudar = (novo) => envio.enviar(async () => aoMudar(await ligarCodigoDeEntrada(novo)))
+  return (
+    <div className="seg__ligar">
+      <Erro>{envio.erro}</Erro>
+      <button
+        type="button"
+        className="acao acao--fraca"
+        disabled={envio.enviando}
+        onClick={() => (ligado ? setDesligando(true) : mudar(true))}
+      >
+        {ligado ? 'Desligar' : 'Ligar'}
+      </button>
+      <Confirma
+        aberto={desligando}
+        titulo="Desligar o código?"
+        mensagem="A senha sozinha vai abrir a conta em qualquer aparelho, de toda a equipe."
+        rotuloConfirmar="Desligar"
+        aoConfirmar={() => mudar(false).then(() => setDesligando(false))}
+        aoFechar={() => setDesligando(false)}
+      />
+    </div>
+  )
+}
+
+function Protecao({ item, ativa, children }) {
   const [aberta, setAberta] = useState(false)
   const idMotivo = useId()
   const [Logo, cor] = LOGOS[item.logo]
@@ -104,6 +143,7 @@ function Protecao({ item, ativa }) {
           </div>
         </div>
         <p className="cartaoq__texto">{item.faz}</p>
+        {children}
         {ativa === true && (
           <div className="seg__situacao">
             <Selo tom="verde">Ativo</Selo>
