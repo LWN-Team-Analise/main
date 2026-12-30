@@ -911,9 +911,9 @@ app.get("/clientes/:id/obras", async (req, res) => {
 });
 
 /* a obra pelo id, com o cliente dela: o check "Solicitar OS" da obra
-   abre a Solicitacao com o cliente, a obra e as datas ja preenchidos e
-   travados (/core/app/control/solicitar?obra=ID, ver
-   public/almoxarife/obra-da-os.js). As datas sao o "Prazo da execucao"
+   abre a Solicitacao com o cliente e a obra travados e as datas ja
+   preenchidas, que a pessoa pode trocar
+   (/core/app/control/solicitar?obra=ID, ver public/almoxarife/obra-da-os.js). As datas sao o "Prazo da execucao"
    da 1a etapa: do inicio da execucao (sem ele, o inicio da obra) ao
    prazo dela. Sem o prazo definido, nenhuma das duas vem */
 app.get("/obras/:id", async (req, res) => {
