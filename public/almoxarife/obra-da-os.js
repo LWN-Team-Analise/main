@@ -151,15 +151,6 @@ document.addEventListener('DOMContentLoaded', () => {
 const ALMOX_CAMPOS_TRAVADOS = ['os-client', 'os-obra-id'];
 const ALMOX_CADEADO = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.4 10.5V7.8a3.6 3.6 0 0 1 7.2 0v2.7"/></svg>';
 
-function almoxEscapar(t) {
-    return escH(t == null ? '' : t);
-}
-
-function almoxDataBR(iso) {
-    const [a, m, d] = String(iso || '').slice(0, 10).split('-');
-    return a && m && d ? `${d}/${m}/${a}` : '—';
-}
-
 // o cliente e a obra: preenchidos e sem troca. As datas (com o prazo da
 // execução definido) vêm preenchidas, e a pessoa troca se precisar
 function almoxTravarDaObra(obra) {
@@ -190,26 +181,6 @@ function almoxTravarDaObra(obra) {
     // a obra ja esta escolhida: o "escolha a obra" de quando o cliente tem varias nao vale
     const ajuda = document.getElementById('os-obra-ajuda');
     if (ajuda) ajuda.textContent = 'A OS fica ligada a esta obra. Aprovada, ela marca o check "Solicitar OS" da obra.';
-
-    // a faixa no alto da Solicitacao diz de onde veio tudo isso
-    let faixa = document.getElementById('solicitacao-da-obra');
-    if (!faixa) {
-        const antes = document.getElementById('solicitacao-modo-edicao');
-        if (!antes) return;
-        faixa = document.createElement('div');
-        faixa.id = 'solicitacao-da-obra';
-        faixa.className = 'almox-da-obra';
-        antes.insertAdjacentElement('afterend', faixa);
-    }
-    faixa.innerHTML = `
-        <span class="almox-da-obra__icone" aria-hidden="true">${ALMOX_CADEADO}</span>
-        <div class="almox-da-obra__texto">
-            <strong>OS da obra ${almoxEscapar(obra.rotulo)}</strong>
-            <span>${comDatas
-                ? `Cliente e obra vêm do Atmosfera LWN. As datas começam no prazo da execução da obra, <b>${escH(almoxDataBR(obra.execucao_inicio))}</b> a <b>${escH(almoxDataBR(obra.execucao_prazo))}</b>, e podem ser alteradas para esta OS.`
-                : 'Cliente e obra vêm do Atmosfera LWN. A obra ainda não tem o prazo da execução (1ª etapa): escolha as datas.'}</span>
-        </div>`;
-    faixa.style.display = '';
 }
 
 function almoxDestravarObra() {
@@ -220,8 +191,6 @@ function almoxDestravarObra() {
     });
     document.querySelectorAll('.almox-travado').forEach((g) => g.classList.remove('almox-travado'));
     document.querySelectorAll('.almox-cadeado').forEach((c) => c.remove());
-    const faixa = document.getElementById('solicitacao-da-obra');
-    if (faixa) faixa.remove();
 }
 window.almoxDestravarObra = almoxDestravarObra;
 

@@ -3136,58 +3136,8 @@ select.sel-nativo:not([multiple]):not([size]) {
 
 /* ---- a Solicitacao pedida pelo check "Solicitar OS" da obra ----
    (public/almoxarife/obra-da-os.js) o cliente e a obra vem do Atmosfera
-   LWN e nao se trocam (as datas vem de la, mas trocam): a faixa no alto diz
-   de onde, e cada campo travado leva o cadeado — preenchido, sem o apagado
-   do desabilitado */
-.almox-da-obra {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 1rem;
-  padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, var(--am-accent) 28%, transparent);
-  border-radius: var(--am-radius-md);
-  background: linear-gradient(135deg,
-      color-mix(in srgb, var(--am-accent) 12%, transparent),
-      color-mix(in srgb, #0ea5e9 8%, transparent));
-}
-
-.almox-da-obra__icone {
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
-  background: linear-gradient(135deg, var(--am-accent), #0ea5e9);
-  color: #fff;
-  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--am-accent) 70%, transparent);
-}
-
-.almox-da-obra__icone svg {
-  width: 16px;
-  height: 16px;
-}
-
-.almox-da-obra__texto {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  font-size: 0.8rem;
-  color: var(--am-text-muted);
-  line-height: 1.45;
-}
-
-.almox-da-obra__texto strong {
-  font-size: 0.9rem;
-  color: var(--am-text-strong);
-}
-
-.almox-da-obra__texto b {
-  color: var(--am-accent);
-}
-
+   LWN e nao se trocam (as datas vem de la, mas trocam): cada campo travado
+   leva o cadeado — preenchido, sem o apagado do desabilitado */
 .almox-cadeado {
   display: inline-flex;
   margin-left: 6px;
