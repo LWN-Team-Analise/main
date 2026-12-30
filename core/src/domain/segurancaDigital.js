@@ -68,6 +68,14 @@ export const NIVEIS_SEGURANCA = [
         onde: 'server/cifra.js, server/teams.js',
       },
       {
+        id: 'backup',
+        logo: 'cofre',
+        nome: 'Backup criptografado',
+        fornecedor: 'Atmosfera',
+        faz: 'Toda sexta-feira o banco inteiro é copiado para o SharePoint da empresa. O arquivo só abre com a chave de recuperação, que fica na Saúde do Site.',
+        onde: 'server/backup.js, server/arquivoDoBackup.js',
+      },
+      {
         id: 'postgres',
         logo: 'postgres',
         nome: 'Consultas separadas dos dados',
@@ -128,6 +136,16 @@ export const NIVEIS_SEGURANCA = [
         fornecedor: 'Atmosfera',
         faz: 'Depois de 8 senhas erradas em 15 minutos, a entrada daquela conta para por um tempo. Muitas falhas vindas do mesmo endereço também são barradas.',
         onde: 'server/limite.js',
+      },
+      {
+        id: 'codigo_entrada',
+        logo: 'email',
+        nome: 'Código em aparelho novo',
+        fornecedor: 'Atmosfera',
+        faz: 'Quem entra com a senha num aparelho que o site não conhece confirma com um código de 6 números mandado para o e-mail. Uma senha que vazou não basta para entrar.',
+        onde: 'server/aparelho.js',
+        depende: 'codigoEntrada',
+        motivo: 'Foi desligado nesta tela, ou o servidor está sem uma conta de e-mail para enviar. Enquanto isso, a senha sozinha abre a conta em qualquer aparelho.',
       },
       {
         id: 'permissoes',

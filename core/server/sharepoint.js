@@ -7,6 +7,7 @@
  *   Principal / Departamento da Excelência / 00 - LWN / 05 - Atmosfera /
  *     01 - Anexos de obra / 2026 / Outubro / Agener União - LWN-888-01 / arquivo.pdf
  *     02 - Reembolso / Reembolso - Atmosfera LWN.xlsx
+ *     Backups / Atmosfera 2026-12-30 17h00 (12).atmosfera  (cifrado: server/backup.js)
  *
  * O ano e o mes sao os da CRIACAO da obra (no fuso de Sao Paulo): todos
  * os anexos de uma obra ficam juntos. As pastas que faltam (o ano, o mes,
@@ -25,6 +26,7 @@
  * Sem as credenciais, `sharepointConfigurado()` e false e o anexo volta a
  * ser gravado no banco, como antes.
  */
+import fs from 'node:fs/promises'
 import { logger } from './logger.js'
 
 const CLIENTE = process.env.OUTLOOK_CLIENT_ID || process.env.GRAPH_CLIENT_ID
@@ -330,6 +332,51 @@ export async function guardarArquivo(partes, nome, bytes, tipo) {
     nome: item.name,
     id: item.id ?? null,
     pastaId: item.parentReference?.id ?? null,
+  }
+}
+
+/* o Graph pede pedacos multiplos de 320 KiB */
+const PEDACO = 32 * 320 * 1024
+
+/**
+ * Um arquivo do disco, do tamanho que for (o backup do banco): vai aos
+ * pedacos, sem caber inteiro na memoria. Nome repetido ganha um numero.
+ * Devolve { webUrl, nome }.
+ */
+export async function guardarArquivoGrande(partes, nome, caminho) {
+  const drive = await idDaBiblioteca()
+  const { uploadUrl } = await graph(`/drives/${drive}/root:/${caminhoDe(...partes, nomeLimpo(nome))}:/createUploadSession`, {
+    metodo: 'POST',
+    tipo: 'application/json',
+    corpo: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'rename' } }),
+  })
+  const arquivo = await fs.open(caminho)
+  try {
+    const { size: total } = await arquivo.stat()
+    const pedaco = Buffer.alloc(Math.min(PEDACO, total))
+    for (let inicio = 0; inicio < total; ) {
+      const { bytesRead } = await arquivo.read(pedaco, 0, pedaco.length, inicio)
+      const fim = inicio + bytesRead - 1
+      /* o endereco ja vem assinado: aqui nao vai o token */
+      const resposta = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Range': `bytes ${inicio}-${fim}/${total}` },
+        body: pedaco.subarray(0, bytesRead),
+        signal: AbortSignal.timeout(5 * 60_000),
+      })
+      if (!resposta.ok) throw new Error(`${resposta.status} ao enviar ao SharePoint`)
+      if (resposta.status !== 202) {
+        const item = await resposta.json()
+        return { webUrl: item.webUrl, nome: item.name }
+      }
+      inicio = fim + 1
+    }
+    throw new Error('o SharePoint não confirmou o arquivo')
+  } catch (erro) {
+    await fetch(uploadUrl, { method: 'DELETE', signal: AbortSignal.timeout(10_000) }).catch(() => {})
+    throw erro
+  } finally {
+    await arquivo.close()
   }
 }
 

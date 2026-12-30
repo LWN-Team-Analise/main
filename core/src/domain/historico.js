@@ -41,6 +41,7 @@ export const AREAS = {
   projetos: 'Projetos',
   qualidade: 'Qualidade',
   roteiro: 'Roteiro',
+  saude: 'Saúde do Site',
   sharepoint: 'Arquivos',
   treinamentos: 'Treinamentos',
   turnos: 'Turnos',
@@ -75,7 +76,7 @@ const capital = (texto) => (texto ? texto[0].toUpperCase() + texto.slice(1) : te
  */
 /* marcar como lido ou visto, e o que a pagina pede sozinha ao abrir (as
    fotos do Outlook, a conferencia com o Teams, o rascunho da avaliacao que
-   a pessoa esta respondendo): nao e alteracao de
+   a pessoa esta respondendo, o erro que a tela conta a Saúde do Site): nao e alteracao de
    ninguem, e nao vai para o historico (nem para a fila sem internet) */
 const SO_LEITURA = /^(lid[oa]s?|vist[oa]s?|conferir|automatica|sincronizar)$/
 
@@ -112,7 +113,7 @@ export function descreverPedido(metodo, caminho) {
     categoria: chave,
     descricao: `${area}: ${oQue}`.slice(0, 300),
     entidade,
-    soLeitura: SO_LEITURA.test(ultima ?? '') || (partes[0] === 'minhas' && ultima === 'rascunho'),
+    soLeitura: SO_LEITURA.test(ultima ?? '') || (partes[0] === 'minhas' && ultima === 'rascunho') || (chave === 'saude' && ultima === 'erro'),
   }
 }
 

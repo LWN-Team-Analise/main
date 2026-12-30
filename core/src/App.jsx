@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { BrowserRouter } from 'react-router-dom'
 import { ThemeProvider } from '@/context/ThemeContext'
 import { AuthProvider, useAuth } from '@/context/AuthContext'
@@ -46,7 +47,11 @@ export default function App() {
             <DadosProvider>
               <LiquidGlassDefs />
               <Barreira>
-                <AppRoutes />
+                {/* fora das rotas: ao trocar de tela, a de agora continua na
+                    frente ate a proxima chegar (routes/telas.js), sem piscar */}
+                <Suspense fallback={null}>
+                  <AppRoutes />
+                </Suspense>
               </Barreira>
             </DadosProvider>
           </AuthProvider>

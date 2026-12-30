@@ -1,4 +1,5 @@
 import { Component } from 'react'
+import { contarErro } from '@/services/errosDaTela'
 import './Barreira.css'
 
 /**
@@ -13,8 +14,8 @@ import './Barreira.css'
  * o banco e a mensagem tecnica do erro ("useDados precisa estar dentro
  * de <DadosProvider>"). Nenhum dos tres ajudava quem estava usando o
  * sistema — o texto assustava e a mensagem so faz sentido para quem
- * escreve o codigo. Ela continua inteira no console do navegador, com
- * a pilha, que e onde se conserta.
+ * escreve o codigo. Ela continua inteira no console do navegador e na
+ * Saúde do Site (atualizacao 97), com a pilha, que e onde se conserta.
  *
  * Precisa ser classe: hoje so classe tem componentDidCatch.
  */
@@ -31,6 +32,8 @@ export default class Barreira extends Component {
   componentDidCatch(erro, info) {
     // no dev isso aparece no console do navegador, com a pilha inteira
     console.error('[barreira]', erro, info?.componentStack)
+    // e a Saúde do Site fica sabendo
+    contarErro(erro, info?.componentStack)
   }
 
   render() {

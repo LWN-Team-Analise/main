@@ -96,6 +96,8 @@ export function AuthProvider({ children }) {
     setLoading(true)
     try {
       const result = await authService.signIn(credentials)
+      /* falta o codigo do e-mail (aparelho novo): ainda nao ha sessao */
+      if (result.codigo) return result
       setExpirou(false)
       aplicarSessao(result)
       return result

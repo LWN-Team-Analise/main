@@ -1,12 +1,16 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-/* a base entra ANTES do App: assim o CSS de cada componente pode
-   ajustar o que vem de global/comum, e nao o contrario */
-import './styles/global.css'
+/* os estilos entram ANTES do App: a base primeiro (assim o CSS de cada
+   componente ajusta o que vem de global/comum), e depois os das telas */
+import './estilos'
 import App from './App'
 import { ligarExemplos } from './utils/exemplos'
 import { trocarTokenAntigo } from './services/api'
 import { noApp } from './services/semInternet'
+import { ouvirErrosDaTela } from './services/errosDaTela'
+
+/* o que quebrar numa tela chega a quem cuida do site */
+ouvirErrosDaTela()
 
 /* os exemplos dos campos: sorteados cada vez que um pop-up abre */
 ligarExemplos()

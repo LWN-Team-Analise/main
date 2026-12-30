@@ -217,11 +217,12 @@ async function chamarServidor(caminho, opcoes = {}, { espera } = {}) {
        o pior a fazer. */
     if (resposta.status === 401 && corpo?.sessao === false) {
       derrubarSessao()
-      throw new Error(corpo.erro ?? 'Sessão expirada. Entre de novo.')
+      throw Object.assign(new Error(corpo.erro ?? 'Sessão expirada. Entre de novo.'), { status: 401 })
     }
     // 5xx sem corpo util e servidor fora do ar para efeito da tela
     if (resposta.status >= 500 && !corpo?.erro) throw new SemServidor()
     const falha = new Error(corpo?.erro ?? 'Não foi possível completar a operação.')
+    falha.status = resposta.status
     /* a rota que sabe QUAL campo recusou manda `campo` junto, e o
        formulario acende o campo certo em vez de so mostrar o recado */
     if (corpo?.campo) falha.campo = corpo.campo

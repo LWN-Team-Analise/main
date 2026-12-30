@@ -176,6 +176,13 @@ const moldura = (titulo, miolo) => `
       </div>
     </div>`
 
+/* os 6 numeros, grandes, no meio do e-mail */
+const caixaDoCodigo = (codigo) => `<p style="margin:0 0 16px;text-align:center">
+          <span style="display:inline-block;padding:14px 26px;border-radius:12px;
+                       background:#0f2a52;color:#fff;font-size:30px;font-weight:700;
+                       letter-spacing:.28em">${escapar(codigo)}</span>
+        </p>`
+
 /**
  * Manda o codigo de recuperacao.
  *
@@ -194,11 +201,7 @@ export async function enviarCodigo({ para, nome, codigo, minutos = 3 }) {
           Atmosfera LWN:
         </p>
 
-        <p style="margin:0 0 16px;text-align:center">
-          <span style="display:inline-block;padding:14px 26px;border-radius:12px;
-                       background:#0f2a52;color:#fff;font-size:30px;font-weight:700;
-                       letter-spacing:.28em">${escapar(codigo)}</span>
-        </p>
+        ${caixaDoCodigo(codigo)}
 
         <p style="margin:0 0 14px;font-size:14px;color:#5a6a85;line-height:1.55">
           O código vale por <strong>${minutos} minutos</strong>. Depois disso ele deixa de
@@ -215,6 +218,35 @@ export async function enviarCodigo({ para, nome, codigo, minutos = 3 }) {
     assunto: `Seu código de recuperação: ${codigo}`,
     html: corpo,
     texto: `Seu código de recuperação é ${codigo}. Ele vale por ${minutos} minutos.`,
+  })
+}
+
+/** Manda o codigo de quem entrou com a senha num aparelho novo (server/aparelho.js). Devolve { ok, motivo? }. */
+export async function enviarCodigoDeEntrada({ para, nome, codigo, minutos, aparelho }) {
+  const primeiro = String(nome ?? '').trim().split(/\s+/)[0] || 'Olá'
+  const onde = aparelho ? ` (${aparelho})` : ''
+  return despachar({
+    para,
+    assunto: `Seu código para entrar: ${codigo}`,
+    html: moldura(
+      'Entrada em um aparelho novo',
+      `
+        <p style="margin:0 0 14px;font-size:15px;color:#33415c;line-height:1.55">
+          ${escapar(primeiro)}, use o código abaixo para terminar de entrar na Atmosfera LWN${escapar(onde)}:
+        </p>
+
+        ${caixaDoCodigo(codigo)}
+
+        <p style="margin:0 0 14px;font-size:14px;color:#5a6a85;line-height:1.55">
+          O código vale por <strong>${minutos} minutos</strong> e só uma vez.
+        </p>
+
+        <p style="margin:0;font-size:13px;color:#8a97ab;line-height:1.55">
+          <strong>Não foi você?</strong> Então alguém sabe a sua senha. Não passe este código para
+          ninguém e troque a senha em "Esqueci minha senha", na tela de entrada.
+        </p>`,
+    ),
+    texto: `Seu código para entrar é ${codigo}. Ele vale por ${minutos} minutos. Se não foi você, troque a sua senha.`,
   })
 }
 

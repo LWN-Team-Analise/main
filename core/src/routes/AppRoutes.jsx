@@ -1,63 +1,71 @@
+import { useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
-import Login from '@/pages/Login/Login'
-import Home from '@/pages/Home/Home'
-import Privacy from '@/pages/Privacy/Privacy'
-import Obras from '@/pages/Obras/Obras'
-import ObraDetalhe from '@/pages/Obras/ObraDetalhe'
-import Clientes from '@/pages/Clientes/Clientes'
-import Concluidas from '@/pages/Concluidas/Concluidas'
-import Ponto from '@/pages/Ponto/Ponto'
-import Encontros from '@/pages/Encontros/Encontros'
-import Atualizacoes from '@/pages/Frotas/Atualizacoes'
-import Localizacao from '@/pages/Frotas/Localizacao'
-import Avaliacoes from '@/pages/Avaliacoes/Avaliacoes'
-import EditorFormulario from '@/pages/Avaliacoes/formulario/EditorFormulario'
-import Usuarios from '@/pages/Usuarios/Usuarios'
-import SetorPagina from '@/pages/Usuarios/SetorPagina'
-import GerenciarPermissoes from '@/pages/Usuarios/GerenciarPermissoes'
-import Configuracoes from '@/pages/Configuracoes/Configuracoes'
-import Despesas from '@/pages/Despesas/Despesas'
-import MeusEnvios from '@/pages/Despesas/MeusEnvios'
-import EnviosGerais, { EnviosDaPessoa } from '@/pages/Despesas/EnviosGerais'
-import Frotas from '@/pages/Frotas/Frotas'
-import Comercial from '@/pages/Comercial/Comercial'
-import Turnos from '@/pages/Turnos/Turnos'
-import Registros from '@/pages/Frotas/Registros'
-import RetornoOutlook from '@/pages/Login/RetornoOutlook'
-import ChatEquipe from '@/pages/Chat/ChatEquipe'
-import Dashboard from '@/pages/Diretoria/Dashboard'
-import Insumos from '@/pages/Insumos/Insumos'
-import Treinamentos from '@/pages/Treinamentos/Treinamentos'
-import Eventos from '@/pages/Eventos/Eventos'
-import ObrasCanceladas from '@/pages/Concluidas/ObrasCanceladas'
-import Equipamentos from '@/pages/Equipamentos/Equipamentos'
-import Movimentacoes from '@/pages/Equipamentos/Movimentacoes'
-import Manutencoes from '@/pages/Equipamentos/Manutencoes'
-import Organograma from '@/pages/Usuarios/Organograma'
-import Documentos from '@/pages/Qualidade/Documentos'
-import MinhasTarefas from '@/pages/Qualidade/MinhasTarefas'
-import Correio from '@/pages/Qualidade/Correio'
-import TelaDaExcelencia from '@/pages/Excelencia'
-import Chamados from '@/pages/Tecnologia/Chamados'
-import Desenvolvimento from '@/pages/Tecnologia/Desenvolvimento'
-import Licencas from '@/pages/Tecnologia/Licencas'
-import SegurancaDigital from '@/pages/Tecnologia/SegurancaDigital'
-import Cultura from '@/pages/Cultura/Cultura'
-import Desempenho from '@/pages/Desempenho/Desempenho'
-import EditorProva from '@/pages/Desempenho/EditorProva'
-import MinhasAvaliacoes from '@/pages/Desempenho/MinhasAvaliacoes'
-import Responder from '@/pages/Desempenho/Responder'
-import Resultados from '@/pages/Desempenho/Resultados'
-import Solicitacoes, { NovaSolicitacao } from '@/pages/Demandas/Solicitacoes'
-import Solicitacao from '@/pages/Demandas/Solicitacao'
-import Central from '@/pages/Demandas/Central'
-import Demanda from '@/pages/Demandas/Demanda'
-import Projetos from '@/pages/Projetos/Projetos'
-import Projeto from '@/pages/Projetos/Projeto'
-import Integracao from '@/pages/Integracao/Integracao'
-import Jornada from '@/pages/Jornada/Jornada'
-import AlmoxarifeNaArea from '@/pages/Almoxarife/AlmoxarifeNaArea'
+import { useAuth } from '@/context/AuthContext'
 import ProtectedRoute from './ProtectedRoute'
+import {
+  adiantarTelas,
+  Login,
+  Home,
+  Privacy,
+  Obras,
+  ObraDetalhe,
+  Clientes,
+  Concluidas,
+  Ponto,
+  Encontros,
+  Atualizacoes,
+  Localizacao,
+  Avaliacoes,
+  EditorFormulario,
+  Usuarios,
+  SetorPagina,
+  GerenciarPermissoes,
+  Configuracoes,
+  Despesas,
+  MeusEnvios,
+  EnviosGerais,
+  EnviosDaPessoa,
+  Frotas,
+  Comercial,
+  Turnos,
+  Registros,
+  RetornoOutlook,
+  ChatEquipe,
+  Dashboard,
+  Insumos,
+  Treinamentos,
+  Eventos,
+  ObrasCanceladas,
+  Equipamentos,
+  Movimentacoes,
+  Manutencoes,
+  Organograma,
+  Documentos,
+  MinhasTarefas,
+  Correio,
+  TelaDaExcelencia,
+  Chamados,
+  Desenvolvimento,
+  Licencas,
+  SaudeDoSite,
+  SegurancaDigital,
+  Cultura,
+  Desempenho,
+  EditorProva,
+  MinhasAvaliacoes,
+  Responder,
+  Resultados,
+  Solicitacoes,
+  NovaSolicitacao,
+  Solicitacao,
+  Central,
+  Demanda,
+  Projetos,
+  Projeto,
+  Integracao,
+  Jornada,
+  AlmoxarifeNaArea,
+} from './telas'
 
 /* O LWN Control (o Almoxarife) e a tela do lwncontrol (public/almoxarife),
    fora do React: o servidor entrega a pagina dele em /core/app/control
@@ -120,6 +128,10 @@ function Interna({ children, ...guarda }) {
 }
 
 export default function AppRoutes() {
+  /* so quem ja entrou: a tela de login nao precisa das outras */
+  const { isAuthenticated } = useAuth()
+  useEffect(() => (isAuthenticated ? adiantarTelas() : undefined), [isAuthenticated])
+
   return (
     <Routes>
       <Route path="/" element={<Navigate to="/login" replace />} />
@@ -449,6 +461,14 @@ export default function AppRoutes() {
         element={
           <Interna permissao="ver_exc_seguranca_digital">
             <SegurancaDigital />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/saude-do-site"
+        element={
+          <Interna permissao="ver_exc_saude_do_site">
+            <SaudeDoSite />
           </Interna>
         }
       />

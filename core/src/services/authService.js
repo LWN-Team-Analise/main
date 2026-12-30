@@ -42,15 +42,6 @@ export function formatCPF(value) {
   return `${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}`
 }
 
-async function lerErro(resposta) {
-  try {
-    const dados = await resposta.json()
-    return dados?.erro
-  } catch {
-    return null
-  }
-}
-
 export async function signIn({ identifier, password, recaptcha }) {
   const valor = String(identifier ?? '').trim()
 
@@ -74,7 +65,10 @@ export async function signIn({ identifier, password, recaptcha }) {
   }
 
   if (!resposta.ok) {
-    throw new Error((await lerErro(resposta)) || 'Não foi possível entrar. Tente novamente.')
+    const dados = await resposta.json().catch(() => null)
+    /* a senha esta certa, e o aparelho e novo: falta o codigo do e-mail */
+    if (dados?.codigo) return { codigo: dados.codigo }
+    throw new Error(dados?.erro || 'Não foi possível entrar. Tente novamente.')
   }
 
   return resposta.json()
@@ -143,9 +137,18 @@ async function falar(caminho, corpo) {
     throw new Error('Não foi possível falar com o servidor. Tente de novo.')
   }
   const dados = await resposta.json().catch(() => null)
-  if (!resposta.ok) throw new Error(dados?.erro ?? 'Não foi possível completar a operação.')
+  if (!resposta.ok) {
+    const falha = new Error(dados?.erro ?? 'Não foi possível completar a operação.')
+    /* a entrada em aparelho novo passou do prazo: volta para a senha */
+    if (dados?.recomecar) falha.recomecar = true
+    throw falha
+  }
   return dados ?? {}
 }
+
+/* o codigo em aparelho novo (atualizacao 98): o que confere devolve a sessao */
+export const entrarComCodigo = ({ permissao, codigo, lembrar }) => falar('login/codigo', { permissao, codigo, lembrar })
+export const pedirOutroCodigo = async (permissao) => (await falar('login/codigo/novo', { permissao })).codigo
 
 /** O "Não me mostrar essa mensagem novamente" do aviso do cadastro incompleto. */
 export const dispensarAvisoCadastro = () => falar('aviso-cadastro', {})

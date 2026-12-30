@@ -15,6 +15,8 @@ import { validarForcaSenha } from '../utils/senha.js'
 import { SENHA_PADRAO_ANTIGA } from '../utils/senhaPadrao.js'
 import { registrarAtividade } from '../atividade.js'
 import { avisarSenhaPadrao } from '../avisosConta.js'
+import { conferirCodigoDeEntrada, lembrarAparelho, lerPermissao, mandarCodigo, pedeCodigo } from '../aparelho.js'
+import { navegadorDe } from '../navegador.js'
 
 const router = Router()
 
@@ -36,6 +38,8 @@ const ERROS_POR_IP = 40
 const CODIGOS_POR_CONTA = 3
 const CODIGOS_POR_IP = 10
 const PALPITES_POR_IP = 20
+/* os e-mails de aparelho novo que uma conta recebe por janela */
+const ENTRADAS_POR_CONTA = 5
 /* quem roubou uma sessao nao pode ficar testando a senha da pessoa */
 const SENHA_ATUAL_POR_CONTA = 8
 const MUITAS = 'Muitas tentativas. Aguarde 15 minutos e tente de novo.'
@@ -239,6 +243,21 @@ router.post('/login', async (req, res) => {
     }
 
     await esquecer(contaChave)
+
+    /* a senha esta certa, mas o aparelho e novo: falta o codigo do e-mail */
+    const pessoa = donoDaConta(linha)
+    if (await pedeCodigo(req, pessoa)) {
+      const pedido = await pedirCodigoDeEntrada(req, pessoa)
+      if (pedido.muitos) return res.status(429).json({ erro: MUITOS_CODIGOS })
+      /* `erro` e para a pagina aberta antes desta versao, que nao conhece o `codigo` */
+      if (pedido.codigo) {
+        return res.status(403).json({
+          erro: 'Falta o código que mandamos para o seu e-mail. Se o campo dele não aparecer, recarregue a página.',
+          codigo: pedido.codigo,
+        })
+      }
+      /* o e-mail nao saiu: a senha sozinha vale (server/aparelho.js) */
+    }
     return res.json(await abrirSessao(linha, res))
   } catch (erro) {
     if (erro.code === '42P01') {
@@ -248,6 +267,84 @@ router.post('/login', async (req, res) => {
     }
     logger.error('auth/login', erro.message)
     return res.status(500).json({ erro: 'Não foi possível entrar agora. Tente de novo.' })
+  }
+})
+
+/* o que o codigo de aparelho novo precisa saber da conta */
+const donoDaConta = (linha) => ({
+  id: linha.id,
+  nome: linha.name,
+  email: linha.email,
+  senhaHash: linha.senha_hash,
+  painelTv: linha.painel_tv === true,
+})
+
+const MUITOS_CODIGOS = 'Muitos códigos pedidos. Aguarde 15 minutos ou entre pelo Outlook.'
+
+/** Manda um codigo, com o freio por conta: { muitos: true }, ou { codigo } (null se o e-mail nao saiu). */
+async function pedirCodigoDeEntrada(req, pessoa) {
+  const chave = `entrada:${pessoa.id}`
+  if (await estourou([{ chave, maximo: ENTRADAS_POR_CONTA, minutos: JANELA }])) return { muitos: true }
+  await anotar(chave)
+  return { codigo: await mandarCodigo(req, pessoa) }
+}
+
+/** A conta de uma permissao de entrada, se a senha ainda e a mesma e ela esta ativa. */
+async function contaDaPermissao(dono) {
+  const { rows } = await buscarUsuario('u.id = $1', [dono.sub])
+  const linha = rows[0]
+  return linha && linha.ativo !== false && marcaDaSenha(linha.senha_hash) === dono.sh ? linha : null
+}
+
+const RECOMECE = 'O tempo acabou. Entre de novo com a sua senha.'
+
+/** POST /api/auth/login/codigo { permissao, codigo, lembrar } — o fim da entrada em aparelho novo. */
+router.post('/login/codigo', async (req, res) => {
+  const dono = lerPermissao(req.body?.permissao)
+  const codigo = soDigitos(req.body?.codigo)
+  if (!dono) return res.status(401).json({ erro: RECOMECE, recomecar: true })
+  if (codigo.length !== 6) return res.status(400).json({ erro: 'O código tem 6 números.' })
+
+  const ip = ipDe(req)
+  const ipChave = ip ? `codigo-ip:${ip}` : null
+  try {
+    if (await estourou([{ chave: ipChave, maximo: PALPITES_POR_IP, minutos: JANELA }])) {
+      return res.status(429).json({ erro: MUITAS })
+    }
+    const linha = await contaDaPermissao(dono)
+    if (!linha) return res.status(401).json({ erro: RECOMECE, recomecar: true })
+    if (!(await conferirCodigoDeEntrada(dono, codigo))) {
+      await anotar(ipChave)
+      return res.status(400).json({ erro: 'Código incorreto ou expirado.' })
+    }
+    if (req.body?.lembrar === true) lembrarAparelho(req, res, donoDaConta(linha))
+    await registrarAtividade(linha.id, {
+      acao: 'conta.aparelho_novo',
+      categoria: 'conta',
+      entidade: ['usuario', linha.id],
+      descricao: `Entrou em um aparelho novo${navegadorDe(req) ? ` (${navegadorDe(req)})` : ''}`,
+    })
+    return res.json(await abrirSessao(linha, res))
+  } catch (erro) {
+    logger.error('auth/login-codigo', erro.message)
+    return res.status(500).json({ erro: 'Não foi possível conferir o código agora. Tente de novo.' })
+  }
+})
+
+/** POST /api/auth/login/codigo/novo { permissao } — "Enviar outro código". */
+router.post('/login/codigo/novo', async (req, res) => {
+  const dono = lerPermissao(req.body?.permissao)
+  if (!dono) return res.status(401).json({ erro: RECOMECE, recomecar: true })
+  try {
+    const linha = await contaDaPermissao(dono)
+    if (!linha) return res.status(401).json({ erro: RECOMECE, recomecar: true })
+    const pedido = await pedirCodigoDeEntrada(req, donoDaConta(linha))
+    if (pedido.muitos) return res.status(429).json({ erro: MUITOS_CODIGOS })
+    if (!pedido.codigo) return res.status(502).json({ erro: 'O e-mail não saiu agora. Tente de novo em instantes.' })
+    return res.json({ codigo: pedido.codigo })
+  } catch (erro) {
+    logger.error('auth/login-codigo-novo', erro.message)
+    return res.status(500).json({ erro: 'Não foi possível enviar o código agora. Tente de novo.' })
   }
 })
 
@@ -670,6 +767,8 @@ router.post('/redefinir', async (req, res) => {
       entidade: ['usuario', dono.sub],
       descricao: 'Senha redefinida pelo código do e-mail',
     })
+    /* acabou de provar que le o e-mail da conta: nao pede outro codigo ao entrar */
+    lembrarAparelho(req, res, { id: dono.sub, senhaHash: hash })
 
     return res.json({ ok: true })
   } catch (erro) {

@@ -474,6 +474,15 @@ const ATALHOS = [
     termos: 'seguranca protecao recaptcha criptografia senha cookie excelencia',
   },
   {
+    id: 'tela-excelencia-saude-do-site',
+    grupo: 'Telas',
+    titulo: 'Saúde do Site',
+    detalhe: 'O que deu erro, a versão no ar e o backup (Área da excelência)',
+    rota: '/app/excelencia/saude-do-site',
+    permissao: 'ver_exc_saude_do_site',
+    termos: 'erro falha bug versao backup copia seguranca restaurar recuperar banco sharepoint excelencia',
+  },
+  {
     id: 'tela-excelencia-avaliacao-de-desempenho',
     grupo: 'Telas',
     titulo: 'Avaliação de Desempenho',
@@ -636,6 +645,16 @@ const TETO_POR_GRUPO = 5
  * obra concluida aqui — a barra de busca nao e uma porta dos fundos
  * para o que a aba da frente esconde.
  */
+/** O nome da tela de um endereco ('/core/app/obras/812' -> 'Obras'); sem nome conhecido, o proprio endereco. */
+export function nomeDaTela(caminho) {
+  const rota = String(caminho ?? '').replace(/^\/core(?=\/|$)/, '') || '/'
+  const tela = ATALHOS.filter((a) => a.rota && !a.rota.includes('?') && (rota === a.rota || rota.startsWith(`${a.rota}/`))).sort(
+    (a, b) => b.rota.length - a.rota.length,
+  )[0]
+  /* '/app' e comeco de todas: so vale para ela mesma */
+  return tela && (tela.rota !== '/app' || rota === '/app') ? tela.titulo : rota
+}
+
 export function procurar(termo, dados) {
   const alvo = semAcento(termo).trim()
   if (alvo.length < 2) return []

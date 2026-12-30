@@ -1,0 +1,70 @@
+/* ============================================================
+   SAUDE DO SITE (atualizacoes 96 e 97), por cima de Quadro.css
+   ============================================================ */
+
+.saude__rotulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.saude__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-base);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.saude__ver {
+  align-self: flex-start;
+}
+
+.saude__chave {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.saude__chave code {
+  padding: 14px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--control-bg);
+  color: var(--text-strong);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.saude__chave .acao {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 7px;
+}
+
+.saude__chave p {
+  margin: 0;
+  color: var(--text-base);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.saude__botoes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.saude__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

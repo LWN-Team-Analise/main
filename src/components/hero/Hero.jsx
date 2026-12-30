@@ -5,8 +5,9 @@ import { useStrings } from '../../i18n/strings';
 import HeroText from './HeroText';
 import './Hero.css';
 
-// LWN's own footage (assets/VideoFundoSite.mp4, remuxed so it can start
-// streaming right away) and its first frame, shown until the video plays.
+// LWN's own footage (assets/VideoFundoSite.mp4, re-encoded without the sound
+// at a third of the size, ready to start streaming right away) and its first
+// frame, shown until the video plays.
 const VIDEO = { src: '/assets/hero/lwn-hero.mp4', poster: '/assets/hero/hero-video-poster.webp' };
 
 // From this width the video is a band across the top of the screen; below

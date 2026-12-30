@@ -108,3 +108,10 @@ button.seg__situacao:hover {
     transition: none;
   }
 }
+
+.seg__ligar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}

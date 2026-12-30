@@ -10,6 +10,8 @@ import api from './app.js'
 import { aplicarPendentes } from './atualizacoes.js'
 import { checarConexao } from './db.js'
 import { agendarTarefas } from './tarefas.js'
+import { conferirAoLigar } from './backup.js'
+import { anotarErro, ligarErros, publicacaoEmDia } from './erros.js'
 import { processarAvisosDoChat } from './avisosObra.js'
 import { sincronizarSeVelho } from './turnosTeams.js'
 import { enviarPendentes } from './turnosParaTeams.js'
@@ -19,6 +21,9 @@ import { logger } from './logger.js'
 /* o logger esconde INFO em producao; o que o processo do NAS conta tem que
    aparecer no log do container, entao vai direto para a saida */
 const contar = (modulo, texto) => console.log(`[${new Date().toISOString()}] [${modulo}] ${texto}`)
+
+/* o que vai ao log como erro aparece tambem na Saúde do Site */
+ligarErros()
 
 /**
  * O ATMOSFERA INTEIRO NUM PROCESSO SO — o jeito de rodar no NAS da empresa
@@ -62,7 +67,29 @@ const TAREFAS = (() => {
     return vercel.crons ?? []
   }
 })()
+/* a queda do processo: nao da tempo de falar com o banco, entao fica num
+   arquivo, e quem ligar de novo conta (o container religa sozinho) */
+const QUEDA = path.join(RAIZ, '.queda')
+process.on('uncaughtExceptionMonitor', (erro) => {
+  try {
+    fs.writeFileSync(QUEDA, JSON.stringify({ mensagem: String(erro?.message ?? erro), detalhe: String(erro?.stack ?? '') }))
+  } catch {
+    /* sem onde escrever: o log do container ainda tem o erro */
+  }
+})
+function contarAQueda() {
+  if (!fs.existsSync(QUEDA)) return
+  try {
+    const { mensagem, detalhe } = JSON.parse(fs.readFileSync(QUEDA, 'utf8'))
+    anotarErro({ origem: 'servidor', onde: 'O servidor caiu e ligou de novo', mensagem, detalhe })
+  } catch {
+    /* o arquivo pela metade: nada a contar */
+  }
+  fs.rmSync(QUEDA, { force: true })
+}
+
 const TAREFAS_LIGADAS = process.env.TAREFAS_DIARIAS === 'sim'
+const DIAS_DA_SEMANA = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado']
 
 if (!fs.existsSync(path.join(DIST, 'core', 'index.html'))) {
   logger.error('servidor', `nao achei as telas em ${DIST}: rode "npm run build" antes`)
@@ -150,6 +177,14 @@ site.use((_req, res) => res.status(404).type('text').send('Página não encontra
    A atualizacao sozinha (o "deploy" do NAS)
    ------------------------------------------------------------ */
 const git = promisify(execFile)
+/** A versao que nao montou da ultima vez (nas/iniciar.sh), ou ''. */
+const versaoQueFalhou = () => {
+  try {
+    return fs.readFileSync(path.join(RAIZ, '.falhou'), 'utf8').trim()
+  } catch {
+    return ''
+  }
+}
 
 async function vigiarAtualizacoes() {
   const minutos = Number(process.env.ATUALIZAR_A_CADA_MIN ?? 0)
@@ -163,21 +198,37 @@ async function vigiarAtualizacoes() {
     return
   }
   contar('atualizacao', `versao ${atual.slice(0, 7)}; olhando o ramo ${ramo} a cada ${minutos} min`)
+  let avisada = ''
+  let conferiu = false
   const olhar = async () => {
     try {
       const { stdout } = await git('git', ['ls-remote', 'origin', `refs/heads/${ramo}`], { cwd: RAIZ, timeout: 60_000 })
       const remoto = stdout.split(/\s+/)[0]
       /* a versao que ja falhou ao montar (nas/iniciar.sh) nao e tentada de novo */
-      const falhou = fs.existsSync(path.join(RAIZ, '.falhou')) ? fs.readFileSync(path.join(RAIZ, '.falhou'), 'utf8').trim() : ''
+      const falhou = versaoQueFalhou()
+      if (remoto === atual && !conferiu) {
+        await publicacaoEmDia()
+        conferiu = true
+      }
+      if (remoto && remoto === falhou && remoto !== avisada) {
+        avisada = remoto
+        anotarErro({
+          origem: 'publicacao',
+          onde: remoto.slice(0, 7),
+          mensagem: `A versão ${remoto.slice(0, 7)} não montou no servidor. O site continua na versão anterior (${atual.slice(0, 7)}).`,
+        })
+      }
       if (remoto && remoto !== atual && remoto !== falhou) {
         contar('atualizacao', `versao nova no GitHub (${remoto.slice(0, 7)}): reiniciando para atualizar`)
         servidor.close()
         setTimeout(() => process.exit(0), 3000).unref()
       }
     } catch (erro) {
-      logger.warn('atualizacao', `nao consegui olhar o GitHub agora: ${erro.message}`)
+      logger.warn('atualizacao', `nao consegui conferir a versao agora: ${erro.message}`)
     }
   }
+  /* logo ao ligar tambem: se voltou para a anterior, o aviso sai ja */
+  setTimeout(olhar, 15_000).unref()
   setInterval(olhar, minutos * 60_000).unref()
 }
 
@@ -218,11 +269,22 @@ const servidor = site.listen(PORTA, async () => {
   }
   if (TAREFAS_LIGADAS) {
     for (const t of agendarTarefas(TAREFAS, PORTA)) {
-      contar('tarefas', `${t.rota} todo dia as ${String(t.horario.hora).padStart(2, '0')}:${String(t.horario.minuto).padStart(2, '0')} UTC`)
+      const quando = t.horario.dia === null ? 'todo dia' : `toda ${DIAS_DA_SEMANA[t.horario.dia]}`
+      contar('tarefas', `${t.rota} ${quando} as ${String(t.horario.hora).padStart(2, '0')}:${String(t.horario.minuto).padStart(2, '0')} UTC`)
     }
   } else {
     contar('tarefas', 'tarefas do dia DESLIGADAS (TAREFAS_DIARIAS=sim liga, so depois da virada)')
   }
+  /* a sexta que passou sem backup (o NAS desligado) e feita agora, depois de
+     o site ja estar atendendo */
+  if (TAREFAS_LIGADAS) {
+    setTimeout(() => {
+      conferirAoLigar()
+        .then((feito) => feito && contar('backup', 'backup da semana feito ao ligar'))
+        .catch((erro) => logger.error('backup', erro.message))
+    }, 2 * 60_000).unref()
+  }
+  contarAQueda()
   vigiarAtualizacoes()
   /* os turnos do Teams: as semanas em volta de hoje, a cada 3 minutos, nos dois
      sentidos; e ao subir, o periodo largo — o que mudou com o servidor parado */
