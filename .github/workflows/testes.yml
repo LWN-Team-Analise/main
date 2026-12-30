@@ -11,6 +11,8 @@ name: Testes
 on:
   push:
     branches-ignore: [main]
+  # o botao "Run workflow", na aba Actions, para rodar de novo a mao
+  workflow_dispatch:
 
 permissions:
   contents: read
