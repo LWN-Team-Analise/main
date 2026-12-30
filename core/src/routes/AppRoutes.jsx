@@ -41,6 +41,7 @@ import TelaDaExcelencia from '@/pages/Excelencia'
 import Chamados from '@/pages/Tecnologia/Chamados'
 import Desenvolvimento from '@/pages/Tecnologia/Desenvolvimento'
 import Licencas from '@/pages/Tecnologia/Licencas'
+import SaudeDoSite from '@/pages/Tecnologia/SaudeDoSite'
 import SegurancaDigital from '@/pages/Tecnologia/SegurancaDigital'
 import Cultura from '@/pages/Cultura/Cultura'
 import Desempenho from '@/pages/Desempenho/Desempenho'
@@ -449,6 +450,14 @@ export default function AppRoutes() {
         element={
           <Interna permissao="ver_exc_seguranca_digital">
             <SegurancaDigital />
+          </Interna>
+        }
+      />
+      <Route
+        path="/app/excelencia/saude-do-site"
+        element={
+          <Interna permissao="ver_exc_saude_do_site">
+            <SaudeDoSite />
           </Interna>
         }
       />

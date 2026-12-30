@@ -68,6 +68,8 @@ const GRUPOS = [
       { id: 'desenvolvimento', rotulo: 'Desenvolvimento', rota: '/app/excelencia/desenvolvimento', permissao: 'ver_exc_desenvolvimento' },
       { id: 'licencas', rotulo: 'Licenças', rota: '/app/excelencia/licencas', permissao: 'ver_exc_licencas' },
       { id: 'seguranca-digital', rotulo: 'Segurança Digital', rota: '/app/excelencia/seguranca-digital', permissao: 'ver_exc_seguranca_digital' },
+      /* o backup do banco (atualizacao 96) */
+      { id: 'saude-do-site', rotulo: 'Saúde do Site', rota: '/app/excelencia/saude-do-site', permissao: 'ver_exc_saude_do_site' },
     ],
   },
   {

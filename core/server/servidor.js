@@ -10,6 +10,7 @@ import api from './app.js'
 import { aplicarPendentes } from './atualizacoes.js'
 import { checarConexao } from './db.js'
 import { agendarTarefas } from './tarefas.js'
+import { conferirAoLigar } from './backup.js'
 import { processarAvisosDoChat } from './avisosObra.js'
 import { sincronizarSeVelho } from './turnosTeams.js'
 import { enviarPendentes } from './turnosParaTeams.js'
@@ -63,6 +64,7 @@ const TAREFAS = (() => {
   }
 })()
 const TAREFAS_LIGADAS = process.env.TAREFAS_DIARIAS === 'sim'
+const DIAS_DA_SEMANA = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado']
 
 if (!fs.existsSync(path.join(DIST, 'core', 'index.html'))) {
   logger.error('servidor', `nao achei as telas em ${DIST}: rode "npm run build" antes`)
@@ -218,10 +220,20 @@ const servidor = site.listen(PORTA, async () => {
   }
   if (TAREFAS_LIGADAS) {
     for (const t of agendarTarefas(TAREFAS, PORTA)) {
-      contar('tarefas', `${t.rota} todo dia as ${String(t.horario.hora).padStart(2, '0')}:${String(t.horario.minuto).padStart(2, '0')} UTC`)
+      const quando = t.horario.dia === null ? 'todo dia' : `toda ${DIAS_DA_SEMANA[t.horario.dia]}`
+      contar('tarefas', `${t.rota} ${quando} as ${String(t.horario.hora).padStart(2, '0')}:${String(t.horario.minuto).padStart(2, '0')} UTC`)
     }
   } else {
     contar('tarefas', 'tarefas do dia DESLIGADAS (TAREFAS_DIARIAS=sim liga, so depois da virada)')
+  }
+  /* a sexta que passou sem backup (o NAS desligado) e feita agora, depois de
+     o site ja estar atendendo */
+  if (TAREFAS_LIGADAS) {
+    setTimeout(() => {
+      conferirAoLigar()
+        .then((feito) => feito && contar('backup', 'backup da semana feito ao ligar'))
+        .catch((erro) => logger.error('backup', erro.message))
+    }, 2 * 60_000).unref()
   }
   vigiarAtualizacoes()
   /* os turnos do Teams: as semanas em volta de hoje, a cada 3 minutos, nos dois

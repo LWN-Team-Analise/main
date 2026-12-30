@@ -5,6 +5,7 @@ import {
   Clock,
   CodeXml,
   Cookie,
+  DatabaseBackup,
   DoorOpen,
   FileCheck2,
   Fingerprint,
@@ -56,6 +57,7 @@ const LOGOS = {
   cifra: [LockKeyhole],
   robo: [Bot],
   porta: [DoorOpen],
+  cofre: [DatabaseBackup],
 }
 
 export default function SegurancaDigital() {

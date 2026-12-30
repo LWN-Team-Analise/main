@@ -193,6 +193,8 @@ const ARQUIVOS = [
   'db/atualizacao-94.sql.txt',
   /* as telas que faltavam na Area da excelencia */
   'db/atualizacao-95.sql.txt',
+  /* o backup do banco (Saude do Site) */
+  'db/atualizacao-96.sql.txt',
 ]
 
 /**

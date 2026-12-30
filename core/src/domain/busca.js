@@ -474,6 +474,15 @@ const ATALHOS = [
     termos: 'seguranca protecao recaptcha criptografia senha cookie excelencia',
   },
   {
+    id: 'tela-excelencia-saude-do-site',
+    grupo: 'Telas',
+    titulo: 'Saúde do Site',
+    detalhe: 'O backup do site e a chave que abre ele (Área da excelência)',
+    rota: '/app/excelencia/saude-do-site',
+    permissao: 'ver_exc_saude_do_site',
+    termos: 'backup copia seguranca restaurar recuperar banco sharepoint excelencia',
+  },
+  {
     id: 'tela-excelencia-avaliacao-de-desempenho',
     grupo: 'Telas',
     titulo: 'Avaliação de Desempenho',

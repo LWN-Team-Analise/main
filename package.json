@@ -18,6 +18,7 @@
     "db:painel": "node core/server/scripts/criar-painel.js",
     "db:validar": "node core/server/scripts/validar-sql.js",
     "db:atualizar": "node core/server/scripts/atualizar-banco.js",
+    "db:restaurar": "node core/server/scripts/restaurar-banco.js",
     "sharepoint:acessos": "node core/server/scripts/sharepoint-acessos.js"
   },
   "keywords": [],

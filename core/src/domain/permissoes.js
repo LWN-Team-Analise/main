@@ -215,6 +215,7 @@ export const VISUALIZACAO = [
   { chave: 'ver_exc_desenvolvimento', rotulo: 'Desenvolvimento', rota: '/app/excelencia/desenvolvimento' },
   { chave: 'ver_exc_licencas', rotulo: 'Licenças', rota: '/app/excelencia/licencas' },
   { chave: 'ver_exc_seguranca_digital', rotulo: 'Segurança Digital', rota: '/app/excelencia/seguranca-digital' },
+  { chave: 'ver_exc_saude_do_site', rotulo: 'Saúde do Site', rota: '/app/excelencia/saude-do-site' },
   { chave: 'ver_exc_avaliacao_de_desempenho', rotulo: 'Avaliação de Desempenho', rota: '/app/excelencia/avaliacao-de-desempenho' },
   { chave: 'ver_exc_desenvolvimento_e_cultura', rotulo: 'Desenvolvimento e Cultura', rota: '/app/excelencia/desenvolvimento-e-cultura' },
   /* as outras telas da Area da excelencia (atualizacao 95), uma caixa para cada */
@@ -619,6 +620,13 @@ export const ALTERACAO = [
   { chave: 'desenvolvimento_editar', rotulo: 'Criar, mover e excluir itens do quadro', dependeDe: 'ver_exc_desenvolvimento' },
   { chave: 'licencas_editar', rotulo: 'Cadastrar, editar e excluir licenças', dependeDe: 'ver_exc_licencas' },
   { chave: 'licencas_senhas', rotulo: 'Ver as senhas guardadas nas licenças', dependeDe: 'ver_exc_licencas' },
+  /* o BACKUP (atualizacao 96): a chave abre a copia inteira do banco, entao a
+     96 nao a deu a setor nenhum — vale para quem for marcado e para o acesso total */
+  { chave: 'backup_fazer', rotulo: 'Fazer backup do site na hora', dependeDe: 'ver_exc_saude_do_site' },
+  { chave: 'backup_chave', rotulo: 'Ver a chave que abre os backups', dependeDe: 'ver_exc_saude_do_site' },
+  notificacao('aviso_saude_do_site', 'Backup que falhou ou que precisa de atenção', 'ver_exc_saude_do_site', ['site'], {
+    soEm: ['excelencia'],
+  }),
   {
     chave: 'desempenho_editar',
     rotulo: 'Montar e publicar avaliações, e ver o gabarito e as notas',
@@ -752,6 +760,9 @@ const TELAS_PRONTAS_EXCELENCIA = {
   ],
   'seguranca-digital': [
     { id: 'seguranca-digital', rotulo: 'Segurança Digital', chave: 'ver_exc_seguranca_digital', alteracoes: dentroDe('ver_exc_seguranca_digital') },
+  ],
+  'saude-do-site': [
+    { id: 'saude-do-site', rotulo: 'Saúde do Site', chave: 'ver_exc_saude_do_site', alteracoes: dentroDe('ver_exc_saude_do_site') },
   ],
   'avaliacao-de-desempenho': [
     { id: 'avaliacao-de-desempenho', rotulo: 'Avaliação de Desempenho', chave: 'ver_exc_avaliacao_de_desempenho', alteracoes: dentroDe('ver_exc_avaliacao_de_desempenho') },

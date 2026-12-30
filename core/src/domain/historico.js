@@ -41,6 +41,7 @@ export const AREAS = {
   projetos: 'Projetos',
   qualidade: 'Qualidade',
   roteiro: 'Roteiro',
+  saude: 'Saúde do Site',
   sharepoint: 'Arquivos',
   treinamentos: 'Treinamentos',
   turnos: 'Turnos',

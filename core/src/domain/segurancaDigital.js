@@ -68,6 +68,14 @@ export const NIVEIS_SEGURANCA = [
         onde: 'server/cifra.js, server/teams.js',
       },
       {
+        id: 'backup',
+        logo: 'cofre',
+        nome: 'Backup criptografado',
+        fornecedor: 'Atmosfera',
+        faz: 'Toda sexta-feira o banco inteiro é copiado para o SharePoint da empresa. O arquivo só abre com a chave de recuperação, que fica na Saúde do Site.',
+        onde: 'server/backup.js, server/arquivoDoBackup.js',
+      },
+      {
         id: 'postgres',
         logo: 'postgres',
         nome: 'Consultas separadas dos dados',

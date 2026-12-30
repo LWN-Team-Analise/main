@@ -30,5 +30,6 @@
   {
     "path": "/api/insumos/estoque/cron",
     "schedule": "5 11 * * *"
-  }
+  },
+  { "path": "/api/saude/backup/cron", "schedule": "0 20 * * 5" }
 ]

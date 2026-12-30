@@ -40,6 +40,7 @@ import licencasRouter from './routes/licencas.js'
 import chamadosRouter from './routes/chamados.js'
 import excelenciaRouter from './routes/excelencia.js'
 import desenvolvimentoRouter from './routes/desenvolvimento.js'
+import saudeRouter from './routes/saude.js'
 import segurancaRouter from './routes/seguranca.js'
 import desempenhoRouter from './routes/desempenho.js'
 import culturaRouter from './routes/cultura.js'
@@ -264,6 +265,8 @@ app.use('/api/chamados', chamadosRouter)
 app.use('/api/excelencia', excelenciaRouter)
 app.use('/api/desenvolvimento', desenvolvimentoRouter)
 app.use('/api/seguranca', segurancaRouter)
+/* o backup do banco (atualizacao 96) */
+app.use('/api/saude', saudeRouter)
 app.use('/api/desempenho', desempenhoRouter)
 app.use('/api/cultura', culturaRouter)
 /* a Jornada do Cliente (atualizacao 92) */
