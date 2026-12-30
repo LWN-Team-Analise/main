@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { bancoNaNuvem } from '../db.js'
 import { cargoPode, exige, exigeSessao, meuCargo } from '../sessao.js'
-import { codigoLigado, ligarCodigo } from '../aparelho.js'
+import { ligarCodigo, situacaoDoCodigo } from '../aparelho.js'
 import { registrarAtividade } from '../atividade.js'
 import { chaveDoRecaptcha } from '../recaptcha.js'
 import { sharepointConfigurado } from '../sharepoint.js'
@@ -18,12 +18,6 @@ import { Recusa, rota } from '../rota.js'
 const router = Router()
 const VER = 'ver_exc_seguranca_digital'
 const LIGAR = 'login_codigo_ligar'
-
-/* liga e manda de verdade? sem e-mail no servidor o codigo nao sai */
-async function situacaoDoCodigo() {
-  const ligado = await codigoLigado()
-  return { ligado, valendo: ligado && Boolean(temEmail()) }
-}
 
 router.get(
   '/',
@@ -46,9 +40,10 @@ router.get(
         sharepoint: sharepointConfigurado(),
         outlook: Boolean(temOutlook()),
         email: Boolean(temEmail()),
-        codigoEntrada: codigo.valendo,
+        /* sem e-mail no servidor o codigo nao sai */
+        codigoEntrada: codigo.ligado && Boolean(temEmail()),
       },
-      codigo: { ligado: codigo.ligado, pode: cargoPode(cargo, LIGAR) },
+      codigo: { ...codigo, pode: cargoPode(cargo, LIGAR) },
     })
   }),
 )
@@ -67,8 +62,7 @@ router.put(
       entidade: ['configuracao', 'login_codigo'],
       descricao: `Código em aparelho novo ${ligado ? 'ligado' : 'desligado'}`,
     })
-    const situacao = await situacaoDoCodigo()
-    return res.json({ ligado: situacao.ligado, valendo: situacao.valendo })
+    return res.json({ ligado, valendo: ligado && Boolean(temEmail()) })
   }),
 )
 

@@ -257,6 +257,8 @@ router.post('/login', async (req, res) => {
         })
       }
       /* o e-mail nao saiu: a senha sozinha vale (server/aparelho.js) */
+    } else {
+      lembrarAparelho(req, res, linha.id)
     }
     return res.json(await abrirSessao(linha, res))
   } catch (erro) {
@@ -317,7 +319,7 @@ router.post('/login/codigo', async (req, res) => {
       await anotar(ipChave)
       return res.status(400).json({ erro: 'Código incorreto ou expirado.' })
     }
-    if (req.body?.lembrar === true) lembrarAparelho(req, res, donoDaConta(linha))
+    if (req.body?.lembrar === true) lembrarAparelho(req, res, linha.id)
     await registrarAtividade(linha.id, {
       acao: 'conta.aparelho_novo',
       categoria: 'conta',
@@ -768,7 +770,7 @@ router.post('/redefinir', async (req, res) => {
       descricao: 'Senha redefinida pelo código do e-mail',
     })
     /* acabou de provar que le o e-mail da conta: nao pede outro codigo ao entrar */
-    lembrarAparelho(req, res, { id: dono.sub, senhaHash: hash })
+    lembrarAparelho(req, res, dono.sub)
 
     return res.json({ ok: true })
   } catch (erro) {

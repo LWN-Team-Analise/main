@@ -24,6 +24,7 @@ import Confirma from '@/components/Confirma/Confirma'
 import { Erro, Selo, Tela, useCarregar, useEnvio } from '@/components/Quadro/Quadro'
 import { NIVEIS_SEGURANCA } from '@/domain/segurancaDigital'
 import { carregarSeguranca, ligarCodigoDeEntrada } from '@/services/tecnologiaService'
+import { dataBR } from '@/utils/formato'
 import './SegurancaDigital.css'
 
 /* ============================================================
@@ -78,6 +79,11 @@ export default function SegurancaDigital() {
               .map((i) => (
                 <li key={i.id}>
                   <Protecao item={i} ativa={ativa(i)}>
+                    {i.id === 'codigo_entrada' && dados?.codigo.ligado && dados.codigo.comecaEm && (
+                      <p className="cartaoq__texto seg__comeco">
+                        O código começa em {dataBR(dados.codigo.comecaEm)}. Antes disso, o site só reconhece os aparelhos que a equipe já usa.
+                      </p>
+                    )}
                     {i.id === 'codigo_entrada' && dados?.codigo.pode && (
                       <LigarCodigo
                         ligado={dados.codigo.ligado}

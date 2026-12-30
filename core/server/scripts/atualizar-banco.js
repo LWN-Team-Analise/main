@@ -199,6 +199,7 @@ const ARQUIVOS = [
   'db/atualizacao-97.sql.txt',
   /* o codigo em aparelho novo */
   'db/atualizacao-98.sql.txt',
+  'db/atualizacao-99.sql.txt',
 ]
 
 /**

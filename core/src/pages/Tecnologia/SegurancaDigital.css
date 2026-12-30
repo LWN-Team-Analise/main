@@ -54,6 +54,10 @@
 }
 
 /* vai de ponta a ponta do card: o "v" encosta na borda direita */
+.seg__comeco {
+  font-weight: 600;
+}
+
 .seg__situacao {
   display: flex;
   align-items: center;

@@ -6,6 +6,7 @@ import { enviarCodigoDeEntrada, temEmail } from './email.js'
 import { logger } from './logger.js'
 import { navegadorDe } from './navegador.js'
 import { lerCookie, marcaDaSenha, PRODUCAO, SEGREDO } from './sessao.js'
+import { hojeNoBrasil } from './rota.js'
 
 /* ============================================================
    O CODIGO EM APARELHO NOVO (atualizacao 98)
@@ -15,8 +16,12 @@ import { lerCookie, marcaDaSenha, PRODUCAO, SEGREDO } from './sessao.js'
    mais para entrar.
 
    O aparelho conhecido leva um cookie assinado, que o JavaScript nao le, com
-   as contas que ja confirmaram nele. Vale 90 dias, e trocar a senha derruba:
-   a marca dela vai junto.
+   as contas que ja entraram nele. Cada entrada renova: aparelho em uso nao
+   volta a ser novo, nem quando a senha muda.
+
+   O site aprende os aparelhos sempre que a senha sozinha basta: com o codigo
+   desligado e ate a data de comeco (atualizacao 99). Assim, quando ele passa
+   a valer, so quem chega de um aparelho novo mesmo recebe o codigo.
 
    Nao pedem codigo: a entrada pelo Outlook (a Microsoft ja confere), a TV da
    empresa (nao tem quem leia o e-mail) e a conta sem e-mail. Sem e-mail
@@ -26,40 +31,46 @@ import { lerCookie, marcaDaSenha, PRODUCAO, SEGREDO } from './sessao.js'
    ============================================================ */
 
 const COOKIE = PRODUCAO ? '__Host-lwn_aparelho' : 'lwn_aparelho'
-const DIAS = 90
+/* o maximo que o navegador guarda um cookie */
+const DIAS = 400
 /* o computador que varias pessoas usam guarda as ultimas */
 const CONTAS_POR_APARELHO = 8
 export const MINUTOS_DO_CODIGO_DE_ENTRADA = 10
 const PALPITES = 5
 const LIGADO = 'login_codigo'
+const COMECO = 'login_codigo_desde'
 
 const agora = () => Math.floor(Date.now() / 1000)
 
-/** As contas que ja confirmaram neste aparelho: [[id, marca da senha, quando]]. */
+/** As contas que ja entraram neste aparelho: [[id, quando]]. */
 function contasDoAparelho(req) {
   try {
     const { uso, contas } = jwt.verify(lerCookie(req, COOKIE) ?? '', SEGREDO, { algorithms: ['HS256'] })
     if (uso !== 'aparelho' || !Array.isArray(contas)) return []
-    return contas.filter((c) => Array.isArray(c) && c[2] > agora() - DIAS * 86_400)
+    return contas.filter((c) => Array.isArray(c) && c.at(-1) > agora() - DIAS * 86_400)
   } catch {
     return []
   }
 }
 
 /** Marca este aparelho como conhecido desta conta. */
-export function lembrarAparelho(req, res, { id, senhaHash }) {
+export function lembrarAparelho(req, res, id) {
   const contas = [
-    [String(id), marcaDaSenha(senhaHash), agora()],
+    [String(id), agora()],
     ...contasDoAparelho(req).filter(([outra]) => outra !== String(id)),
   ].slice(0, CONTAS_POR_APARELHO)
   const token = jwt.sign({ uso: 'aparelho', contas }, SEGREDO, { expiresIn: `${DIAS}d`, algorithm: 'HS256' })
   res.cookie(COOKIE, token, { httpOnly: true, secure: PRODUCAO, sameSite: 'strict', path: '/', maxAge: DIAS * 86_400_000 })
 }
 
-/** Ligado na Segurança Digital? Sem a atualizacao 98 (nem a linha dela), nao. */
-export async function codigoLigado() {
-  const { rows } = await query('SELECT valor FROM configuracao WHERE chave = $1', [LIGADO])
-  return rows[0]?.valor === 'sim'
+/**
+ * { ligado, comecaEm }: o botao da Segurança Digital, e o dia em que o codigo
+ * passa a ser pedido (null se ja e). Sem a atualizacao 98, desligado.
+ */
+export async function situacaoDoCodigo() {
+  const { rows } = await query('SELECT chave, valor FROM configuracao WHERE chave IN ($1, $2)', [LIGADO, COMECO])
+  const { [LIGADO]: ligado, [COMECO]: comeco } = Object.fromEntries(rows.map((l) => [l.chave, l.valor]))
+  return { ligado: ligado === 'sim', comecaEm: comeco > hojeNoBrasil() ? comeco : null }
 }
 
 export const ligarCodigo = (ligado) =>
@@ -69,12 +80,12 @@ export const ligarCodigo = (ligado) =>
   ])
 
 /** Esta conta, neste aparelho, precisa do codigo? */
-export async function pedeCodigo(req, { id, email, senhaHash, painelTv }) {
+export async function pedeCodigo(req, { id, email, painelTv }) {
   if (painelTv || !email || !temEmail()) return false
-  const marca = marcaDaSenha(senhaHash)
-  if (contasDoAparelho(req).some(([conta, sh]) => conta === String(id) && sh === marca)) return false
+  if (contasDoAparelho(req).some(([conta]) => conta === String(id))) return false
   try {
-    return await codigoLigado()
+    const { ligado, comecaEm } = await situacaoDoCodigo()
+    return ligado && !comecaEm
   } catch (erro) {
     if (erro.code === '42P01') return false
     throw erro
