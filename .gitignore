@@ -56,3 +56,7 @@ LEIA-ME*
 README*
 .env.example
 *.env.exemplo
+
+# o que o servidor do NAS anota na pasta: a versao que nao montou e a queda
+.falhou
+.queda

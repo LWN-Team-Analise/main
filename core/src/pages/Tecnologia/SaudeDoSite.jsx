@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
-import { CalendarClock, Check, Copy, DatabaseBackup, ExternalLink, KeyRound, ShieldAlert } from 'lucide-react'
+import { CalendarClock, Check, CircleCheck, Copy, DatabaseBackup, ExternalLink, KeyRound, Rocket, ShieldAlert, TriangleAlert } from 'lucide-react'
 import Button from '@/components/Button/Button'
 import Modal from '@/components/Modal/Modal'
 import { Erro, Selo, Tela, useCarregar, useEnvio } from '@/components/Quadro/Quadro'
-import { SITUACOES_BACKUP, tamanhoBR } from '@/domain/saudeDoSite'
-import { carregarSaude, chaveGuardada, fazerBackup, verChaveDoBackup } from '@/services/saudeService'
+import { ORIGENS_ERRO, SITUACOES_BACKUP, tamanhoBR } from '@/domain/saudeDoSite'
+import { carregarSaude, chaveGuardada, fazerBackup, resolverErro, verChaveDoBackup } from '@/services/saudeService'
 import { dataHora } from '@/utils/formato'
 import './SaudeDoSite.css'
 
 /* ============================================================
    SAUDE DO SITE (/app/excelencia/saude-do-site), em Tecnologia e
-   Segurança. Atualizacao 96.
+   Segurança. Atualizacoes 96 e 97.
+
+   O que quebrou (nas telas, no servidor e ao publicar) e a versao no ar.
 
    O backup do banco: o de toda sexta, o "Fazer backup agora" e a chave de
    recuperacao, que abre o arquivo e precisa estar guardada fora do servidor.
@@ -50,6 +52,14 @@ export default function SaudeDoSite() {
       }
     >
       {dados && (
+        <Funcionamento
+          erros={dados.erros}
+          versao={dados.versao}
+          podeResolver={dados.pode.resolver}
+          aoMudar={(erros) => setDados((d) => ({ ...d, erros }))}
+        />
+      )}
+      {dados && (
         <section className="qnivel">
           <header>
             <h2>Backup</h2>
@@ -61,6 +71,95 @@ export default function SaudeDoSite() {
       )}
       {chaveAberta && <ModalChave aoGuardar={trocarBackup} aoFechar={() => setChaveAberta(false)} />}
     </Tela>
+  )
+}
+
+function Funcionamento({ erros, versao, podeResolver, aoMudar }) {
+  const envio = useEnvio()
+  const parada = erros.find((e) => e.origem === 'publicacao')
+  return (
+    <section className="qnivel">
+      <header>
+        <h2>Funcionamento</h2>
+      </header>
+      <Erro>{envio.erro}</Erro>
+      <ul className="quadro__grade">
+        <li>
+          <article className="cartaoq">
+            <span className="saude__rotulo">
+              {erros.length ? <TriangleAlert size={17} aria-hidden="true" /> : <CircleCheck size={17} aria-hidden="true" />}
+              Erros abertos
+            </span>
+            <strong className="cartaoq__titulo">{erros.length || 'Nenhum'}</strong>
+          </article>
+        </li>
+        {versao && (
+          <li>
+            <article className="cartaoq">
+              <span className="saude__rotulo">
+                <Rocket size={17} aria-hidden="true" />
+                Versão no ar
+              </span>
+              <div className="cartaoq__topo">
+                <strong className="cartaoq__titulo">{dataHora(versao.data)}</strong>
+                <Selo tom={parada ? 'vermelho' : 'verde'}>{parada ? 'A nova falhou' : 'Em dia'}</Selo>
+              </div>
+              <span className="cartaoq__meta">{versao.titulo}</span>
+            </article>
+          </li>
+        )}
+      </ul>
+      {erros.length > 0 && (
+        <ul className="quadro__lista">
+          {erros.map((e) => (
+            <li key={e.id}>
+              <CartaoErro
+                erro={e}
+                enviando={envio.enviando}
+                aoResolver={podeResolver ? () => envio.enviar(async () => aoMudar(await resolverErro(e.id))) : null}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function CartaoErro({ erro: e, enviando, aoResolver }) {
+  const [copiado, setCopiado] = useState(false)
+  /* o que quem conserta precisa ver, num texto so */
+  const copiar = () =>
+    navigator.clipboard
+      .writeText([`${ORIGENS_ERRO[e.origem]}: ${e.onde}`, e.mensagem, `${e.vezes}x, última em ${dataHora(e.ultima)}`, e.navegador, e.detalhe].filter(Boolean).join('\n'))
+      .then(() => setCopiado(true))
+      .catch(() => setCopiado(false))
+  return (
+    <article className="cartaoq">
+      <div className="cartaoq__topo">
+        <strong className="cartaoq__titulo">{e.origem === 'publicacao' ? 'Versão nova do site' : e.onde}</strong>
+        <Selo tom="vermelho">{ORIGENS_ERRO[e.origem]}</Selo>
+      </div>
+      <p className="cartaoq__texto">{e.mensagem}</p>
+      <div className="cartaoq__meta">
+        <span>{e.vezes === 1 ? '1 vez' : `${e.vezes} vezes`}</span>
+        <span>Última em {dataHora(e.ultima)}</span>
+        {e.pessoa && <span>Com {e.pessoa}</span>}
+        {e.navegador && <span>{e.navegador}</span>}
+      </div>
+      <div className="saude__acoes">
+        <button type="button" className="acao acao--fraca" onClick={copiar}>
+          {copiado ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+          <span>{copiado ? 'Copiado' : 'Copiar o erro'}</span>
+        </button>
+        {aoResolver && (
+          <button type="button" className="acao acao--fraca" disabled={enviando} onClick={aoResolver}>
+            <CircleCheck size={16} aria-hidden="true" />
+            <span>Resolvido</span>
+          </button>
+        )}
+      </div>
+    </article>
   )
 }
 

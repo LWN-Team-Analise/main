@@ -1,4 +1,7 @@
 import crypto from 'node:crypto'
+import { execFile } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { Router } from 'express'
 import { query } from '../db.js'
 import { cargoPode, exige, exigeSessao, meuCargo } from '../sessao.js'
@@ -6,13 +9,18 @@ import { registrarAtividade } from '../atividade.js'
 import { nomeDe } from '../avisosSetor.js'
 import { sharepointConfigurado } from '../sharepoint.js'
 import { chaveDeRecuperacao, comecarBackup, emAndamento } from '../backup.js'
-import { Recusa, rota } from '../rota.js'
+import { anotarErro, resolverErros } from '../erros.js'
+import { Recusa, idDaRota, lerTexto, rota } from '../rota.js'
 import { proximaSexta } from '../../src/domain/saudeDoSite.js'
 
 /* ============================================================
-   /api/saude — Tecnologia e Segurança > Saúde do Site (atualizacao 96)
+   /api/saude — Tecnologia e Segurança > Saúde do Site (atualizacoes 96 e 97)
 
-     GET    /                       { backup, pode } (`ver_exc_saude_do_site`)
+     GET    /                       { erros, versao, backup, pode }
+                                    (`ver_exc_saude_do_site`)
+     POST   /erro                   { tela, mensagem, detalhe }: o navegador
+                                    conta o que quebrou (qualquer logado)
+     POST   /erros/:id/resolvido    (`erros_resolver`)
      POST   /backup                 "Fazer backup agora" (`backup_fazer`):
                                     responde na hora, e a tela acompanha
      POST   /backup/chave           { chave }: a chave de recuperacao
@@ -25,6 +33,7 @@ const router = Router()
 const VER = 'ver_exc_saude_do_site'
 const FAZER = 'backup_fazer'
 const CHAVE = 'backup_chave'
+const RESOLVER = 'erros_resolver'
 
 const paraBackup = (l) => {
   /* "fazendo" sem ninguem fazendo: o servidor desligou no meio */
@@ -63,13 +72,118 @@ async function lerBackup() {
   }
 }
 
+/* a versao que este processo esta rodando: nao muda ate ele reiniciar */
+const RAIZ = fileURLToPath(new URL('../../../', import.meta.url))
+let lendoVersao = null
+const versaoNoAr = () =>
+  (lendoVersao ??= promisify(execFile)('git', ['log', '-1', '--format=%h%n%cI%n%s'], { cwd: RAIZ, timeout: 10_000 })
+    .then(({ stdout }) => {
+      const [codigo, data, titulo] = stdout.trim().split('\n')
+      return { codigo, data, titulo }
+    })
+    .catch(() => null))
+
+async function lerErros() {
+  try {
+    const { rows } = await query(
+      `SELECT e.*, u.name AS pessoa FROM erro_site e LEFT JOIN usuario u ON u.id = e.pessoa_id
+        WHERE e.resolvido_em IS NULL ORDER BY e.ultima_em DESC LIMIT 100`,
+    )
+    return rows.map((l) => ({
+      id: String(l.id),
+      origem: l.origem,
+      onde: l.onde,
+      mensagem: l.mensagem,
+      detalhe: l.detalhe,
+      vezes: l.vezes,
+      primeira: l.primeira_em,
+      ultima: l.ultima_em,
+      pessoa: l.pessoa,
+      navegador: l.navegador,
+    }))
+  } catch (erro) {
+    /* a 97 ainda nao entrou: o backup aparece assim mesmo */
+    if (erro.code === '42P01') return []
+    throw erro
+  }
+}
+
 router.get(
   '/',
   exigeSessao,
   exige(VER),
   rota('saude/ler', async (req, res) => {
     const cargo = await meuCargo(req.dono.sub)
-    return res.json({ backup: await lerBackup(), pode: { backup: cargoPode(cargo, FAZER), chave: cargoPode(cargo, CHAVE) } })
+    const [erros, versao, backup] = await Promise.all([lerErros(), versaoNoAr(), lerBackup()])
+    return res.json({
+      erros,
+      versao,
+      backup,
+      pode: { backup: cargoPode(cargo, FAZER), chave: cargoPode(cargo, CHAVE), resolver: cargoPode(cargo, RESOLVER) },
+    })
+  }),
+)
+
+/* cada pessoa manda ate tantos por janela: uma tela em laco nao enche a lista */
+const POR_JANELA = 20
+const JANELA = 10 * 60_000
+let mandados = new Map()
+let desde = Date.now()
+function passou(pessoaId) {
+  if (Date.now() - desde > JANELA) {
+    mandados = new Map()
+    desde = Date.now()
+  }
+  const n = (mandados.get(pessoaId) ?? 0) + 1
+  mandados.set(pessoaId, n)
+  return n > POR_JANELA
+}
+
+/** "Chrome no Windows": o que ajuda a repetir o erro, sem guardar o user agent inteiro. */
+function navegadorDe(agente) {
+  const t = String(agente ?? '')
+  const nome = [['Edg/', 'Edge'], ['OPR/', 'Opera'], ['Firefox/', 'Firefox'], ['Chrome/', 'Chrome'], ['Safari/', 'Safari']].find(([m]) => t.includes(m))
+  const onde = [['Android', 'Android'], ['iPhone', 'iPhone'], ['iPad', 'iPad'], ['Windows', 'Windows'], ['Mac OS', 'Mac'], ['Linux', 'Linux']].find(([m]) => t.includes(m))
+  return [nome?.[1], onde?.[1]].filter(Boolean).join(' no ') || null
+}
+
+router.post(
+  '/erro',
+  exigeSessao,
+  rota('saude/erro', async (req, res) => {
+    if (!passou(String(req.dono.sub))) {
+      const corta = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '')
+      const mensagem = lerTexto(corta(req.body?.mensagem, 500), 'Erro', 500, { obrigatorio: true })
+      anotarErro({
+        origem: 'tela',
+        onde: corta(req.body?.tela, 200),
+        mensagem,
+        detalhe: corta(req.body?.detalhe, 6000),
+        pessoaId: req.dono.sub,
+        navegador: navegadorDe(req.headers['user-agent']),
+      })
+    }
+    return res.status(204).end()
+  }),
+)
+
+router.post(
+  '/erros/:id/resolvido',
+  exigeSessao,
+  exige(RESOLVER),
+  rota('saude/resolver', async (req, res) => {
+    const id = idDaRota(req)
+    const { rows } = await query('SELECT onde FROM erro_site WHERE id = $1', [id])
+    if (!rows[0]) throw new Recusa(404, 'Este erro não está mais na lista.')
+    if (await resolverErros([id], req.dono.sub)) {
+      await registrarAtividade(req, {
+        acao: 'erro.resolvido',
+        categoria: 'saude',
+        entidade: ['erro_site', id],
+        descricao: `Erro do site marcado como resolvido: ${rows[0].onde}`,
+      })
+    }
+    return res.json({ erros: await lerErros() })
   }),
 )
 

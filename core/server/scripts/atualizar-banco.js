@@ -195,6 +195,8 @@ const ARQUIVOS = [
   'db/atualizacao-95.sql.txt',
   /* o backup do banco (Saude do Site) */
   'db/atualizacao-96.sql.txt',
+  /* os erros do site */
+  'db/atualizacao-97.sql.txt',
 ]
 
 /**

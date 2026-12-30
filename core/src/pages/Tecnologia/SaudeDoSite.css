@@ -1,5 +1,5 @@
 /* ============================================================
-   SAUDE DO SITE (atualizacao 96), por cima de Quadro.css
+   SAUDE DO SITE (atualizacoes 96 e 97), por cima de Quadro.css
    ============================================================ */
 
 .saude__rotulo {
@@ -61,4 +61,10 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+}
+
+.saude__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

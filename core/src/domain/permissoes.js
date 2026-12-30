@@ -624,6 +624,10 @@ export const ALTERACAO = [
      96 nao a deu a setor nenhum — vale para quem for marcado e para o acesso total */
   { chave: 'backup_fazer', rotulo: 'Fazer backup do site na hora', dependeDe: 'ver_exc_saude_do_site' },
   { chave: 'backup_chave', rotulo: 'Ver a chave que abre os backups', dependeDe: 'ver_exc_saude_do_site' },
+  { chave: 'erros_resolver', rotulo: 'Marcar um erro do site como resolvido', dependeDe: 'ver_exc_saude_do_site' },
+  notificacao('aviso_erro_site', 'Erro no site ou versão que não foi ao ar', 'ver_exc_saude_do_site', ['site'], {
+    soEm: ['excelencia'],
+  }),
   notificacao('aviso_saude_do_site', 'Backup que falhou ou que precisa de atenção', 'ver_exc_saude_do_site', ['site'], {
     soEm: ['excelencia'],
   }),

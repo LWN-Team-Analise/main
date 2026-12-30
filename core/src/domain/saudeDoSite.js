@@ -1,5 +1,5 @@
 /* ============================================================
-   SAUDE DO SITE (Tecnologia e Segurança, atualizacao 96): o que a tela
+   SAUDE DO SITE (Tecnologia e Segurança, atualizacoes 96 e 97): o que a tela
    (pages/Tecnologia/SaudeDoSite.jsx) e o servidor (server/backup.js,
    server/routes/saude.js) dividem. Sem React e sem imports.
    ============================================================ */
@@ -7,6 +7,13 @@
 /** O automatico: toda sexta as 17:00 de Brasilia. No tarefas.json, em UTC. */
 export const DIA_DO_BACKUP = 5
 export const HORA_DO_BACKUP = 17
+
+/** De onde veio o erro (tabela erro_site, atualizacao 97). */
+export const ORIGENS_ERRO = {
+  tela: 'Tela',
+  servidor: 'Servidor',
+  publicacao: 'Publicação',
+}
 
 export const SITUACOES_BACKUP = {
   fazendo: { rotulo: 'Fazendo agora', tom: 'azul' },

@@ -7,6 +7,10 @@ import App from './App'
 import { ligarExemplos } from './utils/exemplos'
 import { trocarTokenAntigo } from './services/api'
 import { noApp } from './services/semInternet'
+import { ouvirErrosDaTela } from './services/errosDaTela'
+
+/* o que quebrar numa tela chega a quem cuida do site */
+ouvirErrosDaTela()
 
 /* os exemplos dos campos: sorteados cada vez que um pop-up abre */
 ligarExemplos()

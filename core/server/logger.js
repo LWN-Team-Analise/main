@@ -41,6 +41,13 @@ function sanitizar(objeto) {
   return copia
 }
 
+/* quem quer saber dos erros (server/erros.js); aqui nao se importa ninguem,
+   porque todo mundo importa o logger */
+let ouvinte = null
+export const ouvirErros = (fazer) => {
+  ouvinte = fazer
+}
+
 function logar(nivel, modulo, mensagem, dados) {
   const timestamp = new Date().toISOString()
   const dadosSanitizados = dados ? sanitizar(dados) : undefined
@@ -55,6 +62,7 @@ function logar(nivel, modulo, mensagem, dados) {
   switch (nivel) {
     case niveis.ERROR:
       console.error(linha, dadosSanitizados)
+      ouvinte?.(modulo, mensagem)
       break
     case niveis.WARN:
       console.warn(linha, dadosSanitizados)
