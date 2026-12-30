@@ -196,6 +196,37 @@ export const ASSUNTOS = [
       'prioridade e os prazos. Cada parte tem a sua permissão.',
   },
   {
+    id: 'excelencia-qualidade',
+    titulo: 'Auditorias, ocorrências e planos de ação',
+    gatilhos: ['auditoria', 'auditorias', 'ocorrencia', 'ocorrencias', 'plano', 'acao', 'melhoria', 'melhorias', 'ideia', 'reclamacao', 'risco'],
+    resposta:
+      'Na Área da excelência, uma coisa puxa a outra. Em Auditorias você monta a lista de verificação e marca cada ' +
+      'item; o que der "Não conforme" vira ocorrência pelo botão "Abrir ocorrência". Dentro da ocorrência, da ' +
+      'reclamação, do risco ou da ideia, "Criar plano de ação" abre o plano já ligado a ela. Quem é responsável ' +
+      'muda a situação e marca as ações, mesmo sem poder editar a tela, e vê o que é seu na aba Atualizações da ' +
+      'página inicial.',
+  },
+  {
+    id: 'excelencia-decisoes',
+    titulo: 'Decisões, procedimentos e comunicados',
+    gatilhos: ['decisao', 'decisoes', 'aprovar', 'aprovacao', 'procedimento', 'procedimentos', 'pop', 'comunicado', 'comunicacao', 'leitura'],
+    resposta:
+      'Em Decisões e Aprovações, escolha quem aprova: cada pessoa recebe um aviso no sino e responde ali mesmo. ' +
+      'Todos precisam aprovar, e um "não" rejeita. Em Procedimentos ficam os documentos vigentes; quem vê a tela usa ' +
+      '"Li e estou ciente", e uma versão nova pede a leitura de novo. Em Comunicação o comunicado fica como rascunho ' +
+      'até alguém com a permissão de publicar avisos usar "Publicar": ele aparece no Quadro de avisos da página inicial.',
+  },
+  {
+    id: 'excelencia-numeros',
+    titulo: 'Indicadores, metas e orçamento da Excelência',
+    gatilhos: ['indicador', 'indicadores', 'meta', 'metas', 'orcamento', 'planejamento', 'relatorio', 'relatorios', 'medicao', 'gasto'],
+    resposta:
+      'Em Indicadores, cadastre o número com a meta do mês e use "Registrar medição" todo mês: a cor mostra se está ' +
+      'dentro ou fora da meta. Em Metas, cada medição move a barra, e o risquinho mostra onde ela deveria estar hoje. ' +
+      'Em Orçamento, cada item tem o previsto do ano e os gastos lançados. Em Relatórios você escolhe a tela e o ' +
+      'período e baixa em Excel. O Painel da Excelência junta tudo, e só mostra as telas que você pode ver.',
+  },
+  {
     id: 'qualidade-documentos',
     titulo: 'Acompanhamento dos documentos',
     gatilhos: ['documento', 'documentos', 'protocolo', 'relatorio', 'certificado', 'laudo', 'revisao', 'qualidade'],

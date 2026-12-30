@@ -7,6 +7,8 @@ import { folhasPorAssinar } from './lembretes.js'
 import { treinamentosDe } from './treinamentos.js'
 import { provasDe } from './desempenho.js'
 import { FUNIL_TAREFAS } from '../../src/domain/qualidade.js'
+import { TELAS_EXCELENCIA } from '../../src/domain/excelencia.js'
+import { MODULOS, permissaoDeVer } from '../../src/domain/registrosExcelencia.js'
 
 /* ============================================================
    /api/meu-painel — a aba "Atualizações" da pagina inicial (28/12)
@@ -52,6 +54,13 @@ const DIA = (coluna) => `to_char(${coluna}, 'YYYY-MM-DD')`
 const DESDE = (coluna) => `($2::date IS NULL OR (${coluna} AT TIME ZONE 'America/Sao_Paulo')::date >= $2::date)`
 
 const nomeDaObra = (l) => [l.cliente, l.proposta].filter(Boolean).join(' - ') || 'Obra'
+
+/* as telas da Excelencia que dao tarefa a alguem (atualizacao 95) */
+const TELAS_COM_TAREFA = MODULOS.filter((m) => m.tarefa)
+  .map((m) => `'${m.id}'`)
+  .join(', ')
+const contextoDoRegistro = (l) => [TELAS_EXCELENCIA.find((t) => t.id === l.modulo).rotulo, l.contexto].filter(Boolean).join(' · ')
+const linkDoRegistro = (l, pode) => pode(permissaoDeVer(l.modulo)) && `/app/excelencia/${l.modulo}?registro=${l.id}`
 
 /**
  * As fontes que sao uma consulta so. `link(l, pode)` devolve null quando a
@@ -122,6 +131,23 @@ const PENDENTES = [
              AND EXISTS (SELECT 1 FROM jsonb_array_elements(p.acoes) a WHERE a ->> 'feita' IS DISTINCT FROM 'true')`,
     link: (l, pode) => pode('ver_exc_desenvolvimento_e_cultura') && '/app/excelencia/desenvolvimento-e-cultura',
   },
+  {
+    tipo: 'excelencia',
+    sql: `SELECT r.id, r.modulo, r.titulo, cl.nome AS contexto, ${DIA('r.prazo')} AS prazo
+            FROM exc_registro r LEFT JOIN cliente cl ON cl.id = r.cliente_id
+           WHERE r.responsavel_id = $1 AND r.encerrado_em IS NULL AND r.modulo IN (${TELAS_COM_TAREFA})`,
+    contexto: contextoDoRegistro,
+    link: linkDoRegistro,
+  },
+  {
+    tipo: 'decisao',
+    /* a decisao que espera o voto da pessoa */
+    sql: `SELECT r.id, r.modulo, r.titulo, r.criado_por_nome AS contexto, ${DIA('r.prazo')} AS prazo
+            FROM exc_registro r
+           WHERE r.modulo = 'decisoes-e-aprovacoes' AND r.situacao = 'pendente' AND r.dados -> 'aprovadores' ? $1::text
+             AND NOT EXISTS (SELECT 1 FROM exc_resposta x WHERE x.registro_id = r.id AND x.usuario_id = $1::bigint)`,
+    link: linkDoRegistro,
+  },
 ]
 
 const CONCLUIDAS = [
@@ -184,6 +210,15 @@ const CONCLUIDAS = [
            WHERE d.responsavel_id = $1 AND d.status = 'concluido' AND ${DESDE('d.concluido_em')}`,
     link: (l, pode) =>
       l.tarefa ? pode('ver_tarefas') && '/app/tarefas' : pode('ver_documentos') && '/app/qualidade/documentos',
+  },
+  {
+    tipo: 'excelencia',
+    sql: `SELECT r.id, r.modulo, r.titulo, cl.nome AS contexto, r.encerrado_em AS feita_em
+            FROM exc_registro r LEFT JOIN cliente cl ON cl.id = r.cliente_id
+           WHERE r.responsavel_id = $1 AND r.modulo IN (${TELAS_COM_TAREFA}) AND ${DESDE('r.encerrado_em')}
+             AND r.encerrado_em IS NOT NULL`,
+    contexto: contextoDoRegistro,
+    link: linkDoRegistro,
   },
 ]
 

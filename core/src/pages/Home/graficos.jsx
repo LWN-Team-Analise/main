@@ -264,7 +264,7 @@ export function Rosca({ fatias, centro, rodape, tamanho = 190 }) {
    `texto` inteiro ("R$ 1.234,56") nao cabe na largura dela.
    ============================================================ */
 
-export function Colunas({ itens, unidade = '', eixo = unidade, referencia = null, alturaTotal = 260 }) {
+export function Colunas({ itens, unidade = '', eixo = unidade, referencia = null, rotuloReferencia = 'média', semValores = false, alturaTotal = 260 }) {
   const [caixa, largura] = useLargura()
   const [dica, seguir, sumir] = useDica(caixa)
   const gradiente = useId()
@@ -284,8 +284,10 @@ export function Colunas({ itens, unidade = '', eixo = unidade, referencia = null
   const passo = areaL / Math.max(itens.length, 1)
   const grossura = Math.min(passo * 0.56, 44)
   /* o numero em cima da coluna so entra quando ha vao para ele; em
-     quatorze obras estreitas os rotulos encavalam e viram sujeira */
-  const mostraValor = passo >= 40
+     quatorze obras estreitas os rotulos encavalam e viram sujeira.
+     `semValores`: a lista ao lado ja diz todos, e com a referencia perto
+     do topo das colunas o risco passaria por cima deles */
+  const mostraValor = !semValores && passo >= 40
 
   /* De quantas em quantas colunas o eixo escreve o nome.
      Sem isso, quatorze obras num cartao de celular viravam
@@ -445,7 +447,7 @@ export function Colunas({ itens, unidade = '', eixo = unidade, referencia = null
                 textAnchor="start"
                 className="gr__medianum"
               >
-                média
+                {rotuloReferencia}
                 <tspan dx="4" className="gr__medianum--forte">
                   {curto(referencia)} {curto(referencia) === '1' && unidade === 'dias' ? 'dia' : unidade}
                 </tspan>

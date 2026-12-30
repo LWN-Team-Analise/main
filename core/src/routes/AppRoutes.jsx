@@ -37,7 +37,7 @@ import Organograma from '@/pages/Usuarios/Organograma'
 import Documentos from '@/pages/Qualidade/Documentos'
 import MinhasTarefas from '@/pages/Qualidade/MinhasTarefas'
 import Correio from '@/pages/Qualidade/Correio'
-import TelaEmBranco from '@/pages/Excelencia/TelaEmBranco'
+import TelaDaExcelencia from '@/pages/Excelencia'
 import Chamados from '@/pages/Tecnologia/Chamados'
 import Desenvolvimento from '@/pages/Tecnologia/Desenvolvimento'
 import Licencas from '@/pages/Tecnologia/Licencas'
@@ -492,12 +492,12 @@ export default function AppRoutes() {
           </Interna>
         }
       />
-      {/* as telas da Area da excelencia que ainda estao em branco */}
+      {/* as outras telas da Area da excelencia (atualizacao 95): cada uma confere a sua permissao */}
       <Route
         path="/app/excelencia/:tela"
         element={
           <Interna permissao="area_excelencia">
-            <TelaEmBranco />
+            <TelaDaExcelencia />
           </Interna>
         }
       />

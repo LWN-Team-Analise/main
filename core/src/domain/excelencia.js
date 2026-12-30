@@ -4,12 +4,11 @@
    No menu a area abre em grupos, e cada grupo abre com as telas dele
    (components/AppShell/AppShell.jsx). Sao telas demais para uma lista so.
 
-   Tela com `rota` ja existe, com a permissao dela. Sem `rota`, ela ainda
-   esta em branco (pages/Excelencia/TelaEmBranco.jsx), em
-   /app/excelencia/<id>, e tem a permissao `ver_exc_<id>` (a caixa dela em
-   Gerenciar permissoes sai daqui: domain/permissoes.js). Para dar a uma
-   delas a tela de verdade: a pagina em routes/AppRoutes.jsx e, aqui, a
-   `rota` e a mesma `permissao`.
+   Tela com `rota` tem a rota dela em routes/AppRoutes.jsx e a permissao
+   escrita aqui. Sem `rota`, ela mora em /app/excelencia/<id>
+   (pages/Excelencia/index.jsx, atualizacao 95) e tem a permissao
+   `ver_exc_<id>`; a caixa dela em Gerenciar permissoes e a linha da busca
+   saem daqui (domain/permissoes.js e domain/busca.js).
 
    O GRUPO tambem tem permissao (`permissao`, atualizacao 82): e a caixa da
    aba principal. Sem ela, nenhuma tela do grupo vale e ele some do menu.
@@ -180,11 +179,11 @@ export const TELAS_EXCELENCIA = [
     ? tela
     : {
         ...tela,
-        emBranco: true,
+        semRota: true,
         rota: `/app/excelencia/${tela.id}`,
         permissao: `ver_exc_${tela.id.replaceAll('-', '_')}`,
       },
 )
 
-/** As que ainda nao tem conteudo. */
-export const TELAS_EM_BRANCO = TELAS_EXCELENCIA.filter((tela) => tela.emBranco)
+/** As de /app/excelencia/<id>: o painel, a equipe, os relatorios e as de registros. */
+export const TELAS_DA_AREA = TELAS_EXCELENCIA.filter((tela) => tela.semRota)

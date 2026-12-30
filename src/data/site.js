@@ -26,7 +26,9 @@ export const accessibilityPath = '/acessibilidade';
 // Atmosfera LWN, the employees' management platform (core/). It runs on the
 // office NAS, through the Cloudflare tunnel, so the
 // "Área do colaborador" link points there and not to this site's /core.
-export const corePath = 'https://atmosfera.lwnengenharia.com.br/core/';
+// Only the local dev server (npm run dev) opens its own /core, so that a
+// change can be seen before it is published.
+export const corePath = import.meta.env.DEV ? '/core/' : 'https://atmosfera.lwnengenharia.com.br/core/';
 
 // `section` links scroll to a block of the home page; `route` links open a page.
 export const navLinks = [

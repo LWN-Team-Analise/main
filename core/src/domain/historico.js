@@ -29,6 +29,7 @@ export const AREAS = {
   equipamentos: 'Inventário',
   equipe: 'Usuários e setores',
   eventos: 'Eventos',
+  excelencia: 'Área da Excelência',
   formularios: 'Formulários',
   frotas: 'Frotas',
   insumos: 'Insumos',
