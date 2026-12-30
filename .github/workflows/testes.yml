@@ -1,0 +1,54 @@
+# Roda sozinho a cada envio para o preview (e qualquer outro ramo). O resultado
+# aparece no pull request: com o X vermelho, nao faca o merge.
+#
+#   1. instala e monta o site do mesmo jeito que o NAS (nas/iniciar.sh);
+#   2. cria um banco limpo, com todas as atualizacoes;
+#   3. testa login, OS, reembolso e estoque (core/testes/).
+#
+# Nao usa senha nenhuma da empresa, e nada sai para e-mail, SharePoint ou Teams.
+name: Testes
+
+on:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    name: Site, banco e telas principais
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: atmosfera_teste
+          POSTGRES_PASSWORD: teste
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -d atmosfera_teste"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: npm
+      - name: Instalar como no NAS
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Montar as telas
+        run: npm run build
+      - name: Testar
+        run: npm test
+        env:
+          DB_PASSWORD: teste

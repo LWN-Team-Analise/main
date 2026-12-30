@@ -30,6 +30,9 @@ if (fs.existsSync(TODAS)) {
   })
 }
 
+/** Os nomes de todas, na ordem em que rodam. */
+export const ATUALIZACOES = [...PARTES.keys()]
+
 /** O SQL de uma atualizacao, pelo nome; null se ela nao existe. */
 export const sqlDe = (arquivo) =>
   PARTES.get(arquivo) ?? (fs.existsSync(naPasta(arquivo)) ? fs.readFileSync(naPasta(arquivo), 'utf8') : null)
@@ -70,7 +73,7 @@ export async function aplicarPendentes() {
     )
     const { rows: feitas } = await db.query('SELECT numero FROM public.atualizacao_aplicada')
     const jaTem = new Set(feitas.map((l) => l.numero))
-    const pendentes = [...PARTES.keys()]
+    const pendentes = ATUALIZACOES
       .map((arquivo) => ({ arquivo, numero: Number(numeroDe(arquivo)) }))
       .filter((a) => a.numero >= PRIMEIRA_SOZINHA && !jaTem.has(a.numero))
       .sort((a, b) => a.numero - b.numero)
