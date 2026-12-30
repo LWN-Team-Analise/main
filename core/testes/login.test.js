@@ -23,7 +23,16 @@ const { navegador, query } = await import('./site.js')
 const codigoDoEmail = () => caixa.at(-1).subject.match(/\d{6}/)[0]
 const outro = (codigo) => (codigo === '111111' ? '222222' : '111111')
 
-before(() => query("INSERT INTO configuracao (chave, valor) VALUES ('login_codigo', 'sim') ON CONFLICT (chave) DO UPDATE SET valor = 'sim'"))
+/* { login_codigo: 'sim' ou 'nao', login_codigo_desde: o dia em que comeca } */
+const configurar = async (valores) => {
+  for (const par of Object.entries(valores)) {
+    await query('INSERT INTO configuracao (chave, valor) VALUES ($1, $2) ON CONFLICT (chave) DO UPDATE SET valor = EXCLUDED.valor', par)
+  }
+}
+/* o dia que a atualizacao 99 marcou, antes de os testes mexerem */
+const marcado = (await query("SELECT valor FROM configuracao WHERE chave = 'login_codigo_desde'")).rows[0]?.valor
+const PEDINDO = { login_codigo: 'sim', login_codigo_desde: '2026-01-01' }
+before(() => configurar(PEDINDO))
 
 test('senha errada e conta que não existe recebem a mesma resposta', async () => {
   const errada = await navegador().login(PESSOAS.visita.email, 'Errada#1')
@@ -65,6 +74,43 @@ test('aparelho novo pede o código do e-mail, e o conhecido entra direto', async
   assert.equal((await n.login(PESSOAS.bruno.email)).status, 403, 'mas não para outra conta')
 })
 
+test('até o dia marcado ninguém recebe código, e o aparelho usado fica conhecido', async () => {
+  assert.ok(marcado > new Date().toISOString().slice(0, 10), `a atualização 99 marca um dia à frente: ${marcado}`)
+  await configurar({ login_codigo_desde: marcado })
+  const mandados = caixa.length
+  const usado = navegador()
+  assert.equal((await usado.login(PESSOAS.revisora.email)).status, 200)
+  assert.equal(caixa.length, mandados, 'nenhum e-mail saiu')
+  await configurar(PEDINDO)
+  await usado.criar('/auth/sair')
+  assert.equal((await usado.login(PESSOAS.revisora.email)).status, 200, 'o dia chegou e este aparelho já era usado')
+  assert.equal((await navegador().login(PESSOAS.revisora.email)).status, 403, 'o novo pede o código')
+})
+
+test('o código desligado também ensina o aparelho, e trocar a senha não o faz novo', async () => {
+  const conta = PESSOAS.revisora.email
+  await configurar({ login_codigo: 'nao' })
+  const n = navegador()
+  await n.login(conta)
+  await configurar(PEDINDO)
+  const { rows } = await query('SELECT senha_hash FROM usuario WHERE email = $1', [conta])
+  const nova = 'Outra#Senha2027'
+  assert.equal((await n.criar('/auth/senha', { atual: SENHA, nova })).status, 200)
+  await n.criar('/auth/sair')
+  assert.equal((await n.login(conta, nova)).status, 200)
+  assert.equal((await navegador().login(conta, nova)).status, 403)
+  await query('UPDATE usuario SET senha_hash = $2 WHERE email = $1', [conta, rows[0].senha_hash])
+})
+
+test('quem não marcou para lembrar recebe o código de novo', async () => {
+  const n = navegador()
+  const { corpo } = await n.login(PESSOAS.visita.email)
+  await n.criar('/auth/login/codigo', { permissao: corpo.codigo.permissao, codigo: codigoDoEmail(), lembrar: false })
+  assert.equal((await n.ler('/auth/me')).status, 200)
+  await n.criar('/auth/sair')
+  assert.equal((await n.login(PESSOAS.visita.email)).status, 403)
+})
+
 test('com o e-mail fora do ar, a senha sozinha entra', async () => {
   correioNoAr = false
   try {
@@ -75,7 +121,7 @@ test('com o e-mail fora do ar, a senha sozinha entra', async () => {
 })
 
 test('sair encerra a sessão no servidor, e trocar a senha derruba as abertas', async () => {
-  await query("UPDATE configuracao SET valor = 'nao' WHERE chave = 'login_codigo'")
+  await configurar({ login_codigo: 'nao' })
   const n = navegador()
   await n.login(PESSOAS.estoquista.email)
   const guardado = new Map(n.cookies)
@@ -92,7 +138,7 @@ test('sair encerra a sessão no servidor, e trocar a senha derruba as abertas', 
 })
 
 test('oito senhas erradas travam a conta, até com a senha certa', async () => {
-  await query("UPDATE configuracao SET valor = 'nao' WHERE chave = 'login_codigo'")
+  await configurar({ login_codigo: 'nao' })
   for (let i = 0; i < 8; i += 1) assert.equal((await navegador().login(PESSOAS.bruno.email, 'Errada#1')).status, 401)
   assert.equal((await navegador().login(PESSOAS.bruno.email, SENHA)).status, 429)
   await query('DELETE FROM tentativa_acesso')

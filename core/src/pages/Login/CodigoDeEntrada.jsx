@@ -81,7 +81,7 @@ export default function CodigoDeEntrada({ pedido, aoTrocarPedido, aoEntrar, aoVo
       <label className="check">
         <input type="checkbox" checked={lembrar} onChange={(e) => setLembrar(e.target.checked)} />
         <span className="check__box" aria-hidden="true" />
-        <span className="check__label">Não pedir de novo neste aparelho por 90 dias</span>
+        <span className="check__label">Não pedir de novo neste aparelho</span>
       </label>
 
       {recado && (
