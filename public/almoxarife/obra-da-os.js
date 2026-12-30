@@ -16,10 +16,12 @@
 // Escolhida a obra, o "Responsável pela Obra" vem do Atmosfera LWN: o
 // membro da obra que o setor deixa ser responsável, quando é um só.
 //
-// O check "Solicitar OS" da obra abre esta tela já preenchida, e TRAVADA:
-// /core/app/control/solicitar?obra=ID. O cliente, a obra e as datas (o
-// "Prazo da execução" da 1a etapa da obra) vêm do Atmosfera LWN e não se
-// trocam — só o responsável. Enviada a OS, a tela destrava.
+// O check "Solicitar OS" da obra abre esta tela já preenchida:
+// /core/app/control/solicitar?obra=ID. O cliente e a obra vêm do Atmosfera
+// LWN TRAVADOS. As datas também vêm de lá (o "Prazo da execução" da 1a
+// etapa da obra), mas só como ponto de partida: dá para trocar as duas, e a
+// troca vale só para a OS — o prazo da obra não muda. Enviada a OS, a tela
+// destrava.
 //
 // Os checks "Retirada" e "Devolução das ferramentas" (3a etapa) abrem a
 // aba deles com a OS da obra em destaque: /core/app/control/retirada?os=ID
@@ -41,7 +43,7 @@ const ALMOX_OS_PEDIDA = (() => {
 // do Almoxarife) abre a separação das TAGs da OS, e nao so o destaque
 const ALMOX_OS_ACAO = new URLSearchParams(location.search).get('acao') === 'separar' ? 'separar' : null;
 
-// a OS pedida pelo check da obra: { obra, comDatas } enquanto a tela esta travada
+// a OS pedida pelo check da obra: { obra, comDatas } enquanto o cliente e a obra estao travados
 let almoxTravaDaObra = null;
 
 let almoxObrasDoCliente = [];
@@ -146,7 +148,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // ---------------- a tela travada pela obra ----------------
 
-const ALMOX_CAMPOS_TRAVADOS = ['os-client', 'os-obra-id', 'os-start-date', 'os-end-date'];
+const ALMOX_CAMPOS_TRAVADOS = ['os-client', 'os-obra-id'];
 const ALMOX_CADEADO = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.4 10.5V7.8a3.6 3.6 0 0 1 7.2 0v2.7"/></svg>';
 
 function almoxEscapar(t) {
@@ -158,7 +160,8 @@ function almoxDataBR(iso) {
     return a && m && d ? `${d}/${m}/${a}` : '—';
 }
 
-// o cliente, a obra e (com o prazo definido) as datas: preenchidos e sem troca
+// o cliente e a obra: preenchidos e sem troca. As datas (com o prazo da
+// execução definido) vêm preenchidas, e a pessoa troca se precisar
 function almoxTravarDaObra(obra) {
     const comDatas = Boolean(obra.execucao_inicio && obra.execucao_prazo);
     almoxTravaDaObra = { obra, comDatas };
@@ -173,7 +176,6 @@ function almoxTravarDaObra(obra) {
     }
 
     ALMOX_CAMPOS_TRAVADOS.forEach((id) => {
-        if (!comDatas && (id === 'os-start-date' || id === 'os-end-date')) return;
         const campo = document.getElementById(id);
         if (!campo) return;
         campo.disabled = true;
@@ -204,9 +206,8 @@ function almoxTravarDaObra(obra) {
         <div class="almox-da-obra__texto">
             <strong>OS da obra ${almoxEscapar(obra.rotulo)}</strong>
             <span>${comDatas
-                ? `Cliente, obra e datas vêm do Atmosfera LWN — período do prazo da execução: <b>${escH(almoxDataBR(obra.execucao_inicio))}</b> a <b>${escH(almoxDataBR(obra.execucao_prazo))}</b>.`
-                : 'Cliente e obra vêm do Atmosfera LWN. A obra ainda não tem o prazo da execução (1ª etapa): escolha as datas.'}
-                Só o responsável pode ser trocado.</span>
+                ? `Cliente e obra vêm do Atmosfera LWN. As datas começam no prazo da execução da obra, <b>${escH(almoxDataBR(obra.execucao_inicio))}</b> a <b>${escH(almoxDataBR(obra.execucao_prazo))}</b>, e podem ser alteradas para esta OS.`
+                : 'Cliente e obra vêm do Atmosfera LWN. A obra ainda não tem o prazo da execução (1ª etapa): escolha as datas.'}</span>
         </div>`;
     faixa.style.display = '';
 }
@@ -224,8 +225,8 @@ function almoxDestravarObra() {
 }
 window.almoxDestravarObra = almoxDestravarObra;
 
-// Vindo do check "Solicitar OS" da obra: escolhe o cliente e a obra, poe as
-// datas do prazo da execucao e trava tudo menos o responsavel. A lista de
+// Vindo do check "Solicitar OS" da obra: escolhe e trava o cliente e a obra,
+// e poe as datas do prazo da execucao, que a pessoa pode trocar. A lista de
 // clientes chega depois da tela (initApp), entao espera por ela — no
 // maximo 15 segundos.
 async function almoxAbrirComObraPedida() {

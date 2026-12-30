@@ -7769,6 +7769,10 @@ function showSolicitacaoConfirm() {
         showToast("Selecione as datas!", "danger");
         return;
     }
+    if (endDate < startDate) {
+        showToast("A previsão de término não pode ser antes da data de início.", "danger");
+        return;
+    }
     const obraEscolhida = typeof almoxObraDaOS === 'function' ? almoxObraDaOS() : {};
     if (obraEscolhida.erro) {
         showToast(obraEscolhida.erro, "danger");
@@ -7836,6 +7840,10 @@ function abrirConfirmacaoFinalSolicitacao() {
 
     if (!cliente || !supervisor || !startDate || !endDate) {
         showToast("Preencha todos os campos obrigatórios!", "danger");
+        return;
+    }
+    if (endDate < startDate) {
+        showToast("A previsão de término não pode ser antes da data de início.", "danger");
         return;
     }
 
@@ -7910,6 +7918,10 @@ async function enviarSolicitacaoFinal() {
 
     if (!cliente || !supervisor || !startDate || !endDate) {
         showToast("Preencha todos os campos obrigatórios!", "danger");
+        return;
+    }
+    if (endDate < startDate) {
+        showToast("A previsão de término não pode ser antes da data de início.", "danger");
         return;
     }
     const obraEscolhida = typeof almoxObraDaOS === 'function' ? almoxObraDaOS() : {};

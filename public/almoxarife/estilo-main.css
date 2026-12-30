@@ -3135,9 +3135,10 @@ select.sel-nativo:not([multiple]):not([size]) {
 }
 
 /* ---- a Solicitacao pedida pelo check "Solicitar OS" da obra ----
-   (public/almoxarife/obra-da-os.js) o cliente, a obra e as datas vem do
-   Atmosfera LWN e nao se trocam: a faixa no alto diz de onde, e cada
-   campo travado leva o cadeado — preenchido, sem o apagado do desabilitado */
+   (public/almoxarife/obra-da-os.js) o cliente e a obra vem do Atmosfera
+   LWN e nao se trocam (as datas vem de la, mas trocam): a faixa no alto diz
+   de onde, e cada campo travado leva o cadeado — preenchido, sem o apagado
+   do desabilitado */
 .almox-da-obra {
   display: flex;
   align-items: flex-start;

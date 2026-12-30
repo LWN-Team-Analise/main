@@ -491,6 +491,7 @@ function abrirConfirmacaoEdicaoAprovacao() {
     if (!cliente) { showToast('Selecione um cliente.', 'danger'); return; }
     if (!responsavel) { showToast('Selecione o responsável pela obra.', 'danger'); return; }
     if (!inicio || !fim) { showToast('Preencha as duas datas.', 'danger'); return; }
+    if (fim < inicio) { showToast('A previsão de término não pode ser antes da data de início.', 'danger'); return; }
 
     const atual = (typeof solicitacaoTiposSelecionados !== 'undefined') ? solicitacaoTiposSelecionados : {};
     const total = Object.values(atual).reduce((a, b) => a + b, 0);

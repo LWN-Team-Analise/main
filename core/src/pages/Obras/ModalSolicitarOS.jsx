@@ -8,7 +8,8 @@ import './ModalSolicitarOS.css'
 
    O check "Solicitar OS" (2a etapa) abre aqui, num pop-up por cima da
    obra, a mesma tela de Solicitação de OS do Almoxarife — ja com o
-   cliente, a obra e as datas travados (o ?obra=). Ela vem no modo
+   cliente e a obra travados, e com as datas do prazo da execucao, que a
+   pessoa pode trocar (o ?obra=). Ela vem no modo
    EMBUTIDO (?embutido=1): sem o menu, sem a barra de cima e sem o
    "Voltar" (public/almoxarife/sessao.js e estilo-main.css).
 
